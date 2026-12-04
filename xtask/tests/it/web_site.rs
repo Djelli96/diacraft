@@ -312,6 +312,31 @@ fn site_pages() -> Vec<String> {
     pages
 }
 
+/// The owner's request (2026-12-04): "In our diacraft.dev pages we should have a link to github in the top bar, with the gh logo". Every page's top bar ends with a link to the
+/// project on GitHub that draws GitHub's own mark (the Octicons `mark-github` path, in `currentColor`) and is named "DiaCraft on GitHub"; the link is written as the footer's is
+/// (`data-repo`, and the referrer policy that gives a page of the official repository), so that `cargo xtask site --write` keeps it.
+#[test]
+fn every_pages_top_bar_links_the_project_on_github_with_githubs_mark() {
+    const MARK_START: &str = r#"<path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656"#;
+    for page in &site_pages() {
+        let html = read(page);
+        let nav = html
+            .split("aria-label=\"Main navigation\">")
+            .nth(1)
+            .and_then(|rest| rest.split("</nav>").next())
+            .unwrap_or_else(|| panic!("{page}: no masthead menu"));
+        let (tag, inner) = anchors(nav).pop().unwrap_or_else(|| panic!("{page}: the menu has no links"));
+        assert_eq!(
+            tag,
+            r#"data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft on GitHub""#,
+            "{page}"
+        );
+        assert!(inner.starts_with(r#"<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">"#), "{page}: {inner}");
+        assert!(inner.contains(MARK_START) && inner.ends_with("</svg>"), "{page}: {inner}");
+        assert_eq!(nav.matches("github.com").count(), 1, "{page}: one GitHub link in the top bar");
+    }
+}
+
 /// The owner's ruling (2026-11-26): the Features page (`/features`) describes every feature of the release, area by area. The masthead's Features goes to it on every page (its text and the
 /// other items stay), the footer's Product column links it, the home page keeps its own short Features section, and the page itself links the guide of each area that has one.
 #[test]
@@ -326,8 +351,9 @@ fn the_menus_features_goes_to_the_features_page_and_the_page_links_the_guides() 
             .and_then(|rest| rest.split("</nav>").next())
             .unwrap_or_else(|| panic!("{page}: no masthead menu"));
         let items: Vec<(String, String)> = anchors(nav).into_iter().map(|(tag, text)| (href(&tag).to_owned(), text)).collect();
-        let texts: Vec<&str> = items.iter().map(|(_, text)| text.split(" <span").next().unwrap_or("")).collect();
+        let texts: Vec<&str> = items.iter().take(4).map(|(_, text)| text.split(" <span").next().unwrap_or("")).collect();
         assert_eq!(texts, ["Features", "Guides", "Changelog", "Downloads"], "{page}: the menu's items and their text stay");
+        assert_eq!(items.len(), 5, "{page}: the menu holds those four and the link to GitHub");
         assert_eq!(items[0].0, "/features.html", "{page}: the menu's Features goes to the Features page");
         assert_eq!(
             nav.contains("aria-current=\"page\" ") || nav.contains("aria-current=\"page\">"),

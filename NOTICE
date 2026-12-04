@@ -148,3 +148,29 @@ checks are in xtask/src/langdata.rs and docs/development.md, and each table name
 Portions are copied or adapted from the storytold craft apps (MIT OR Apache-2.0, Copyright (c) 2026
 ArtCraft Team and the respective app's contributors). The list of copied files is in docs/provenance.md.
 
+
+The GitHub mark. The website's top bar links the project on GitHub with the `mark-github` icon of Octicons (https://github.com/primer/octicons,
+release @primer/octicons@19.43.0, commit 35b70b19ae02abf88ae6d91af1e523ac44b9d9eb), whose path is copied into the pages' inline SVG with one space after each of its two upper-case commands (the same drawing). The mark is a
+trademark of GitHub, Inc., and the project's owner asked for it there. The icon is under the MIT License below, kept here as the licence asks:
+
+  MIT License
+
+  Copyright (c) 2026 GitHub Inc.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

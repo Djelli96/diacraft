@@ -249,6 +249,30 @@ fn json_ld(script: Node<'_, '_>) -> Result<(), String> {
     Ok(())
 }
 
+/// The path of the Octicons `mark-github` icon (16 px grid; primer/octicons, MIT, its notice in `NOTICE`): the GitHub mark of the top bar's link, and the one inline drawing a
+/// page may hold.
+const GITHUB_MARK: &str = "M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656";
+
+/// The attributes the mark's `<svg>` has, and no other.
+const GITHUB_MARK_ATTRIBUTES: [(&str, &str); 5] =
+    [("viewBox", "0 0 16 16"), ("width", "16"), ("height", "16"), ("fill", "currentColor"), ("aria-hidden", "true")];
+
+/// Whether `node` has exactly the attributes `expected`, each with that value, and none in a namespace.
+fn has_exactly(node: Node<'_, '_>, expected: &[(&str, &str)]) -> bool {
+    node.attributes().len() == expected.len() && node.attributes().all(|a| a.namespace().is_none() && expected.contains(&(a.name(), a.value())))
+}
+
+/// An `<svg>` of a page is the GitHub mark or an error. An inline drawing can run a script, load a file and name another site, and the checks of links, names and assets read
+/// none of that. So the mark is pinned: its attributes, and one child, a `<path>` whose one attribute is the path, with nothing but white space beside it.
+fn github_mark(svg: Node<'_, '_>) -> Result<(), String> {
+    let mut children = svg.children().filter(|n| !(n.is_text() && n.text().is_some_and(|text| text.trim().is_empty())));
+    let one_path = matches!(
+        (children.next(), children.next()),
+        (Some(path), None) if path.has_tag_name("path") && has_exactly(path, &[("d", GITHUB_MARK)]) && !path.has_children()
+    );
+    if one_path && has_exactly(svg, &GITHUB_MARK_ATTRIBUTES) { Ok(()) } else { Err(at(svg, "unsupported base or svg element")) }
+}
+
 fn structure(doc: &Document<'_>, canonical: Option<&str>) -> Result<(), String> {
     let root = doc.root_element();
     if !root.has_tag_name("html") {
@@ -289,7 +313,8 @@ fn structure(doc: &Document<'_>, canonical: Option<&str>) -> Result<(), String> 
             "html" | "head" | "body" if element != root && element != head && element != body => {
                 return Err(at(element, "misplaced html, head or body"));
             }
-            "base" | "svg" => return Err(at(element, "unsupported base or svg element")),
+            "base" => return Err(at(element, "unsupported base or svg element")),
+            "svg" => github_mark(element)?,
             _ if element.has_attribute("srcdoc") => return Err(at(element, "unsupported embedded document")),
             "script" if element.attribute("type") == Some(JSON_LD) => json_ld(element)?,
             "img" => validate_img(element)?,

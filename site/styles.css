@@ -237,6 +237,10 @@ header.mast { position: relative; background: var(--paper); }
 .links a:hover, .links a[aria-current="page"] { color: var(--teal); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .55em; }
 .links .nav-download { min-height: 2.4rem; padding: 0 .95rem; border: var(--stroke) solid var(--ink); border-radius: var(--radius-s); transition: background-color .15s, color .15s; }
 .links .nav-download:hover { background: var(--ink); color: var(--paper); text-decoration: none; }
+/* The link to the project on GitHub: the mark in the ink of the other links, in a box as high and as wide as a finger needs, whose room beside the mark is taken from the gaps, so that the
+   mark stands as far from Downloads as the words stand from one another and ends on the page's edge. Teal under the pointer, as the other links are. */
+.links .nav-github { justify-content: center; min-width: 2.75rem; margin-inline: -.75rem; }
+.links .nav-github svg { width: 1.25rem; height: 1.25rem; }
 
 /* 6. Components */
 
@@ -939,6 +943,9 @@ footer .ruler { border-top: 0; }
   .links a { font-size: .66rem; letter-spacing: .05em; }
   .links .nav-download { min-height: 2.75rem; padding: 0; border: 0; color: var(--teal); }
   .links .nav-download:hover { background: none; color: var(--teal); text-decoration: underline; }
+  /* On a narrow screen the mark stands at the right of the name's row, and the four words keep the row under it. */
+  .mast-inner { position: relative; }
+  .links .nav-github { position: absolute; top: .45rem; right: 0; margin-right: -.5rem; }
   .hero-grid { gap: 2.5rem; padding-top: 2.25rem; }
   .hero .actions { flex-direction: column; align-items: stretch; }
   .node { padding: .45rem .55rem; font-size: .74rem; }

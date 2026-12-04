@@ -40,6 +40,7 @@ icons, images, screenshots, logos, fonts, colour profiles, templates, themes, st
 
 - Never add, trace, redraw or closely imitate anything from a Microsoft, Adobe, Avid or Autodesk product, installer, website, document
   or package: their stencils, templates, icons and fonts (Calibri, Cambria, Segoe, Aptos, Wingdings) included.
+- One exception: the Octicons `mark-github` icon (MIT) is allowed for links to the project's GitHub repository, and nothing else.
 - Prefer art generated in code. Standard notation (flowchart, BPMN, UML, electrical) is drawn from the public standards. Other assets
   must be original, public domain or CC0, OSI-licensed, or redistributable Creative Commons, with proof of licence from the original
   source.
