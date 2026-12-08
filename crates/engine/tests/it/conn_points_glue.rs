@@ -161,7 +161,7 @@ fn halving_the_last_point_a_formula_names_is_refused_in_words_and_changes_nothin
 fn another_formula_that_names_a_removed_row_is_renumbered_to_its_successor_and_counted() {
     // With V21 (b) on shape 3 and `Sheet.<other>!User.Anchor` holding `Sheet.<a>!Connections.X12` (row 11), V21 (d) rewrites it to X1 (rows 0 and 4 as near, the lower).
     let (mut s, a) = v21_b();
-    let other = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let other = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     put_cell(
         &mut s,
         other,
@@ -202,7 +202,7 @@ fn what_names_no_row_is_left_as_it_was() {
 #[test]
 fn a_formula_of_65536_bytes_of_references_is_renumbered_within_a_counted_scan() {
     let (mut s, a) = v21_b();
-    let other = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let other = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     let token = format!("Sheet.{a}!Connections.X15+");
     let text = format!("{}0", token.repeat(65_536 / token.len()));
     assert!(text.len() > 65_000 && text.len() <= 65_536);
@@ -239,7 +239,8 @@ fn change_shape_drops_the_marker_and_a_duplicate_keeps_it_naming_its_own_rows() 
     assert_eq!((places(&s, copy).len(), places(&s, id).len()), (4, 6));
     assert_eq!(marker(&s, id), [(4, 1), (5, 1)]);
     // Change Shape replaces the points with the new master's, which are originals: the marker goes.
-    run(&mut s, "shape.change", json!({"ids": [id], "master": "diamond"}));
+    let r = run(&mut s, "shape.change", json!({"ids": [id], "master": "legacy.diamond"}));
+    let id = u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap();
     assert_eq!(marker_text(&s, id), None, "the new master's points are originals");
     assert_eq!(places(&s, id).len(), 4);
 }
@@ -248,7 +249,7 @@ fn change_shape_drops_the_marker_and_a_duplicate_keeps_it_naming_its_own_rows() 
 fn a_group_and_an_ungroup_leave_the_points_and_the_marker_of_a_member_as_they_were() {
     let mut s = blank_session();
     let a = rect(&mut s, 2.0, 1.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     act(&mut s, a, "double", json!({"edge": 2}));
     let (points, text) = (places(&s, a), marker_text(&s, a));
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [a, b]})));

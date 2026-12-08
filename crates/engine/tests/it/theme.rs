@@ -61,6 +61,13 @@ fn session_with_rectangle() -> (Session, u32) {
     (s, id)
 }
 
+/// [`session_with_rectangle`] with the legacy box, whose line is the style's, for what a theme makes of a line.
+fn session_with_legacy_rectangle() -> (Session, u32) {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    (s, id)
+}
+
 /// What shape `id` resolves to: `shape.formatting`'s entry.
 fn look(s: &mut Session, id: u32) -> Value {
     run(s, "shape.formatting", json!({"ids": [id]}))["shapes"][0].clone()
@@ -176,7 +183,7 @@ fn the_themes_are_not_the_ones_of_another_application() {
 
 #[test]
 fn theme_list_tells_the_themes_and_the_theme_a_page_has() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     // With no drawing open the themes are listed and no page is told.
     let r = s.execute("theme.list", &json!({})).unwrap();
     assert_eq!(r["themes"].as_array().unwrap().len(), 5);
@@ -204,7 +211,7 @@ fn theme_list_tells_the_themes_and_the_theme_a_page_has() {
 
 #[test]
 fn a_theme_recolours_a_shape_and_no_theme_gives_it_back() {
-    let (mut s, id) = session_with_rectangle();
+    let (mut s, id) = session_with_legacy_rectangle();
     assert_eq!(px(&render(&s), 3.0, 4.0), [255, 255, 255, 255], "white before");
     let before = look(&mut s, id);
     let r = run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
@@ -251,8 +258,30 @@ fn a_theme_recolours_a_shape_and_no_theme_gives_it_back() {
 }
 
 #[test]
-fn a_variant_of_the_colours_alone_and_a_variant_of_both_each_change_what_is_drawn() {
+fn the_observed_rectangle_follows_a_themes_colours_and_keeps_its_own_thin_line() {
+    // S-R4 (S): a theme gives the fill, the line and the text its colours; the 0.24 pt line is the master's own.
     let (mut s, id) = session_with_rectangle();
+    let weight = |l: &Value| l["weight"].as_f64().is_some_and(|w| (w - 0.24).abs() < 1e-6);
+    let before = look(&mut s, id);
+    assert!(weight(&before), "{before}");
+    run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
+    let l = look(&mut s, id);
+    let accent = rgb(TIDEPOOL_1);
+    assert_eq!(
+        (l["fill"].clone(), l["line"].clone(), l["color"].clone()),
+        (json!(hex(tint(accent, 0.4))), json!(hex(shade(accent, 0.75))), json!("#14232b")),
+        "{l}"
+    );
+    assert!(weight(&l), "{l}");
+    run(&mut s, "theme.apply", json!({"theme": "none"}));
+    let back = look(&mut s, id);
+    assert_eq!((back["fill"].clone(), back["line"].clone()), (before["fill"].clone(), before["line"].clone()), "{back}");
+    assert!(weight(&back), "{back}");
+}
+
+#[test]
+fn a_variant_of_the_colours_alone_and_a_variant_of_both_each_change_what_is_drawn() {
+    let (mut s, id) = session_with_legacy_rectangle();
     run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
     let first = look(&mut s, id);
     // The colours of variant 1 start at the second accent.
@@ -392,6 +421,28 @@ fn a_theme_is_one_undo_step_and_undo_and_redo_restore_the_drawing_exactly() {
 }
 
 #[test]
+fn a_variant_waits_for_a_theme_on_the_page() {
+    let mut s = blank_session();
+    let info = s.commands().into_iter().find(|c| c.id == "theme.variant").unwrap();
+    assert!(!info.enabled, "a variant is a variant of a theme, and the page has none");
+    assert_eq!(info.disabled_reason.as_deref(), Some("the page has no theme: apply one first"));
+    let before = snapshot(&s);
+    let e = s.execute("theme.variant", &json!({"variant": 1})).unwrap_err();
+    assert!(
+        matches!(&e, EngineError::Disabled { reason, .. } if reason == "the page has no theme: apply one first"),
+        "a variant of no theme is refused in words: {e:?}"
+    );
+    assert_eq!(snapshot(&s), before);
+    // A theme gives the page a variant to pick.
+    run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
+    let info = s.commands().into_iter().find(|c| c.id == "theme.variant").unwrap();
+    assert!(info.enabled, "a themed page takes a variant");
+    assert_eq!(info.disabled_reason, None);
+    run(&mut s, "theme.variant", json!({"variant": 2}));
+    assert_eq!(theme::selection_of(doc(&s), 1).unwrap().numbers(), [1001, 1001, 1001, 1001, 1001, 2, 2]);
+}
+
+#[test]
 fn a_theme_goes_to_the_page_named_or_to_every_page_and_pages_may_differ() {
     let mut s = blank_session();
     drop_shape(&mut s, "rectangle", 3.0, 4.0);
@@ -423,6 +474,8 @@ fn a_theme_goes_to_the_page_named_or_to_every_page_and_pages_may_differ() {
 #[test]
 fn bad_parameters_are_refused_and_change_nothing() {
     let (mut s, _) = session_with_rectangle();
+    // A variant needs a theme, so the page has one: these are its parameters that are wrong.
+    run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
     let before = snapshot(&s);
     for (id, params, want) in [
         ("theme.apply", json!({}), "missing `theme`"),
@@ -444,16 +497,12 @@ fn bad_parameters_are_refused_and_change_nothing() {
         assert!(bad_params_msg(&e).contains(want), "{id} {params}: {e}");
         assert_eq!(snapshot(&s), before, "{id} {params}");
     }
-    // A variant of no theme is a failure of the request, not of its parameters.
-    let e = s.execute("theme.variant", &json!({"variant": 1})).unwrap_err();
-    assert!(failed_msg(&e).contains("no theme"), "{e}");
-    assert_eq!(snapshot(&s), before);
 }
 
 #[test]
 fn the_commands_are_in_the_registry_and_need_a_document_but_the_list() {
-    let mut s = Session::new();
-    for id in ["theme.apply", "theme.variant"] {
+    let mut s = Session::isolated();
+    for id in ["theme.apply", "theme.variant", "theme.color_set"] {
         let info = s.commands().into_iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id}"));
         assert!(!info.enabled, "{id} needs a drawing");
     }
@@ -467,6 +516,7 @@ fn the_commands_are_in_the_registry_and_need_a_document_but_the_list() {
             ("theme.list", vec!["Design", "Themes"]),
             ("theme.apply", vec!["Design", "Themes"]),
             ("theme.variant", vec!["Design", "Variants"]),
+            ("theme.color_set", vec!["Design", "Variants"]),
             ("theme.colors", vec!["Home", "Shape Styles"]),
             ("theme.preview", vec!["Design", "Themes"]),
         ]
@@ -492,7 +542,7 @@ fn a_themed_drawing_saves_the_part_and_opens_again_as_it_was() {
     let rels = String::from_utf8(pkg.part("/visio/_rels/document.xml.rels").unwrap().to_vec()).unwrap();
     assert!(rels.contains("relationships/theme\" Target=\"theme/theme1.xml\""), "{rels}");
     // It reads again with the same theme, the same Theme style, the same selections and links, and draws and tells the same.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let d = doc(&t);
     assert_eq!(d.themes.len(), 1);
@@ -521,7 +571,7 @@ fn a_theme_added_to_a_drawing_that_came_from_a_file_is_added_to_the_file_and_the
     let (mut s, _) = session_with_rectangle();
     let first = dir.path("one.vsdx");
     run(&mut s, "file.save_as", json!({"path": first}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": first}));
     let original = Package::read(&std::fs::read(&first).unwrap(), &Limits::default()).unwrap();
     run(&mut t, "theme.apply", json!({"theme": "plumline"}));
@@ -544,7 +594,7 @@ fn a_theme_added_to_a_drawing_that_came_from_a_file_is_added_to_the_file_and_the
     assert!(saved.part("/visio/document.xml") != original.part("/visio/document.xml"));
     let styles = String::from_utf8(saved.part("/visio/document.xml").unwrap().to_vec()).unwrap();
     assert!(styles.contains("NameU=\"Theme\""), "{styles}");
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": second}));
     assert_eq!(page_theme(&mut u, 1)["theme"], "plumline");
 }
@@ -578,11 +628,11 @@ fn a_variant_for_every_page_leaves_a_page_with_no_theme_alone() {
     let r = run(&mut s, "theme.variant", json!({"variant": 2, "scope": "all"}));
     assert_eq!((r["pages"].clone(), r["changed_pages"].clone()), (json!([1]), json!([1])));
     assert_eq!(theme::selection_of(doc(&s), second).unwrap().numbers(), [0; 7]);
-    // With no theme anywhere it is a failure, and for the one page named it always was.
+    // With no theme anywhere the command is disabled: there is nothing to vary.
     run(&mut s, "theme.apply", json!({"theme": "none", "scope": "all"}));
     let before = snapshot(&s);
     let e = s.execute("theme.variant", &json!({"variant": 1, "scope": "all"})).unwrap_err();
-    assert!(failed_msg(&e).contains("no page has a theme"), "{e}");
+    assert!(matches!(&e, EngineError::Disabled { reason, .. } if reason.contains("no theme")), "a variant of no theme is refused in words: {e:?}");
     assert_eq!(snapshot(&s), before);
 }
 
@@ -602,7 +652,7 @@ fn a_second_theme_is_added_to_the_file_by_a_second_save_and_the_first_part_is_no
     assert_eq!(names.len(), 2, "{names:?}");
     // The first theme's part is the first file's, byte for byte, and the second is the other theme.
     assert!(second.part("/visio/theme/theme1.xml") == first.part("/visio/theme/theme1.xml"));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": two}));
     assert_eq!(doc(&t).themes.len(), 2);
     assert_eq!(page_theme(&mut t, 1)["theme"], "cinderglow");

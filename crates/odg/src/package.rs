@@ -1189,6 +1189,19 @@ pub(crate) struct Opened<'a> {
     pub signed: bool,
 }
 
+impl Opened<'_> {
+    /// The bytes a read of this package inflates beside the manifest, `mimetype` and the parts it always reads, at the sizes the directory states: every picture the drawing names, **whatever the
+    /// media budget** (the read inflates them before it looks at that budget), and every other file, which it keeps. A save that holds such a read to a share of its memory refuses it here, before
+    /// anything of it is inflated.
+    pub(crate) fn media_inflated(&self) -> u64 {
+        self.archive
+            .entries()
+            .iter()
+            .filter(|e| !e.folder && e.name != MANIFEST_PATH && e.name != MIMETYPE_PATH && !ALWAYS_READ.contains(&e.name.as_str()))
+            .fold(0, |sum, e| sum.saturating_add(e.size))
+    }
+}
+
 /// Opens the package in `bytes` for a save (steps 1 to 4 of a read): an encrypted package, or one that is not a drawing, is refused.
 pub(crate) fn open<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result<Opened<'a>, OdgError> {
     let mut probe = probe(bytes, limits, work)?;

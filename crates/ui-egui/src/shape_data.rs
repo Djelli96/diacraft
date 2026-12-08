@@ -365,7 +365,9 @@ impl DiacraftApp {
         // The boxes of a field are tall: the dialog takes the room the window has, and scrolls where it has less.
         let boxes_h = (screen.height() - 230.0).clamp(220.0, 580.0);
         let mut pressed = Pressed::default();
-        if !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        // A list that is open closes on Escape in the frame it is pressed, before the dialog could see it: whether one is open is asked before the dialog is drawn.
+        let list_open = egui::Popup::is_any_open(ctx);
+        if !list_open && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             pressed.ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
@@ -464,7 +466,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             pressed.cancel = true;
         }
         // The engine holds at most 512 fields: so does the draft.
@@ -498,6 +500,12 @@ impl DiacraftApp {
 
     /// Asks for the values of the fields of shape `id` that have Ask on drop, when it has any (`shapedata.list`): the card opens over the window.
     pub(crate) fn ask_for_data(&mut self, page: u32, id: u32) {
+        self.ask_for_rows(page, id, &[]);
+    }
+
+    /// The card for the fields of shape `id` named in `wanted` (in any letter case), or with none named, those that have Ask on drop. Nothing where the shape has none of them, and nothing while the
+    /// card is open.
+    pub(crate) fn ask_for_rows(&mut self, page: u32, id: u32, wanted: &[&str]) {
         if self.ui.shape_data.ask.is_some() {
             return;
         }
@@ -508,7 +516,14 @@ impl DiacraftApp {
             .and_then(Value::as_array)
             .map(|list| {
                 list.iter()
-                    .filter(|f| f.get("ask").and_then(Value::as_bool).unwrap_or(false))
+                    .filter(|f| {
+                        if wanted.is_empty() {
+                            f.get("ask").and_then(Value::as_bool).unwrap_or(false)
+                        } else {
+                            let row = text(f, "row");
+                            wanted.iter().any(|name| name.eq_ignore_ascii_case(&row))
+                        }
+                    })
                     .map(|f| AskRow {
                         row: text(f, "row"),
                         label: text(f, "label"),
@@ -572,6 +587,8 @@ impl DiacraftApp {
         let width = (screen.width() - 60.0).clamp(280.0, 420.0);
         let (mut ok, mut cancel) = (false, false);
         let typing = ctx.text_edit_focused();
+        // A list that is open closes on Escape in the frame it is pressed, before the card could see it: whether one is open is asked before the card is drawn.
+        let list_open = egui::Popup::is_any_open(ctx);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let modal = egui::Modal::new(Id::unique("ask_shape_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
@@ -641,10 +658,10 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             cancel = true;
         }
-        if !typing && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        if !typing && !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             ok = true;
         }
         self.ui.shape_data.ask = Some(d);

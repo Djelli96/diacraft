@@ -132,22 +132,23 @@ fn nothing_is_open_before_a_dialog_is_asked_for() {
 #[test]
 fn while_the_open_dialog_is_up_save_as_and_export_are_refused() {
     let (mut w, [open, save, export, picture, stencil]) = window_with_dialogs();
-    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    // The Open dialog is the Open page's Browse: the rail's Open is a page, and stays usable.
+    run_command(&mut w, "window.backstage", json!({"page": "Open"}));
     assert!(
-        enabled(&w, "backstage.Open") && enabled(&w, "backstage.Save As") && enabled(&w, "backstage.Export"),
+        enabled(&w, "open.place.Browse") && enabled(&w, "backstage.Save As") && enabled(&w, "backstage.Export"),
         "all three can be used when none is open"
     );
-    press_row(&mut w, "backstage.Open");
+    press_row(&mut w, "open.place.Browse");
     open.shown(&mut w);
     assert_eq!(open.asked(), 1, "the Open dialog was shown");
     assert_eq!(file_dialog(&w), json!("open"));
-    for row in ["backstage.Open", "backstage.Save As", "backstage.Export"] {
+    for row in ["open.place.Browse", "backstage.Save As", "backstage.Export"] {
         assert!(!enabled(&w, row), "{row} is greyed while the Open dialog is up");
         press_row(&mut w, row);
     }
     assert_eq!((open.asked(), save.asked(), export.asked()), (1, 0, 0), "no second dialog was shown");
-    // The keys: Save As (Ctrl+Shift+S), Save of a drawing with no file (Ctrl+S) and Open (Ctrl+O).
-    for (k, mods) in [(Key::S, ctrl_shift()), (Key::S, ctrl()), (Key::O, ctrl())] {
+    // The keys: Save As (Ctrl+Shift+S), Save of a drawing with no file (Ctrl+S) and the Open dialog (Ctrl+F12).
+    for (k, mods) in [(Key::S, ctrl_shift()), (Key::S, ctrl()), (Key::F12, ctrl())] {
         key_without_waiting(&mut w, k, mods);
         w.rest_holding();
     }
@@ -166,12 +167,12 @@ fn while_the_open_dialog_is_up_save_as_and_export_are_refused() {
     open.let_through();
     w.rest();
     assert!(file_dialog(&w).is_null(), "{}", file_dialog(&w));
-    assert!(enabled(&w, "backstage.Open") && enabled(&w, "backstage.Save As") && enabled(&w, "backstage.Export"));
+    assert!(enabled(&w, "open.place.Browse") && enabled(&w, "backstage.Save As") && enabled(&w, "backstage.Export"));
     press_row(&mut w, "backstage.Save As");
     save.shown(&mut w);
     assert_eq!(save.asked(), 1, "Save As shows its dialog now");
     assert_eq!(file_dialog(&w), json!("save"));
-    assert!(!enabled(&w, "backstage.Open") && !enabled(&w, "backstage.Export"), "Open and Export wait for it");
+    assert!(!enabled(&w, "open.place.Browse") && !enabled(&w, "backstage.Export"), "Open and Export wait for it");
     save.let_through();
     w.rest();
     assert!(file_dialog(&w).is_null());
@@ -183,12 +184,12 @@ fn while_the_open_dialog_is_up_save_as_and_export_are_refused() {
 fn each_dialog_names_itself_and_holds_the_others_off() {
     let (mut w, gates) = window_with_dialogs();
     let [open, save, export, picture, stencil] = &gates;
-    // Export, from the File view.
-    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    // Export, from the File view (its Open page, whose Browse is the Open dialog).
+    run_command(&mut w, "window.backstage", json!({"page": "Open"}));
     press_row(&mut w, "backstage.Export");
     export.shown(&mut w);
     assert_eq!((file_dialog(&w), export.asked()), (json!("export"), 1));
-    assert!(!enabled(&w, "backstage.Open") && !enabled(&w, "backstage.Save As"));
+    assert!(!enabled(&w, "open.place.Browse") && !enabled(&w, "backstage.Save As"));
     export.let_through();
     w.rest();
     // Insert a picture, asked for by the window's own command, as the Pictures button asks.
@@ -197,9 +198,9 @@ fn each_dialog_names_itself_and_holds_the_others_off() {
     picture.shown(&mut w);
     assert_eq!((file_dialog(&w), picture.asked()), (json!("picture"), 1));
     assert!(w.state_mut().execute("shapes.openStencil", &json!({})).is_err(), "no stencil chooser over the picture chooser");
-    w.state_mut().execute("window.backstage", &json!({"page": "Home"})).unwrap();
+    w.state_mut().execute("window.backstage", &json!({"page": "Open"})).unwrap();
     w.rest_holding();
-    assert!(!enabled(&w, "backstage.Open") && !enabled(&w, "backstage.Save As") && !enabled(&w, "backstage.Export"));
+    assert!(!enabled(&w, "open.place.Browse") && !enabled(&w, "backstage.Save As") && !enabled(&w, "backstage.Export"));
     picture.let_through();
     w.rest();
     // A stencil chooser.
@@ -246,7 +247,7 @@ impl FileHost for HoldingPage {
         rx
     }
 
-    fn dropped(&self) -> Vec<PathBuf> {
+    fn dropped(&self) -> Vec<diacraft_ui_egui::DroppedFile> {
         Vec::new()
     }
 

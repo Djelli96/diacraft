@@ -1,14 +1,24 @@
-//! UML Component and Deployment (`uml-component`, GUID series 14): a stub that batch C fills.
-//!
-//! The stencil is registered in the catalogue with no masters, so it is **not shipped**: no listing, search, `stencil.open`, More Shapes menu or `template.list` answer reaches it
-//! until it has masters (`StencilSpec::shipped`). The task fills `MASTERS`, in the order the Shapes window lists them, with ids `uml-component.<name>` and the identity
-//! `(SERIES, ordinal)` (a `const SERIES: u8 = 14;` of its own), and the search words of its masters in `keywords`. It touches no other family's file.
+//! UML Component (`uml-component`, GUID series 14; retitled from UML Component and Deployment): the eleven masters of the reference stencil: the component, its two interfaces, the package and the note, the lines and Composite, filled by. The descriptors, facts and figures are the family's
+//! (`family_software_notation`); this module holds the stencil's listing in the order the Shapes window shows it.
 
 use super::MasterSpec;
+use super::family_software_notation::masters;
 
-pub(super) static MASTERS: [MasterSpec; 0] = [];
+pub(super) static MASTERS: [MasterSpec; 11] = [
+    masters::UML_COMPONENT_COMPONENT,
+    masters::UML_COMPONENT_PROVIDED_INTERFACE,
+    masters::UML_COMPONENT_REQUIRED_INTERFACE,
+    masters::UML_COMPONENT_PACKAGE,
+    masters::UML_COMPONENT_NOTE,
+    masters::UML_COMPONENT_ASSOCIATION,
+    masters::UML_COMPONENT_DIRECTED_ASSOCIATION,
+    masters::UML_COMPONENT_AGGREGATION,
+    masters::UML_COMPONENT_COMPOSITION,
+    masters::UML_COMPONENT_DEPENDENCY,
+    masters::UML_COMPONENT_COMPOSITE,
+];
 
-/// The search words of the master with this id, space separated, or `""`.
+/// The search words of the master with this id, space separated, or `""`: the family's words are read first (`family_software_notation::tables::words`).
 pub(super) fn keywords(_master_id: &str) -> &'static str {
     ""
 }

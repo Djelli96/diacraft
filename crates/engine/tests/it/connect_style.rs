@@ -37,8 +37,8 @@ fn near_point(a: P, b: P) -> bool {
 /// Box A at (3, 4) and box B at (9, 6), joined from A's right point to B's left point: a Z of three legs.
 pub(crate) fn z_pair() -> (diacraft_engine::Session, u32, u32, u32) {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     (s, a, b, c)
 }
@@ -158,8 +158,8 @@ fn curved_lines_are_a_spline_from_the_begin_to_the_end_that_leaves_and_arrives_a
 #[test]
 fn a_curve_of_a_route_with_a_detour_is_still_a_clamped_curve_through_its_ends() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     // A's right point to B's right point: a hook round B, five legs.
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 3}})));
     run(&mut s, "connector.style", json!({"style": "curved", "ids": [c]}));

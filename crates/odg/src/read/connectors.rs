@@ -53,6 +53,37 @@ pub(crate) fn glue_row_beside(id: u32, flipped: bool) -> u32 {
     }
 }
 
+/// A row mirrored across its shape's frame along each axis of `across` (x, y): of the four standard rows, 1 and 3 change places across x and 0 and 2 across y. Any other row stays.
+pub(crate) fn mirrored_row(row: u32, (x, y): (bool, bool)) -> u32 {
+    match row {
+        1 if x => 3,
+        3 if x => 1,
+        0 if y => 2,
+        2 if y => 0,
+        n => n,
+    }
+}
+
+/// **How the standard glue points of a shape whose element says no flips of its own are named** (under the bullet on flips, item 6): by the place the
+/// point has. `beside` is [`glue_row_beside`]'s flag for the element as it is written, and `across` the flips of the model's rows against the element's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Placed {
+    pub beside: bool,
+    pub across: (bool, bool),
+}
+
+impl Placed {
+    /// The glue id of the standard row `row`.
+    pub(crate) fn id(self, row: u32) -> u32 {
+        glue_row_beside(mirrored_row(row, self.across), self.beside)
+    }
+
+    /// The row the glue id `id` of a standard point names: [`Placed::id`]'s inverse.
+    pub(crate) fn row(self, id: u32) -> u32 {
+        mirrored_row(glue_row_beside(id, self.beside), self.across)
+    }
+}
+
 /// The formula both cells of an end glued to row `row` of shape `target` hold (what `connector.add` writes).
 pub(crate) fn glue_formula(target: u32, row: u32) -> String {
     let n = u64::from(row) + 1;
@@ -83,6 +114,11 @@ pub(crate) struct Ids<'t> {
     /// The shapes whose rows start at 0 with their first listed glue point (`diacraft:glue="own"`): glue id 4 + *r* is row *r*, and a standard point is
     /// no row of theirs.
     pub own: HashSet<u32>,
+    /// The groups whose entry in DiaCraft's document file says which standard glue id each of their first four rows is on (item 5): an end that names id *i* of
+    /// such a group is glued to the row that holds *i*.
+    pub sides: HashMap<u32, [u32; 4]>,
+    /// The shapes whose elements say no flips of their own and whose standard points are named by place ([`Placed`]).
+    pub placed: HashMap<u32, Placed>,
 }
 
 /// The row a glue id names on a shape whose rows start at 0 with its first listed point (`diacraft:glue="own"`): id 4 + *r* is row *r*; a standard
@@ -122,7 +158,14 @@ pub(crate) fn end_of(r: &mut Reader, attrs: &mut Attrs<'_>, which: Which, ids: &
                 None
             }
         },
-        Some(n) if (n as usize) < MOST_ID => Some(glue_row_beside(n, ids.flipped.contains(&target))),
+        // A group whose rows are on the four sides in an order of their own: the id is the side, and its row is the one on that side.
+        Some(n) if n < 4 && ids.sides.contains_key(&target) => {
+            ids.sides.get(&target).and_then(|sides| sides.iter().position(|id| *id == n)).and_then(|row| u32::try_from(row).ok())
+        }
+        Some(n) if (n as usize) < MOST_ID => Some(match ids.placed.get(&target) {
+            Some(placed) if n < 4 => placed.row(n),
+            _ => glue_row_beside(n, ids.flipped.contains(&target)),
+        }),
         Some(_) => {
             r.warn("glue_point_id", || {
                 "a connector names a glue point past the rows a shape can hold; that end is glued to the whole shape".to_owned()
@@ -165,6 +208,7 @@ pub(crate) fn connect(from: u32, which: Which, glue: Glue) -> Connect {
         to_part: Some(to_part),
         raw: RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     }
 }
 

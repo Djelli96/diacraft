@@ -226,7 +226,7 @@ mod tests {
         let imported = Imported::from_json(&result("flow.drawio", notes, 40)["imported"]).unwrap();
         assert_eq!(said, words(&imported));
         assert_eq!(said.len(), 4, "the first, two classes and the routing: {said:?}");
-        assert_eq!(said[0], "flow.drawio was opened as a new drawing. Saving it writes a DiaCraft file; flow.drawio is not changed.");
+        assert_eq!(said[0], "flow.drawio was opened as a new drawing. Save asks before it replaces flow.drawio.");
         assert!(said[1].starts_with("12 shapes from shape libraries DiaCraft does not have are shown as rectangles"), "{}", said[1]);
         assert!(said[3].starts_with("40 right-angle connectors were routed by DiaCraft"), "{}", said[3]);
         // The status bar's list is the sentences after the first, and its count is theirs.

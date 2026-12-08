@@ -831,8 +831,10 @@ fn a_wide_fixed_grid_keeps_its_spacing_at_every_zoom() {
 // ----------------------------------------------------------------------------------------------------------------------- through the commands
 
 fn session(steps: &[(&str, Value)]) -> Session {
-    let mut s = Session::new();
-    s.execute("file.new", &json!({})).unwrap();
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    // The run's fixtures were made by DiaCraft 0.2.4, whose new page held `DrawingScale` in decimal inches; a new drawing is in fractional inches
+    // so the fixture says so, as its file did.
+    s.execute("page.units", &json!({"units": "IN"})).unwrap_or_else(|e| panic!("page.units: {e}"));
     for (id, params) in steps {
         s.execute(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
     }
@@ -850,7 +852,7 @@ fn page_look(s: &Session, percent: f64, scaling: f64) -> (f64, u32, f64) {
 /// The fixtures made by the commands a person would use, read back from the page: the snap's grid is the same as the tables'.
 #[test]
 fn the_fixtures_made_by_the_commands_read_as_the_tables_say() {
-    // A: a new drawing (Letter, inches, 1:1, no grid cells of its own).
+    // A: a Letter page in decimal inches at 1:1, with no grid cells of its own (the run's new drawing; a new drawing is in fractional inches).
     let a = session(&[]);
     assert!(same(page_look(&a, 100.0, 1.25).0, 0.1) && same(page_look(&a, 100.0, 1.0).0, 0.2));
     // B: A4 at 1 mm to 1 mm.

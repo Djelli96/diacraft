@@ -4,7 +4,7 @@
 //! **The same content, by the rulings** (for a VSDX drawing through an `.odg`, for an `.odg`): a unit is a way a file states a length, so two cells that read as one number are
 //! one value; a formula is written in a form the format holds (`Width*1` for `Width`), and two forms that differ only in blanks, case and a multiplication by one are one formula; a cell a
 //! style sheet or a master gives the shape is the same value as the shape holding it. These are told once as a group, `as_values`, and never as a loss. **A formula that does not come
-//! back is a loss, even when its value does**, and is counted.
+//! back is a loss, even when its value does**, and is counted; the comparison makes one exception, for a colour of fixed numbers in an `.odg` (`compare`).
 
 use diacraft_doc::{Cell, CellClass, Document, Family, FormulaSlot, ValueKind, cell_info};
 

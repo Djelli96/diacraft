@@ -195,7 +195,11 @@ impl DiacraftApp {
         // The roots (`--automation-read-root`, `--automation-write-root`) are in force for this request and for the threads it starts, and for nothing else the window does:
         // what the person does in the window (its dialogs, a file named on the command line, a drop) is not a request, and is not kept to them.
         let roots = self.automation_roots.clone();
-        let result = match guard::catch_panic(|| file_access::confine(roots.as_ref(), || self.handle(ctx, &request))) {
+        // What the request runs is a program's: it asks nothing of the person's system clipboard.
+        self.in_control_request = true;
+        let handled = guard::catch_panic(|| file_access::confine(roots.as_ref(), || self.handle(ctx, &request)));
+        self.in_control_request = false;
+        let result = match handled {
             Ok(Outcome::Reply(result)) => result,
             // The window kept the sender and will answer.
             Ok(Outcome::Deferred) => return,
@@ -253,6 +257,7 @@ impl DiacraftApp {
         // A template that is a file is read on a thread too, as a file to open is: a built-in template (an id) is small and made at once, and a word that is
         // neither an id nor written as a path (a typo) is answered at once, by the engine, as the refusal it is (`template::is_path` is the engine's own rule).
         if command == "file.new"
+            && command_params.get("wizard").is_none()
             && let Some(key) = command_params.get("template").and_then(Value::as_str)
             && diacraft_engine::template::find(key).is_none()
             && diacraft_engine::template::is_path(key)

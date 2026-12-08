@@ -1,0 +1,10054 @@
+//! Generated from the clean per-master specs under `/` (sizes, points, text, data, menus, `User` rows, layers, locks, style and handles) by the task's generator;
+//! the drawings are hand-written in the figure modules. Change a value here only with its spec.
+
+use super::controls::{Axis, Handle};
+use super::draw::{at, text};
+use super::{Extra, arrow_figures, groups, idef0_figures, looks, misc_figures, sdl_figures, step_figures};
+use crate::draw::actions::{Behaviour, Dialog, Literal, Local};
+use crate::stencil::meta::{ActionRow, Catalog, Points, Sizes, UserRow, UserValue, mm};
+use crate::stencil::{CharRow, Dress, FieldDef, FieldKind, Flag, MasterSpec, More, Outline, Point, TextSpec, names};
+
+static DATA_FLOWCHART_MISC_ROUNDED_PROCESS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_ROUNDED_PROCESS: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_ROUNDED_PROCESS: [UserRow; 1] = [UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_ROUNDED_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_ROUNDED_PROCESS,
+    actions: &ACTIONS_FLOWCHART_MISC_ROUNDED_PROCESS,
+    user: &USER_FLOWCHART_MISC_ROUNDED_PROCESS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_ROUNDED_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_ROUNDED_PROCESS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_ROUNDED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_ROUNDED_PROCESS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_ROUNDED_PROCESS: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_PROCESS_CIRCLE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_PROCESS_CIRCLE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_PROCESS_CIRCLE: [UserRow; 1] = [UserRow { name: "Untagged", value: UserValue::Formula("FALSE") }];
+pub(super) static CATALOG_FLOWCHART_MISC_PROCESS_CIRCLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_FLOWCHART_MISC_PROCESS_CIRCLE,
+    actions: &ACTIONS_FLOWCHART_MISC_PROCESS_CIRCLE,
+    user: &USER_FLOWCHART_MISC_PROCESS_CIRCLE,
+    layers: &["Flowchart"],
+    points: Points::Observed(8),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_PROCESS_CIRCLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_PROCESS_CIRCLE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_PROCESS_CIRCLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_PROCESS_CIRCLE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_PROCESS_CIRCLE: [Point; 8] = [
+    at(0.146, 0.854, -1.0, 0.0),
+    at(0.146, 0.146, -1.0, 0.0),
+    at(0.854, 0.854, 1.0, 0.0),
+    at(0.854, 0.146, 0.0, -1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static DATA_FLOWCHART_MISC_DIVIDED_PROCESS_2: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DIVIDED_PROCESS_2: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_DIVIDED_PROCESS_2: [UserRow; 2] =
+    [UserRow { name: "AntiScale", value: UserValue::Formula("1") }, UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_DIVIDED_PROCESS_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+    actions: &ACTIONS_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+    user: &USER_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DIVIDED_PROCESS_2: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DIVIDED_PROCESS_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DIVIDED_PROCESS_2), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DIVIDED_PROCESS_2: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_TAGGED_PROCESS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_TAGGED_PROCESS: [ActionRow; 2] = [
+    ActionRow::new("Row_1", "Untagged").does(Behaviour::Toggle { cell: Local::User("Untagged") }),
+    ActionRow::new("Row_2", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_FLOWCHART_MISC_TAGGED_PROCESS: [UserRow; 2] =
+    [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }, UserRow { name: "Untagged", value: UserValue::Formula("FALSE") }];
+pub(super) static CATALOG_FLOWCHART_MISC_TAGGED_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_TAGGED_PROCESS,
+    actions: &ACTIONS_FLOWCHART_MISC_TAGGED_PROCESS,
+    user: &USER_FLOWCHART_MISC_TAGGED_PROCESS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_TAGGED_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_TAGGED_PROCESS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_TAGGED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TAGGED_PROCESS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_TAGGED_PROCESS: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_LINED_SHADED_PROCESS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_LINED_SHADED_PROCESS: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "Line Only").checked().does(Behaviour::Choose { cell: Local::User("Shading"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "Gray Shading").does(Behaviour::Choose { cell: Local::User("Shading"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Black Shading").does(Behaviour::Choose { cell: Local::User("Shading"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_FLOWCHART_MISC_LINED_SHADED_PROCESS: [UserRow; 1] = [UserRow { name: "Shading", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_LINED_SHADED_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+    actions: &ACTIONS_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+    user: &USER_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_LINED_SHADED_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_LINED_SHADED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_LINED_SHADED_PROCESS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_LINED_SHADED_PROCESS: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_BORDERED_RECTANGLE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_BORDERED_RECTANGLE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_BORDERED_RECTANGLE: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_BORDERED_RECTANGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_BORDERED_RECTANGLE,
+    actions: &ACTIONS_FLOWCHART_MISC_BORDERED_RECTANGLE,
+    user: &USER_FLOWCHART_MISC_BORDERED_RECTANGLE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_BORDERED_RECTANGLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_BORDERED_RECTANGLE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_BORDERED_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_BORDERED_RECTANGLE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_BORDERED_RECTANGLE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_FRAMED_RECTANGLE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_FRAMED_RECTANGLE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_FRAMED_RECTANGLE: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_FRAMED_RECTANGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_FRAMED_RECTANGLE,
+    actions: &ACTIONS_FLOWCHART_MISC_FRAMED_RECTANGLE,
+    user: &USER_FLOWCHART_MISC_FRAMED_RECTANGLE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_FRAMED_RECTANGLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_FRAMED_RECTANGLE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_FRAMED_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FRAMED_RECTANGLE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_FRAMED_RECTANGLE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_OPEN_RECTANGLE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_OPEN_RECTANGLE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_OPEN_RECTANGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_OPEN_RECTANGLE,
+    actions: &ACTIONS_FLOWCHART_MISC_OPEN_RECTANGLE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_OPEN_RECTANGLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_OPEN_RECTANGLE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_OPEN_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OPEN_RECTANGLE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_OPEN_RECTANGLE: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_CREATE_REQUEST: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_CREATE_REQUEST: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_CREATE_REQUEST: [UserRow; 2] =
+    [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }, UserRow { name: "VarType", value: UserValue::Formula("0") }];
+pub(super) static CATALOG_FLOWCHART_MISC_CREATE_REQUEST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_CREATE_REQUEST,
+    actions: &ACTIONS_FLOWCHART_MISC_CREATE_REQUEST,
+    user: &USER_FLOWCHART_MISC_CREATE_REQUEST,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_CREATE_REQUEST: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_CREATE_REQUEST,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_CREATE_REQUEST: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CREATE_REQUEST), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_CREATE_REQUEST: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_VARIABLE_START: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_VARIABLE_START: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_FLOWCHART_MISC_VARIABLE_START: [UserRow; 2] =
+    [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }, UserRow { name: "VarType", value: UserValue::Formula("3") }];
+pub(super) static CATALOG_FLOWCHART_MISC_VARIABLE_START: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_VARIABLE_START,
+    actions: &ACTIONS_FLOWCHART_MISC_VARIABLE_START,
+    user: &USER_FLOWCHART_MISC_VARIABLE_START,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_VARIABLE_START: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_VARIABLE_START,
+    locks: &[
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_VARIABLE_START: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VARIABLE_START), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_VARIABLE_START: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_VARIABLE_PROCEDURE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_VARIABLE_PROCEDURE: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_FLOWCHART_MISC_VARIABLE_PROCEDURE: [UserRow; 2] =
+    [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }, UserRow { name: "VarType", value: UserValue::Formula("3") }];
+pub(super) static CATALOG_FLOWCHART_MISC_VARIABLE_PROCEDURE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+    actions: &ACTIONS_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+    user: &USER_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_VARIABLE_PROCEDURE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_VARIABLE_PROCEDURE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VARIABLE_PROCEDURE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_VARIABLE_PROCEDURE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_OUTPUT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_OUTPUT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_OUTPUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_OUTPUT,
+    actions: &ACTIONS_FLOWCHART_MISC_OUTPUT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_OUTPUT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_OUTPUT,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_OUTPUT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OUTPUT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_OUTPUT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_TAGGED_DOCUMENT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_TAGGED_DOCUMENT: [ActionRow; 2] = [
+    ActionRow::new("Row_1", "Untagged").does(Behaviour::Toggle { cell: Local::User("Untagged") }),
+    ActionRow::new("Row_2", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_FLOWCHART_MISC_TAGGED_DOCUMENT: [UserRow; 2] =
+    [UserRow { name: "Scale", value: UserValue::Formula("1") }, UserRow { name: "Untagged", value: UserValue::Formula("FALSE") }];
+pub(super) static CATALOG_FLOWCHART_MISC_TAGGED_DOCUMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_TAGGED_DOCUMENT,
+    actions: &ACTIONS_FLOWCHART_MISC_TAGGED_DOCUMENT,
+    user: &USER_FLOWCHART_MISC_TAGGED_DOCUMENT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_TAGGED_DOCUMENT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_TAGGED_DOCUMENT,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_TAGGED_DOCUMENT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TAGGED_DOCUMENT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_TAGGED_DOCUMENT: [Point; 4] =
+    [at(0.5, 0.125, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_LINED_DOCUMENT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_LINED_DOCUMENT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_LINED_DOCUMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_LINED_DOCUMENT,
+    actions: &ACTIONS_FLOWCHART_MISC_LINED_DOCUMENT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_LINED_DOCUMENT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_LINED_DOCUMENT,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_LINED_DOCUMENT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_LINED_DOCUMENT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_LINED_DOCUMENT: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.104, 0.0, -1.0)];
+static DATA_FLOWCHART_MISC_DUPLICATING: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DUPLICATING: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_DUPLICATING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DUPLICATING,
+    actions: &ACTIONS_FLOWCHART_MISC_DUPLICATING,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DUPLICATING: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DUPLICATING,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DUPLICATING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DUPLICATING), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DUPLICATING: [Point; 4] =
+    [at(0.5, 0.174, 0.0, -1.0), at(0.5, 0.832, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_DATA_STORE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DATA_STORE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_DATA_STORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 15.0)) },
+    data: &DATA_FLOWCHART_MISC_DATA_STORE,
+    actions: &ACTIONS_FLOWCHART_MISC_DATA_STORE,
+    layers: &["Flowchart"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DATA_STORE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DATA_STORE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DATA_STORE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATA_STORE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DATA_STORE: [Point; 2] = [at(0.167, 0.5, -1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_DATA_STORE_3: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DATA_STORE_3: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_DATA_STORE_3: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_DATA_STORE_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DATA_STORE_3,
+    actions: &ACTIONS_FLOWCHART_MISC_DATA_STORE_3,
+    user: &USER_FLOWCHART_MISC_DATA_STORE_3,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DATA_STORE_3: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DATA_STORE_3,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DATA_STORE_3: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATA_STORE_3), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DATA_STORE_3: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_DATABASE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DATABASE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_DATABASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DATABASE,
+    actions: &ACTIONS_FLOWCHART_MISC_DATABASE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DATABASE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DATABASE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DATABASE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATABASE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DATABASE: [Point; 4] =
+    [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_DRUM_STORAGE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DRUM_STORAGE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_DRUM_STORAGE: [UserRow; 2] =
+    [UserRow { name: "Scale", value: UserValue::Formula("1") }, UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_DRUM_STORAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DRUM_STORAGE,
+    actions: &ACTIONS_FLOWCHART_MISC_DRUM_STORAGE,
+    user: &USER_FLOWCHART_MISC_DRUM_STORAGE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DRUM_STORAGE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DRUM_STORAGE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DRUM_STORAGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DRUM_STORAGE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DRUM_STORAGE: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_OFF_LINE_STORAGE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_OFF_LINE_STORAGE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_OFF_LINE_STORAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_OFF_LINE_STORAGE,
+    actions: &ACTIONS_FLOWCHART_MISC_OFF_LINE_STORAGE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_OFF_LINE_STORAGE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_OFF_LINE_STORAGE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_OFF_LINE_STORAGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OFF_LINE_STORAGE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_OFF_LINE_STORAGE: [Point; 4] =
+    [at(0.5, 1.0, 0.0, 1.0), at(0.25, 0.5, -1.0, 0.0), at(0.75, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0)];
+static DATA_FLOWCHART_MISC_DECK_OF_CARDS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DECK_OF_CARDS: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_DECK_OF_CARDS: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_DECK_OF_CARDS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 15.0)) },
+    data: &DATA_FLOWCHART_MISC_DECK_OF_CARDS,
+    actions: &ACTIONS_FLOWCHART_MISC_DECK_OF_CARDS,
+    user: &USER_FLOWCHART_MISC_DECK_OF_CARDS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DECK_OF_CARDS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DECK_OF_CARDS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DECK_OF_CARDS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DECK_OF_CARDS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DECK_OF_CARDS: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_FILE_OF_CARDS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_FILE_OF_CARDS: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_FILE_OF_CARDS: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_FILE_OF_CARDS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 15.0)) },
+    data: &DATA_FLOWCHART_MISC_FILE_OF_CARDS,
+    actions: &ACTIONS_FLOWCHART_MISC_FILE_OF_CARDS,
+    user: &USER_FLOWCHART_MISC_FILE_OF_CARDS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_FILE_OF_CARDS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_FILE_OF_CARDS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_FILE_OF_CARDS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FILE_OF_CARDS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_FILE_OF_CARDS: [Point; 4] =
+    [at(0.923, 0.429, 1.0, 0.0), at(0.0, 0.429, -1.0, 0.0), at(0.538, 0.0, 0.0, -1.0), at(0.538, 0.857, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_TRANSMITTAL_TAPE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_TRANSMITTAL_TAPE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_TRANSMITTAL_TAPE: [UserRow; 2] =
+    [UserRow { name: "Scale", value: UserValue::Formula("1") }, UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_TRANSMITTAL_TAPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+    actions: &ACTIONS_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+    user: &USER_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_TRANSMITTAL_TAPE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_TRANSMITTAL_TAPE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TRANSMITTAL_TAPE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_TRANSMITTAL_TAPE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_MICROFORM: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MICROFORM: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_MICROFORM: [UserRow; 1] = [UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_MICROFORM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MICROFORM,
+    actions: &ACTIONS_FLOWCHART_MISC_MICROFORM,
+    user: &USER_FLOWCHART_MISC_MICROFORM,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MICROFORM: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MICROFORM,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MICROFORM: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MICROFORM: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.925, 0.0, 1.0), at(0.5, 0.075, 0.0, -1.0)];
+static DATA_FLOWCHART_MISC_MICROFORM_RECORDING: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MICROFORM_RECORDING: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_MICROFORM_RECORDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MICROFORM_RECORDING,
+    actions: &ACTIONS_FLOWCHART_MISC_MICROFORM_RECORDING,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MICROFORM_RECORDING: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MICROFORM_RECORDING,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MICROFORM_RECORDING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM_RECORDING), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MICROFORM_RECORDING: [Point; 4] =
+    [at(0.5, 0.141, 0.0, -1.0), at(0.5, 0.859, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_MICROFORM_PROCESSING: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MICROFORM_PROCESSING: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_MICROFORM_PROCESSING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MICROFORM_PROCESSING,
+    actions: &ACTIONS_FLOWCHART_MISC_MICROFORM_PROCESSING,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MICROFORM_PROCESSING: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MICROFORM_PROCESSING,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MICROFORM_PROCESSING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM_PROCESSING), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MICROFORM_PROCESSING: [Point; 4] =
+    [at(0.5, 0.25, 0.0, -1.0), at(0.5, 0.75, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_EXTERNAL_ENTITY_1: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_EXTERNAL_ENTITY_1: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_EXTERNAL_ENTITY_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_EXTERNAL_ENTITY_1,
+    actions: &ACTIONS_FLOWCHART_MISC_EXTERNAL_ENTITY_1,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_1: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_EXTERNAL_ENTITY_1,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_EXTERNAL_ENTITY_1: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_1), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_EXTERNAL_ENTITY_1: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+pub(super) static CATALOG_FLOWCHART_MISC_EXTERNAL_ENTITY_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    layers: &["Flowchart"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_2: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_EXTERNAL_ENTITY_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_2), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_EXTERNAL_ENTITY_2: [Point; 0] = [];
+static DATA_FLOWCHART_MISC_COLLATE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_COLLATE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_COLLATE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_COLLATE,
+    actions: &ACTIONS_FLOWCHART_MISC_COLLATE,
+    layers: &["Flowchart"],
+    points: Points::Observed(3),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_COLLATE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_COLLATE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_COLLATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_COLLATE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_COLLATE: [Point; 3] = [at(0.5, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_EXTRACT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_EXTRACT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_EXTRACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_EXTRACT,
+    actions: &ACTIONS_FLOWCHART_MISC_EXTRACT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_EXTRACT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_EXTRACT,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_EXTRACT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTRACT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_EXTRACT: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.75, 0.5, 1.0, 0.0), at(0.25, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_MERGE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MERGE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_MERGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MERGE,
+    actions: &ACTIONS_FLOWCHART_MISC_MERGE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MERGE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MERGE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MERGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MERGE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MERGE: [Point; 4] = [at(0.5, 1.0, 0.0, 1.0), at(0.25, 0.5, -1.0, 0.0), at(0.75, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0)];
+static DATA_FLOWCHART_MISC_SORT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_SORT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_SORT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_FLOWCHART_MISC_SORT,
+    actions: &ACTIONS_FLOWCHART_MISC_SORT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_SORT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_SORT,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_SORT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SORT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_SORT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_SORT_2: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_SORT_2: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_SORT_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_SORT_2,
+    actions: &ACTIONS_FLOWCHART_MISC_SORT_2,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_SORT_2: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_SORT_2,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_SORT_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SORT_2), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_SORT_2: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_DELAY: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_DELAY: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_DELAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_DELAY,
+    actions: &ACTIONS_FLOWCHART_MISC_DELAY,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_DELAY: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_DELAY,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_DELAY: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DELAY), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_DELAY: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_FEEDBACK: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_FEEDBACK: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_FEEDBACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 6.0)) },
+    data: &DATA_FLOWCHART_MISC_FEEDBACK,
+    actions: &ACTIONS_FLOWCHART_MISC_FEEDBACK,
+    layers: &["Flowchart"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_FEEDBACK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_FEEDBACK,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_FEEDBACK: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FEEDBACK), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_FEEDBACK: [Point; 2] = [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_CHECK: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_CHECK: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_CHECK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
+    data: &DATA_FLOWCHART_MISC_CHECK,
+    actions: &ACTIONS_FLOWCHART_MISC_CHECK,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_CHECK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_CHECK,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_CHECK: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CHECK), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_CHECK: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_CHECK_2: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_CHECK_2: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_CHECK_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
+    data: &DATA_FLOWCHART_MISC_CHECK_2,
+    actions: &ACTIONS_FLOWCHART_MISC_CHECK_2,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_CHECK_2: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_CHECK_2,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_CHECK_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CHECK_2), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_CHECK_2: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_SUMMING_JUNCTION: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_SUMMING_JUNCTION: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_SUMMING_JUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_SUMMING_JUNCTION,
+    actions: &ACTIONS_FLOWCHART_MISC_SUMMING_JUNCTION,
+    layers: &["Flowchart"],
+    points: Points::Observed(8),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_SUMMING_JUNCTION: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_SUMMING_JUNCTION,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_SUMMING_JUNCTION: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SUMMING_JUNCTION), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_SUMMING_JUNCTION: [Point; 8] = [
+    at(0.146, 0.854, -1.0, 0.0),
+    at(0.854, 0.146, 0.0, -1.0),
+    at(0.146, 0.146, -1.0, 0.0),
+    at(0.854, 0.854, 1.0, 0.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static DATA_FLOWCHART_MISC_OR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_OR: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_OR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_OR,
+    actions: &ACTIONS_FLOWCHART_MISC_OR,
+    layers: &["Flowchart"],
+    points: Points::Observed(8),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_OR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_OR,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_OR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OR), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_OR: [Point; 8] = [
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static DATA_FLOWCHART_MISC_AND_GATE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_AND_GATE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_AND_GATE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(16.0, 12.0)) },
+    data: &DATA_FLOWCHART_MISC_AND_GATE,
+    actions: &ACTIONS_FLOWCHART_MISC_AND_GATE,
+    layers: &["Flowchart"],
+    points: Points::Observed(5),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_AND_GATE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_AND_GATE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_AND_GATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_AND_GATE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_AND_GATE: [Point; 5] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.25, -1.0, 0.0), at(0.0, 0.75, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_OR_GATE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_OR_GATE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_OR_GATE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(16.0, 12.0)) },
+    data: &DATA_FLOWCHART_MISC_OR_GATE,
+    actions: &ACTIONS_FLOWCHART_MISC_OR_GATE,
+    layers: &["Flowchart"],
+    points: Points::Observed(5),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_OR_GATE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_OR_GATE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_OR_GATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OR_GATE), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_OR_GATE: [Point; 5] =
+    [at(0.438, 0.0, 0.0, -1.0), at(0.438, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.062, 0.25, -1.0, 0.0), at(0.062, 0.75, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_XOR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_XOR: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_XOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 12.0)) },
+    data: &DATA_FLOWCHART_MISC_XOR,
+    actions: &ACTIONS_FLOWCHART_MISC_XOR,
+    layers: &["Flowchart"],
+    points: Points::Observed(5),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_XOR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_XOR,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_XOR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_XOR), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_XOR: [Point; 5] =
+    [at(0.52, 0.0, 0.0, -1.0), at(0.52, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.053, 0.25, -1.0, 0.0), at(0.053, 0.75, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_VERTICAL_XOR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_VERTICAL_XOR: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_VERTICAL_XOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.0, 17.0)) },
+    data: &DATA_FLOWCHART_MISC_VERTICAL_XOR,
+    actions: &ACTIONS_FLOWCHART_MISC_VERTICAL_XOR,
+    layers: &["Flowchart"],
+    points: Points::Observed(5),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_VERTICAL_XOR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_VERTICAL_XOR,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_VERTICAL_XOR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VERTICAL_XOR), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_VERTICAL_XOR: [Point; 5] =
+    [at(0.75, 0.0, 0.0, -1.0), at(0.24, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_VERTICAL_P_AND: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_VERTICAL_P_AND: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_VERTICAL_P_AND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.0, 17.0)) },
+    data: &DATA_FLOWCHART_MISC_VERTICAL_P_AND,
+    actions: &ACTIONS_FLOWCHART_MISC_VERTICAL_P_AND,
+    layers: &["Flowchart"],
+    points: Points::Observed(5),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_VERTICAL_P_AND: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_VERTICAL_P_AND,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_VERTICAL_P_AND: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VERTICAL_P_AND), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_VERTICAL_P_AND: [Point; 5] =
+    [at(0.667, 0.088, 0.0, -1.0), at(0.333, 0.088, 0.0, -1.0), at(1.0, 0.412, 1.0, 0.0), at(0.0, 0.412, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_FLOWCHART_MISC_MESSAGE_FROM_USER: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MESSAGE_FROM_USER: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_MESSAGE_FROM_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MESSAGE_FROM_USER,
+    actions: &ACTIONS_FLOWCHART_MISC_MESSAGE_FROM_USER,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MESSAGE_FROM_USER: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MESSAGE_FROM_USER,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MESSAGE_FROM_USER: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MESSAGE_FROM_USER), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MESSAGE_FROM_USER: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.9, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_MESSAGE_TO_USER: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_MESSAGE_TO_USER: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_MESSAGE_TO_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_MESSAGE_TO_USER,
+    actions: &ACTIONS_FLOWCHART_MISC_MESSAGE_TO_USER,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_MESSAGE_TO_USER: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_MESSAGE_TO_USER,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_MESSAGE_TO_USER: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MESSAGE_TO_USER), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_MESSAGE_TO_USER: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+    actions: &ACTIONS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+    user: &USER_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: More =
+    More { dress: Some(&DRESS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.9, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL,
+    actions: &ACTIONS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: More =
+    More { dress: Some(&DRESS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_FLOWCHART_MISC_REFINEMENT: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_REFINEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
+    user: &USER_FLOWCHART_MISC_REFINEMENT,
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_REFINEMENT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    fill_pattern: Some(0),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_REFINEMENT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_REFINEMENT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_REFINEMENT: [Point; 0] = [];
+static USER_FLOWCHART_MISC_BRANCH_RETURN: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_BRANCH_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
+    user: &USER_FLOWCHART_MISC_BRANCH_RETURN,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_BRANCH_RETURN: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_BRANCH_RETURN: More = More { dress: Some(&DRESS_FLOWCHART_MISC_BRANCH_RETURN), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_BRANCH_RETURN: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_FLOWCHART_MISC_BRANCH_NO_RETURN: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_BRANCH_NO_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
+    user: &USER_FLOWCHART_MISC_BRANCH_NO_RETURN,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_BRANCH_NO_RETURN: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_BRANCH_NO_RETURN: More = More { dress: Some(&DRESS_FLOWCHART_MISC_BRANCH_NO_RETURN), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_BRANCH_NO_RETURN: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_FLOWCHART_MISC_INTERRUPT: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_INTERRUPT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
+    user: &USER_FLOWCHART_MISC_INTERRUPT,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_INTERRUPT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_INTERRUPT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_INTERRUPT), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_INTERRUPT: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_FLOWCHART_MISC_EXTERNAL_CONTROL: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_EXTERNAL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
+    user: &USER_FLOWCHART_MISC_EXTERNAL_CONTROL,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_EXTERNAL_CONTROL: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_EXTERNAL_CONTROL: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTERNAL_CONTROL), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_EXTERNAL_CONTROL: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_FLOWCHART_MISC_ELLIPSIS: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_ELLIPSIS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 0.0)) },
+    user: &USER_FLOWCHART_MISC_ELLIPSIS,
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_ELLIPSIS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_ELLIPSIS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_ELLIPSIS), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_ELLIPSIS: [Point; 0] = [];
+static ACTIONS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: [ActionRow; 2] =
+    [ActionRow::new("Row_1", "Change Arrowhead...").does(Behaviour::Open(Dialog::LineEnds)), ActionRow::new("Row_2", "Set As Straight Line")];
+static USER_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    actions: &ACTIONS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR,
+    user: &USER_FLOWCHART_MISC_LINE_CURVE_CONNECTOR,
+    layers: &["Connector"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 3.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR), hidden: false, brings: &[] };
+static POINTS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR: [Point; 1] = [at(0.0, 0.5, -1.0, 0.0)];
+static DATA_IDEF0_ACTIVITY_BOX: [FieldDef; 3] = [
+    FieldDef { row: "Linked", label: "Sub-diagram ID", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ID", label: "Process ID", kind: FieldKind::String, value: "A0", prompt: "" },
+    FieldDef { row: "Name", label: "Process Name", kind: FieldKind::String, value: "Process Name", prompt: "" },
+];
+static ACTIONS_IDEF0_ACTIVITY_BOX: [ActionRow; 2] = [
+    ActionRow::new("Row_1", "Set Process Details...").does(Behaviour::Open(Dialog::ShapeData(&["Linked", "ID", "Name"]))),
+    ActionRow::new("Row_2", "Add Connection Points"),
+];
+static USER_IDEF0_ACTIVITY_BOX: [UserRow; 3] = [
+    UserRow { name: "WHRatio", value: UserValue::Formula("1.3333") },
+    UserRow { name: "CalcTxtHeight", value: UserValue::Formula("0.75") },
+    UserRow { name: "Connections", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_IDEF0_ACTIVITY_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 20.0)) },
+    data: &DATA_IDEF0_ACTIVITY_BOX,
+    actions: &ACTIONS_IDEF0_ACTIVITY_BOX,
+    user: &USER_IDEF0_ACTIVITY_BOX,
+    points: Points::Observed(52),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    on_drop: Some(Dialog::ShapeData(&["Linked", "ID", "Name"])),
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_ACTIVITY_BOX: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_IDEF0_ACTIVITY_BOX,
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockGroup", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("LockTextEdit", 1.0),
+        ("ResizeMode", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_IDEF0_ACTIVITY_BOX: More = More { dress: Some(&DRESS_IDEF0_ACTIVITY_BOX), hidden: false, brings: &[] };
+static POINTS_IDEF0_ACTIVITY_BOX: [Point; 52] = [
+    at(0.0, 0.833, -1.0, 0.0),
+    at(0.0, 0.833, -1.0, 0.0),
+    at(0.0, 0.833, -1.0, 0.0),
+    at(0.0, 0.667, -1.0, 0.0),
+    at(0.0, 0.667, -1.0, 0.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.0, 0.333, -1.0, 0.0),
+    at(0.0, 0.333, -1.0, 0.0),
+    at(0.0, 0.167, -1.0, 0.0),
+    at(0.0, 0.167, -1.0, 0.0),
+    at(1.0, 0.833, 1.0, 0.0),
+    at(1.0, 0.833, 1.0, 0.0),
+    at(1.0, 0.833, 1.0, 0.0),
+    at(1.0, 0.667, 1.0, 0.0),
+    at(1.0, 0.667, 1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.333, 1.0, 0.0),
+    at(1.0, 0.333, 1.0, 0.0),
+    at(1.0, 0.167, 1.0, 0.0),
+    at(1.0, 0.167, 1.0, 0.0),
+    at(0.125, 1.0, 0.0, 1.0),
+    at(0.125, 1.0, 0.0, 1.0),
+    at(0.125, 1.0, 0.0, 1.0),
+    at(0.25, 1.0, 0.0, 1.0),
+    at(0.25, 1.0, 0.0, 1.0),
+    at(0.375, 1.0, 0.0, 1.0),
+    at(0.375, 1.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.625, 1.0, 0.0, 1.0),
+    at(0.625, 1.0, 0.0, 1.0),
+    at(0.75, 1.0, 0.0, 1.0),
+    at(0.75, 1.0, 0.0, 1.0),
+    at(0.875, 1.0, 0.0, 1.0),
+    at(0.875, 1.0, 0.0, 1.0),
+    at(0.125, 0.0, 0.0, -1.0),
+    at(0.125, 0.0, 0.0, -1.0),
+    at(0.125, 0.0, 0.0, -1.0),
+    at(0.25, 0.0, 0.0, -1.0),
+    at(0.25, 0.0, 0.0, -1.0),
+    at(0.375, 0.0, 0.0, -1.0),
+    at(0.375, 0.0, 0.0, -1.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.625, 0.0, 0.0, -1.0),
+    at(0.625, 0.0, 0.0, -1.0),
+    at(0.75, 0.0, 0.0, -1.0),
+    at(0.75, 0.0, 0.0, -1.0),
+    at(0.875, 0.0, 0.0, -1.0),
+    at(0.875, 0.0, 0.0, -1.0),
+];
+static ACTIONS_IDEF0_IDEF0_CONNECTOR: [ActionRow; 2] = [
+    ActionRow::new("Row_1", "Tunnel In").does(Behaviour::Toggle { cell: Local::User("TunnelIn") }),
+    ActionRow::new("Row_2", "Tunnel Out").does(Behaviour::Toggle { cell: Local::User("TunnelOut") }),
+];
+static USER_IDEF0_IDEF0_CONNECTOR: [UserRow; 4] = [
+    UserRow { name: "txtBegXOffset", value: UserValue::Formula("0.1") },
+    UserRow { name: "TunnelIn", value: UserValue::Formula("0") },
+    UserRow { name: "TunnelOut", value: UserValue::Formula("0") },
+    UserRow { name: "OrientLeftRight", value: UserValue::Formula("1") },
+];
+pub(super) static CATALOG_IDEF0_IDEF0_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.06, 0.0)) },
+    actions: &ACTIONS_IDEF0_IDEF0_CONNECTOR,
+    user: &USER_IDEF0_IDEF0_CONNECTOR,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_IDEF0_CONNECTOR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("LockRotate", 1.0),
+        ("QuickStyleType", 3.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_IDEF0_IDEF0_CONNECTOR: More = More { dress: Some(&DRESS_IDEF0_IDEF0_CONNECTOR), hidden: false, brings: &[] };
+static POINTS_IDEF0_IDEF0_CONNECTOR: [Point; 2] = [at(0.25, 0.0, 0.0, -1.0), at(0.75, 1.0, 0.0, 1.0)];
+pub(super) static CATALOG_IDEF0_BOUNDARY_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 0.0)) },
+    layers: &["Connector"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_BOUNDARY_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 3.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_IDEF0_BOUNDARY_ARROW: More = More { dress: Some(&DRESS_IDEF0_BOUNDARY_ARROW), hidden: false, brings: &[] };
+static POINTS_IDEF0_BOUNDARY_ARROW: [Point; 1] = [at(0.0, 0.5, -1.0, 0.0)];
+pub(super) static CATALOG_IDEF0_SOLID_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(60.0, 0.0)) },
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_SOLID_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.72),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_IDEF0_SOLID_ARROW: More = More { dress: Some(&DRESS_IDEF0_SOLID_ARROW), hidden: false, brings: &[] };
+static POINTS_IDEF0_SOLID_ARROW: [Point; 0] = [];
+static ACTIONS_IDEF0_ARROW_LABEL: [ActionRow; 1] =
+    [ActionRow::new("Row_1", "Show Squiggle Extender").does(Behaviour::Toggle { cell: Local::User("Squiggle") })];
+static USER_IDEF0_ARROW_LABEL: [UserRow; 2] = [
+    UserRow { name: "SquiggleWidth", value: UserValue::Formula("1.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Squiggle", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_IDEF0_ARROW_LABEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.03, 4.94)) },
+    actions: &ACTIONS_IDEF0_ARROW_LABEL,
+    user: &USER_IDEF0_ARROW_LABEL,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_ARROW_LABEL: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    text: TextSpec::Plain("Label"),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("LockRotate", 1.0),
+        ("ResizeMode", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_IDEF0_ARROW_LABEL: More = More { dress: Some(&DRESS_IDEF0_ARROW_LABEL), hidden: false, brings: &[] };
+static POINTS_IDEF0_ARROW_LABEL: [Point; 0] = [];
+static DATA_IDEF0_NODE: [FieldDef; 1] = [FieldDef { row: "Number", label: "Node", kind: FieldKind::String, value: "", prompt: "" }];
+static ACTIONS_IDEF0_NODE: [ActionRow; 1] = [ActionRow::new("Row_1", "Set Node Number...").does(Behaviour::Open(Dialog::ShapeData(&["Number"])))];
+pub(super) static CATALOG_IDEF0_NODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    data: &DATA_IDEF0_NODE,
+    actions: &ACTIONS_IDEF0_NODE,
+    points: Points::Observed(1),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    on_drop: Some(Dialog::ShapeData(&["Number"])),
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_NODE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_IDEF0_NODE,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_IDEF0_NODE: More = More { dress: Some(&DRESS_IDEF0_NODE), hidden: false, brings: &[] };
+static POINTS_IDEF0_NODE: [Point; 1] = [at(0.5, 0.5, -1.0, 0.0)];
+pub(super) static CATALOG_IDEF0_TEXT_BLOCK_8PT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(22.5, 7.5)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_TEXT_BLOCK_8PT: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::Off),
+    fill_pattern: Some(0),
+    text: TextSpec::Plain("Text Block"),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 0.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_IDEF0_TEXT_BLOCK_8PT: More = More { dress: Some(&DRESS_IDEF0_TEXT_BLOCK_8PT), hidden: false, brings: &[] };
+static POINTS_IDEF0_TEXT_BLOCK_8PT: [Point; 0] = [];
+static DATA_IDEF0_TITLE_BLOCK: [FieldDef; 4] = [
+    FieldDef { row: "Node", label: "Node", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Title", label: "Title", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Number", label: "Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "PageOffset",
+        label: "Page Offset",
+        kind: FieldKind::FixedList("5 mm;7.5 mm;10 mm;12.5 mm;15 mm;17.5 mm;20 mm"),
+        value: "12.5 mm",
+        prompt: "",
+    },
+];
+static ACTIONS_IDEF0_TITLE_BLOCK: [ActionRow; 1] =
+    [ActionRow::new("Row_1", "Set Diagram Details...").does(Behaviour::Open(Dialog::ShapeData(&["Node", "Title", "Number", "PageOffset"])))];
+static USER_IDEF0_TITLE_BLOCK: [UserRow; 3] = [
+    UserRow { name: "PageOffset", value: UserValue::Formula("12.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "TitleHeight", value: UserValue::Formula("6 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_IDEF0_TITLE_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(185.0, 272.0)) },
+    data: &DATA_IDEF0_TITLE_BLOCK,
+    actions: &ACTIONS_IDEF0_TITLE_BLOCK,
+    user: &USER_IDEF0_TITLE_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    on_drop: Some(Dialog::ShapeData(&["Node", "Title", "Number", "PageOffset"])),
+    ..Catalog::NONE
+};
+static DRESS_IDEF0_TITLE_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_IDEF0_TITLE_BLOCK,
+    locks: &[
+        ("LockWidth", 1.0),
+        ("LockHeight", 1.0),
+        ("LockRotate", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_IDEF0_TITLE_BLOCK: More = More { dress: Some(&DRESS_IDEF0_TITLE_BLOCK), hidden: false, brings: &[] };
+static POINTS_IDEF0_TITLE_BLOCK: [Point; 4] = [at(0.0, 1.0, -1.0, 0.0), at(1.0, 1.0, 1.0, 0.0), at(1.0, 0.0, 1.0, 0.0), at(0.0, 0.0, -1.0, 0.0)];
+static DATA_SDL_START: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_START: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_START: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_SDL_START: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_START,
+    actions: &ACTIONS_SDL_START,
+    user: &USER_SDL_START,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_START: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_START,
+    locks: &[
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_START: More = More { dress: Some(&DRESS_SDL_START), hidden: false, brings: &[] };
+static POINTS_SDL_START: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_SDL_START_N: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_START_N: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_SDL_START_N: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("1") },
+];
+pub(super) static CATALOG_SDL_START_N: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_START_N,
+    actions: &ACTIONS_SDL_START_N,
+    user: &USER_SDL_START_N,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_START_N: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_START_N,
+    locks: &[
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_START_N: More = More { dress: Some(&DRESS_SDL_START_N), hidden: false, brings: &[] };
+static POINTS_SDL_START_N: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_START_X: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_START_X: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_SDL_START_X: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("2") },
+];
+pub(super) static CATALOG_SDL_START_X: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_START_X,
+    actions: &ACTIONS_SDL_START_X,
+    user: &USER_SDL_START_X,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_START_X: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_START_X,
+    locks: &[
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_START_X: More = More { dress: Some(&DRESS_SDL_START_X), hidden: false, brings: &[] };
+static POINTS_SDL_START_X: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_INPUT_FROM_USER: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_INPUT_FROM_USER: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_INPUT_FROM_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_INPUT_FROM_USER,
+    actions: &ACTIONS_SDL_INPUT_FROM_USER,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_INPUT_FROM_USER: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_INPUT_FROM_USER,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_INPUT_FROM_USER: More = More { dress: Some(&DRESS_SDL_INPUT_FROM_USER), hidden: false, brings: &[] };
+static POINTS_SDL_INPUT_FROM_USER: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.925, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_SDL_INPUT_FROM_CALL_CONTROL: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_INPUT_FROM_CALL_CONTROL: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_INPUT_FROM_CALL_CONTROL: [UserRow; 2] =
+    [UserRow { name: "AntiScale", value: UserValue::Formula("1") }, UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_INPUT_FROM_CALL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_INPUT_FROM_CALL_CONTROL,
+    actions: &ACTIONS_SDL_INPUT_FROM_CALL_CONTROL,
+    user: &USER_SDL_INPUT_FROM_CALL_CONTROL,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_INPUT_FROM_CALL_CONTROL: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_INPUT_FROM_CALL_CONTROL,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_INPUT_FROM_CALL_CONTROL: More = More { dress: Some(&DRESS_SDL_INPUT_FROM_CALL_CONTROL), hidden: false, brings: &[] };
+static POINTS_SDL_INPUT_FROM_CALL_CONTROL: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.925, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static DATA_SDL_OUTPUT_TO_USER: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_OUTPUT_TO_USER: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_OUTPUT_TO_USER: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_OUTPUT_TO_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_OUTPUT_TO_USER,
+    actions: &ACTIONS_SDL_OUTPUT_TO_USER,
+    user: &USER_SDL_OUTPUT_TO_USER,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_OUTPUT_TO_USER: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_OUTPUT_TO_USER,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_OUTPUT_TO_USER: More = More { dress: Some(&DRESS_SDL_OUTPUT_TO_USER), hidden: false, brings: &[] };
+static POINTS_SDL_OUTPUT_TO_USER: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_SDL_OUTPUT_TO_CALL_CONTROL: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_OUTPUT_TO_CALL_CONTROL: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_OUTPUT_TO_CALL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_OUTPUT_TO_CALL_CONTROL,
+    actions: &ACTIONS_SDL_OUTPUT_TO_CALL_CONTROL,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_OUTPUT_TO_CALL_CONTROL: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_OUTPUT_TO_CALL_CONTROL,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_OUTPUT_TO_CALL_CONTROL: More = More { dress: Some(&DRESS_SDL_OUTPUT_TO_CALL_CONTROL), hidden: false, brings: &[] };
+static POINTS_SDL_OUTPUT_TO_CALL_CONTROL: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_SDL_DECISION_1: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DECISION_1: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_DECISION_1: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_DECISION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_DECISION_1,
+    actions: &ACTIONS_SDL_DECISION_1,
+    user: &USER_SDL_DECISION_1,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DECISION_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DECISION_1,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_DECISION_1: More = More { dress: Some(&DRESS_SDL_DECISION_1), hidden: false, brings: &[] };
+static POINTS_SDL_DECISION_1: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_DECISION_2: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DECISION_2: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_DECISION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_SDL_DECISION_2,
+    actions: &ACTIONS_SDL_DECISION_2,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DECISION_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DECISION_2,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_DECISION_2: More = More { dress: Some(&DRESS_SDL_DECISION_2), hidden: false, brings: &[] };
+static POINTS_SDL_DECISION_2: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.0, 0.0, -1.0)];
+static DATA_SDL_ALTERNATIVE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_ALTERNATIVE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_ALTERNATIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_SDL_ALTERNATIVE,
+    actions: &ACTIONS_SDL_ALTERNATIVE,
+    layers: &["Flowchart"],
+    points: Points::Observed(6),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_ALTERNATIVE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_ALTERNATIVE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_ALTERNATIVE: More = More { dress: Some(&DRESS_SDL_ALTERNATIVE), hidden: false, brings: &[] };
+static POINTS_SDL_ALTERNATIVE: [Point; 6] = [
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.25, 0.5, -1.0, 0.0),
+    at(0.75, 0.5, 1.0, 0.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.0, 0.0, -1.0, 0.0),
+    at(1.0, 0.0, 1.0, 0.0),
+];
+static DATA_SDL_SAVE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_SAVE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_SAVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_SAVE,
+    actions: &ACTIONS_SDL_SAVE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_SAVE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_SAVE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_SAVE: More = More { dress: Some(&DRESS_SDL_SAVE), hidden: false, brings: &[] };
+static POINTS_SDL_SAVE: [Point; 4] = [at(0.062, 0.5, -1.0, 0.0), at(0.938, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_CREATE_REQUEST: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_CREATE_REQUEST: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_CREATE_REQUEST: [UserRow; 2] =
+    [UserRow { name: "AntiScale", value: UserValue::Formula("1") }, UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_CREATE_REQUEST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_CREATE_REQUEST,
+    actions: &ACTIONS_SDL_CREATE_REQUEST,
+    user: &USER_SDL_CREATE_REQUEST,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_CREATE_REQUEST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_CREATE_REQUEST,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_CREATE_REQUEST: More = More { dress: Some(&DRESS_SDL_CREATE_REQUEST), hidden: false, brings: &[] };
+static POINTS_SDL_CREATE_REQUEST: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_PROCEDURE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_PROCEDURE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_PROCEDURE: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_SDL_PROCEDURE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_PROCEDURE,
+    actions: &ACTIONS_SDL_PROCEDURE,
+    user: &USER_SDL_PROCEDURE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_PROCEDURE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_PROCEDURE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_PROCEDURE: More = More { dress: Some(&DRESS_SDL_PROCEDURE), hidden: false, brings: &[] };
+static POINTS_SDL_PROCEDURE: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_PROCEDURE_N: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_PROCEDURE_N: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_SDL_PROCEDURE_N: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("1") },
+];
+pub(super) static CATALOG_SDL_PROCEDURE_N: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_PROCEDURE_N,
+    actions: &ACTIONS_SDL_PROCEDURE_N,
+    user: &USER_SDL_PROCEDURE_N,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_PROCEDURE_N: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_PROCEDURE_N,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_PROCEDURE_N: More = More { dress: Some(&DRESS_SDL_PROCEDURE_N), hidden: false, brings: &[] };
+static POINTS_SDL_PROCEDURE_N: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_PROCEDURE_X: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_PROCEDURE_X: [ActionRow; 4] = [
+    ActionRow::new("Row_1", "N-type").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "X-type").checked().does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Unspecified").does(Behaviour::Choose { cell: Local::User("VarType"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_SDL_PROCEDURE_X: [UserRow; 3] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "VarType", value: UserValue::Formula("2") },
+];
+pub(super) static CATALOG_SDL_PROCEDURE_X: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_PROCEDURE_X,
+    actions: &ACTIONS_SDL_PROCEDURE_X,
+    user: &USER_SDL_PROCEDURE_X,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_PROCEDURE_X: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_PROCEDURE_X,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_PROCEDURE_X: More = More { dress: Some(&DRESS_SDL_PROCEDURE_X), hidden: false, brings: &[] };
+static POINTS_SDL_PROCEDURE_X: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_RETURN: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_RETURN: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_SDL_RETURN,
+    actions: &ACTIONS_SDL_RETURN,
+    layers: &["Flowchart"],
+    points: Points::Observed(8),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_RETURN: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_RETURN,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_RETURN: More = More { dress: Some(&DRESS_SDL_RETURN), hidden: false, brings: &[] };
+static POINTS_SDL_RETURN: [Point; 8] = [
+    at(0.146, 0.854, -1.0, 0.0),
+    at(0.854, 0.146, 0.0, -1.0),
+    at(0.146, 0.146, -1.0, 0.0),
+    at(0.854, 0.854, 1.0, 0.0),
+    at(0.5, 0.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static DATA_SDL_TERMINATOR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_TERMINATOR: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_TERMINATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 10.0)) },
+    data: &DATA_SDL_TERMINATOR,
+    actions: &ACTIONS_SDL_TERMINATOR,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_TERMINATOR: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_TERMINATOR,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_TERMINATOR: More = More { dress: Some(&DRESS_SDL_TERMINATOR), hidden: false, brings: &[] };
+static POINTS_SDL_TERMINATOR: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static DATA_SDL_IN_CONNECTOR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_IN_CONNECTOR: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_IN_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
+    data: &DATA_SDL_IN_CONNECTOR,
+    actions: &ACTIONS_SDL_IN_CONNECTOR,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_IN_CONNECTOR: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_IN_CONNECTOR,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_IN_CONNECTOR: More = More { dress: Some(&DRESS_SDL_IN_CONNECTOR), hidden: false, brings: &[] };
+static POINTS_SDL_IN_CONNECTOR: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_OFF_PAGE_CONNECTOR: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_OFF_PAGE_CONNECTOR: [ActionRow; 5] = [
+    ActionRow::new("Row_1", "Outgoing").checked().does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(1.0) }),
+    ActionRow::new("Row_2", "Incoming").does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Circle").does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_4", "Arrow").does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(4.0) }),
+    ActionRow::new("Row_5", "%Properties").runs("DOCMD(1312)"),
+];
+static USER_SDL_OFF_PAGE_CONNECTOR: [UserRow; 1] = [UserRow { name: "ShapeAppearance", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_OFF_PAGE_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_SDL_OFF_PAGE_CONNECTOR,
+    actions: &ACTIONS_SDL_OFF_PAGE_CONNECTOR,
+    user: &USER_SDL_OFF_PAGE_CONNECTOR,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_OFF_PAGE_CONNECTOR: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_OFF_PAGE_CONNECTOR,
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_OFF_PAGE_CONNECTOR: More = More { dress: Some(&DRESS_SDL_OFF_PAGE_CONNECTOR), hidden: false, brings: &[] };
+static POINTS_SDL_OFF_PAGE_CONNECTOR: [Point; 4] = [at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.5, 1.0, 0.0)];
+static DATA_SDL_DOCUMENT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DOCUMENT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_DOCUMENT: [UserRow; 1] = [UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_DOCUMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_DOCUMENT,
+    actions: &ACTIONS_SDL_DOCUMENT,
+    user: &USER_SDL_DOCUMENT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DOCUMENT: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DOCUMENT,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_DOCUMENT: More = More { dress: Some(&DRESS_SDL_DOCUMENT), hidden: false, brings: &[] };
+static POINTS_SDL_DOCUMENT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.125, 0.0, -1.0)];
+static DATA_SDL_MULTI_DOCUMENT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_MULTI_DOCUMENT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_MULTI_DOCUMENT: [UserRow; 2] =
+    [UserRow { name: "Scale", value: UserValue::Formula("1") }, UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_MULTI_DOCUMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_MULTI_DOCUMENT,
+    actions: &ACTIONS_SDL_MULTI_DOCUMENT,
+    user: &USER_SDL_MULTI_DOCUMENT,
+    layers: &["Flowchart"],
+    points: Points::Observed(8),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_MULTI_DOCUMENT: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_MULTI_DOCUMENT,
+    locks: &[
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_SDL_MULTI_DOCUMENT: More = More { dress: Some(&DRESS_SDL_MULTI_DOCUMENT), hidden: false, brings: &[] };
+static POINTS_SDL_MULTI_DOCUMENT: [Point; 8] = [
+    at(1.0, 0.5, 1.0, 0.0),
+    at(0.5, 1.0, 0.0, 1.0),
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.5, 0.125, 0.0, -1.0),
+    at(0.5, 1.333, 0.0, 1.0),
+    at(0.5, 1.667, -1.0, 0.0),
+    at(1.2, 0.5, 1.0, 0.0),
+    at(1.4, 0.5, 1.0, 0.0),
+];
+static DATA_SDL_DISK_STORAGE: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DISK_STORAGE: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+pub(super) static CATALOG_SDL_DISK_STORAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_DISK_STORAGE,
+    actions: &ACTIONS_SDL_DISK_STORAGE,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DISK_STORAGE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DISK_STORAGE,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_SDL_DISK_STORAGE: More = More { dress: Some(&DRESS_SDL_DISK_STORAGE), hidden: false, brings: &[] };
+static POINTS_SDL_DISK_STORAGE: [Point; 4] = [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_DIVIDED_PROCESS: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DIVIDED_PROCESS: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_DIVIDED_PROCESS: [UserRow; 2] =
+    [UserRow { name: "AntiScale", value: UserValue::Formula("1") }, UserRow { name: "Scale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_DIVIDED_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_DIVIDED_PROCESS,
+    actions: &ACTIONS_SDL_DIVIDED_PROCESS,
+    user: &USER_SDL_DIVIDED_PROCESS,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DIVIDED_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DIVIDED_PROCESS,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_SDL_DIVIDED_PROCESS: More = More { dress: Some(&DRESS_SDL_DIVIDED_PROCESS), hidden: false, brings: &[] };
+static POINTS_SDL_DIVIDED_PROCESS: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static DATA_SDL_DIVIDED_EVENT: [FieldDef; 3] = [
+    FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
+];
+static ACTIONS_SDL_DIVIDED_EVENT: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static USER_SDL_DIVIDED_EVENT: [UserRow; 2] =
+    [UserRow { name: "Scale", value: UserValue::Formula("1") }, UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_DIVIDED_EVENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
+    data: &DATA_SDL_DIVIDED_EVENT,
+    actions: &ACTIONS_SDL_DIVIDED_EVENT,
+    user: &USER_SDL_DIVIDED_EVENT,
+    layers: &["Flowchart"],
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_SDL_DIVIDED_EVENT: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_SDL_DIVIDED_EVENT,
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_SDL_DIVIDED_EVENT: More = More { dress: Some(&DRESS_SDL_DIVIDED_EVENT), hidden: false, brings: &[] };
+static POINTS_SDL_DIVIDED_EVENT: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static USER_SDL_LINE_CURVE_CONNECTOR: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_SDL_LINE_CURVE_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    user: &USER_SDL_LINE_CURVE_CONNECTOR,
+    layers: &["Connector"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_SDL_LINE_CURVE_CONNECTOR: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 3.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_SDL_LINE_CURVE_CONNECTOR: More = More { dress: Some(&DRESS_SDL_LINE_CURVE_CONNECTOR), hidden: false, brings: &[] };
+static POINTS_SDL_LINE_CURVE_CONNECTOR: [Point; 1] = [at(0.0, 0.5, -1.0, 0.0)];
+static ACTIONS_PIN_MARKING_DOT_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DOT_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DOT_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DOT_1,
+    user: &USER_PIN_MARKING_DOT_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DOT_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DOT_1: More = More { dress: Some(&DRESS_PIN_MARKING_DOT_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DOT_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DOT_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DOT_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("1") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DOT_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DOT_2,
+    user: &USER_PIN_MARKING_DOT_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DOT_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DOT_2: More = More { dress: Some(&DRESS_PIN_MARKING_DOT_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DOT_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DOT_3: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DOT_3: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("2") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DOT_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DOT_3,
+    user: &USER_PIN_MARKING_DOT_3,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DOT_3: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DOT_3: More = More { dress: Some(&DRESS_PIN_MARKING_DOT_3), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DOT_3: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DOT_4: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DOT_4: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("3") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DOT_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DOT_4,
+    user: &USER_PIN_MARKING_DOT_4,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DOT_4: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DOT_4: More = More { dress: Some(&DRESS_PIN_MARKING_DOT_4), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DOT_4: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DIAMOND_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DIAMOND_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("4") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DIAMOND_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DIAMOND_1,
+    user: &USER_PIN_MARKING_DIAMOND_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DIAMOND_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DIAMOND_1: More = More { dress: Some(&DRESS_PIN_MARKING_DIAMOND_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DIAMOND_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DIAMOND_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DIAMOND_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("5") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DIAMOND_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DIAMOND_2,
+    user: &USER_PIN_MARKING_DIAMOND_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DIAMOND_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DIAMOND_2: More = More { dress: Some(&DRESS_PIN_MARKING_DIAMOND_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DIAMOND_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DIAMOND_3: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DIAMOND_3: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("6") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DIAMOND_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_DIAMOND_3,
+    user: &USER_PIN_MARKING_DIAMOND_3,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DIAMOND_3: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DIAMOND_3: More = More { dress: Some(&DRESS_PIN_MARKING_DIAMOND_3), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DIAMOND_3: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_DIAMOND_4: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_DIAMOND_4: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("35") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_DIAMOND_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.73, 11.11)) },
+    actions: &ACTIONS_PIN_MARKING_DIAMOND_4,
+    user: &USER_PIN_MARKING_DIAMOND_4,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DIAMOND_4: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DIAMOND_4: More = More { dress: Some(&DRESS_PIN_MARKING_DIAMOND_4), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DIAMOND_4: [Point; 0] = [];
+pub(super) static CATALOG_PIN_MARKING_DIAMOND_5: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.13, 11.51)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_DIAMOND_5: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_DIAMOND_5: More = More { dress: Some(&DRESS_PIN_MARKING_DIAMOND_5), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_DIAMOND_5: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_TRIANGLE_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_TRIANGLE_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("10") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_TRIANGLE_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_TRIANGLE_1,
+    user: &USER_PIN_MARKING_TRIANGLE_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_TRIANGLE_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_TRIANGLE_1: More = More { dress: Some(&DRESS_PIN_MARKING_TRIANGLE_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_TRIANGLE_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_TRIANGLE_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_TRIANGLE_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("13") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_TRIANGLE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_TRIANGLE_2,
+    user: &USER_PIN_MARKING_TRIANGLE_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_TRIANGLE_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_TRIANGLE_2: More = More { dress: Some(&DRESS_PIN_MARKING_TRIANGLE_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_TRIANGLE_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ROUNDED_TRIANGLE_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ROUNDED_TRIANGLE_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("11") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ROUNDED_TRIANGLE_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_ROUNDED_TRIANGLE_1,
+    user: &USER_PIN_MARKING_ROUNDED_TRIANGLE_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ROUNDED_TRIANGLE_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ROUNDED_TRIANGLE_1: More = More { dress: Some(&DRESS_PIN_MARKING_ROUNDED_TRIANGLE_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ROUNDED_TRIANGLE_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ROUNDED_TRIANGLE_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ROUNDED_TRIANGLE_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("12") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ROUNDED_TRIANGLE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.16, 10.16)) },
+    actions: &ACTIONS_PIN_MARKING_ROUNDED_TRIANGLE_2,
+    user: &USER_PIN_MARKING_ROUNDED_TRIANGLE_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ROUNDED_TRIANGLE_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ROUNDED_TRIANGLE_2: More = More { dress: Some(&DRESS_PIN_MARKING_ROUNDED_TRIANGLE_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ROUNDED_TRIANGLE_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("14") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.17, 9.52)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_1,
+    user: &USER_PIN_MARKING_ARROW_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_1: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("15") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.17, 9.52)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_2,
+    user: &USER_PIN_MARKING_ARROW_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_2: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_3: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_3: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("16") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.87, 9.84)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_3,
+    user: &USER_PIN_MARKING_ARROW_3,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_3: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_3: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_3), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_3: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_4: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_4: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("18") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.87, 9.84)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_4,
+    user: &USER_PIN_MARKING_ARROW_4,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_4: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_4: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_4), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_4: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_5: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_5: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("19") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_5: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.7, 9.84)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_5,
+    user: &USER_PIN_MARKING_ARROW_5,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_5: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_5: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_5), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_5: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_6: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_6: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("20") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_6: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.87, 11.43)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_6,
+    user: &USER_PIN_MARKING_ARROW_6,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_6: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_6: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_6), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_6: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_7: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_7: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("26") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_7: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.32, 8.73)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_7,
+    user: &USER_PIN_MARKING_ARROW_7,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_7: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_7: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_7), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_7: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_8: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_8: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("27") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_8: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.32, 8.73)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_8,
+    user: &USER_PIN_MARKING_ARROW_8,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_8: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_8: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_8), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_8: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_9: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_9: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("28") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_9: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.73)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_9,
+    user: &USER_PIN_MARKING_ARROW_9,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_9: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_9: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_9), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_9: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_10: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_10: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("29") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_10: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.73)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_10,
+    user: &USER_PIN_MARKING_ARROW_10,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_10: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_10: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_10), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_10: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_ARROW_11: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_ARROW_11: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("30") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_ARROW_11: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 15.08)) },
+    actions: &ACTIONS_PIN_MARKING_ARROW_11,
+    user: &USER_PIN_MARKING_ARROW_11,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_ARROW_11: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_ARROW_11: More = More { dress: Some(&DRESS_PIN_MARKING_ARROW_11), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_ARROW_11: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("21") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.87, 14.29)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_1,
+    user: &USER_PIN_MARKING_PIN_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_1: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("17") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.87, 14.29)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_2,
+    user: &USER_PIN_MARKING_PIN_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_2: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_3: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_3: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("23") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 10.11)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_3,
+    user: &USER_PIN_MARKING_PIN_3,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_3: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_3: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_3), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_3: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_4: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_4: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("24") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 11.4)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_4,
+    user: &USER_PIN_MARKING_PIN_4,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_4: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_4: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_4), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_4: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_5: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_5: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("25") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_5: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 11.4)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_5,
+    user: &USER_PIN_MARKING_PIN_5,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_5: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_5: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_5), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_5: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_PIN_6: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_PIN_6: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("38") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_PIN_6: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 12.7)) },
+    actions: &ACTIONS_PIN_MARKING_PIN_6,
+    user: &USER_PIN_MARKING_PIN_6,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_PIN_6: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_PIN_6: More = More { dress: Some(&DRESS_PIN_MARKING_PIN_6), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_PIN_6: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_FLAG: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_FLAG: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("22") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_FLAG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 7.52)) },
+    actions: &ACTIONS_PIN_MARKING_FLAG,
+    user: &USER_PIN_MARKING_FLAG,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_FLAG: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_FLAG: More = More { dress: Some(&DRESS_PIN_MARKING_FLAG), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_FLAG: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_CROSS: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_CROSS: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("32") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_CROSS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.55)) },
+    actions: &ACTIONS_PIN_MARKING_CROSS,
+    user: &USER_PIN_MARKING_CROSS,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_CROSS: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_CROSS: More = More { dress: Some(&DRESS_PIN_MARKING_CROSS), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_CROSS: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_TICK: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_TICK: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("33") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_TICK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.55)) },
+    actions: &ACTIONS_PIN_MARKING_TICK,
+    user: &USER_PIN_MARKING_TICK,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_TICK: Dress = Dress {
+    line_weight_pt: Some(1.0),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_TICK: More = More { dress: Some(&DRESS_PIN_MARKING_TICK), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_TICK: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_STAR_1: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_STAR_1: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("31") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_STAR_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 9.04)) },
+    actions: &ACTIONS_PIN_MARKING_STAR_1,
+    user: &USER_PIN_MARKING_STAR_1,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_STAR_1: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_STAR_1: More = More { dress: Some(&DRESS_PIN_MARKING_STAR_1), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_STAR_1: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_STAR_2: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_STAR_2: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("34") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_STAR_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.55)) },
+    actions: &ACTIONS_PIN_MARKING_STAR_2,
+    user: &USER_PIN_MARKING_STAR_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_STAR_2: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_STAR_2: More = More { dress: Some(&DRESS_PIN_MARKING_STAR_2), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_STAR_2: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_STAR_3: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_STAR_3: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("8") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_STAR_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.95)) },
+    actions: &ACTIONS_PIN_MARKING_STAR_3,
+    user: &USER_PIN_MARKING_STAR_3,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_STAR_3: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_STAR_3: More = More { dress: Some(&DRESS_PIN_MARKING_STAR_3), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_STAR_3: [Point; 0] = [];
+static ACTIONS_PIN_MARKING_STAR_4: [ActionRow; 5] = [
+    ActionRow::new("TextVisibility", "Hide Text"),
+    ActionRow::new("SizeSelect", "Select Dot Size").hidden(),
+    ActionRow::new("small", "Small").hidden(),
+    ActionRow::new("medium", "Medium").checked().hidden(),
+    ActionRow::new("large", "Large").hidden(),
+];
+static USER_PIN_MARKING_STAR_4: [UserRow; 9] = [
+    UserRow { name: "visNavOrder", value: UserValue::Formula("8000") },
+    UserRow { name: "Show", value: UserValue::Formula("TRUE") },
+    UserRow { name: "DotType", value: UserValue::Formula("36") },
+    UserRow { name: "TextBorder", value: UserValue::Formula("0") },
+    UserRow { name: "TextType", value: UserValue::Formula("0") },
+    UserRow { name: "TextBoxColor", value: UserValue::Formula("-1") },
+    UserRow { name: "ShowText", value: UserValue::Formula("TRUE") },
+    UserRow { name: "Size", value: UserValue::Formula("0.3") },
+    UserRow { name: "msvDisableCustomConnectionPoints", value: UserValue::Formula("TRUE") },
+];
+pub(super) static CATALOG_PIN_MARKING_STAR_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.52, 8.89)) },
+    actions: &ACTIONS_PIN_MARKING_STAR_4,
+    user: &USER_PIN_MARKING_STAR_4,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PIN_MARKING_STAR_4: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("HideText", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PIN_MARKING_STAR_4: More = More { dress: Some(&DRESS_PIN_MARKING_STAR_4), hidden: false, brings: &[] };
+static POINTS_PIN_MARKING_STAR_4: [Point; 0] = [];
+static USER_PROCESS_STEPS_CHEVRON_STEP: [UserRow; 1] =
+    [UserRow { name: "Row_2", value: UserValue::Formula("57 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
+pub(super) static CATALOG_PROCESS_STEPS_CHEVRON_STEP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(62.0, 22.0)) },
+    user: &USER_PROCESS_STEPS_CHEVRON_STEP,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_CHEVRON_STEP: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CHEVRON_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_CHEVRON_STEP), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CHEVRON_STEP: [Point; 4] =
+    [at(0.46, 0.0, 0.0, -1.0), at(0.46, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.081, 0.5, -1.0, 0.0)];
+static USER_PROCESS_STEPS_CHEVRON_STEP_COLORED: [UserRow; 3] = [
+    UserRow { name: "AccentColorID", value: UserValue::Formula("6") },
+    UserRow { name: "Row_3", value: UserValue::Formula("6.2 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_4", value: UserValue::Formula("57 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_CHEVRON_STEP_COLORED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(62.0, 22.0)) },
+    user: &USER_PROCESS_STEPS_CHEVRON_STEP_COLORED,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+/// The colour of the words on a band filled with the theme's accent: light on a dark accent, dark on a light one, black without a theme.
+const WORDS_ON_THE_ACCENT: &str = "IF(LUM(FillForegnd)<120,THEMEVAL(\"Light\",RGB(255,255,255)),THEMEVAL(\"Dark\",RGB(0,0,0)))";
+static DRESS_PROCESS_STEPS_CHEVRON_STEP_COLORED: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    fill: Some("THEMEVAL(\"AccentColor\",RGB(52,101,164))"),
+    // The words take the theme's light colour on a dark accent and its dark colour on a light one: the band's fill is the accent, which the Quick Style font colour gave the
+    // words too (M13 gives black words on the band without a theme).
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: Some(WORDS_ON_THE_ACCENT) }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CHEVRON_STEP_COLORED: More = More { dress: Some(&DRESS_PROCESS_STEPS_CHEVRON_STEP_COLORED), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CHEVRON_STEP_COLORED: [Point; 4] =
+    [at(0.46, 0.0, 0.0, -1.0), at(0.46, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.081, 0.5, -1.0, 0.0)];
+static USER_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: [UserRow; 3] = [
+    UserRow { name: "MidPoint", value: UserValue::Formula("22.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_3", value: UserValue::Formula("6.3764 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_4", value: UserValue::Formula("4.572 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(39.0, 38.0)) },
+    user: &USER_PROCESS_STEPS_VERTICAL_CHEVRON_STEP,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 0.833, 0.0, 1.0), at(0.0, 0.584, -1.0, 0.0), at(1.0, 0.584, 1.0, 0.0)];
+static USER_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: [UserRow; 4] = [
+    UserRow { name: "MidPoint", value: UserValue::Formula("22.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_3", value: UserValue::Formula("6.3764 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_4", value: UserValue::Formula("4.572 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "AccentColorID", value: UserValue::Formula("6") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(39.0, 38.0)) },
+    user: &USER_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    fill: Some("THEMEVAL(\"AccentColor\",RGB(52,101,164))"),
+    // The words take the theme's light colour on a dark accent and its dark colour on a light one: the band's fill is the accent, which the Quick Style font colour gave the
+    // words too (M13 gives black words on the band without a theme).
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: Some(WORDS_ON_THE_ACCENT) }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 0.833, 0.0, 1.0), at(0.0, 0.584, -1.0, 0.0), at(1.0, 0.584, 1.0, 0.0)];
+static USER_PROCESS_STEPS_BENDING_CHEVRON: [UserRow; 2] = [
+    UserRow { name: "Row_2", value: UserValue::Formula("35.0562 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_3", value: UserValue::Formula("38.6334 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_BENDING_CHEVRON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(54.0, 66.68)) },
+    user: &USER_PROCESS_STEPS_BENDING_CHEVRON,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_BENDING_CHEVRON: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_BENDING_CHEVRON: More = More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_CHEVRON), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_BENDING_CHEVRON: [Point; 4] =
+    [at(0.0, 0.165, -1.0, 0.0), at(0.088, 0.835, -1.0, 0.0), at(0.0, 1.0, -1.0, 0.0), at(0.0, 0.67, -1.0, 0.0)];
+pub(super) static CATALOG_PROCESS_STEPS_CHEVRON_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(62.0, 64.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_CHEVRON_LIST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CHEVRON_LIST: More = More { dress: Some(&DRESS_PROCESS_STEPS_CHEVRON_LIST), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CHEVRON_LIST: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(178.0, 150.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(39.0, 105.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_ARROW_STEP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(58.0, 0.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_ARROW_STEP: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_ARROW_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_ARROW_STEP), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_ARROW_STEP: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.333333, 0.5, -1.0, 0.0), at(0.666667, 0.5, 1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static ACTIONS_PROCESS_STEPS_PROCESS_ARROW: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").hidden().does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_PROCESS_STEPS_PROCESS_ARROW: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
+pub(super) static CATALOG_PROCESS_STEPS_PROCESS_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(60.0, 0.0)) },
+    actions: &ACTIONS_PROCESS_STEPS_PROCESS_ARROW,
+    user: &USER_PROCESS_STEPS_PROCESS_ARROW,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_PROCESS_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 4.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_PROCESS_ARROW: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_ARROW), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_PROCESS_ARROW: [Point; 0] = [];
+static ACTIONS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").hidden().does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
+pub(super) static CATALOG_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(76.0, 0.0)) },
+    actions: &ACTIONS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW,
+    user: &USER_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW,
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_PROCESS_STEPS_BENDING_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(66.68, 54.0)) },
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_BENDING_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_BENDING_ARROW: More = More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_ARROW), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_BENDING_ARROW: [Point; 4] =
+    [at(0.833, 1.0, 0.0, 1.0), at(0.119, 0.907, 0.0, 1.0), at(0.238, 1.0, 0.0, 1.0), at(0.0, 1.0, -1.0, 0.0)];
+static USER_PROCESS_STEPS_BENDING_ARCH: [UserRow; 6] = [
+    UserRow { name: "VerticalLength", value: UserValue::Formula("0 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "HorizontalLength", value: UserValue::Formula("20 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Angle", value: UserValue::Formula("0 deg") },
+    UserRow { name: "VerticalLength1", value: UserValue::Formula("0 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "HorizontalLength1", value: UserValue::Formula("18.3333 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Angle1", value: UserValue::Formula("0 deg") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_BENDING_ARCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 40.0)) },
+    user: &USER_PROCESS_STEPS_BENDING_ARCH,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_BENDING_ARCH: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_BENDING_ARCH: More = More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_ARCH), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_BENDING_ARCH: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_3_STEP_ARROW_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(180.0, 0.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_3_STEP_ARROW_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::Formula("23")),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(4),
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_3_STEP_ARROW_PROCESS: More = More { dress: Some(&DRESS_PROCESS_STEPS_3_STEP_ARROW_PROCESS), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_3_STEP_ARROW_PROCESS: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(157.0, 34.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(111.0, 40.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    obj_type: Some(8),
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_PROCESS_LEVEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(56.0, 41.0)) },
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_PROCESS_LEVEL: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_PROCESS_LEVEL: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_LEVEL), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_PROCESS_LEVEL: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_PROCESS_STEPS_PROCESS_OUTLINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(57.0, 40.0)) },
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_PROCESS_OUTLINE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_PROCESS_OUTLINE: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_OUTLINE), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_PROCESS_OUTLINE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static USER_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: [UserRow; 1] = [UserRow { name: "Row_2", value: UserValue::Formula("0") }];
+pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 40.0)) },
+    user: &USER_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: [Point; 4] =
+    [at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.649, 1.0, 0.0), at(1.0, 0.649, -1.0, 0.0)];
+static USER_PROCESS_STEPS_PROCESS_STEP: [UserRow; 4] = [
+    UserRow { name: "ControlPointX", value: UserValue::Formula("4.3822 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BoundMaxX", value: UserValue::Formula("11.3059 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ControlPointY", value: UserValue::Formula("16 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ConnectionPoint1", value: UserValue::Formula("65.9996 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_PROCESS_STEP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(66.0, 16.0)) },
+    user: &USER_PROCESS_STEPS_PROCESS_STEP,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_PROCESS_STEP: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_PROCESS_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_STEP), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_PROCESS_STEP: [Point; 2] = [at(0.5, 0.0, 0.0, -1.0), at(0.566, 1.0, 0.0, 1.0)];
+pub(super) static CATALOG_PROCESS_STEPS_STEPPED_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.0, 48.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_STEPPED_PROCESS: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_STEPPED_PROCESS: More = More { dress: Some(&DRESS_PROCESS_STEPS_STEPPED_PROCESS), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_STEPPED_PROCESS: [Point; 0] = [];
+static USER_PROCESS_STEPS_NUMBERED_BLOCK: [UserRow; 3] = [
+    UserRow { name: "MasterID", value: UserValue::Formula("45") },
+    UserRow { name: "minWidth", value: UserValue::Formula("31 pt*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_4", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(91.69, 17.0)) },
+    user: &USER_PROCESS_STEPS_NUMBERED_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_NUMBERED_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_NUMBERED_BLOCK: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_BLOCK), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_NUMBERED_BLOCK: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static USER_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: [UserRow; 3] = [
+    UserRow { name: "MasterID", value: UserValue::Formula("43") },
+    UserRow { name: "minWidth", value: UserValue::Formula("31 pt*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Row_4", value: UserValue::Formula("0") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(91.69, 17.0)) },
+    user: &USER_PROCESS_STEPS_NUMBERED_ARROW_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static USER_PROCESS_STEPS_4_STEP_ARROW_LIST: [UserRow; 2] = [
+    UserRow { name: "Val", value: UserValue::Formula("1.3462 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "minWidth", value: UserValue::Formula("16.8277 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_4_STEP_ARROW_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(95.25, 71.0)) },
+    user: &USER_PROCESS_STEPS_4_STEP_ARROW_LIST,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_4_STEP_ARROW_LIST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_4_STEP_ARROW_LIST: More = More { dress: Some(&DRESS_PROCESS_STEPS_4_STEP_ARROW_LIST), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_4_STEP_ARROW_LIST: [Point; 0] = [];
+static USER_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: [UserRow; 1] =
+    [UserRow { name: "SpacePad", value: UserValue::Formula("9 pt*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
+pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 19.0)) },
+    user: &USER_PROCESS_STEPS_NUMBERED_VERTICAL_LIST,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: [UserRow; 2] = [
+    UserRow { name: "minWidth", value: UserValue::Formula("14 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "minHeight", value: UserValue::Formula("23 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.0, 88.0)) },
+    user: &USER_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST,
+    points: Points::Observed(3),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: [Point; 3] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_CAPTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(57.0, 57.0)) },
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_NUMBERED_CAPTION: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockAspect", 1.0),
+        ("LockGroup", 1.0),
+        ("LockTextEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_NUMBERED_CAPTION: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_CAPTION), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_NUMBERED_CAPTION: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_PROCESS_STEPS_CAPTION_STEP: [UserRow; 1] =
+    [UserRow { name: "beakWidth", value: UserValue::Formula("4 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
+pub(super) static CATALOG_PROCESS_STEPS_CAPTION_STEP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(48.0, 27.0)) },
+    user: &USER_PROCESS_STEPS_CAPTION_STEP,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_CAPTION_STEP: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_CAPTION_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_CAPTION_STEP), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_CAPTION_STEP: [Point; 4] =
+    [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.75, -0.214, 0.0, -1.0)];
+pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_CAPTION_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(64.0, 80.0)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_VERTICAL_CAPTION_LIST: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 2.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 100.0),
+        ("QuickStyleFillMatrix", 100.0),
+        ("QuickStyleEffectsMatrix", 100.0),
+        ("QuickStyleFontMatrix", 100.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_VERTICAL_CAPTION_LIST: More = More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CAPTION_LIST), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_VERTICAL_CAPTION_LIST: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.6, 42.5)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION: [Point; 0] = [];
+pub(super) static CATALOG_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(21.17, 38.46)) },
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+static MORE_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION: More =
+    More { dress: Some(&DRESS_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION), hidden: false, brings: &[] };
+static POINTS_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION: [Point; 0] = [];
+pub(super) static FLOWCHART_MISC: [MasterSpec; 55] = [
+    MasterSpec {
+        identity: (256, 1),
+        more: &MORE_FLOWCHART_MISC_ROUNDED_PROCESS,
+        id: "flowchart-misc.rounded-process",
+        name: names::in_table(&NAMES, "flowchart-misc.rounded-process"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::ROUNDED_PROCESS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_ROUNDED_PROCESS,
+    },
+    MasterSpec {
+        identity: (256, 2),
+        more: &MORE_FLOWCHART_MISC_PROCESS_CIRCLE,
+        id: "flowchart-misc.process-circle",
+        name: names::in_table(&NAMES, "flowchart-misc.process-circle"),
+        width: 25.0 / 25.4,
+        height: 25.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::PROCESS_CIRCLE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_PROCESS_CIRCLE,
+    },
+    MasterSpec {
+        identity: (256, 3),
+        more: &MORE_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+        id: "flowchart-misc.divided-process-2",
+        name: names::in_table(&NAMES, "flowchart-misc.divided-process-2"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Group { members: &groups::DIVIDED_PROCESS_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DIVIDED_PROCESS_2,
+    },
+    MasterSpec {
+        identity: (256, 4),
+        more: &MORE_FLOWCHART_MISC_TAGGED_PROCESS,
+        id: "flowchart-misc.tagged-process",
+        name: names::in_table(&NAMES, "flowchart-misc.tagged-process"),
+        width: 30.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::TAGGED_PROCESS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_TAGGED_PROCESS,
+    },
+    MasterSpec {
+        identity: (256, 5),
+        more: &MORE_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+        id: "flowchart-misc.lined-shaded-process",
+        name: names::in_table(&NAMES, "flowchart-misc.lined-shaded-process"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Group { members: &groups::LINED_SHADED, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_LINED_SHADED_PROCESS,
+    },
+    MasterSpec {
+        identity: (256, 6),
+        more: &MORE_FLOWCHART_MISC_BORDERED_RECTANGLE,
+        id: "flowchart-misc.bordered-rectangle",
+        name: names::in_table(&NAMES, "flowchart-misc.bordered-rectangle"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::BORDERED_RECTANGLE, text: text(0.0, 0.15, 1.0, 0.7) },
+        points: &POINTS_FLOWCHART_MISC_BORDERED_RECTANGLE,
+    },
+    MasterSpec {
+        identity: (256, 7),
+        more: &MORE_FLOWCHART_MISC_FRAMED_RECTANGLE,
+        id: "flowchart-misc.framed-rectangle",
+        name: names::in_table(&NAMES, "flowchart-misc.framed-rectangle"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Group { members: &groups::FRAMED, text: text(0.08, 0.1, 0.84, 0.8) },
+        points: &POINTS_FLOWCHART_MISC_FRAMED_RECTANGLE,
+    },
+    MasterSpec {
+        identity: (256, 8),
+        more: &MORE_FLOWCHART_MISC_OPEN_RECTANGLE,
+        id: "flowchart-misc.open-rectangle",
+        name: names::in_table(&NAMES, "flowchart-misc.open-rectangle"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::OPEN_RECTANGLE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_OPEN_RECTANGLE,
+    },
+    MasterSpec {
+        identity: (256, 9),
+        more: &MORE_FLOWCHART_MISC_CREATE_REQUEST,
+        id: "flowchart-misc.create-request",
+        name: names::in_table(&NAMES, "flowchart-misc.create-request"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::CREATE_REQUEST, text: text(0.0, 0.15, 1.0, 0.7) },
+        points: &POINTS_FLOWCHART_MISC_CREATE_REQUEST,
+    },
+    MasterSpec {
+        identity: (256, 10),
+        more: &MORE_FLOWCHART_MISC_VARIABLE_START,
+        id: "flowchart-misc.variable-start",
+        name: names::in_table(&NAMES, "flowchart-misc.variable-start"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::VARIABLE_START, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_VARIABLE_START,
+    },
+    MasterSpec {
+        identity: (256, 11),
+        more: &MORE_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+        id: "flowchart-misc.variable-procedure",
+        name: names::in_table(&NAMES, "flowchart-misc.variable-procedure"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::VARIABLE_PROCEDURE, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_VARIABLE_PROCEDURE,
+    },
+    MasterSpec {
+        identity: (256, 12),
+        more: &MORE_FLOWCHART_MISC_OUTPUT,
+        id: "flowchart-misc.output",
+        name: names::in_table(&NAMES, "flowchart-misc.output"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::OUTPUT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_OUTPUT,
+    },
+    MasterSpec {
+        identity: (256, 13),
+        more: &MORE_FLOWCHART_MISC_TAGGED_DOCUMENT,
+        id: "flowchart-misc.tagged-document",
+        name: names::in_table(&NAMES, "flowchart-misc.tagged-document"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::TAGGED_DOCUMENT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_TAGGED_DOCUMENT,
+    },
+    MasterSpec {
+        identity: (256, 14),
+        more: &MORE_FLOWCHART_MISC_LINED_DOCUMENT,
+        id: "flowchart-misc.lined-document",
+        name: names::in_table(&NAMES, "flowchart-misc.lined-document"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::LINED_DOCUMENT, text: text(0.5625, 0.0, 0.875, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_LINED_DOCUMENT,
+    },
+    MasterSpec {
+        identity: (256, 15),
+        more: &MORE_FLOWCHART_MISC_DUPLICATING,
+        id: "flowchart-misc.duplicating",
+        name: names::in_table(&NAMES, "flowchart-misc.duplicating"),
+        width: 30.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DUPLICATING, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DUPLICATING,
+    },
+    MasterSpec {
+        identity: (256, 16),
+        more: &MORE_FLOWCHART_MISC_DATA_STORE,
+        id: "flowchart-misc.data-store",
+        name: names::in_table(&NAMES, "flowchart-misc.data-store"),
+        width: 50.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DATA_STORE, text: text(0.008, 0.0, 0.33, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DATA_STORE,
+    },
+    MasterSpec {
+        identity: (256, 17),
+        more: &MORE_FLOWCHART_MISC_DATA_STORE_3,
+        id: "flowchart-misc.data-store-3",
+        name: names::in_table(&NAMES, "flowchart-misc.data-store-3"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DATA_STORE_3, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DATA_STORE_3,
+    },
+    MasterSpec {
+        identity: (256, 18),
+        more: &MORE_FLOWCHART_MISC_DATABASE,
+        id: "flowchart-misc.database",
+        name: names::in_table(&NAMES, "flowchart-misc.database"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DATABASE, text: text(0.0, 0.0, 1.0, 0.625) },
+        points: &POINTS_FLOWCHART_MISC_DATABASE,
+    },
+    MasterSpec {
+        identity: (256, 19),
+        more: &MORE_FLOWCHART_MISC_DRUM_STORAGE,
+        id: "flowchart-misc.drum-storage",
+        name: names::in_table(&NAMES, "flowchart-misc.drum-storage"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DRUM_STORAGE, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DRUM_STORAGE,
+    },
+    MasterSpec {
+        identity: (256, 20),
+        more: &MORE_FLOWCHART_MISC_OFF_LINE_STORAGE,
+        id: "flowchart-misc.off-line-storage",
+        name: names::in_table(&NAMES, "flowchart-misc.off-line-storage"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::OFF_LINE_STORAGE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_OFF_LINE_STORAGE,
+    },
+    MasterSpec {
+        identity: (256, 21),
+        more: &MORE_FLOWCHART_MISC_DECK_OF_CARDS,
+        id: "flowchart-misc.deck-of-cards",
+        name: names::in_table(&NAMES, "flowchart-misc.deck-of-cards"),
+        width: 30.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DECK_OF_CARDS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DECK_OF_CARDS,
+    },
+    MasterSpec {
+        identity: (256, 22),
+        more: &MORE_FLOWCHART_MISC_FILE_OF_CARDS,
+        id: "flowchart-misc.file-of-cards",
+        name: names::in_table(&NAMES, "flowchart-misc.file-of-cards"),
+        width: 30.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::FILE_OF_CARDS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_FILE_OF_CARDS,
+    },
+    MasterSpec {
+        identity: (256, 23),
+        more: &MORE_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+        id: "flowchart-misc.transmittal-tape",
+        name: names::in_table(&NAMES, "flowchart-misc.transmittal-tape"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::TRANSMITTAL_TAPE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_TRANSMITTAL_TAPE,
+    },
+    MasterSpec {
+        identity: (256, 24),
+        more: &MORE_FLOWCHART_MISC_MICROFORM,
+        id: "flowchart-misc.microform",
+        name: names::in_table(&NAMES, "flowchart-misc.microform"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MICROFORM, text: text(0.0, 0.075, 1.0, 0.85) },
+        points: &POINTS_FLOWCHART_MISC_MICROFORM,
+    },
+    MasterSpec {
+        identity: (256, 25),
+        more: &MORE_FLOWCHART_MISC_MICROFORM_RECORDING,
+        id: "flowchart-misc.microform-recording",
+        name: names::in_table(&NAMES, "flowchart-misc.microform-recording"),
+        width: 40.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MICROFORM_RECORDING, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_MICROFORM_RECORDING,
+    },
+    MasterSpec {
+        identity: (256, 26),
+        more: &MORE_FLOWCHART_MISC_MICROFORM_PROCESSING,
+        id: "flowchart-misc.microform-processing",
+        name: names::in_table(&NAMES, "flowchart-misc.microform-processing"),
+        width: 40.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MICROFORM_PROCESSING, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_MICROFORM_PROCESSING,
+    },
+    MasterSpec {
+        identity: (256, 27),
+        more: &MORE_FLOWCHART_MISC_EXTERNAL_ENTITY_1,
+        id: "flowchart-misc.external-entity-1",
+        name: names::in_table(&NAMES, "flowchart-misc.external-entity-1"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::EXTERNAL_ENTITY_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_EXTERNAL_ENTITY_1,
+    },
+    MasterSpec {
+        identity: (256, 28),
+        more: &MORE_FLOWCHART_MISC_EXTERNAL_ENTITY_2,
+        id: "flowchart-misc.external-entity-2",
+        name: names::in_table(&NAMES, "flowchart-misc.external-entity-2"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::EXTERNAL_ENTITY_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_EXTERNAL_ENTITY_2,
+    },
+    MasterSpec {
+        identity: (256, 29),
+        more: &MORE_FLOWCHART_MISC_COLLATE,
+        id: "flowchart-misc.collate",
+        name: names::in_table(&NAMES, "flowchart-misc.collate"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::COLLATE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_COLLATE,
+    },
+    MasterSpec {
+        identity: (256, 30),
+        more: &MORE_FLOWCHART_MISC_EXTRACT,
+        id: "flowchart-misc.extract",
+        name: names::in_table(&NAMES, "flowchart-misc.extract"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::EXTRACT, text: text(0.0, 0.0, 1.0, 0.5) },
+        points: &POINTS_FLOWCHART_MISC_EXTRACT,
+    },
+    MasterSpec {
+        identity: (256, 31),
+        more: &MORE_FLOWCHART_MISC_MERGE,
+        id: "flowchart-misc.merge",
+        name: names::in_table(&NAMES, "flowchart-misc.merge"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MERGE, text: text(0.125, 0.5, 0.75, 0.5) },
+        points: &POINTS_FLOWCHART_MISC_MERGE,
+    },
+    MasterSpec {
+        identity: (256, 32),
+        more: &MORE_FLOWCHART_MISC_SORT,
+        id: "flowchart-misc.sort",
+        name: names::in_table(&NAMES, "flowchart-misc.sort"),
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::SORT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_SORT,
+    },
+    MasterSpec {
+        identity: (256, 33),
+        more: &MORE_FLOWCHART_MISC_SORT_2,
+        id: "flowchart-misc.sort-2",
+        name: names::in_table(&NAMES, "flowchart-misc.sort-2"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::SORT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_SORT_2,
+    },
+    MasterSpec {
+        identity: (256, 34),
+        more: &MORE_FLOWCHART_MISC_DELAY,
+        id: "flowchart-misc.delay",
+        name: names::in_table(&NAMES, "flowchart-misc.delay"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::DELAY, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_DELAY,
+    },
+    MasterSpec {
+        identity: (256, 35),
+        more: &MORE_FLOWCHART_MISC_FEEDBACK,
+        id: "flowchart-misc.feedback",
+        name: names::in_table(&NAMES, "flowchart-misc.feedback"),
+        width: 10.0 / 25.4,
+        height: 6.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::FEEDBACK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_FEEDBACK,
+    },
+    MasterSpec {
+        identity: (256, 36),
+        more: &MORE_FLOWCHART_MISC_CHECK,
+        id: "flowchart-misc.check",
+        name: names::in_table(&NAMES, "flowchart-misc.check"),
+        width: 10.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::CHECK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_CHECK,
+    },
+    MasterSpec {
+        identity: (256, 37),
+        more: &MORE_FLOWCHART_MISC_CHECK_2,
+        id: "flowchart-misc.check-2",
+        name: names::in_table(&NAMES, "flowchart-misc.check-2"),
+        width: 10.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::CHECK_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_CHECK_2,
+    },
+    MasterSpec {
+        identity: (256, 38),
+        more: &MORE_FLOWCHART_MISC_SUMMING_JUNCTION,
+        id: "flowchart-misc.summing-junction",
+        name: names::in_table(&NAMES, "flowchart-misc.summing-junction"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::SUMMING_JUNCTION, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_SUMMING_JUNCTION,
+    },
+    MasterSpec {
+        identity: (256, 39),
+        more: &MORE_FLOWCHART_MISC_OR,
+        id: "flowchart-misc.or",
+        name: names::in_table(&NAMES, "flowchart-misc.or"),
+        width: 20.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::OR, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_OR,
+    },
+    MasterSpec {
+        identity: (256, 40),
+        more: &MORE_FLOWCHART_MISC_AND_GATE,
+        id: "flowchart-misc.and-gate",
+        name: names::in_table(&NAMES, "flowchart-misc.and-gate"),
+        width: 16.0 / 25.4,
+        height: 12.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::AND_GATE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_AND_GATE,
+    },
+    MasterSpec {
+        identity: (256, 41),
+        more: &MORE_FLOWCHART_MISC_OR_GATE,
+        id: "flowchart-misc.or-gate",
+        name: names::in_table(&NAMES, "flowchart-misc.or-gate"),
+        width: 16.0 / 25.4,
+        height: 12.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::OR_GATE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_OR_GATE,
+    },
+    MasterSpec {
+        identity: (256, 42),
+        more: &MORE_FLOWCHART_MISC_XOR,
+        id: "flowchart-misc.xor",
+        name: names::in_table(&NAMES, "flowchart-misc.xor"),
+        width: 20.0 / 25.4,
+        height: 12.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::XOR, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_XOR,
+    },
+    MasterSpec {
+        identity: (256, 43),
+        more: &MORE_FLOWCHART_MISC_VERTICAL_XOR,
+        id: "flowchart-misc.vertical-xor",
+        name: names::in_table(&NAMES, "flowchart-misc.vertical-xor"),
+        width: 13.0 / 25.4,
+        height: 17.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::VERTICAL_XOR, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_VERTICAL_XOR,
+    },
+    MasterSpec {
+        identity: (256, 44),
+        more: &MORE_FLOWCHART_MISC_VERTICAL_P_AND,
+        id: "flowchart-misc.vertical-p-and",
+        name: names::in_table(&NAMES, "flowchart-misc.vertical-p-and"),
+        width: 13.0 / 25.4,
+        height: 17.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::VERTICAL_P_AND, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_VERTICAL_P_AND,
+    },
+    MasterSpec {
+        identity: (256, 45),
+        more: &MORE_FLOWCHART_MISC_MESSAGE_FROM_USER,
+        id: "flowchart-misc.message-from-user",
+        name: names::in_table(&NAMES, "flowchart-misc.message-from-user"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MESSAGE_FROM_USER, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_MESSAGE_FROM_USER,
+    },
+    MasterSpec {
+        identity: (256, 46),
+        more: &MORE_FLOWCHART_MISC_MESSAGE_TO_USER,
+        id: "flowchart-misc.message-to-user",
+        name: names::in_table(&NAMES, "flowchart-misc.message-to-user"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::MESSAGE_TO_USER, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_MESSAGE_TO_USER,
+    },
+    MasterSpec {
+        identity: (256, 47),
+        more: &MORE_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+        id: "flowchart-misc.primitive-from-call-control",
+        name: names::in_table(&NAMES, "flowchart-misc.primitive-from-call-control"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::PRIMITIVE_FROM_CALL_CONTROL, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL,
+    },
+    MasterSpec {
+        identity: (256, 48),
+        more: &MORE_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL,
+        id: "flowchart-misc.primitive-to-call-control",
+        name: names::in_table(&NAMES, "flowchart-misc.primitive-to-call-control"),
+        width: 25.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Paths { paths: &misc_figures::PRIMITIVE_TO_CALL_CONTROL, text: text(0.125, 0.0, 0.75, 1.0) },
+        points: &POINTS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL,
+    },
+    MasterSpec {
+        identity: (256, 49),
+        more: &MORE_FLOWCHART_MISC_REFINEMENT,
+        id: "flowchart-misc.refinement",
+        name: names::in_table(&NAMES, "flowchart-misc.refinement"),
+        width: 50.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::REFINEMENT },
+        points: &POINTS_FLOWCHART_MISC_REFINEMENT,
+    },
+    MasterSpec {
+        identity: (256, 50),
+        more: &MORE_FLOWCHART_MISC_BRANCH_RETURN,
+        id: "flowchart-misc.branch-return",
+        name: names::in_table(&NAMES, "flowchart-misc.branch-return"),
+        width: 50.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::BRANCH_RETURN },
+        points: &POINTS_FLOWCHART_MISC_BRANCH_RETURN,
+    },
+    MasterSpec {
+        identity: (256, 51),
+        more: &MORE_FLOWCHART_MISC_BRANCH_NO_RETURN,
+        id: "flowchart-misc.branch-no-return",
+        name: names::in_table(&NAMES, "flowchart-misc.branch-no-return"),
+        width: 50.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::BRANCH_NO_RETURN },
+        points: &POINTS_FLOWCHART_MISC_BRANCH_NO_RETURN,
+    },
+    MasterSpec {
+        identity: (256, 52),
+        more: &MORE_FLOWCHART_MISC_INTERRUPT,
+        id: "flowchart-misc.interrupt",
+        name: names::in_table(&NAMES, "flowchart-misc.interrupt"),
+        width: 50.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::INTERRUPT },
+        points: &POINTS_FLOWCHART_MISC_INTERRUPT,
+    },
+    MasterSpec {
+        identity: (256, 53),
+        more: &MORE_FLOWCHART_MISC_EXTERNAL_CONTROL,
+        id: "flowchart-misc.external-control",
+        name: names::in_table(&NAMES, "flowchart-misc.external-control"),
+        width: 50.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::EXTERNAL_CONTROL },
+        points: &POINTS_FLOWCHART_MISC_EXTERNAL_CONTROL,
+    },
+    MasterSpec {
+        identity: (256, 54),
+        more: &MORE_FLOWCHART_MISC_ELLIPSIS,
+        id: "flowchart-misc.ellipsis",
+        name: names::in_table(&NAMES, "flowchart-misc.ellipsis"),
+        width: 50.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::ELLIPSIS },
+        points: &POINTS_FLOWCHART_MISC_ELLIPSIS,
+    },
+    MasterSpec {
+        identity: (256, 55),
+        more: &MORE_FLOWCHART_MISC_LINE_CURVE_CONNECTOR,
+        id: "flowchart-misc.line-curve-connector",
+        name: names::in_table(&NAMES, "flowchart-misc.line-curve-connector"),
+        width: 28.28 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &misc_figures::LINE_CURVE },
+        points: &POINTS_FLOWCHART_MISC_LINE_CURVE_CONNECTOR,
+    },
+];
+pub(super) static IDEF0: [MasterSpec; 8] = [
+    MasterSpec {
+        identity: (257, 1),
+        more: &MORE_IDEF0_ACTIVITY_BOX,
+        id: "idef0.activity-box",
+        name: names::in_table(&NAMES, "idef0.activity-box"),
+        width: 30.0 / 25.4,
+        height: 20.0 / 25.4,
+        outline: Outline::Group { members: &groups::ACTIVITY_BOX, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_IDEF0_ACTIVITY_BOX,
+    },
+    MasterSpec {
+        identity: (257, 2),
+        more: &MORE_IDEF0_IDEF0_CONNECTOR,
+        id: "idef0.idef0-connector",
+        name: names::in_table(&NAMES, "idef0.idef0-connector"),
+        width: 36.06 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Connector(looks::IDEF0),
+        points: &POINTS_IDEF0_IDEF0_CONNECTOR,
+    },
+    MasterSpec {
+        identity: (257, 3),
+        more: &MORE_IDEF0_BOUNDARY_ARROW,
+        id: "idef0.boundary-arrow",
+        name: names::in_table(&NAMES, "idef0.boundary-arrow"),
+        width: 30.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &idef0_figures::ARROW },
+        points: &POINTS_IDEF0_BOUNDARY_ARROW,
+    },
+    MasterSpec {
+        identity: (257, 4),
+        more: &MORE_IDEF0_SOLID_ARROW,
+        id: "idef0.solid-arrow",
+        name: names::in_table(&NAMES, "idef0.solid-arrow"),
+        width: 60.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &idef0_figures::ARROW },
+        points: &POINTS_IDEF0_SOLID_ARROW,
+    },
+    MasterSpec {
+        identity: (257, 5),
+        more: &MORE_IDEF0_ARROW_LABEL,
+        id: "idef0.arrow-label",
+        name: names::in_table(&NAMES, "idef0.arrow-label"),
+        width: 7.03 / 25.4,
+        height: 4.94 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &idef0_figures::SQUIGGLE },
+        points: &POINTS_IDEF0_ARROW_LABEL,
+    },
+    MasterSpec {
+        identity: (257, 6),
+        more: &MORE_IDEF0_NODE,
+        id: "idef0.node",
+        name: names::in_table(&NAMES, "idef0.node"),
+        width: 5.0 / 25.4,
+        height: 5.0 / 25.4,
+        // M6's block below the dot, 6 of the box wide (30 mm at the drop size) where the spec's is that of an empty block: a node number stays on one line under the dot.
+        outline: Outline::Group { members: &groups::NODE, text: text(-2.5, -0.98, 6.0, 0.96) },
+        points: &POINTS_IDEF0_NODE,
+    },
+    MasterSpec {
+        identity: (257, 7),
+        more: &MORE_IDEF0_TEXT_BLOCK_8PT,
+        id: "idef0.text-block-8pt",
+        name: names::in_table(&NAMES, "idef0.text-block-8pt"),
+        width: 22.5 / 25.4,
+        height: 7.5 / 25.4,
+        outline: Outline::Paths { paths: &idef0_figures::NO_PATHS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_IDEF0_TEXT_BLOCK_8PT,
+    },
+    MasterSpec {
+        identity: (257, 8),
+        more: &MORE_IDEF0_TITLE_BLOCK,
+        id: "idef0.title-block",
+        name: names::in_table(&NAMES, "idef0.title-block"),
+        width: 185.0 / 25.4,
+        height: 272.0 / 25.4,
+        outline: Outline::Group { members: &groups::TITLE_BLOCK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_IDEF0_TITLE_BLOCK,
+    },
+];
+pub(super) static SDL: [MasterSpec; 25] = [
+    MasterSpec {
+        identity: (258, 1),
+        more: &MORE_SDL_START,
+        id: "sdl.start",
+        name: names::in_table(&NAMES, "sdl.start"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::START, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_START,
+    },
+    MasterSpec {
+        identity: (258, 2),
+        more: &MORE_SDL_START_N,
+        id: "sdl.start-n",
+        name: names::in_table(&NAMES, "sdl.start-n"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::START, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_START_N,
+    },
+    MasterSpec {
+        identity: (258, 3),
+        more: &MORE_SDL_START_X,
+        id: "sdl.start-x",
+        name: names::in_table(&NAMES, "sdl.start-x"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::START, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_START_X,
+    },
+    MasterSpec {
+        identity: (258, 4),
+        more: &MORE_SDL_INPUT_FROM_USER,
+        id: "sdl.input-from-user",
+        name: names::in_table(&NAMES, "sdl.input-from-user"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::INPUT_FROM_USER, text: text(0.0, 0.0, 0.925, 1.0) },
+        points: &POINTS_SDL_INPUT_FROM_USER,
+    },
+    MasterSpec {
+        identity: (258, 5),
+        more: &MORE_SDL_INPUT_FROM_CALL_CONTROL,
+        id: "sdl.input-from-call-control",
+        name: names::in_table(&NAMES, "sdl.input-from-call-control"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::INPUT_FROM_CALL_CONTROL, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_INPUT_FROM_CALL_CONTROL,
+    },
+    MasterSpec {
+        identity: (258, 6),
+        more: &MORE_SDL_OUTPUT_TO_USER,
+        id: "sdl.output-to-user",
+        name: names::in_table(&NAMES, "sdl.output-to-user"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::OUTPUT_TO_USER, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_OUTPUT_TO_USER,
+    },
+    MasterSpec {
+        identity: (258, 7),
+        more: &MORE_SDL_OUTPUT_TO_CALL_CONTROL,
+        id: "sdl.output-to-call-control",
+        name: names::in_table(&NAMES, "sdl.output-to-call-control"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::OUTPUT_TO_CALL_CONTROL, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_OUTPUT_TO_CALL_CONTROL,
+    },
+    MasterSpec {
+        identity: (258, 8),
+        more: &MORE_SDL_DECISION_1,
+        id: "sdl.decision-1",
+        name: names::in_table(&NAMES, "sdl.decision-1"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::DECISION, text: text(0.2, 0.0, 0.6, 1.0) },
+        points: &POINTS_SDL_DECISION_1,
+    },
+    MasterSpec {
+        identity: (258, 9),
+        more: &MORE_SDL_DECISION_2,
+        id: "sdl.decision-2",
+        name: names::in_table(&NAMES, "sdl.decision-2"),
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::DECISION, text: text(0.125, 0.0625, 0.75, 0.875) },
+        points: &POINTS_SDL_DECISION_2,
+    },
+    MasterSpec {
+        identity: (258, 10),
+        more: &MORE_SDL_ALTERNATIVE,
+        id: "sdl.alternative",
+        name: names::in_table(&NAMES, "sdl.alternative"),
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::ALTERNATIVE, text: text(0.0, 0.0, 1.0, 0.5) },
+        points: &POINTS_SDL_ALTERNATIVE,
+    },
+    MasterSpec {
+        identity: (258, 11),
+        more: &MORE_SDL_SAVE,
+        id: "sdl.save",
+        name: names::in_table(&NAMES, "sdl.save"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::SAVE, text: text(0.125, 0.0, 0.75, 1.0) },
+        points: &POINTS_SDL_SAVE,
+    },
+    MasterSpec {
+        identity: (258, 12),
+        more: &MORE_SDL_CREATE_REQUEST,
+        id: "sdl.create-request",
+        name: names::in_table(&NAMES, "sdl.create-request"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::CREATE_REQUEST, text: text(0.0, 0.2, 1.0, 0.6) },
+        points: &POINTS_SDL_CREATE_REQUEST,
+    },
+    MasterSpec {
+        identity: (258, 13),
+        more: &MORE_SDL_PROCEDURE,
+        id: "sdl.procedure",
+        name: names::in_table(&NAMES, "sdl.procedure"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::PROCEDURE, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_PROCEDURE,
+    },
+    MasterSpec {
+        identity: (258, 14),
+        more: &MORE_SDL_PROCEDURE_N,
+        id: "sdl.procedure-n",
+        name: names::in_table(&NAMES, "sdl.procedure-n"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::PROCEDURE, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_PROCEDURE_N,
+    },
+    MasterSpec {
+        identity: (258, 15),
+        more: &MORE_SDL_PROCEDURE_X,
+        id: "sdl.procedure-x",
+        name: names::in_table(&NAMES, "sdl.procedure-x"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::PROCEDURE, text: text(0.12, 0.0, 0.76, 1.0) },
+        points: &POINTS_SDL_PROCEDURE_X,
+    },
+    MasterSpec {
+        identity: (258, 16),
+        more: &MORE_SDL_RETURN,
+        id: "sdl.return",
+        name: names::in_table(&NAMES, "sdl.return"),
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::RETURN, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_RETURN,
+    },
+    MasterSpec {
+        identity: (258, 17),
+        more: &MORE_SDL_TERMINATOR,
+        id: "sdl.terminator",
+        name: names::in_table(&NAMES, "sdl.terminator"),
+        width: 25.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::TERMINATOR, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_TERMINATOR,
+    },
+    MasterSpec {
+        identity: (258, 18),
+        more: &MORE_SDL_IN_CONNECTOR,
+        id: "sdl.in-connector",
+        name: names::in_table(&NAMES, "sdl.in-connector"),
+        width: 10.0 / 25.4,
+        height: 10.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::IN_CONNECTOR, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_IN_CONNECTOR,
+    },
+    MasterSpec {
+        identity: (258, 19),
+        more: &MORE_SDL_OFF_PAGE_CONNECTOR,
+        id: "sdl.off-page-connector",
+        name: names::in_table(&NAMES, "sdl.off-page-connector"),
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::OFF_PAGE_CONNECTOR, text: text(0.0, 0.25, 1.0, 0.75) },
+        points: &POINTS_SDL_OFF_PAGE_CONNECTOR,
+    },
+    MasterSpec {
+        identity: (258, 20),
+        more: &MORE_SDL_DOCUMENT,
+        id: "sdl.document",
+        name: names::in_table(&NAMES, "sdl.document"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::DOCUMENT, text: text(0.0, 0.25, 1.0, 0.75) },
+        points: &POINTS_SDL_DOCUMENT,
+    },
+    MasterSpec {
+        identity: (258, 21),
+        more: &MORE_SDL_MULTI_DOCUMENT,
+        id: "sdl.multi-document",
+        name: names::in_table(&NAMES, "sdl.multi-document"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Group { members: &groups::MULTI_DOCUMENT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_MULTI_DOCUMENT,
+    },
+    MasterSpec {
+        identity: (258, 22),
+        more: &MORE_SDL_DISK_STORAGE,
+        id: "sdl.disk-storage",
+        name: names::in_table(&NAMES, "sdl.disk-storage"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Paths { paths: &sdl_figures::DISK_STORAGE, text: text(0.0, 0.0, 1.0, 0.5) },
+        points: &POINTS_SDL_DISK_STORAGE,
+    },
+    MasterSpec {
+        identity: (258, 23),
+        more: &MORE_SDL_DIVIDED_PROCESS,
+        id: "sdl.divided-process",
+        name: names::in_table(&NAMES, "sdl.divided-process"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Group { members: &groups::DIVIDED_PROCESS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_DIVIDED_PROCESS,
+    },
+    MasterSpec {
+        identity: (258, 24),
+        more: &MORE_SDL_DIVIDED_EVENT,
+        id: "sdl.divided-event",
+        name: names::in_table(&NAMES, "sdl.divided-event"),
+        width: 25.0 / 25.4,
+        height: 15.0 / 25.4,
+        outline: Outline::Group { members: &groups::DIVIDED_EVENT, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_SDL_DIVIDED_EVENT,
+    },
+    MasterSpec {
+        identity: (258, 25),
+        more: &MORE_SDL_LINE_CURVE_CONNECTOR,
+        id: "sdl.line-curve-connector",
+        name: names::in_table(&NAMES, "sdl.line-curve-connector"),
+        width: 28.28 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &sdl_figures::LINE_CURVE },
+        points: &POINTS_SDL_LINE_CURVE_CONNECTOR,
+    },
+];
+pub(super) static PIN_MARKING: [MasterSpec; 37] = [
+    MasterSpec {
+        identity: (259, 1),
+        more: &MORE_PIN_MARKING_DOT_1,
+        id: "pin-marking.dot-1",
+        name: names::in_table(&NAMES, "pin-marking.dot-1"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DOT_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DOT_1,
+    },
+    MasterSpec {
+        identity: (259, 2),
+        more: &MORE_PIN_MARKING_DOT_2,
+        id: "pin-marking.dot-2",
+        name: names::in_table(&NAMES, "pin-marking.dot-2"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DOT_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DOT_2,
+    },
+    MasterSpec {
+        identity: (259, 3),
+        more: &MORE_PIN_MARKING_DOT_3,
+        id: "pin-marking.dot-3",
+        name: names::in_table(&NAMES, "pin-marking.dot-3"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DOT_3, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DOT_3,
+    },
+    MasterSpec {
+        identity: (259, 4),
+        more: &MORE_PIN_MARKING_DOT_4,
+        id: "pin-marking.dot-4",
+        name: names::in_table(&NAMES, "pin-marking.dot-4"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DOT_4, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DOT_4,
+    },
+    MasterSpec {
+        identity: (259, 5),
+        more: &MORE_PIN_MARKING_DIAMOND_1,
+        id: "pin-marking.diamond-1",
+        name: names::in_table(&NAMES, "pin-marking.diamond-1"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DIAMOND_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DIAMOND_1,
+    },
+    MasterSpec {
+        identity: (259, 6),
+        more: &MORE_PIN_MARKING_DIAMOND_2,
+        id: "pin-marking.diamond-2",
+        name: names::in_table(&NAMES, "pin-marking.diamond-2"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DIAMOND_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DIAMOND_2,
+    },
+    MasterSpec {
+        identity: (259, 7),
+        more: &MORE_PIN_MARKING_DIAMOND_3,
+        id: "pin-marking.diamond-3",
+        name: names::in_table(&NAMES, "pin-marking.diamond-3"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::DIAMOND_3, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DIAMOND_3,
+    },
+    MasterSpec {
+        identity: (259, 8),
+        more: &MORE_PIN_MARKING_DIAMOND_4,
+        id: "pin-marking.diamond-4",
+        name: names::in_table(&NAMES, "pin-marking.diamond-4"),
+        width: 8.73 / 25.4,
+        height: 11.11 / 25.4,
+        outline: Outline::Group { members: &groups::DIAMOND_4, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DIAMOND_4,
+    },
+    MasterSpec {
+        identity: (259, 9),
+        more: &MORE_PIN_MARKING_DIAMOND_5,
+        id: "pin-marking.diamond-5",
+        name: names::in_table(&NAMES, "pin-marking.diamond-5"),
+        width: 9.13 / 25.4,
+        height: 11.51 / 25.4,
+        outline: Outline::Group { members: &groups::DIAMOND_5, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_DIAMOND_5,
+    },
+    MasterSpec {
+        identity: (259, 10),
+        more: &MORE_PIN_MARKING_TRIANGLE_1,
+        id: "pin-marking.triangle-1",
+        name: names::in_table(&NAMES, "pin-marking.triangle-1"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::TRIANGLE_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_TRIANGLE_1,
+    },
+    MasterSpec {
+        identity: (259, 11),
+        more: &MORE_PIN_MARKING_TRIANGLE_2,
+        id: "pin-marking.triangle-2",
+        name: names::in_table(&NAMES, "pin-marking.triangle-2"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::TRIANGLE_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_TRIANGLE_2,
+    },
+    MasterSpec {
+        identity: (259, 12),
+        more: &MORE_PIN_MARKING_ROUNDED_TRIANGLE_1,
+        id: "pin-marking.rounded-triangle-1",
+        name: names::in_table(&NAMES, "pin-marking.rounded-triangle-1"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::ROUNDED_TRIANGLE_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ROUNDED_TRIANGLE_1,
+    },
+    MasterSpec {
+        identity: (259, 13),
+        more: &MORE_PIN_MARKING_ROUNDED_TRIANGLE_2,
+        id: "pin-marking.rounded-triangle-2",
+        name: names::in_table(&NAMES, "pin-marking.rounded-triangle-2"),
+        width: 10.16 / 25.4,
+        height: 10.16 / 25.4,
+        outline: Outline::Group { members: &groups::ROUNDED_TRIANGLE_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ROUNDED_TRIANGLE_2,
+    },
+    MasterSpec {
+        identity: (259, 14),
+        more: &MORE_PIN_MARKING_ARROW_1,
+        id: "pin-marking.arrow-1",
+        name: names::in_table(&NAMES, "pin-marking.arrow-1"),
+        width: 9.17 / 25.4,
+        height: 9.52 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_1,
+    },
+    MasterSpec {
+        identity: (259, 15),
+        more: &MORE_PIN_MARKING_ARROW_2,
+        id: "pin-marking.arrow-2",
+        name: names::in_table(&NAMES, "pin-marking.arrow-2"),
+        width: 9.17 / 25.4,
+        height: 9.52 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_2,
+    },
+    MasterSpec {
+        identity: (259, 16),
+        more: &MORE_PIN_MARKING_ARROW_3,
+        id: "pin-marking.arrow-3",
+        name: names::in_table(&NAMES, "pin-marking.arrow-3"),
+        width: 10.87 / 25.4,
+        height: 9.84 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_3, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_3,
+    },
+    MasterSpec {
+        identity: (259, 17),
+        more: &MORE_PIN_MARKING_ARROW_4,
+        id: "pin-marking.arrow-4",
+        name: names::in_table(&NAMES, "pin-marking.arrow-4"),
+        width: 10.87 / 25.4,
+        height: 9.84 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_4, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_4,
+    },
+    MasterSpec {
+        identity: (259, 18),
+        more: &MORE_PIN_MARKING_ARROW_5,
+        id: "pin-marking.arrow-5",
+        name: names::in_table(&NAMES, "pin-marking.arrow-5"),
+        width: 12.7 / 25.4,
+        height: 9.84 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_5, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_5,
+    },
+    MasterSpec {
+        identity: (259, 19),
+        more: &MORE_PIN_MARKING_ARROW_6,
+        id: "pin-marking.arrow-6",
+        name: names::in_table(&NAMES, "pin-marking.arrow-6"),
+        width: 10.87 / 25.4,
+        height: 11.43 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_6, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_6,
+    },
+    MasterSpec {
+        identity: (259, 20),
+        more: &MORE_PIN_MARKING_ARROW_7,
+        id: "pin-marking.arrow-7",
+        name: names::in_table(&NAMES, "pin-marking.arrow-7"),
+        width: 10.32 / 25.4,
+        height: 8.73 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_7, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_7,
+    },
+    MasterSpec {
+        identity: (259, 21),
+        more: &MORE_PIN_MARKING_ARROW_8,
+        id: "pin-marking.arrow-8",
+        name: names::in_table(&NAMES, "pin-marking.arrow-8"),
+        width: 10.32 / 25.4,
+        height: 8.73 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_8, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_8,
+    },
+    MasterSpec {
+        identity: (259, 22),
+        more: &MORE_PIN_MARKING_ARROW_9,
+        id: "pin-marking.arrow-9",
+        name: names::in_table(&NAMES, "pin-marking.arrow-9"),
+        width: 9.52 / 25.4,
+        height: 8.73 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_9, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_9,
+    },
+    MasterSpec {
+        identity: (259, 23),
+        more: &MORE_PIN_MARKING_ARROW_10,
+        id: "pin-marking.arrow-10",
+        name: names::in_table(&NAMES, "pin-marking.arrow-10"),
+        width: 9.52 / 25.4,
+        height: 8.73 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_10, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_10,
+    },
+    MasterSpec {
+        identity: (259, 24),
+        more: &MORE_PIN_MARKING_ARROW_11,
+        id: "pin-marking.arrow-11",
+        name: names::in_table(&NAMES, "pin-marking.arrow-11"),
+        width: 9.52 / 25.4,
+        height: 15.08 / 25.4,
+        outline: Outline::Group { members: &groups::ARROW_11, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_ARROW_11,
+    },
+    MasterSpec {
+        identity: (259, 25),
+        more: &MORE_PIN_MARKING_PIN_1,
+        id: "pin-marking.pin-1",
+        name: names::in_table(&NAMES, "pin-marking.pin-1"),
+        width: 10.87 / 25.4,
+        height: 14.29 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_1,
+    },
+    MasterSpec {
+        identity: (259, 26),
+        more: &MORE_PIN_MARKING_PIN_2,
+        id: "pin-marking.pin-2",
+        name: names::in_table(&NAMES, "pin-marking.pin-2"),
+        width: 10.87 / 25.4,
+        height: 14.29 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_2,
+    },
+    MasterSpec {
+        identity: (259, 27),
+        more: &MORE_PIN_MARKING_PIN_3,
+        id: "pin-marking.pin-3",
+        name: names::in_table(&NAMES, "pin-marking.pin-3"),
+        width: 9.52 / 25.4,
+        height: 10.11 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_3, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_3,
+    },
+    MasterSpec {
+        identity: (259, 28),
+        more: &MORE_PIN_MARKING_PIN_4,
+        id: "pin-marking.pin-4",
+        name: names::in_table(&NAMES, "pin-marking.pin-4"),
+        width: 9.52 / 25.4,
+        height: 11.4 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_4, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_4,
+    },
+    MasterSpec {
+        identity: (259, 29),
+        more: &MORE_PIN_MARKING_PIN_5,
+        id: "pin-marking.pin-5",
+        name: names::in_table(&NAMES, "pin-marking.pin-5"),
+        width: 9.52 / 25.4,
+        height: 11.4 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_5, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_5,
+    },
+    MasterSpec {
+        identity: (259, 30),
+        more: &MORE_PIN_MARKING_PIN_6,
+        id: "pin-marking.pin-6",
+        name: names::in_table(&NAMES, "pin-marking.pin-6"),
+        width: 9.52 / 25.4,
+        height: 12.7 / 25.4,
+        outline: Outline::Group { members: &groups::PIN_6, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_PIN_6,
+    },
+    MasterSpec {
+        identity: (259, 31),
+        more: &MORE_PIN_MARKING_FLAG,
+        id: "pin-marking.flag",
+        name: names::in_table(&NAMES, "pin-marking.flag"),
+        width: 9.52 / 25.4,
+        height: 7.52 / 25.4,
+        outline: Outline::Group { members: &groups::FLAG, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_FLAG,
+    },
+    MasterSpec {
+        identity: (259, 32),
+        more: &MORE_PIN_MARKING_CROSS,
+        id: "pin-marking.cross",
+        name: names::in_table(&NAMES, "pin-marking.cross"),
+        width: 9.52 / 25.4,
+        height: 8.55 / 25.4,
+        outline: Outline::Group { members: &groups::CROSS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_CROSS,
+    },
+    MasterSpec {
+        identity: (259, 33),
+        more: &MORE_PIN_MARKING_TICK,
+        id: "pin-marking.tick",
+        name: names::in_table(&NAMES, "pin-marking.tick"),
+        width: 9.52 / 25.4,
+        height: 8.55 / 25.4,
+        outline: Outline::Group { members: &groups::TICK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_TICK,
+    },
+    MasterSpec {
+        identity: (259, 34),
+        more: &MORE_PIN_MARKING_STAR_1,
+        id: "pin-marking.star-1",
+        name: names::in_table(&NAMES, "pin-marking.star-1"),
+        width: 9.52 / 25.4,
+        height: 9.04 / 25.4,
+        outline: Outline::Group { members: &groups::STAR_1, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_STAR_1,
+    },
+    MasterSpec {
+        identity: (259, 35),
+        more: &MORE_PIN_MARKING_STAR_2,
+        id: "pin-marking.star-2",
+        name: names::in_table(&NAMES, "pin-marking.star-2"),
+        width: 9.52 / 25.4,
+        height: 8.55 / 25.4,
+        outline: Outline::Group { members: &groups::STAR_2, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_STAR_2,
+    },
+    MasterSpec {
+        identity: (259, 36),
+        more: &MORE_PIN_MARKING_STAR_3,
+        id: "pin-marking.star-3",
+        name: names::in_table(&NAMES, "pin-marking.star-3"),
+        width: 9.52 / 25.4,
+        height: 8.95 / 25.4,
+        outline: Outline::Group { members: &groups::STAR_3, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_STAR_3,
+    },
+    MasterSpec {
+        identity: (259, 37),
+        more: &MORE_PIN_MARKING_STAR_4,
+        id: "pin-marking.star-4",
+        name: names::in_table(&NAMES, "pin-marking.star-4"),
+        width: 9.52 / 25.4,
+        height: 8.89 / 25.4,
+        outline: Outline::Group { members: &groups::STAR_4, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PIN_MARKING_STAR_4,
+    },
+];
+pub(super) static PROCESS_STEPS: [MasterSpec; 31] = [
+    MasterSpec {
+        identity: (260, 1),
+        more: &MORE_PROCESS_STEPS_CHEVRON_STEP,
+        id: "process-steps.chevron-step",
+        name: names::in_table(&NAMES, "process-steps.chevron-step"),
+        width: 62.0 / 25.4,
+        height: 22.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_CHEVRON_STEP,
+    },
+    MasterSpec {
+        identity: (260, 2),
+        more: &MORE_PROCESS_STEPS_CHEVRON_STEP_COLORED,
+        id: "process-steps.chevron-step-colored",
+        name: names::in_table(&NAMES, "process-steps.chevron-step-colored"),
+        width: 62.0 / 25.4,
+        height: 22.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_CHEVRON_STEP_COLORED,
+    },
+    MasterSpec {
+        identity: (260, 3),
+        more: &MORE_PROCESS_STEPS_VERTICAL_CHEVRON_STEP,
+        id: "process-steps.vertical-chevron-step",
+        name: names::in_table(&NAMES, "process-steps.vertical-chevron-step"),
+        width: 39.0 / 25.4,
+        height: 38.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP,
+    },
+    MasterSpec {
+        identity: (260, 4),
+        more: &MORE_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED,
+        id: "process-steps.vertical-chevron-colored",
+        name: names::in_table(&NAMES, "process-steps.vertical-chevron-colored"),
+        width: 39.0 / 25.4,
+        height: 38.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED,
+    },
+    MasterSpec {
+        identity: (260, 5),
+        more: &MORE_PROCESS_STEPS_BENDING_CHEVRON,
+        id: "process-steps.bending-chevron",
+        name: names::in_table(&NAMES, "process-steps.bending-chevron"),
+        width: 54.0 / 25.4,
+        height: 66.68 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, -0.75, 1.0, 0.5) },
+        points: &POINTS_PROCESS_STEPS_BENDING_CHEVRON,
+    },
+    MasterSpec {
+        identity: (260, 6),
+        more: &MORE_PROCESS_STEPS_CHEVRON_LIST,
+        id: "process-steps.chevron-list",
+        name: names::in_table(&NAMES, "process-steps.chevron-list"),
+        width: 62.0 / 25.4,
+        height: 64.0 / 25.4,
+        outline: Outline::Group { members: &groups::CHEVRON_LIST, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_CHEVRON_LIST,
+    },
+    MasterSpec {
+        identity: (260, 7),
+        more: &MORE_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS,
+        id: "process-steps.multi-level-chevron-process",
+        name: names::in_table(&NAMES, "process-steps.multi-level-chevron-process"),
+        width: 178.0 / 25.4,
+        height: 150.0 / 25.4,
+        outline: Outline::Group { members: &groups::MULTI_LEVEL_CHEVRON_PROCESS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS,
+    },
+    MasterSpec {
+        identity: (260, 8),
+        more: &MORE_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION,
+        id: "process-steps.vertical-chevron-list-with-caption",
+        name: names::in_table(&NAMES, "process-steps.vertical-chevron-list-with-caption"),
+        width: 39.0 / 25.4,
+        height: 105.0 / 25.4,
+        outline: Outline::Group { members: &groups::VERTICAL_CHEVRON_LIST_WITH_CAPTION, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION,
+    },
+    MasterSpec {
+        identity: (260, 9),
+        more: &MORE_PROCESS_STEPS_ARROW_STEP,
+        id: "process-steps.arrow-step",
+        name: names::in_table(&NAMES, "process-steps.arrow-step"),
+        width: 58.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &[] },
+        points: &POINTS_PROCESS_STEPS_ARROW_STEP,
+    },
+    MasterSpec {
+        identity: (260, 10),
+        more: &MORE_PROCESS_STEPS_PROCESS_ARROW,
+        id: "process-steps.process-arrow",
+        name: names::in_table(&NAMES, "process-steps.process-arrow"),
+        width: 60.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &[] },
+        points: &POINTS_PROCESS_STEPS_PROCESS_ARROW,
+    },
+    MasterSpec {
+        identity: (260, 11),
+        more: &MORE_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW,
+        id: "process-steps.continuous-process-arrow",
+        name: names::in_table(&NAMES, "process-steps.continuous-process-arrow"),
+        width: 76.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &[] },
+        points: &POINTS_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW,
+    },
+    MasterSpec {
+        identity: (260, 12),
+        more: &MORE_PROCESS_STEPS_BENDING_ARROW,
+        id: "process-steps.bending-arrow",
+        name: names::in_table(&NAMES, "process-steps.bending-arrow"),
+        width: 66.68 / 25.4,
+        height: 54.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, -0.606, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_BENDING_ARROW,
+    },
+    MasterSpec {
+        identity: (260, 13),
+        more: &MORE_PROCESS_STEPS_BENDING_ARCH,
+        id: "process-steps.bending-arch",
+        name: names::in_table(&NAMES, "process-steps.bending-arch"),
+        width: 40.0 / 25.4,
+        height: 40.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_BENDING_ARCH,
+    },
+    MasterSpec {
+        identity: (260, 14),
+        more: &MORE_PROCESS_STEPS_3_STEP_ARROW_PROCESS,
+        id: "process-steps.3-step-arrow-process",
+        name: names::in_table(&NAMES, "process-steps.3-step-arrow-process"),
+        width: 180.0 / 25.4,
+        height: 0.0 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &[] },
+        points: &POINTS_PROCESS_STEPS_3_STEP_ARROW_PROCESS,
+    },
+    MasterSpec {
+        identity: (260, 15),
+        more: &MORE_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS,
+        id: "process-steps.continuous-process-with-captions",
+        name: names::in_table(&NAMES, "process-steps.continuous-process-with-captions"),
+        width: 157.0 / 25.4,
+        height: 34.0 / 25.4,
+        outline: Outline::Group { members: &groups::CONTINUOUS_PROCESS_WITH_CAPTIONS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS,
+    },
+    MasterSpec {
+        identity: (260, 16),
+        more: &MORE_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION,
+        id: "process-steps.bending-arch-with-caption",
+        name: names::in_table(&NAMES, "process-steps.bending-arch-with-caption"),
+        width: 111.0 / 25.4,
+        height: 40.0 / 25.4,
+        outline: Outline::Group { members: &groups::BENDING_ARCH_WITH_CAPTION, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION,
+    },
+    MasterSpec {
+        identity: (260, 17),
+        more: &MORE_PROCESS_STEPS_PROCESS_LEVEL,
+        id: "process-steps.process-level",
+        name: names::in_table(&NAMES, "process-steps.process-level"),
+        width: 56.0 / 25.4,
+        height: 41.0 / 25.4,
+        outline: Outline::Paths { paths: &step_figures::PROCESS_LEVEL, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_PROCESS_LEVEL,
+    },
+    MasterSpec {
+        identity: (260, 18),
+        more: &MORE_PROCESS_STEPS_PROCESS_OUTLINE,
+        id: "process-steps.process-outline",
+        name: names::in_table(&NAMES, "process-steps.process-outline"),
+        width: 57.0 / 25.4,
+        height: 40.0 / 25.4,
+        outline: Outline::Paths { paths: &step_figures::PROCESS_OUTLINE, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_PROCESS_OUTLINE,
+    },
+    MasterSpec {
+        identity: (260, 19),
+        more: &MORE_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK,
+        id: "process-steps.vertical-process-block",
+        name: names::in_table(&NAMES, "process-steps.vertical-process-block"),
+        width: 50.0 / 25.4,
+        height: 40.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.4295, 0.4985, 0.141, 0.303) },
+        points: &POINTS_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK,
+    },
+    MasterSpec {
+        identity: (260, 20),
+        more: &MORE_PROCESS_STEPS_PROCESS_STEP,
+        id: "process-steps.process-step",
+        name: names::in_table(&NAMES, "process-steps.process-step"),
+        width: 66.0 / 25.4,
+        height: 16.0 / 25.4,
+        outline: Outline::Group { members: &groups::PROCESS_STEP, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_PROCESS_STEP,
+    },
+    MasterSpec {
+        identity: (260, 21),
+        more: &MORE_PROCESS_STEPS_STEPPED_PROCESS,
+        id: "process-steps.stepped-process",
+        name: names::in_table(&NAMES, "process-steps.stepped-process"),
+        width: 98.0 / 25.4,
+        height: 48.0 / 25.4,
+        outline: Outline::Group { members: &groups::STEPPED_PROCESS, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_STEPPED_PROCESS,
+    },
+    MasterSpec {
+        identity: (260, 22),
+        more: &MORE_PROCESS_STEPS_NUMBERED_BLOCK,
+        id: "process-steps.numbered-block",
+        name: names::in_table(&NAMES, "process-steps.numbered-block"),
+        width: 91.69 / 25.4,
+        height: 17.0 / 25.4,
+        outline: Outline::Group { members: &groups::NUMBERED_BLOCK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_NUMBERED_BLOCK,
+    },
+    MasterSpec {
+        identity: (260, 23),
+        more: &MORE_PROCESS_STEPS_NUMBERED_ARROW_BLOCK,
+        id: "process-steps.numbered-arrow-block",
+        name: names::in_table(&NAMES, "process-steps.numbered-arrow-block"),
+        width: 91.69 / 25.4,
+        height: 17.0 / 25.4,
+        outline: Outline::Group { members: &groups::NUMBERED_ARROW_BLOCK, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK,
+    },
+    MasterSpec {
+        identity: (260, 24),
+        more: &MORE_PROCESS_STEPS_4_STEP_ARROW_LIST,
+        id: "process-steps.4-step-arrow-list",
+        name: names::in_table(&NAMES, "process-steps.4-step-arrow-list"),
+        width: 95.25 / 25.4,
+        height: 71.0 / 25.4,
+        outline: Outline::Group { members: &groups::N4_STEP_ARROW_LIST, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_4_STEP_ARROW_LIST,
+    },
+    MasterSpec {
+        identity: (260, 25),
+        more: &MORE_PROCESS_STEPS_NUMBERED_VERTICAL_LIST,
+        id: "process-steps.numbered-vertical-list",
+        name: names::in_table(&NAMES, "process-steps.numbered-vertical-list"),
+        width: 75.0 / 25.4,
+        height: 19.0 / 25.4,
+        outline: Outline::Group { members: &groups::NUMBERED_VERTICAL_LIST, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST,
+    },
+    MasterSpec {
+        identity: (260, 26),
+        more: &MORE_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST,
+        id: "process-steps.numbered-horizontal-list",
+        name: names::in_table(&NAMES, "process-steps.numbered-horizontal-list"),
+        width: 52.0 / 25.4,
+        height: 88.0 / 25.4,
+        outline: Outline::Group { members: &groups::NUMBERED_HORIZONTAL_LIST, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST,
+    },
+    MasterSpec {
+        identity: (260, 27),
+        more: &MORE_PROCESS_STEPS_NUMBERED_CAPTION,
+        id: "process-steps.numbered-caption",
+        name: names::in_table(&NAMES, "process-steps.numbered-caption"),
+        width: 57.0 / 25.4,
+        height: 57.0 / 25.4,
+        outline: Outline::Group { members: &groups::NUMBERED_CAPTION, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_NUMBERED_CAPTION,
+    },
+    MasterSpec {
+        identity: (260, 28),
+        more: &MORE_PROCESS_STEPS_CAPTION_STEP,
+        id: "process-steps.caption-step",
+        name: names::in_table(&NAMES, "process-steps.caption-step"),
+        width: 48.0 / 25.4,
+        height: 27.0 / 25.4,
+        outline: Outline::Paths { paths: &[], text: text(0.4265, 0.2755, 0.147, 0.449) },
+        points: &POINTS_PROCESS_STEPS_CAPTION_STEP,
+    },
+    MasterSpec {
+        identity: (260, 29),
+        more: &MORE_PROCESS_STEPS_VERTICAL_CAPTION_LIST,
+        id: "process-steps.vertical-caption-list",
+        name: names::in_table(&NAMES, "process-steps.vertical-caption-list"),
+        width: 64.0 / 25.4,
+        height: 80.0 / 25.4,
+        outline: Outline::Group { members: &groups::VERTICAL_CAPTION_LIST, text: text(0.0, 0.0, 1.0, 1.0) },
+        points: &POINTS_PROCESS_STEPS_VERTICAL_CAPTION_LIST,
+    },
+    MasterSpec {
+        identity: (260, 30),
+        more: &MORE_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION,
+        id: "process-steps.simple-horizontal-caption",
+        name: names::in_table(&NAMES, "process-steps.simple-horizontal-caption"),
+        width: 26.6 / 25.4,
+        height: 42.5 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &step_figures::LEADER },
+        points: &POINTS_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION,
+    },
+    MasterSpec {
+        identity: (260, 31),
+        more: &MORE_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION,
+        id: "process-steps.simple-vertical-caption",
+        name: names::in_table(&NAMES, "process-steps.simple-vertical-caption"),
+        width: 21.17 / 25.4,
+        height: 38.46 / 25.4,
+        outline: Outline::Fixed1D { look: looks::PLAIN, paths: &step_figures::LEADER },
+        points: &POINTS_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION,
+    },
+];
+static ACTIONS_ARROWS_SIMPLE: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").hidden().does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_ARROWS_SIMPLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
+pub(super) static CATALOG_ARROWS_SIMPLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    actions: &ACTIONS_ARROWS_SIMPLE,
+    user: &USER_ARROWS_SIMPLE,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_SIMPLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_SIMPLE: More = More { dress: Some(&DRESS_ARROWS_SIMPLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_SIMPLE: [Point; 0] = [];
+static ACTIONS_ARROWS_SIMPLE_DOUBLE: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").hidden().does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_ARROWS_SIMPLE_DOUBLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("3") }];
+pub(super) static CATALOG_ARROWS_SIMPLE_DOUBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    actions: &ACTIONS_ARROWS_SIMPLE_DOUBLE,
+    user: &USER_ARROWS_SIMPLE_DOUBLE,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_SIMPLE_DOUBLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_SIMPLE_DOUBLE: More = More { dress: Some(&DRESS_ARROWS_SIMPLE_DOUBLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_SIMPLE_DOUBLE: [Point; 0] = [];
+static USER_ARROWS_MODERN: [UserRow; 1] = [UserRow { name: "CtrlAngle", value: UserValue::Formula("45 deg") }];
+pub(super) static CATALOG_ARROWS_MODERN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    user: &USER_ARROWS_MODERN,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_MODERN: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_MODERN: More = More { dress: Some(&DRESS_ARROWS_MODERN), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_MODERN: [Point; 0] = [];
+static ACTIONS_ARROWS_FLEXIBLE: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail").does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_ARROWS_FLEXIBLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("1") }];
+pub(super) static CATALOG_ARROWS_FLEXIBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    actions: &ACTIONS_ARROWS_FLEXIBLE,
+    user: &USER_ARROWS_FLEXIBLE,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_FLEXIBLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_FLEXIBLE: More = More { dress: Some(&DRESS_ARROWS_FLEXIBLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_FLEXIBLE: [Point; 0] = [];
+static ACTIONS_ARROWS_NOTCHED: [ActionRow; 3] = [
+    ActionRow::new("SingHeadTail", "Single Headed with Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(1.0) }),
+    ActionRow::new("SingHead", "Single Headed without Tail")
+        .hidden()
+        .does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(2.0) }),
+    ActionRow::new("DblHead", "Double Headed").hidden().does(Behaviour::Choose { cell: Local::User("ArrowType"), value: Literal::Number(3.0) }),
+];
+static USER_ARROWS_NOTCHED: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
+pub(super) static CATALOG_ARROWS_NOTCHED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    actions: &ACTIONS_ARROWS_NOTCHED,
+    user: &USER_ARROWS_NOTCHED,
+    points: Points::Observed(0),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_NOTCHED: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_NOTCHED: More = More { dress: Some(&DRESS_ARROWS_NOTCHED), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_NOTCHED: [Point; 0] = [];
+pub(super) static CATALOG_ARROWS_STRIPED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_STRIPED: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_STRIPED: More = More { dress: Some(&DRESS_ARROWS_STRIPED), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_STRIPED: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.333333, 0.5, -1.0, 0.0), at(0.666667, 0.5, 1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_ARROWS_BLOCK_SINGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 10.0)) },
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_BLOCK_SINGLE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_BLOCK_SINGLE: More = More { dress: Some(&DRESS_ARROWS_BLOCK_SINGLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_BLOCK_SINGLE: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_ARROWS_BLOCK_DOUBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 10.0)) },
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_BLOCK_DOUBLE: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_BLOCK_DOUBLE: More = More { dress: Some(&DRESS_ARROWS_BLOCK_DOUBLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_BLOCK_DOUBLE: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static ACTIONS_ARROWS_LINE: [ActionRow; 3] = [
+    ActionRow::new("Row_1", "Both Directions").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_2", "Points Left").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Points Right").checked().does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(1.0) }),
+];
+static USER_ARROWS_LINE: [UserRow; 3] = [
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Direction", value: UserValue::Formula("1") },
+];
+pub(super) static CATALOG_ARROWS_LINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 0.0)) },
+    actions: &ACTIONS_ARROWS_LINE,
+    user: &USER_ARROWS_LINE,
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_LINE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_LINE: More = More { dress: Some(&DRESS_ARROWS_LINE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_LINE: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static ACTIONS_ARROWS_LINE_DOUBLE: [ActionRow; 3] = [
+    ActionRow::new("Row_1", "Both Directions").checked().does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_2", "Points Left").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Points Right").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(1.0) }),
+];
+static USER_ARROWS_LINE_DOUBLE: [UserRow; 3] = [
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Direction", value: UserValue::Formula("3") },
+];
+pub(super) static CATALOG_ARROWS_LINE_DOUBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 0.0)) },
+    actions: &ACTIONS_ARROWS_LINE_DOUBLE,
+    user: &USER_ARROWS_LINE_DOUBLE,
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_LINE_DOUBLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("LockVtxEdit", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_LINE_DOUBLE: More = More { dress: Some(&DRESS_ARROWS_LINE_DOUBLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_LINE_DOUBLE: [Point; 2] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static ACTIONS_ARROWS_ARCED_LINE: [ActionRow; 3] = [
+    ActionRow::new("Row_1", "Both Directions").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_2", "Points Left").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Points Right").checked().does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(1.0) }),
+];
+static USER_ARROWS_ARCED_LINE: [UserRow; 3] = [
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Direction", value: UserValue::Formula("1") },
+];
+pub(super) static CATALOG_ARROWS_ARCED_LINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 10.0)) },
+    actions: &ACTIONS_ARROWS_ARCED_LINE,
+    user: &USER_ARROWS_ARCED_LINE,
+    layers: &["Connector"],
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_ARCED_LINE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_ARCED_LINE: More = More { dress: Some(&DRESS_ARROWS_ARCED_LINE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_ARCED_LINE: [Point; 2] = [at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.0, 1.0, 0.0)];
+static ACTIONS_ARROWS_ARCED_LINE_DOUBLE: [ActionRow; 3] = [
+    ActionRow::new("Row_1", "Both Directions").checked().does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(3.0) }),
+    ActionRow::new("Row_2", "Points Left").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(2.0) }),
+    ActionRow::new("Row_3", "Points Right").does(Behaviour::Choose { cell: Local::User("Direction"), value: Literal::Number(1.0) }),
+];
+static USER_ARROWS_ARCED_LINE_DOUBLE: [UserRow; 3] = [
+    UserRow { name: "Scale", value: UserValue::Formula("1") },
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "Direction", value: UserValue::Formula("3") },
+];
+pub(super) static CATALOG_ARROWS_ARCED_LINE_DOUBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 10.0)) },
+    actions: &ACTIONS_ARROWS_ARCED_LINE_DOUBLE,
+    user: &USER_ARROWS_ARCED_LINE_DOUBLE,
+    points: Points::Observed(3),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_ARCED_LINE_DOUBLE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockVtxEdit", 1.0),
+        ("LockCalcWH", 1.0),
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_ARCED_LINE_DOUBLE: More = More { dress: Some(&DRESS_ARROWS_ARCED_LINE_DOUBLE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_ARCED_LINE_DOUBLE: [Point; 3] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.0, -1.0, 0.0), at(1.0, 0.0, 1.0, 0.0)];
+pub(super) static CATALOG_ARROWS_STRAIGHT_LINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.19, 0.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_STRAIGHT_LINE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_STRAIGHT_LINE: More = More { dress: Some(&DRESS_ARROWS_STRAIGHT_LINE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_STRAIGHT_LINE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.333333, 0.5, -1.0, 0.0), at(0.666667, 0.5, 1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static CATALOG_ARROWS_DOTTED_LINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(41.6, 0.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_DOTTED_LINE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::Formula("23")),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 0.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 100.0),
+        ("QuickStyleLineColor", 100.0),
+        ("QuickStyleFontColor", 100.0),
+        ("QuickStyleLineMatrix", 1.0),
+        ("QuickStyleFillMatrix", 1.0),
+        ("QuickStyleEffectsMatrix", 1.0),
+        ("QuickStyleFontMatrix", 1.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_DOTTED_LINE: More = More { dress: Some(&DRESS_ARROWS_DOTTED_LINE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_DOTTED_LINE: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(0.333333, 0.5, -1.0, 0.0), at(0.666667, 0.5, 1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static ACTIONS_ARROWS_MULTI_LINE: [ActionRow; 7] = [
+    ActionRow::new("Row_1", "Add Point"),
+    ActionRow::new("Row_2", "Remove Point"),
+    ActionRow::new("Row_3", "Change to Straight").hidden(),
+    ActionRow::new("Row_4", "Change to Curve"),
+    ActionRow::new("Row_5", "Change to 1D Line").hidden(),
+    ActionRow::new("Row_6", "Change to 2D Line"),
+    ActionRow::new("Row_7", "Change to 2D Arrow"),
+];
+static USER_ARROWS_MULTI_LINE: [UserRow; 25] = [
+    UserRow { name: "VertexCount", value: UserValue::Formula("4") },
+    UserRow { name: "SegmentType", value: UserValue::Formula("1") },
+    UserRow { name: "DrawType", value: UserValue::Formula("1") },
+    UserRow { name: "StartWidth", value: UserValue::Formula("4 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "EndWidth", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "LastAngle", value: UserValue::Formula("17.613 deg") },
+    UserRow { name: "CtrlAngle", value: UserValue::Formula("-96.5343 deg") },
+    UserRow { name: "ArrowFeatherAngle", value: UserValue::Formula("491.7603 deg") },
+    UserRow { name: "ArrowFeatherDist", value: UserValue::Formula("5.0327 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Joint1_2Pcnt", value: UserValue::Formula("0.3619") },
+    UserRow { name: "Joint1_2Angle", value: UserValue::Formula("83.7325 deg") },
+    UserRow { name: "Joint2_3Pcnt", value: UserValue::Formula("0.7391") },
+    UserRow { name: "Joint2_3Angle", value: UserValue::Formula("82.3239 deg") },
+    UserRow { name: "Joint3_4Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint3_4Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint4_5Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint4_5Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint5_6Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint5_6Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint6_7Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint6_7Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint7_8Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint7_8Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint8_9Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
+];
+pub(super) static CATALOG_ARROWS_MULTI_LINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    actions: &ACTIONS_ARROWS_MULTI_LINE,
+    user: &USER_ARROWS_MULTI_LINE,
+    points: Points::Observed(10),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_MULTI_LINE: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_MULTI_LINE: More = More { dress: Some(&DRESS_ARROWS_MULTI_LINE), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_MULTI_LINE: [Point; 10] = [
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.111111, 0.5, -1.0, 0.0),
+    at(0.222222, 0.5, -1.0, 0.0),
+    at(0.333333, 0.5, -1.0, 0.0),
+    at(0.444444, 0.5, -1.0, 0.0),
+    at(0.555556, 0.5, 1.0, 0.0),
+    at(0.666667, 0.5, 1.0, 0.0),
+    at(0.777778, 0.5, 1.0, 0.0),
+    at(0.888889, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static ACTIONS_ARROWS_MULTI_ARROW: [ActionRow; 7] = [
+    ActionRow::new("Row_1", "Add Point"),
+    ActionRow::new("Row_2", "Remove Point"),
+    ActionRow::new("Row_3", "Change to Straight").hidden(),
+    ActionRow::new("Row_4", "Change to Curve"),
+    ActionRow::new("Row_5", "Change to 1D Line"),
+    ActionRow::new("Row_6", "Change to 2D Line"),
+    ActionRow::new("Row_7", "Change to 2D Arrow").hidden(),
+];
+static USER_ARROWS_MULTI_ARROW: [UserRow; 25] = [
+    UserRow { name: "VertexCount", value: UserValue::Formula("4") },
+    UserRow { name: "SegmentType", value: UserValue::Formula("1") },
+    UserRow { name: "DrawType", value: UserValue::Formula("3") },
+    UserRow { name: "StartWidth", value: UserValue::Formula("4 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "EndWidth", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "LastAngle", value: UserValue::Formula("17.613 deg") },
+    UserRow { name: "CtrlAngle", value: UserValue::Formula("-96.5343 deg") },
+    UserRow { name: "ArrowFeatherAngle", value: UserValue::Formula("491.7603 deg") },
+    UserRow { name: "ArrowFeatherDist", value: UserValue::Formula("5.0327 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Joint1_2Pcnt", value: UserValue::Formula("0.3619") },
+    UserRow { name: "Joint1_2Angle", value: UserValue::Formula("83.7325 deg") },
+    UserRow { name: "Joint2_3Pcnt", value: UserValue::Formula("0.7391") },
+    UserRow { name: "Joint2_3Angle", value: UserValue::Formula("82.3239 deg") },
+    UserRow { name: "Joint3_4Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint3_4Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint4_5Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint4_5Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint5_6Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint5_6Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint6_7Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint6_7Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint7_8Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint7_8Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint8_9Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
+];
+pub(super) static CATALOG_ARROWS_MULTI_ARROW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    actions: &ACTIONS_ARROWS_MULTI_ARROW,
+    user: &USER_ARROWS_MULTI_ARROW,
+    points: Points::Observed(10),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_MULTI_ARROW: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_MULTI_ARROW: More = More { dress: Some(&DRESS_ARROWS_MULTI_ARROW), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_MULTI_ARROW: [Point; 10] = [
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.111111, 0.5, -1.0, 0.0),
+    at(0.222222, 0.5, -1.0, 0.0),
+    at(0.333333, 0.5, -1.0, 0.0),
+    at(0.444444, 0.5, -1.0, 0.0),
+    at(0.555556, 0.5, 1.0, 0.0),
+    at(0.666667, 0.5, 1.0, 0.0),
+    at(0.777778, 0.5, 1.0, 0.0),
+    at(0.888889, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+static ACTIONS_ARROWS_MULTI_LINE_2D: [ActionRow; 7] = [
+    ActionRow::new("Row_1", "Add Point"),
+    ActionRow::new("Row_2", "Remove Point"),
+    ActionRow::new("Row_3", "Change to Straight").hidden(),
+    ActionRow::new("Row_4", "Change to Curve"),
+    ActionRow::new("Row_5", "Change to 1D Line"),
+    ActionRow::new("Row_6", "Change to 2D Line").hidden(),
+    ActionRow::new("Row_7", "Change to 2D Arrow"),
+];
+static USER_ARROWS_MULTI_LINE_2D: [UserRow; 25] = [
+    UserRow { name: "VertexCount", value: UserValue::Formula("4") },
+    UserRow { name: "SegmentType", value: UserValue::Formula("1") },
+    UserRow { name: "DrawType", value: UserValue::Formula("2") },
+    UserRow { name: "StartWidth", value: UserValue::Formula("4 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "EndWidth", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "LastAngle", value: UserValue::Formula("17.613 deg") },
+    UserRow { name: "CtrlAngle", value: UserValue::Formula("-96.5343 deg") },
+    UserRow { name: "ArrowFeatherAngle", value: UserValue::Formula("491.7603 deg") },
+    UserRow { name: "ArrowFeatherDist", value: UserValue::Formula("5.0327 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "Joint1_2Pcnt", value: UserValue::Formula("0.3619") },
+    UserRow { name: "Joint1_2Angle", value: UserValue::Formula("83.7325 deg") },
+    UserRow { name: "Joint2_3Pcnt", value: UserValue::Formula("0.7391") },
+    UserRow { name: "Joint2_3Angle", value: UserValue::Formula("82.3239 deg") },
+    UserRow { name: "Joint3_4Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint3_4Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint4_5Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint4_5Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint5_6Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint5_6Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint6_7Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint6_7Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint7_8Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint7_8Angle", value: UserValue::Formula("107.613 deg") },
+    UserRow { name: "Joint8_9Pcnt", value: UserValue::Formula("1") },
+    UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
+];
+pub(super) static CATALOG_ARROWS_MULTI_LINE_2D: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    actions: &ACTIONS_ARROWS_MULTI_LINE_2D,
+    user: &USER_ARROWS_MULTI_LINE_2D,
+    points: Points::Observed(10),
+    unknown: &[
+        "the US file's size and cells",
+        "what each control handle's drag does, as read from its behaviour codes only",
+        "the connection points' places",
+    ],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_MULTI_LINE_2D: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("LockHeight", 1.0),
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_MULTI_LINE_2D: More = More { dress: Some(&DRESS_ARROWS_MULTI_LINE_2D), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_MULTI_LINE_2D: [Point; 10] = [
+    at(0.0, 0.5, -1.0, 0.0),
+    at(0.111111, 0.5, -1.0, 0.0),
+    at(0.222222, 0.5, -1.0, 0.0),
+    at(0.333333, 0.5, -1.0, 0.0),
+    at(0.444444, 0.5, -1.0, 0.0),
+    at(0.555556, 0.5, 1.0, 0.0),
+    at(0.666667, 0.5, 1.0, 0.0),
+    at(0.777778, 0.5, 1.0, 0.0),
+    at(0.888889, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, 1.0, 0.0),
+];
+pub(super) static CATALOG_ARROWS_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_BLOCK: More = More { dress: Some(&DRESS_ARROWS_BLOCK), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_BLOCK: [Point; 4] =
+    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.25, 0.0, 0.0, -1.0), at(0.25, 1.0, 0.0, 1.0)];
+static USER_ARROWS_QUAD: [UserRow; 3] = [
+    UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_QUAD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_QUAD,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_QUAD: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_QUAD: More = More { dress: Some(&DRESS_ARROWS_QUAD), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_QUAD: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_ARROWS_QUAD_BLOCK: [UserRow; 5] = [
+    UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BoxWidth", value: UserValue::Formula("14 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BoxHeight", value: UserValue::Formula("14 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_QUAD_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_QUAD_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_QUAD_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 0.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_QUAD_BLOCK: More = More { dress: Some(&DRESS_ARROWS_QUAD_BLOCK), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_QUAD_BLOCK: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_ARROWS_LEFT_RIGHT_BLOCK: [UserRow; 4] = [
+    UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BoxWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_LEFT_RIGHT_BLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_LEFT_RIGHT_BLOCK,
+    points: Points::Observed(4),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_LEFT_RIGHT_BLOCK: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_LEFT_RIGHT_BLOCK: More = More { dress: Some(&DRESS_ARROWS_LEFT_RIGHT_BLOCK), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_LEFT_RIGHT_BLOCK: [Point; 4] =
+    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static USER_ARROWS_LEFT_RIGHT_UP: [UserRow; 3] = [
+    UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarWidth", value: UserValue::Formula("6 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_LEFT_RIGHT_UP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_LEFT_RIGHT_UP,
+    points: Points::Observed(3),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_LEFT_RIGHT_UP: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_LEFT_RIGHT_UP: More = More { dress: Some(&DRESS_ARROWS_LEFT_RIGHT_UP), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_LEFT_RIGHT_UP: [Point; 3] = [at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.167, -1.0, 0.0), at(1.0, 0.167, 1.0, 0.0)];
+pub(super) static CATALOG_ARROWS_BENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_BENT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_BENT: More = More { dress: Some(&DRESS_ARROWS_BENT), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_BENT: [Point; 2] = [at(0.083, 0.0, 0.0, -1.0), at(1.0, 0.833, 1.0, 0.0)];
+static ACTIONS_ARROWS_SHARP_BENT: [ActionRow; 1] =
+    [ActionRow::new("SingHeadTail", "Double Headed").does(Behaviour::Toggle { cell: Local::User("DblArrow") })];
+static USER_ARROWS_SHARP_BENT: [UserRow; 1] = [UserRow { name: "DblArrow", value: UserValue::Formula("FALSE") }];
+pub(super) static CATALOG_ARROWS_SHARP_BENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    actions: &ACTIONS_ARROWS_SHARP_BENT,
+    user: &USER_ARROWS_SHARP_BENT,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_SHARP_BENT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_SHARP_BENT: More = More { dress: Some(&DRESS_ARROWS_SHARP_BENT), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_SHARP_BENT: [Point; 2] = [at(0.833, 1.0, 0.0, 1.0), at(0.0, 0.083, -1.0, 0.0)];
+static USER_ARROWS_U_TURN: [UserRow; 2] = [
+    UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_U_TURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_U_TURN,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_U_TURN: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_U_TURN: More = More { dress: Some(&DRESS_ARROWS_U_TURN), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_U_TURN: [Point; 2] = [at(0.833, 0.167, 0.0, -1.0), at(0.083, 0.0, 0.0, -1.0)];
+static USER_ARROWS_CURVED_RIGHT: [UserRow; 1] =
+    [UserRow { name: "ArcHeight", value: UserValue::Formula("22.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
+pub(super) static CATALOG_ARROWS_CURVED_RIGHT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_CURVED_RIGHT,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_CURVED_RIGHT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_CURVED_RIGHT: More = More { dress: Some(&DRESS_ARROWS_CURVED_RIGHT), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_CURVED_RIGHT: [Point; 2] = [at(1.0, 0.167, 1.0, 0.0), at(1.0, 0.917, 1.0, 0.0)];
+static USER_ARROWS_CURVED_LEFT: [UserRow; 3] = [
+    UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArrowTipY", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "ArcHeight", value: UserValue::Formula("22.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_CURVED_LEFT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_CURVED_LEFT,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_CURVED_LEFT: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_CURVED_LEFT: More = More { dress: Some(&DRESS_ARROWS_CURVED_LEFT), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_CURVED_LEFT: [Point; 2] = [at(0.0, 0.167, -1.0, 0.0), at(0.0, 0.917, -1.0, 0.0)];
+static USER_ARROWS_CIRCULAR: [UserRow; 9] = [
+    UserRow { name: "CtrlAng1", value: UserValue::Formula("315 deg") },
+    UserRow { name: "CtrlAng2", value: UserValue::Formula("180 deg") },
+    UserRow { name: "CtrlAng3", value: UserValue::Formula("0 deg") },
+    UserRow { name: "MidAngle", value: UserValue::Formula("90 deg") },
+    UserRow { name: "InnerDist", value: UserValue::Formula("10.6066 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "TipRad", value: UserValue::Formula("10.6066 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "MaxMinTipRad", value: UserValue::Formula("10.6066 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "BarRad", value: UserValue::Formula("13.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+    UserRow { name: "MaxMinBarRad", value: UserValue::Formula("13.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
+];
+pub(super) static CATALOG_ARROWS_CIRCULAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    user: &USER_ARROWS_CIRCULAR,
+    points: Points::Observed(2),
+    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    ..Catalog::NONE
+};
+static DRESS_ARROWS_CIRCULAR: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    locks: &[
+        ("QuickStyleType", 2.0),
+        ("QuickStyleVariation", 6.0),
+        ("QuickStyleFillColor", 102.0),
+        ("QuickStyleLineColor", 102.0),
+        ("QuickStyleFontColor", 102.0),
+        ("QuickStyleLineMatrix", 102.0),
+        ("QuickStyleFillMatrix", 102.0),
+        ("QuickStyleEffectsMatrix", 102.0),
+        ("QuickStyleFontMatrix", 102.0),
+    ],
+    ..Dress::NONE
+};
+pub(in crate::stencil) static MORE_ARROWS_CIRCULAR: More = More { dress: Some(&DRESS_ARROWS_CIRCULAR), hidden: false, brings: &[] };
+pub(in crate::stencil) static POINTS_ARROWS_CIRCULAR: [Point; 2] = [at(0.75, 0.25, 1.0, 0.0), at(0.146, 0.5, -1.0, 0.0)];
+pub(in crate::stencil) static NAMES: [(&str, &str); 183] = [
+    ("flowchart-misc.rounded-process", "Rounded process"),
+    ("flowchart-misc.process-circle", "Process (circle)"),
+    ("flowchart-misc.divided-process-2", "Divided process 2"),
+    ("flowchart-misc.tagged-process", "Tagged process"),
+    ("flowchart-misc.lined-shaded-process", "Lined/Shaded process"),
+    ("flowchart-misc.bordered-rectangle", "Bordered rectangle"),
+    ("flowchart-misc.framed-rectangle", "Framed rectangle"),
+    ("flowchart-misc.open-rectangle", "Open rectangle"),
+    ("flowchart-misc.create-request", "Create request"),
+    ("flowchart-misc.variable-start", "Variable start"),
+    ("flowchart-misc.variable-procedure", "Variable procedure"),
+    ("flowchart-misc.output", "Output"),
+    ("flowchart-misc.tagged-document", "Tagged document"),
+    ("flowchart-misc.lined-document", "Lined document"),
+    ("flowchart-misc.duplicating", "Duplicating"),
+    ("flowchart-misc.data-store", "Data store"),
+    ("flowchart-misc.data-store-3", "Data store 3"),
+    ("flowchart-misc.database", "Database"),
+    ("flowchart-misc.drum-storage", "Drum storage"),
+    ("flowchart-misc.off-line-storage", "Off-line storage"),
+    ("flowchart-misc.deck-of-cards", "Deck of cards"),
+    ("flowchart-misc.file-of-cards", "File of cards"),
+    ("flowchart-misc.transmittal-tape", "Transmittal tape"),
+    ("flowchart-misc.microform", "Microform"),
+    ("flowchart-misc.microform-recording", "Microform recording"),
+    ("flowchart-misc.microform-processing", "Microform processing"),
+    ("flowchart-misc.external-entity-1", "External entity 1"),
+    ("flowchart-misc.external-entity-2", "External entity 2"),
+    ("flowchart-misc.collate", "Collate"),
+    ("flowchart-misc.extract", "Extract"),
+    ("flowchart-misc.merge", "Merge"),
+    ("flowchart-misc.sort", "Sort"),
+    ("flowchart-misc.sort-2", "Sort 2"),
+    ("flowchart-misc.delay", "Delay"),
+    ("flowchart-misc.feedback", "Feedback"),
+    ("flowchart-misc.check", "Check"),
+    ("flowchart-misc.check-2", "Check 2"),
+    ("flowchart-misc.summing-junction", "Summing junction"),
+    ("flowchart-misc.or", "Or"),
+    ("flowchart-misc.and-gate", "And gate"),
+    ("flowchart-misc.or-gate", "Or gate"),
+    ("flowchart-misc.xor", "XOR (Exclusive Or)"),
+    ("flowchart-misc.vertical-xor", "Vertical XOR"),
+    ("flowchart-misc.vertical-p-and", "Vertical P And"),
+    ("flowchart-misc.message-from-user", "Message from user"),
+    ("flowchart-misc.message-to-user", "Message to user"),
+    ("flowchart-misc.primitive-from-call-control", "Primitive from call control"),
+    ("flowchart-misc.primitive-to-call-control", "Primitive to call control"),
+    ("flowchart-misc.refinement", "Refinement"),
+    ("flowchart-misc.branch-return", "Branch: return"),
+    ("flowchart-misc.branch-no-return", "Branch: no return"),
+    ("flowchart-misc.interrupt", "Interrupt"),
+    ("flowchart-misc.external-control", "External control"),
+    ("flowchart-misc.ellipsis", "Ellipsis"),
+    ("flowchart-misc.line-curve-connector", "Line-curve connector"),
+    ("idef0.activity-box", "Activity box"),
+    ("idef0.idef0-connector", "IDEF0 connector"),
+    ("idef0.boundary-arrow", "1 legged connector"),
+    ("idef0.solid-arrow", "Solid connector"),
+    ("idef0.arrow-label", "Label"),
+    ("idef0.node", "Node"),
+    ("idef0.text-block-8pt", "Text block 8pt"),
+    ("idef0.title-block", "Title block"),
+    ("sdl.start", "Start"),
+    ("sdl.start-n", "Start N-Type"),
+    ("sdl.start-x", "Start X-Type"),
+    ("sdl.input-from-user", "Message from user"),
+    ("sdl.input-from-call-control", "Primitive from call control"),
+    ("sdl.output-to-user", "Message to user"),
+    ("sdl.output-to-call-control", "Primitive to call control"),
+    ("sdl.decision-1", "Decision 1"),
+    ("sdl.decision-2", "Decision 2"),
+    ("sdl.alternative", "Alternative"),
+    ("sdl.save", "Save"),
+    ("sdl.create-request", "Create request"),
+    ("sdl.procedure", "Procedure"),
+    ("sdl.procedure-n", "Procedure N-Type"),
+    ("sdl.procedure-x", "Procedure X-Type"),
+    ("sdl.return", "Return"),
+    ("sdl.terminator", "Terminator"),
+    ("sdl.in-connector", "On-page reference"),
+    ("sdl.off-page-connector", "Off-page reference"),
+    ("sdl.document", "Document"),
+    ("sdl.multi-document", "Multi document"),
+    ("sdl.disk-storage", "Disk storage"),
+    ("sdl.divided-process", "Divided process"),
+    ("sdl.divided-event", "Divided event"),
+    ("sdl.line-curve-connector", "Line-curve connector"),
+    ("pin-marking.dot-1", "Dot 1"),
+    ("pin-marking.dot-2", "Dot 2"),
+    ("pin-marking.dot-3", "Dot 3"),
+    ("pin-marking.dot-4", "Dot 4"),
+    ("pin-marking.diamond-1", "Diamond 1"),
+    ("pin-marking.diamond-2", "Diamond 2"),
+    ("pin-marking.diamond-3", "Diamond 3"),
+    ("pin-marking.diamond-4", "Diamond 4"),
+    ("pin-marking.diamond-5", "Diamond 5"),
+    ("pin-marking.triangle-1", "Triangle 1"),
+    ("pin-marking.triangle-2", "Triangle 2"),
+    ("pin-marking.rounded-triangle-1", "Rounded Triangle 1"),
+    ("pin-marking.rounded-triangle-2", "Rounded Triangle 2"),
+    ("pin-marking.arrow-1", "Arrow 1"),
+    ("pin-marking.arrow-2", "Arrow 2"),
+    ("pin-marking.arrow-3", "Arrow 3"),
+    ("pin-marking.arrow-4", "Arrow 4"),
+    ("pin-marking.arrow-5", "Arrow 5"),
+    ("pin-marking.arrow-6", "Arrow 6"),
+    ("pin-marking.arrow-7", "Arrow 7"),
+    ("pin-marking.arrow-8", "Arrow 8"),
+    ("pin-marking.arrow-9", "Arrow 9"),
+    ("pin-marking.arrow-10", "Arrow 10"),
+    ("pin-marking.arrow-11", "Arrow 11"),
+    ("pin-marking.pin-1", "Pin 1"),
+    ("pin-marking.pin-2", "Pin 2"),
+    ("pin-marking.pin-3", "Pin 3"),
+    ("pin-marking.pin-4", "Pin 4"),
+    ("pin-marking.pin-5", "Pin 5"),
+    ("pin-marking.pin-6", "Pin 6"),
+    ("pin-marking.flag", "Flag"),
+    ("pin-marking.cross", "Cross"),
+    ("pin-marking.tick", "Tick"),
+    ("pin-marking.star-1", "Star 1"),
+    ("pin-marking.star-2", "Star 2"),
+    ("pin-marking.star-3", "Star 3"),
+    ("pin-marking.star-4", "Star 4"),
+    ("process-steps.chevron-step", "Chevron Step"),
+    ("process-steps.chevron-step-colored", "Chevron Step Colored"),
+    ("process-steps.vertical-chevron-step", "Vertical Chevron Step"),
+    ("process-steps.vertical-chevron-colored", "Vertical Chevron Colored"),
+    ("process-steps.bending-chevron", "Bending Chevron"),
+    ("process-steps.chevron-list", "Chevron List"),
+    ("process-steps.multi-level-chevron-process", "Multi-level Chevron Process"),
+    ("process-steps.vertical-chevron-list-with-caption", "Vertical Chevron List With Caption"),
+    ("process-steps.arrow-step", "Arrow Step"),
+    ("process-steps.process-arrow", "Process Arrow"),
+    ("process-steps.continuous-process-arrow", "Continuous Process Arrow"),
+    ("process-steps.bending-arrow", "Bending Arrow"),
+    ("process-steps.bending-arch", "Bending Arch"),
+    ("process-steps.3-step-arrow-process", "3 Step Arrow Process"),
+    ("process-steps.continuous-process-with-captions", "Continuous Process With Captions"),
+    ("process-steps.bending-arch-with-caption", "Bending Arch With Caption"),
+    ("process-steps.process-level", "Process Level"),
+    ("process-steps.process-outline", "Process Outline"),
+    ("process-steps.vertical-process-block", "Vertical Process Block"),
+    ("process-steps.process-step", "Process Step"),
+    ("process-steps.stepped-process", "Stepped Process"),
+    ("process-steps.numbered-block", "Numbered Block"),
+    ("process-steps.numbered-arrow-block", "Numbered Arrow Block"),
+    ("process-steps.4-step-arrow-list", "4 Step Arrow List"),
+    ("process-steps.numbered-vertical-list", "Numbered Vertical List"),
+    ("process-steps.numbered-horizontal-list", "Numbered Horizontal List"),
+    ("process-steps.numbered-caption", "Numbered Caption"),
+    ("process-steps.caption-step", "Caption Step"),
+    ("process-steps.vertical-caption-list", "Vertical Caption List"),
+    ("process-steps.simple-horizontal-caption", "Simple Horizontal Caption"),
+    ("process-steps.simple-vertical-caption", "Simple Vertical Caption"),
+    ("arrows.simple", "Simple Arrow"),
+    ("arrows.simple-double", "Simple Double Arrow"),
+    ("arrows.modern", "Modern Arrow"),
+    ("arrows.flexible", "Flexible Arrow"),
+    ("arrows.notched", "Notched Arrow"),
+    ("arrows.striped", "Striped Arrow"),
+    ("arrows.block-single", "Block Single Arrow"),
+    ("arrows.block-double", "Block Double Arrow"),
+    ("arrows.line", "Line Arrow"),
+    ("arrows.line-double", "Line Double Arrow"),
+    ("arrows.arced-line", "Arced Line Arrow"),
+    ("arrows.arced-line-double", "Arced Line Double Arrow"),
+    ("arrows.straight-line", "Straight Line"),
+    ("arrows.dotted-line", "Dotted Line"),
+    ("arrows.multi-line", "Multi-Line"),
+    ("arrows.multi-arrow", "Multi-Arrow"),
+    ("arrows.multi-line-2d", "2D Multi-Line"),
+    ("arrows.block", "Block Arrow"),
+    ("arrows.quad", "Quad Arrow"),
+    ("arrows.quad-block", "Quad Arrow Block"),
+    ("arrows.left-right-block", "Left-Right Arrow Block"),
+    ("arrows.left-right-up", "Left-Right-Up Arrow"),
+    ("arrows.sharp-bent", "Sharp Bent Arrow"),
+    ("arrows.u-turn", "U-Turn Arrow"),
+    ("arrows.curved-right", "Curved Right Arrow"),
+    ("arrows.curved-left", "Curved Left Arrow"),
+    ("arrows.circular", "Circular Arrow"),
+];
+pub(super) static STENCIL_NAMES: [(&str, &str); 5] = [
+    ("flowchart-misc", "Miscellaneous Flowchart Shapes"),
+    ("idef0", "IDEF0 Diagram Shapes"),
+    ("sdl", "SDL Diagram Shapes"),
+    ("pin-marking", "Pin Marking Shapes"),
+    ("process-steps", "Process Steps"),
+];
+pub(super) static SERIES: [(&str, u16); 5] = [("flowchart-misc", 256), ("idef0", 257), ("sdl", 258), ("pin-marking", 259), ("process-steps", 260)];
+pub(super) static QUICK_FLOWCHART_MISC: [&str; 2] = ["flowchart-misc.divided-process-2", "flowchart-misc.tagged-process"];
+pub(super) static QUICK_IDEF0: [&str; 2] = ["idef0.activity-box", "idef0.arrow-label"];
+pub(super) static QUICK_SDL: [&str; 4] = ["sdl.start", "sdl.procedure", "sdl.start-n", "sdl.start-x"];
+pub(super) static QUICK_PIN_MARKING: [&str; 6] =
+    ["pin-marking.dot-1", "pin-marking.dot-2", "pin-marking.dot-3", "pin-marking.dot-4", "pin-marking.diamond-1", "pin-marking.diamond-2"];
+pub(super) static QUICK_PROCESS_STEPS: [&str; 6] = [
+    "process-steps.chevron-step",
+    "process-steps.chevron-step-colored",
+    "process-steps.vertical-chevron-step",
+    "process-steps.vertical-chevron-colored",
+    "process-steps.chevron-list",
+    "process-steps.arrow-step",
+];
+pub(super) static GENERATED_CATALOG: [((u16, u16), &Catalog); 184] = [
+    ((256, 1), &CATALOG_FLOWCHART_MISC_ROUNDED_PROCESS),
+    ((256, 2), &CATALOG_FLOWCHART_MISC_PROCESS_CIRCLE),
+    ((256, 3), &CATALOG_FLOWCHART_MISC_DIVIDED_PROCESS_2),
+    ((256, 4), &CATALOG_FLOWCHART_MISC_TAGGED_PROCESS),
+    ((256, 5), &CATALOG_FLOWCHART_MISC_LINED_SHADED_PROCESS),
+    ((256, 6), &CATALOG_FLOWCHART_MISC_BORDERED_RECTANGLE),
+    ((256, 7), &CATALOG_FLOWCHART_MISC_FRAMED_RECTANGLE),
+    ((256, 8), &CATALOG_FLOWCHART_MISC_OPEN_RECTANGLE),
+    ((256, 9), &CATALOG_FLOWCHART_MISC_CREATE_REQUEST),
+    ((256, 10), &CATALOG_FLOWCHART_MISC_VARIABLE_START),
+    ((256, 11), &CATALOG_FLOWCHART_MISC_VARIABLE_PROCEDURE),
+    ((256, 12), &CATALOG_FLOWCHART_MISC_OUTPUT),
+    ((256, 13), &CATALOG_FLOWCHART_MISC_TAGGED_DOCUMENT),
+    ((256, 14), &CATALOG_FLOWCHART_MISC_LINED_DOCUMENT),
+    ((256, 15), &CATALOG_FLOWCHART_MISC_DUPLICATING),
+    ((256, 16), &CATALOG_FLOWCHART_MISC_DATA_STORE),
+    ((256, 17), &CATALOG_FLOWCHART_MISC_DATA_STORE_3),
+    ((256, 18), &CATALOG_FLOWCHART_MISC_DATABASE),
+    ((256, 19), &CATALOG_FLOWCHART_MISC_DRUM_STORAGE),
+    ((256, 20), &CATALOG_FLOWCHART_MISC_OFF_LINE_STORAGE),
+    ((256, 21), &CATALOG_FLOWCHART_MISC_DECK_OF_CARDS),
+    ((256, 22), &CATALOG_FLOWCHART_MISC_FILE_OF_CARDS),
+    ((256, 23), &CATALOG_FLOWCHART_MISC_TRANSMITTAL_TAPE),
+    ((256, 24), &CATALOG_FLOWCHART_MISC_MICROFORM),
+    ((256, 25), &CATALOG_FLOWCHART_MISC_MICROFORM_RECORDING),
+    ((256, 26), &CATALOG_FLOWCHART_MISC_MICROFORM_PROCESSING),
+    ((256, 27), &CATALOG_FLOWCHART_MISC_EXTERNAL_ENTITY_1),
+    ((256, 28), &CATALOG_FLOWCHART_MISC_EXTERNAL_ENTITY_2),
+    ((256, 29), &CATALOG_FLOWCHART_MISC_COLLATE),
+    ((256, 30), &CATALOG_FLOWCHART_MISC_EXTRACT),
+    ((256, 31), &CATALOG_FLOWCHART_MISC_MERGE),
+    ((256, 32), &CATALOG_FLOWCHART_MISC_SORT),
+    ((256, 33), &CATALOG_FLOWCHART_MISC_SORT_2),
+    ((256, 34), &CATALOG_FLOWCHART_MISC_DELAY),
+    ((256, 35), &CATALOG_FLOWCHART_MISC_FEEDBACK),
+    ((256, 36), &CATALOG_FLOWCHART_MISC_CHECK),
+    ((256, 37), &CATALOG_FLOWCHART_MISC_CHECK_2),
+    ((256, 38), &CATALOG_FLOWCHART_MISC_SUMMING_JUNCTION),
+    ((256, 39), &CATALOG_FLOWCHART_MISC_OR),
+    ((256, 40), &CATALOG_FLOWCHART_MISC_AND_GATE),
+    ((256, 41), &CATALOG_FLOWCHART_MISC_OR_GATE),
+    ((256, 42), &CATALOG_FLOWCHART_MISC_XOR),
+    ((256, 43), &CATALOG_FLOWCHART_MISC_VERTICAL_XOR),
+    ((256, 44), &CATALOG_FLOWCHART_MISC_VERTICAL_P_AND),
+    ((256, 45), &CATALOG_FLOWCHART_MISC_MESSAGE_FROM_USER),
+    ((256, 46), &CATALOG_FLOWCHART_MISC_MESSAGE_TO_USER),
+    ((256, 47), &CATALOG_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL),
+    ((256, 48), &CATALOG_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL),
+    ((256, 49), &CATALOG_FLOWCHART_MISC_REFINEMENT),
+    ((256, 50), &CATALOG_FLOWCHART_MISC_BRANCH_RETURN),
+    ((256, 51), &CATALOG_FLOWCHART_MISC_BRANCH_NO_RETURN),
+    ((256, 52), &CATALOG_FLOWCHART_MISC_INTERRUPT),
+    ((256, 53), &CATALOG_FLOWCHART_MISC_EXTERNAL_CONTROL),
+    ((256, 54), &CATALOG_FLOWCHART_MISC_ELLIPSIS),
+    ((256, 55), &CATALOG_FLOWCHART_MISC_LINE_CURVE_CONNECTOR),
+    ((257, 1), &CATALOG_IDEF0_ACTIVITY_BOX),
+    ((257, 2), &CATALOG_IDEF0_IDEF0_CONNECTOR),
+    ((257, 3), &CATALOG_IDEF0_BOUNDARY_ARROW),
+    ((257, 4), &CATALOG_IDEF0_SOLID_ARROW),
+    ((257, 5), &CATALOG_IDEF0_ARROW_LABEL),
+    ((257, 6), &CATALOG_IDEF0_NODE),
+    ((257, 7), &CATALOG_IDEF0_TEXT_BLOCK_8PT),
+    ((257, 8), &CATALOG_IDEF0_TITLE_BLOCK),
+    ((258, 1), &CATALOG_SDL_START),
+    ((258, 2), &CATALOG_SDL_START_N),
+    ((258, 3), &CATALOG_SDL_START_X),
+    ((258, 4), &CATALOG_SDL_INPUT_FROM_USER),
+    ((258, 5), &CATALOG_SDL_INPUT_FROM_CALL_CONTROL),
+    ((258, 6), &CATALOG_SDL_OUTPUT_TO_USER),
+    ((258, 7), &CATALOG_SDL_OUTPUT_TO_CALL_CONTROL),
+    ((258, 8), &CATALOG_SDL_DECISION_1),
+    ((258, 9), &CATALOG_SDL_DECISION_2),
+    ((258, 10), &CATALOG_SDL_ALTERNATIVE),
+    ((258, 11), &CATALOG_SDL_SAVE),
+    ((258, 12), &CATALOG_SDL_CREATE_REQUEST),
+    ((258, 13), &CATALOG_SDL_PROCEDURE),
+    ((258, 14), &CATALOG_SDL_PROCEDURE_N),
+    ((258, 15), &CATALOG_SDL_PROCEDURE_X),
+    ((258, 16), &CATALOG_SDL_RETURN),
+    ((258, 17), &CATALOG_SDL_TERMINATOR),
+    ((258, 18), &CATALOG_SDL_IN_CONNECTOR),
+    ((258, 19), &CATALOG_SDL_OFF_PAGE_CONNECTOR),
+    ((258, 20), &CATALOG_SDL_DOCUMENT),
+    ((258, 21), &CATALOG_SDL_MULTI_DOCUMENT),
+    ((258, 22), &CATALOG_SDL_DISK_STORAGE),
+    ((258, 23), &CATALOG_SDL_DIVIDED_PROCESS),
+    ((258, 24), &CATALOG_SDL_DIVIDED_EVENT),
+    ((258, 25), &CATALOG_SDL_LINE_CURVE_CONNECTOR),
+    ((259, 1), &CATALOG_PIN_MARKING_DOT_1),
+    ((259, 2), &CATALOG_PIN_MARKING_DOT_2),
+    ((259, 3), &CATALOG_PIN_MARKING_DOT_3),
+    ((259, 4), &CATALOG_PIN_MARKING_DOT_4),
+    ((259, 5), &CATALOG_PIN_MARKING_DIAMOND_1),
+    ((259, 6), &CATALOG_PIN_MARKING_DIAMOND_2),
+    ((259, 7), &CATALOG_PIN_MARKING_DIAMOND_3),
+    ((259, 8), &CATALOG_PIN_MARKING_DIAMOND_4),
+    ((259, 9), &CATALOG_PIN_MARKING_DIAMOND_5),
+    ((259, 10), &CATALOG_PIN_MARKING_TRIANGLE_1),
+    ((259, 11), &CATALOG_PIN_MARKING_TRIANGLE_2),
+    ((259, 12), &CATALOG_PIN_MARKING_ROUNDED_TRIANGLE_1),
+    ((259, 13), &CATALOG_PIN_MARKING_ROUNDED_TRIANGLE_2),
+    ((259, 14), &CATALOG_PIN_MARKING_ARROW_1),
+    ((259, 15), &CATALOG_PIN_MARKING_ARROW_2),
+    ((259, 16), &CATALOG_PIN_MARKING_ARROW_3),
+    ((259, 17), &CATALOG_PIN_MARKING_ARROW_4),
+    ((259, 18), &CATALOG_PIN_MARKING_ARROW_5),
+    ((259, 19), &CATALOG_PIN_MARKING_ARROW_6),
+    ((259, 20), &CATALOG_PIN_MARKING_ARROW_7),
+    ((259, 21), &CATALOG_PIN_MARKING_ARROW_8),
+    ((259, 22), &CATALOG_PIN_MARKING_ARROW_9),
+    ((259, 23), &CATALOG_PIN_MARKING_ARROW_10),
+    ((259, 24), &CATALOG_PIN_MARKING_ARROW_11),
+    ((259, 25), &CATALOG_PIN_MARKING_PIN_1),
+    ((259, 26), &CATALOG_PIN_MARKING_PIN_2),
+    ((259, 27), &CATALOG_PIN_MARKING_PIN_3),
+    ((259, 28), &CATALOG_PIN_MARKING_PIN_4),
+    ((259, 29), &CATALOG_PIN_MARKING_PIN_5),
+    ((259, 30), &CATALOG_PIN_MARKING_PIN_6),
+    ((259, 31), &CATALOG_PIN_MARKING_FLAG),
+    ((259, 32), &CATALOG_PIN_MARKING_CROSS),
+    ((259, 33), &CATALOG_PIN_MARKING_TICK),
+    ((259, 34), &CATALOG_PIN_MARKING_STAR_1),
+    ((259, 35), &CATALOG_PIN_MARKING_STAR_2),
+    ((259, 36), &CATALOG_PIN_MARKING_STAR_3),
+    ((259, 37), &CATALOG_PIN_MARKING_STAR_4),
+    ((260, 1), &CATALOG_PROCESS_STEPS_CHEVRON_STEP),
+    ((260, 2), &CATALOG_PROCESS_STEPS_CHEVRON_STEP_COLORED),
+    ((260, 3), &CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_STEP),
+    ((260, 4), &CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED),
+    ((260, 5), &CATALOG_PROCESS_STEPS_BENDING_CHEVRON),
+    ((260, 6), &CATALOG_PROCESS_STEPS_CHEVRON_LIST),
+    ((260, 7), &CATALOG_PROCESS_STEPS_MULTI_LEVEL_CHEVRON_PROCESS),
+    ((260, 8), &CATALOG_PROCESS_STEPS_VERTICAL_CHEVRON_LIST_WITH_CAPTION),
+    ((260, 9), &CATALOG_PROCESS_STEPS_ARROW_STEP),
+    ((260, 10), &CATALOG_PROCESS_STEPS_PROCESS_ARROW),
+    ((260, 11), &CATALOG_PROCESS_STEPS_CONTINUOUS_PROCESS_ARROW),
+    ((260, 12), &CATALOG_PROCESS_STEPS_BENDING_ARROW),
+    ((260, 13), &CATALOG_PROCESS_STEPS_BENDING_ARCH),
+    ((260, 14), &CATALOG_PROCESS_STEPS_3_STEP_ARROW_PROCESS),
+    ((260, 15), &CATALOG_PROCESS_STEPS_CONTINUOUS_PROCESS_WITH_CAPTIONS),
+    ((260, 16), &CATALOG_PROCESS_STEPS_BENDING_ARCH_WITH_CAPTION),
+    ((260, 17), &CATALOG_PROCESS_STEPS_PROCESS_LEVEL),
+    ((260, 18), &CATALOG_PROCESS_STEPS_PROCESS_OUTLINE),
+    ((260, 19), &CATALOG_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK),
+    ((260, 20), &CATALOG_PROCESS_STEPS_PROCESS_STEP),
+    ((260, 21), &CATALOG_PROCESS_STEPS_STEPPED_PROCESS),
+    ((260, 22), &CATALOG_PROCESS_STEPS_NUMBERED_BLOCK),
+    ((260, 23), &CATALOG_PROCESS_STEPS_NUMBERED_ARROW_BLOCK),
+    ((260, 24), &CATALOG_PROCESS_STEPS_4_STEP_ARROW_LIST),
+    ((260, 25), &CATALOG_PROCESS_STEPS_NUMBERED_VERTICAL_LIST),
+    ((260, 26), &CATALOG_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST),
+    ((260, 27), &CATALOG_PROCESS_STEPS_NUMBERED_CAPTION),
+    ((260, 28), &CATALOG_PROCESS_STEPS_CAPTION_STEP),
+    ((260, 29), &CATALOG_PROCESS_STEPS_VERTICAL_CAPTION_LIST),
+    ((260, 30), &CATALOG_PROCESS_STEPS_SIMPLE_HORIZONTAL_CAPTION),
+    ((260, 31), &CATALOG_PROCESS_STEPS_SIMPLE_VERTICAL_CAPTION),
+    ((5, 9), &CATALOG_ARROWS_SIMPLE),
+    ((5, 10), &CATALOG_ARROWS_SIMPLE_DOUBLE),
+    ((5, 11), &CATALOG_ARROWS_MODERN),
+    ((5, 12), &CATALOG_ARROWS_FLEXIBLE),
+    ((5, 13), &CATALOG_ARROWS_NOTCHED),
+    ((5, 14), &CATALOG_ARROWS_STRIPED),
+    ((5, 15), &CATALOG_ARROWS_BLOCK_SINGLE),
+    ((5, 16), &CATALOG_ARROWS_BLOCK_DOUBLE),
+    ((5, 17), &CATALOG_ARROWS_LINE),
+    ((5, 18), &CATALOG_ARROWS_LINE_DOUBLE),
+    ((5, 19), &CATALOG_ARROWS_ARCED_LINE),
+    ((5, 20), &CATALOG_ARROWS_ARCED_LINE_DOUBLE),
+    ((5, 21), &CATALOG_ARROWS_STRAIGHT_LINE),
+    ((5, 22), &CATALOG_ARROWS_DOTTED_LINE),
+    ((5, 23), &CATALOG_ARROWS_MULTI_LINE),
+    ((5, 24), &CATALOG_ARROWS_MULTI_ARROW),
+    ((5, 25), &CATALOG_ARROWS_MULTI_LINE_2D),
+    ((5, 26), &CATALOG_ARROWS_BLOCK),
+    ((5, 27), &CATALOG_ARROWS_QUAD),
+    ((5, 28), &CATALOG_ARROWS_QUAD_BLOCK),
+    ((5, 29), &CATALOG_ARROWS_LEFT_RIGHT_BLOCK),
+    ((5, 30), &CATALOG_ARROWS_LEFT_RIGHT_UP),
+    ((5, 8), &CATALOG_ARROWS_BENT),
+    ((5, 31), &CATALOG_ARROWS_SHARP_BENT),
+    ((5, 32), &CATALOG_ARROWS_U_TURN),
+    ((5, 33), &CATALOG_ARROWS_CURVED_RIGHT),
+    ((5, 34), &CATALOG_ARROWS_CURVED_LEFT),
+    ((5, 35), &CATALOG_ARROWS_CIRCULAR),
+];
+pub(super) static GENERATED_EXTRAS: [Extra; 184] = [
+    Extra {
+        identity: (5, 8),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.5, 0), y: Axis::share(1.0, 1), glue: false, tip: "Sets the curvature" },
+            Handle {
+                n: 2,
+                x: Axis::share(0.833, 4),
+                y: Axis::share(0.667, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 3, x: Axis::share(0.167, 2), y: Axis::share(0.0, 1), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::BENT,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 9),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.154, 2), y: Axis::inches(0.1575, 1), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(0.154, 2), y: Axis::inches(0.0787, 8), glue: false, tip: "Changes the shape of the arrowhead" },
+            Handle { n: 3, x: Axis::share(0.154, 4), y: Axis::inches(0.0787, 8), glue: false, tip: "Changes the shape of the tail" },
+            Handle { n: 4, x: Axis::share(1.0, 1), y: Axis::inches(0.0787, 3), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::SIMPLE,
+        begins: &["SingHeadTail"],
+        span: Some((-1.023622, 0.0)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 10),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.154, 2), y: Axis::inches(0.1575, 1), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(0.154, 5), y: Axis::inches(0.0787, 3), glue: false, tip: "Changes the shape of the arrowhead" },
+            Handle { n: 3, x: Axis::share(0.846, 1), y: Axis::inches(0.0787, 3), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 4, x: Axis::share(0.846, 4), y: Axis::inches(0.1575, 8), glue: false, tip: "Changes the shape of the tail" },
+        ],
+        outlines: &arrow_figures::SIMPLE_DOUBLE,
+        begins: &["SingHeadTail"],
+        span: Some((-1.023622, 0.0)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 11),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.366, 2), y: Axis::inches(0.375, 3), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(1.0, 1), y: Axis::inches(0.0625, 0), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::MODERN,
+        span: Some((-1.023622, 0.0)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 12),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.24, 2),
+                y: Axis::inches(0.1969, 3),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.2, 2), y: Axis::inches(0.0787, 3), glue: false, tip: "Sets the arrow's body" },
+            Handle { n: 3, x: Axis::share(0.88, 4), y: Axis::inches(0.1181, 3), glue: false, tip: "Changes the tail's shape" },
+            Handle { n: 4, x: Axis::share(1.12, 4), y: Axis::inches(0.1575, 3), glue: false, tip: "Changes the tail's shape" },
+        ],
+        outlines: &arrow_figures::FLEXIBLE,
+        begins: &["SingHeadTail"],
+        span: Some((-0.984252, 0.0)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 13),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.154, 2),
+                y: Axis::inches(0.1575, 1),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.154, 2), y: Axis::inches(0.0787, 7), glue: false, tip: "Changes the shape of the arrowhead" },
+            Handle { n: 3, x: Axis::share(0.154, 4), y: Axis::inches(0.0787, 8), glue: false, tip: "Changes the shape of the tail" },
+            Handle { n: 4, x: Axis::share(1.0, 1), y: Axis::inches(0.0787, 3), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::NOTCHED,
+        begins: &["SingHeadTail"],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 14),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.808, 4), y: Axis::inches(0.1969, 1), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(0.0, 1), y: Axis::inches(0.0984, 0), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::STRIPED,
+        ..Extra::NONE
+    },
+    Extra { identity: (5, 15), margin_pt: 0.0, align: (1, 1), outlines: &arrow_figures::BLOCK_SINGLE, ..Extra::NONE },
+    Extra { identity: (5, 16), margin_pt: 0.0, align: (1, 1), outlines: &arrow_figures::BLOCK_DOUBLE, ..Extra::NONE },
+    Extra {
+        identity: (5, 17),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.411, 3), y: Axis::inches(0.0, 1), glue: false, tip: "Resizes the arrowhead" }],
+        outlines: &arrow_figures::STRAIGHT,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 18),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.421, 3), y: Axis::inches(0.0, 1), glue: false, tip: "Resizes the arrowhead" }],
+        outlines: &arrow_figures::STRAIGHT,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 19),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.625, 3), y: Axis::share(0.0, 1), glue: false, tip: "Resizes the arrowhead" }],
+        outlines: &arrow_figures::ARCED,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 20),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.625, 3), y: Axis::share(0.0, 1), glue: false, tip: "Resizes the arrowhead" }],
+        outlines: &arrow_figures::ARCED,
+        ..Extra::NONE
+    },
+    Extra { identity: (5, 21), margin_pt: 4.0, align: (1, 1), outlines: &arrow_figures::STRAIGHT, ..Extra::NONE },
+    Extra { identity: (5, 22), margin_pt: 4.0, align: (1, 1), outlines: &arrow_figures::STRAIGHT, ..Extra::NONE },
+    Extra {
+        identity: (5, 23),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.375, 0), y: Axis::inches(0.1575, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 2, x: Axis::share(0.725, 0), y: Axis::inches(-0.0984, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 3, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 4, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 5, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 6, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 7, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 8, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 9, x: Axis::share(0.0, 5), y: Axis::inches(0.1575, 0), glue: false, tip: "Sets the thickness at the start" },
+            Handle { n: 10, x: Axis::share(1.0, 5), y: Axis::inches(0.0984, 0), glue: false, tip: "Sets the thickness at the end" },
+            Handle {
+                n: 11,
+                x: Axis::share(0.98, 5),
+                y: Axis::inches(-0.1969, 0),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+        ],
+        outlines: &arrow_figures::POLY,
+        begins: &["Row_3", "Row_4", "Row_5", "Row_6"],
+        span: Some((1.02379, 0.472487)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 24),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.375, 0), y: Axis::inches(0.1575, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 2, x: Axis::share(0.725, 0), y: Axis::inches(-0.0984, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 3, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 4, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 5, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 6, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 7, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 8, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 9, x: Axis::share(0.0, 0), y: Axis::inches(0.1575, 0), glue: false, tip: "Sets the thickness at the start" },
+            Handle { n: 10, x: Axis::share(1.0, 0), y: Axis::inches(0.0984, 0), glue: false, tip: "Sets the thickness at the end" },
+            Handle {
+                n: 11,
+                x: Axis::share(0.98, 0),
+                y: Axis::inches(-0.1969, 0),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+        ],
+        outlines: &arrow_figures::POLY,
+        begins: &["Row_3", "Row_4", "Row_5"],
+        span: Some((1.02379, 0.472487)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 25),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.375, 0), y: Axis::inches(0.1575, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 2, x: Axis::share(0.725, 0), y: Axis::inches(-0.0984, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 3, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 4, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 5, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 6, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 7, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 8, x: Axis::share(1.0, 5), y: Axis::inches(0.0, 0), glue: false, tip: "Moves a middle point of the line" },
+            Handle { n: 9, x: Axis::share(0.0, 0), y: Axis::inches(0.1575, 0), glue: false, tip: "Sets the thickness at the start" },
+            Handle { n: 10, x: Axis::share(1.0, 0), y: Axis::inches(0.0984, 0), glue: false, tip: "Sets the thickness at the end" },
+            Handle {
+                n: 11,
+                x: Axis::share(0.98, 5),
+                y: Axis::inches(-0.1969, 0),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+        ],
+        outlines: &arrow_figures::POLY_BAND,
+        begins: &["Row_3", "Row_4", "Row_5"],
+        span: Some((1.02379, 0.472487)),
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 26),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle {
+            n: 1,
+            x: Axis::share(0.5, 3),
+            y: Axis::share(1.0, 1),
+            glue: false,
+            tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+        }],
+        outlines: &arrow_figures::BLOCK,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 27),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.333, 3),
+                y: Axis::share(0.833, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.417, 1), y: Axis::share(0.583, 3), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::QUAD,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 28),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.333, 3),
+                y: Axis::share(0.833, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.267, 1), y: Axis::share(0.417, 3), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 3, x: Axis::share(0.733, 4), y: Axis::share(0.733, 4), glue: false, tip: "Sets the size of the inner rectangle" },
+        ],
+        outlines: &arrow_figures::QUAD_BLOCK,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 29),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.833, 4),
+                y: Axis::share(0.667, 3),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.333, 1), y: Axis::share(0.583, 3), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 3, x: Axis::share(0.333, 3), y: Axis::share(0.0, 1), glue: false, tip: "Sets the size of the inner rectangle" },
+        ],
+        outlines: &arrow_figures::LEFT_RIGHT_BLOCK,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 30),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.333, 3),
+                y: Axis::share(0.833, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.4, 1), y: Axis::share(0.267, 2), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::LEFT_RIGHT_UP,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 31),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.667, 4),
+                y: Axis::share(0.833, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.75, 1), y: Axis::share(0.167, 2), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::SHARP_BENT,
+        begins: &["SingHeadTail"],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 32),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.458, 0), y: Axis::share(1.0, 1), glue: false, tip: "Sets the curvature" },
+            Handle {
+                n: 2,
+                x: Axis::share(0.667, 1),
+                y: Axis::share(0.333, 2),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 3, x: Axis::share(0.167, 2), y: Axis::share(0.0, 1), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 4, x: Axis::share(0.833, 4), y: Axis::share(0.167, 2), glue: false, tip: "Moves the arrowhead's end" },
+        ],
+        outlines: &arrow_figures::U_TURN,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 33),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.833, 4),
+                y: Axis::share(0.333, 2),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(1.0, 1), y: Axis::share(0.833, 4), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::CURVED_RIGHT,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 34),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.167, 2),
+                y: Axis::share(0.333, 2),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.0, 1), y: Axis::share(0.833, 4), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &arrow_figures::CURVED_LEFT,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (5, 35),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.75, 0), y: Axis::share(0.25, 0), glue: false, tip: "Moves the arrowhead's end" },
+            Handle { n: 2, x: Axis::share(0.05, 0), y: Axis::share(0.5, 0), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 3, x: Axis::share(0.75, 0), y: Axis::share(0.5, 0), glue: false, tip: "Moves the arrowhead's start" },
+        ],
+        outlines: &arrow_figures::CIRCULAR,
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 1), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 2), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 3),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.75, 4), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 4), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 5),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.125, 0), y: Axis::share(0.0, 1), glue: true, tip: "Moves the dividing line and the shaded part" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 6),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.15, 2), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 7),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.08, 2), y: Axis::share(0.1, 1), glue: true, tip: "Resizes the frame" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 8), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 9),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.15, 2), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 10),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.008, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 11),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 12), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 13), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 14),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.125, 0), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 15), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 16),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.35, 0), y: Axis::share(0.0, 0), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 17), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 18), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 19), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 20),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.257, 0), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (256, 21), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 22), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 23), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 24), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 25), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 26), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 27), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 28), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 29), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 30), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 31), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 32), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 33), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 34), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 35), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 36), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 37), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 38), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 39), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 40), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 41), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 42), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 43), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 44), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 45), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (256, 46), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (256, 47),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 48),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.875, 0), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 49),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.56, 3), y: Axis::share(0.5, 1), glue: true, tip: "Moves the inner symbol" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 50),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.4, 2), y: Axis::share(0.5, 1), glue: true, tip: "Moves a part of the shape" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 51),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.4, 2), y: Axis::share(0.5, 1), glue: true, tip: "Moves a part of the shape" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 52),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.4, 2), y: Axis::share(0.5, 1), glue: true, tip: "Moves a part of the shape" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 53),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.4, 2), y: Axis::share(0.5, 1), glue: true, tip: "Moves a part of the shape" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 54),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.3, 2), y: Axis::inches(0.0, 1), glue: true, tip: "Sets the spacing" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (256, 55),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.625, 0), y: Axis::inches(0.1969, 0), glue: false, tip: "Changes the curvature" }],
+        begins: &["Row_2"],
+        span: Some((-0.787283, -0.787283)),
+        ..Extra::NONE
+    },
+    Extra { identity: (257, 1), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (257, 2),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.5, 3), y: Axis::share(0.5, 1), glue: true, tip: "Moves the bend" },
+            Handle { n: 2, x: Axis::share(0.5, 5), y: Axis::share(0.5, 5), glue: true, tip: "Moves an arm" },
+            Handle { n: 3, x: Axis::share(0.833, 5), y: Axis::share(0.75, 5), glue: true, tip: "Moves an arm" },
+        ],
+        span: Some((1.181249, -0.7875)),
+        ..Extra::NONE
+    },
+    Extra { identity: (257, 3), margin_pt: 4.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (257, 4), margin_pt: 4.0, align: (1, 1), span: Some((0.0, -2.362205)), ..Extra::NONE },
+    Extra { identity: (257, 5), margin_pt: 2.0, align: (1, 1), span: Some((-0.196953, -0.194453)), ..Extra::NONE },
+    Extra {
+        identity: (257, 6),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(1.1, 0), y: Axis::share(0.5, 0), glue: true, tip: "Moves the text block" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (257, 7), margin_pt: 2.0, align: (0, 1), ..Extra::NONE },
+    Extra { identity: (257, 8), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (258, 1),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 2),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 3),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (258, 4), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (258, 5),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (258, 6), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (258, 7),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.88, 0), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (258, 8), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 9), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 10), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 11), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (258, 12),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.2, 2), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 13),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 14),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 15),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.12, 2), y: Axis::share(0.0, 1), glue: true, tip: "Moves the inner lines" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (258, 16), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 17), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 18), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 19), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 20), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 21), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (258, 22), margin_pt: 2.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (258, 23),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.667, 4), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 24),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.667, 4), glue: true, tip: "Moves the inner dividing line" }],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (258, 25),
+        margin_pt: 4.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.5, 0), y: Axis::inches(0.315, 0), glue: true, tip: "Moves the curve" }],
+        span: Some((-0.787283, -0.787283)),
+        ..Extra::NONE
+    },
+    Extra { identity: (259, 1), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 2), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 3), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 4), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 5), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 6), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 7), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 8), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 9), margin_pt: 0.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (259, 10), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 11), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 12), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 13), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 14), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 15), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 16), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 17), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 18), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 19), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 20), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 21), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 22), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 23), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 24), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 25), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 26), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 27), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 28), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 29), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 30), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 31), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 32), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 33), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 34), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 35), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 36), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra { identity: (259, 37), margin_pt: 0.0, align: (1, 1), flyout: &["small", "medium", "large"], ..Extra::NONE },
+    Extra {
+        identity: (260, 1),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.919, 4), y: Axis::share(1.0, 1), glue: false, tip: "Sets the thickness" },
+            Handle { n: 2, x: Axis::share(0.081, 2), y: Axis::share(0.5, 1), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::CHEVRON,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 2),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.919, 4), y: Axis::share(1.0, 1), glue: false, tip: "Sets the thickness" },
+            Handle { n: 2, x: Axis::share(0.081, 2), y: Axis::share(0.5, 0), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::CHEVRON,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 3),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.167, 2), glue: true, tip: "Changes an angle" },
+            Handle { n: 2, x: Axis::share(0.5, 1), y: Axis::share(0.84, 4), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::VERTICAL_CHEVRON,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 4),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.0, 1), y: Axis::share(0.167, 2), glue: true, tip: "Changes an angle" },
+            Handle { n: 2, x: Axis::share(0.5, 1), y: Axis::share(0.84, 4), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::VERTICAL_CHEVRON,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 5),
+        margin_pt: 10.0,
+        align: (1, 0),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.088, 2), y: Axis::share(0.33, 1), glue: true, tip: "Changes an angle" },
+            Handle { n: 2, x: Axis::share(0.091, 2), y: Axis::share(0.835, 1), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::BENDING_CHEVRON,
+        ..Extra::NONE
+    },
+    Extra { identity: (260, 6), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 7), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 8), margin_pt: 4.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (260, 9),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.808, 4), y: Axis::inches(0.5, 0), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(0.0, 1), y: Axis::inches(0.4062, 0), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &step_figures::ARROW_STEP,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 10),
+        margin_pt: 2.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.208, 2),
+                y: Axis::inches(0.5, 0),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.208, 2), y: Axis::inches(0.31, 7), glue: false, tip: "Changes the shape of the arrowhead" },
+            Handle { n: 3, x: Axis::share(0.208, 4), y: Axis::inches(0.31, 8), glue: false, tip: "Changes the shape of the tail" },
+            Handle { n: 4, x: Axis::share(1.0, 1), y: Axis::inches(0.31, 3), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &step_figures::PROCESS_ARROW,
+        begins: &["SingHeadTail"],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 11),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.13, 2), y: Axis::inches(0.3438, 0), glue: false, tip: "Sets the length of the arrowhead" },
+            Handle { n: 2, x: Axis::share(0.13, 2), y: Axis::inches(0.25, 8), glue: false, tip: "Changes the shape of the arrowhead" },
+            Handle { n: 3, x: Axis::share(0.13, 4), y: Axis::inches(0.25, 8), glue: false, tip: "Changes the shape of the tail" },
+            Handle { n: 4, x: Axis::share(1.0, 1), y: Axis::inches(0.25, 3), glue: false, tip: "Sets the width of the arrow's body" },
+        ],
+        outlines: &step_figures::PROCESS_ARROW,
+        begins: &["SingHeadTail"],
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 12),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle {
+                n: 1,
+                x: Axis::share(0.667, 4),
+                y: Axis::share(0.901, 4),
+                glue: false,
+                tip: "Changes the arrowhead's shape (its width and how far it reaches back)",
+            },
+            Handle { n: 2, x: Axis::share(0.714, 1), y: Axis::share(0.294, 2), glue: false, tip: "Sets the width of the arrow's body" },
+            Handle { n: 3, x: Axis::share(0.119, 1), y: Axis::share(0.907, 4), glue: true, tip: "Has no tip" },
+        ],
+        outlines: &step_figures::BENDING_ARROW,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 13),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(1.0, 0), y: Axis::share(0.5, 0), glue: true, tip: "Sets how much of the circle the arrow covers" },
+            Handle { n: 2, x: Axis::share(0.042, 0), y: Axis::share(0.5, 0), glue: true, tip: "Sets how much of the circle the arrow covers" },
+        ],
+        outlines: &step_figures::BENDING_ARCH,
+        ..Extra::NONE
+    },
+    Extra { identity: (260, 14), margin_pt: 10.0, align: (1, 1), outlines: &step_figures::THREE_ARROWS, ..Extra::NONE },
+    Extra { identity: (260, 15), margin_pt: 4.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 16), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 17), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 18), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (260, 19),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.5, 1), y: Axis::share(0.298, 2), glue: false, tip: "Resizes the inner box" },
+            Handle { n: 2, x: Axis::share(0.386, 3), y: Axis::share(0.18, 2), glue: false, tip: "Resizes the arrowhead" },
+        ],
+        outlines: &step_figures::VERTICAL_BLOCK,
+        ..Extra::NONE
+    },
+    Extra {
+        identity: (260, 20),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[Handle { n: 1, x: Axis::share(0.066, 0), y: Axis::share(1.0, 1), glue: true, tip: "Has no tip" }],
+        ..Extra::NONE
+    },
+    Extra { identity: (260, 21), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 22), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 23), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 24), margin_pt: 4.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 25), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 26), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 27), margin_pt: 4.0, align: (1, 1), ..Extra::NONE },
+    Extra {
+        identity: (260, 28),
+        margin_pt: 10.0,
+        align: (1, 1),
+        handles: &[
+            Handle { n: 1, x: Axis::share(0.75, 0), y: Axis::share(0.0, 1), glue: true, tip: "Moves a part" },
+            Handle { n: 2, x: Axis::share(0.75, 0), y: Axis::share(-0.214, 0), glue: true, tip: "Moves the tip of the pointer" },
+        ],
+        outlines: &step_figures::CAPTION,
+        ..Extra::NONE
+    },
+    Extra { identity: (260, 29), margin_pt: 10.0, align: (1, 1), ..Extra::NONE },
+    Extra { identity: (260, 30), margin_pt: 4.0, align: (0, 1), ..Extra::NONE },
+    Extra { identity: (260, 31), margin_pt: 4.0, align: (1, 1), span: Some((0.0, 0.833465)), ..Extra::NONE },
+];
+pub(super) static GENERATED_ALIASES: [crate::stencil::family::Alias; 0] = [];
+/// The search words of the generated masters, by id.
+pub(super) fn generated_keywords(id: &str) -> &'static str {
+    match id {
+        "flowchart-misc.rounded-process" => "rounded process step",
+        "flowchart-misc.process-circle" => "process circle bubble data flow",
+        "flowchart-misc.divided-process-2" => "divided split process compartment two-part",
+        "flowchart-misc.tagged-process" => "tagged process tag reference audit",
+        "flowchart-misc.lined-shaded-process" => "lined shaded process band",
+        "flowchart-misc.bordered-rectangle" => "bordered rectangle border frame",
+        "flowchart-misc.framed-rectangle" => "framed rectangle frame",
+        "flowchart-misc.open-rectangle" => "open rectangle bracket annotation",
+        "flowchart-misc.create-request" => "create request instance spawn",
+        "flowchart-misc.variable-start" => "start variable n-type x-type sdl",
+        "flowchart-misc.variable-procedure" => "procedure variable n-type x-type sdl",
+        "flowchart-misc.output" => "output result report",
+        "flowchart-misc.tagged-document" => "tagged document tag",
+        "flowchart-misc.lined-document" => "lined document ledger journal",
+        "flowchart-misc.duplicating" => "duplicating copy copies document",
+        "flowchart-misc.data-store" => "data store file flow",
+        "flowchart-misc.data-store-3" => "data store file storage open rectangle",
+        "flowchart-misc.database" => "database cylinder records disk",
+        "flowchart-misc.drum-storage" => "drum storage cylinder direct access",
+        "flowchart-misc.off-line-storage" => "off-line storage offline triangle archive",
+        "flowchart-misc.deck-of-cards" => "cards deck punch card input",
+        "flowchart-misc.file-of-cards" => "cards file punch card",
+        "flowchart-misc.transmittal-tape" => "transmittal tape paper punched control total",
+        "flowchart-misc.microform" => "microform microfilm microfiche film",
+        "flowchart-misc.microform-recording" => "microform recording film",
+        "flowchart-misc.microform-processing" => "microform processing film",
+        "flowchart-misc.external-entity-1" => "external entity terminator source sink actor",
+        "flowchart-misc.external-entity-2" => "external entity source sink",
+        "flowchart-misc.collate" => "collate hourglass combine",
+        "flowchart-misc.extract" => "extract triangle split off",
+        "flowchart-misc.merge" => "merge triangle combine",
+        "flowchart-misc.sort" => "sort diamond order",
+        "flowchart-misc.sort-2" => "sort diamond order",
+        "flowchart-misc.delay" => "delay wait pause d-shape",
+        "flowchart-misc.feedback" => "feedback return loop back",
+        "flowchart-misc.check" => "check checkpoint milestone tick",
+        "flowchart-misc.check-2" => "check checkpoint milestone",
+        "flowchart-misc.summing-junction" => "summing junction sum plus circle cross",
+        "flowchart-misc.or" => "or junction circle plus",
+        "flowchart-misc.and-gate" => "and gate junction logic",
+        "flowchart-misc.or-gate" => "or gate junction logic",
+        "flowchart-misc.xor" => "xor exclusive or gate junction",
+        "flowchart-misc.vertical-xor" => "xor vertical gate junction",
+        "flowchart-misc.vertical-p-and" => "and parallel vertical gate",
+        "flowchart-misc.message-from-user" => "message user input receive sdl",
+        "flowchart-misc.message-to-user" => "message user output send sdl",
+        "flowchart-misc.primitive-from-call-control" => "primitive call control input signal sdl",
+        "flowchart-misc.primitive-to-call-control" => "primitive call control output signal sdl",
+        "flowchart-misc.refinement" => "refinement concurrence line",
+        "flowchart-misc.branch-return" => "branch return loop",
+        "flowchart-misc.branch-no-return" => "branch no return",
+        "flowchart-misc.interrupt" => "interrupt interruption break",
+        "flowchart-misc.external-control" => "external control line",
+        "flowchart-misc.ellipsis" => "ellipsis dots more omitted",
+        "flowchart-misc.line-curve-connector" => "line curve connector arc",
+        "idef0.activity-box" => "activity function box idef0 process icom",
+        "idef0.idef0-connector" => "arrow idef0 input output control mechanism icom tunnel",
+        "idef0.boundary-arrow" => "boundary arrow idef0 external",
+        "idef0.solid-arrow" => "arrow line idef0 solid",
+        "idef0.arrow-label" => "label arrow squiggle idef0",
+        "idef0.node" => "node number idef0 tree",
+        "idef0.text-block-8pt" => "text note label idef0",
+        "idef0.title-block" => "title block diagram form frame node number idef0",
+        "sdl.start" => "start begin sdl",
+        "sdl.start-n" => "start n-type sdl",
+        "sdl.start-x" => "start x-type sdl",
+        "sdl.input-from-user" => "input message receive user sdl",
+        "sdl.input-from-call-control" => "input primitive call control sdl",
+        "sdl.output-to-user" => "output message send user sdl",
+        "sdl.output-to-call-control" => "output primitive call control sdl",
+        "sdl.decision-1" => "decision question branch sdl",
+        "sdl.decision-2" => "decision branch sdl",
+        "sdl.alternative" => "alternative option sdl",
+        "sdl.save" => "save keep signal sdl",
+        "sdl.create-request" => "create request instance sdl",
+        "sdl.procedure" => "procedure call subroutine sdl",
+        "sdl.procedure-n" => "procedure n-type sdl",
+        "sdl.procedure-x" => "procedure x-type sdl",
+        "sdl.return" => "return end procedure sdl",
+        "sdl.terminator" => "terminator stop end sdl",
+        "sdl.in-connector" => "connector on-page reference sdl",
+        "sdl.off-page-connector" => "off-page reference page link sdl",
+        "sdl.document" => "document report sdl",
+        "sdl.multi-document" => "documents multiple stack sdl",
+        "sdl.disk-storage" => "disk storage database cylinder sdl",
+        "sdl.divided-process" => "task divided process sdl",
+        "sdl.divided-event" => "event divided sdl",
+        "sdl.line-curve-connector" => "line curve connector flow sdl",
+        "pin-marking.dot-1" => "pin marker mark callout number dot",
+        "pin-marking.dot-2" => "pin marker mark callout number dot",
+        "pin-marking.dot-3" => "pin marker mark callout number dot",
+        "pin-marking.dot-4" => "pin marker mark callout number dot",
+        "pin-marking.diamond-1" => "pin marker mark callout number diamond",
+        "pin-marking.diamond-2" => "pin marker mark callout number diamond",
+        "pin-marking.diamond-3" => "pin marker mark callout number diamond",
+        "pin-marking.diamond-4" => "pin marker mark callout number diamond",
+        "pin-marking.diamond-5" => "pin marker mark callout number diamond",
+        "pin-marking.triangle-1" => "pin marker mark callout number triangle",
+        "pin-marking.triangle-2" => "pin marker mark callout number triangle",
+        "pin-marking.rounded-triangle-1" => "pin marker mark callout number rounded triangle",
+        "pin-marking.rounded-triangle-2" => "pin marker mark callout number rounded triangle",
+        "pin-marking.arrow-1" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-2" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-3" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-4" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-5" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-6" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-7" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-8" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-9" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-10" => "pin marker mark callout number arrow",
+        "pin-marking.arrow-11" => "pin marker mark callout number arrow",
+        "pin-marking.pin-1" => "pin marker mark callout number",
+        "pin-marking.pin-2" => "pin marker mark callout number",
+        "pin-marking.pin-3" => "pin marker mark callout number",
+        "pin-marking.pin-4" => "pin marker mark callout number",
+        "pin-marking.pin-5" => "pin marker mark callout number",
+        "pin-marking.pin-6" => "pin marker mark callout number",
+        "pin-marking.flag" => "pin marker mark callout number flag",
+        "pin-marking.cross" => "pin marker mark callout number cross",
+        "pin-marking.tick" => "pin marker mark callout number tick",
+        "pin-marking.star-1" => "pin marker mark callout number star 1",
+        "pin-marking.star-2" => "pin marker mark callout number star 2",
+        "pin-marking.star-3" => "pin marker mark callout number star 3",
+        "pin-marking.star-4" => "pin marker mark callout number star 4",
+        "process-steps.chevron-step" => "chevron step sequence process infographic",
+        "process-steps.chevron-step-colored" => "chevron step colour accent process infographic",
+        "process-steps.vertical-chevron-step" => "chevron vertical step process infographic",
+        "process-steps.vertical-chevron-colored" => "chevron vertical colour process infographic",
+        "process-steps.bending-chevron" => "chevron bend corner process infographic",
+        "process-steps.chevron-list" => "chevron list detail process infographic",
+        "process-steps.multi-level-chevron-process" => "chevron multi-level three steps process infographic",
+        "process-steps.vertical-chevron-list-with-caption" => "chevron vertical list caption process infographic",
+        "process-steps.arrow-step" => "arrow step process infographic",
+        "process-steps.process-arrow" => "arrow process infographic",
+        "process-steps.continuous-process-arrow" => "arrow continuous process infographic",
+        "process-steps.bending-arrow" => "arrow bend corner process infographic",
+        "process-steps.bending-arch" => "arch arc arrow loop process infographic",
+        "process-steps.3-step-arrow-process" => "arrow three steps process infographic",
+        "process-steps.continuous-process-with-captions" => "arrow caption numbered process infographic",
+        "process-steps.bending-arch-with-caption" => "arch caption process infographic",
+        "process-steps.process-level" => "level box stage process infographic",
+        "process-steps.process-outline" => "outline box step process infographic",
+        "process-steps.vertical-process-block" => "block vertical arrow process infographic",
+        "process-steps.process-step" => "step bar process infographic",
+        "process-steps.stepped-process" => "steps staircase stepped process infographic",
+        "process-steps.numbered-block" => "numbered block list process infographic",
+        "process-steps.numbered-arrow-block" => "numbered arrow block process infographic",
+        "process-steps.4-step-arrow-list" => "list four steps numbered process infographic",
+        "process-steps.numbered-vertical-list" => "numbered list vertical process infographic",
+        "process-steps.numbered-horizontal-list" => "numbered list horizontal process infographic",
+        "process-steps.numbered-caption" => "numbered caption process infographic",
+        "process-steps.caption-step" => "caption callout pointer process infographic",
+        "process-steps.vertical-caption-list" => "caption list process infographic",
+        "process-steps.simple-horizontal-caption" => "caption label process infographic",
+        "process-steps.simple-vertical-caption" => "caption label vertical process infographic",
+        "arrows.simple" => "arrow simple block direction",
+        "arrows.simple-double" => "arrow double two-way both ways",
+        "arrows.modern" => "arrow modern",
+        "arrows.flexible" => "arrow flexible curved",
+        "arrows.notched" => "arrow notched tail",
+        "arrows.striped" => "arrow striped stripes",
+        "arrows.block-single" => "arrow block thick",
+        "arrows.block-double" => "arrow block double thick",
+        "arrows.line" => "arrow line pointer",
+        "arrows.line-double" => "arrow line double",
+        "arrows.arced-line" => "arrow arc curved line",
+        "arrows.arced-line-double" => "arrow arc double",
+        "arrows.straight-line" => "line straight",
+        "arrows.dotted-line" => "line dotted dots",
+        "arrows.multi-line" => "polyline multi-line path",
+        "arrows.multi-arrow" => "polyline arrow multi-arrow",
+        "arrows.multi-line-2d" => "polyline band 2d multi-line",
+        "arrows.block" => "arrow block right",
+        "arrows.quad" => "arrow four-way quad cross",
+        "arrows.quad-block" => "arrow four-way block centre",
+        "arrows.left-right-block" => "arrow left-right block",
+        "arrows.left-right-up" => "arrow three-way tee",
+        "arrows.bent" => "arrow bent turn corner",
+        "arrows.sharp-bent" => "arrow bent right angle",
+        "arrows.u-turn" => "arrow u-turn back",
+        "arrows.curved-right" => "arrow curved right",
+        "arrows.curved-left" => "arrow curved left",
+        "arrows.circular" => "arrow circular cycle loop",
+        _ => "",
+    }
+}

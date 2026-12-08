@@ -1,0 +1,48 @@
+[package]
+name = "diacraft-emf-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# Pinned exactly: neither is in the workspace's Cargo.lock, which the `fuzz check` step of the gate starts each crate from, so a release of either
+# could turn the gate red with no change here. `arbitrary` is libfuzzer-sys's own dependency, named so that it is pinned too. Move both together, in
+# every fuzz crate (a test in xtask checks that they agree).
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-emf = { path = ".." }
+diacraft-color = { path = "../../color" }
+diacraft-fonts = { path = "../../fonts", features = ["test-support"] }
+diacraft-metafile = { path = "../../metafile" }
+diacraft-render = { path = "../../render" }
+diacraft-text = { path = "../../text" }
+kurbo = "0.13"
+
+# A workspace of its own: cargo-fuzz needs nightly and sanitizer flags, so this crate stays out of DiaCraft's workspace and its lockfile
+# (`xtask/src/stats.rs` skips a nested `fuzz` folder).
+[workspace]
+
+# The writer cuts see-through fills with `craft-pathops`, which builds only with the suite's patched linesweeper, and a patch
+# section of the root manifest does not reach a workspace of its own. This line is the root's (its comment says why it is there) and moves
+# with it.
+# The fonts the tests read (`diacraft-fonts`) take the root's patched `epaint_default_fonts`, which an independent workspace must repeat too.
+[patch.crates-io]
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }
+
+# The input and the properties of the target, which the writer's tests include (`crates/emf/tests/it/fuzz.rs` includes `src/lib.rs`).
+[lib]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "emf_write"
+path = "fuzz_targets/emf_write.rs"
+test = false
+doc = false
+bench = false

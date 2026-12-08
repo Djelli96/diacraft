@@ -1,0 +1,40 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-telecom.frequency-band" => draw::frequency_band,
+        "ee-telecom.frequency-spectrum-element" => draw::frequency_spectrum_element,
+        "ee-telecom.connecting-stage" => draw::connecting_stage,
+        "ee-telecom.marking-stage" => draw::marking_stage,
+        "ee-telecom.switching-stage" => draw::switching_stage,
+        "ee-telecom.switching-equipment-1" => draw::switching_equipment_1,
+        "ee-telecom.switching-equipment-2" => draw::switching_equipment_2,
+        "ee-telecom.transducer-head" => draw::transducer_head,
+        "ee-telecom.reproducing" => draw::reproducing,
+        "ee-telecom.recording-reproducing" => draw::recording_reproducing,
+        "ee-telecom.erasing" => draw::erasing,
+        "ee-telecom.magnetic-type" => draw::magnetic_type,
+        "ee-telecom.moving-coil-type" => draw::moving_coil_type,
+        "ee-telecom.moving-iron-type" => draw::moving_iron_type,
+        "ee-telecom.stereo-type" => draw::stereo_type,
+        "ee-telecom.disc-type" => draw::disc_type,
+        "ee-telecom.tape-film-type" => draw::tape_film_type,
+        "ee-telecom.drum-type" => draw::drum_type,
+        "ee-telecom.recorder-reproducer" => draw::recorder_reproducer,
+        "ee-telecom.amplified-circuit" => draw::amplified_circuit,
+        "ee-telecom.pulse-modulation" => draw::pulse_modulation,
+        "ee-telecom.changer" => draw::changer,
+        "ee-telecom.filter" => draw::filter,
+        "ee-telecom.networks" => draw::networks,
+        "ee-telecom.terminating-sets" => draw::terminating_sets,
+        "ee-telecom.modulator" => draw::modulator,
+        "ee-telecom.concentrating" => draw::concentrating,
+        "ee-telecom.guided-light-transmitter" => draw::guided_light_transmitter,
+        _ => return None,
+    })
+}

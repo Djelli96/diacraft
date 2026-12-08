@@ -11,6 +11,11 @@ fn drawing() -> Vec<u8> {
 
 /// The same page with the label set in the face `font` (the face the file names, as a `Font` cell of the character row), or in no face named.
 fn drawing_in(font: &str) -> Vec<u8> {
+    drawing_saying(font, "Hello")
+}
+
+/// The same page with the label `words` set in the face `font`, or in no face named.
+fn drawing_saying(font: &str, words: &str) -> Vec<u8> {
     let font_cell = if font.is_empty() { String::new() } else { format!(r#"<Cell N="Font" V="{font}"/>"#) };
     let sheet = r#"<Cell N="PageWidth" V="4"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
     let boxed = shape(
@@ -31,7 +36,7 @@ fn drawing_in(font: &str) -> Vec<u8> {
             r##"<Cell N="PinX" V="0.5"/><Cell N="PinY" V="2"/><Cell N="Width" V="3"/><Cell N="Height" V="0.6"/><Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/>
 <Cell N="FillPattern" V="0"/><Cell N="LinePattern" V="0"/>
 <Section N="Character"><Row IX="0">{font_cell}<Cell N="Size" V="0.3"/><Cell N="Color" V="#00AA00"/></Row></Section>
-<Text><cp IX="0"/>Hello</Text>"##
+<Text><cp IX="0"/>{words}</Text>"##
         ),
     );
     VsdxBuilder::new().page(PageSpec::new(1, "First page").sheet(sheet).shapes(&(boxed + &label))).build()
@@ -124,6 +129,31 @@ fn bundled_fonts_draws_in_the_bundled_faces_and_the_default_in_the_machines() {
     let (machine, bundled, again) = (export("a.svg", &[]), export("b.svg", &["--bundled-fonts"]), export("c.svg", &["--bundled-fonts"]));
     assert_ne!(machine, bundled, "the machine's Carlito and the bundled stand-in draw other letters");
     assert_eq!(bundled, again, "the bundled faces are the same on every run");
+}
+
+/// The text of public issue 20 in Arial, with `--bundled-fonts`: a mark that neither the face the bundled faces give
+/// for Arial nor a fallback has is said to be missing, in the PNG and in the SVG alike, and the two say the same. The bundled faces hold no
+/// picture of a glyph, so the fix leaves this path as it was: the count is worked out from the bundled database itself.
+#[test]
+fn with_the_bundled_faces_the_marks_they_lack_are_said_to_be_missing_in_the_png_and_the_svg_alike() {
+    use diacraft_fonts::{FontDb, FontStyle};
+
+    let db = FontDb::bundled();
+    let arial = db.resolve("Arial", FontStyle { bold: false, italic: false }).face;
+    let lacked = ['\u{2714}', '\u{2718}'].into_iter().filter(|c| !arial.covers(*c) && db.covering(&[*c]).is_none()).count();
+    let dir = TempDir::new("export-marks");
+    let drawing = dir.write("d.vsdx", &drawing_saying("Arial", "OK \u{2714} NO \u{2718} END"));
+    let missing = |name: &str| {
+        let out = dir.path(name);
+        let run = cli(&["export", s(&drawing), "--out", s(&out), "--bundled-fonts"], None);
+        assert!(run.status.success(), "{}", text(&run.stderr));
+        let line = &json_lines(&run.stdout)[0];
+        let skipped = line["skipped"].as_array().cloned().unwrap_or_default();
+        skipped.iter().filter(|k| k["kind"] == "MissingGlyphs").map(|k| k["count"].as_u64().unwrap_or(0)).sum::<u64>()
+    };
+    let (png, svg) = (missing("p.png"), missing("p.svg"));
+    assert_eq!(png, svg, "the PNG and the SVG say the same");
+    assert_eq!(png, lacked as u64, "a cluster for each mark the bundled faces lack");
 }
 
 #[test]
@@ -272,10 +302,10 @@ fn background_first() -> Vec<u8> {
         .build()
 }
 
-/// A page not asked for is the first page that is not a background: a file lists its background pages first, and a picture of the frame is not the picture of the drawing. `--page N` is the
-/// page's place in the drawing, as it was, so `--page 1` is the background page.
+/// A page not asked for is page 1, the first page that is not a background: a file lists its background pages first, and a picture of the frame is not the picture of the drawing. `--page N`
+/// is the page's number, which counts the foreground pages first and then the background pages (public issue #19), so `--page 1` is `Main` and `--page 2` the background page.
 #[test]
-fn an_export_with_no_page_draws_the_first_page_that_is_not_a_background_and_page_n_is_the_place_in_the_file() {
+fn an_export_with_no_page_draws_page_1_and_page_n_counts_the_foreground_pages_first() {
     let dir = TempDir::new("export-default-page");
     let drawing = dir.write("b.vsdx", &background_first());
     let out = dir.path("p.svg");
@@ -285,14 +315,14 @@ fn an_export_with_no_page_draws_the_first_page_that_is_not_a_background_and_page
     assert_eq!(lines[0]["page"]["name"], "Main", "{}", lines[0]);
     let file = std::fs::read_to_string(&out).unwrap();
     assert!(file.contains("fill=\"#ff0000\""), "the red box of Main (drawn over the blue one of the Frame it names as its background)");
-    // The page named by its place: 1 is the background page the file lists first, and 2 the other.
-    for (place, name) in [("1", "Frame"), ("2", "Main")] {
+    // The page named by its number: 1 is Main, and 2 the background page the file lists first.
+    for (place, name) in [("1", "Main"), ("2", "Frame")] {
         let run = cli(&["export", s(&drawing), "--page", place, "--out", s(&out)], None);
         assert!(run.status.success(), "{}", text(&run.stderr));
         assert_eq!(json_lines(&run.stdout)[0]["page"]["name"], name, "--page {place}");
         let file = std::fs::read_to_string(&out).unwrap();
-        assert_eq!(file.contains("fill=\"#ff0000\""), place == "2", "--page {place}: the red box is Main's");
-        assert!(place == "2" || file.contains("fill=\"#0000ff\""), "--page 1: the blue box is the Frame's");
+        assert_eq!(file.contains("fill=\"#ff0000\""), place == "1", "--page {place}: the red box is Main's");
+        assert!(file.contains("fill=\"#0000ff\""), "--page {place}: the blue box is the Frame's, which Main shows behind its own");
     }
     // `convert` to a picture is export's.
     let picture = dir.path("c.svg");

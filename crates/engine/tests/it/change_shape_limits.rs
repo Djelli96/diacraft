@@ -7,7 +7,7 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::MAX_GROUP_DEPTH;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_testkit::package::VsdxBuilder;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use crate::edit::{doc, drop_shape};
 use crate::stencil_open::{CT_STENCIL, Dir, cluster_members, group_master, open};
@@ -49,6 +49,16 @@ fn level_of(d: &Document, id: u32) -> usize {
     d.find_shape(Owner::Page(1), id).expect("the shape").path.len()
 }
 
+/// The answer `r` says the one shape changed was `was`: its new `ID` is a number above `was`, `changed` is that `ID` alone, and the drawing holds it and not `was`.
+fn assert_changed_one(s: &Session, r: &Json, was: u32) {
+    assert_eq!(r["renumbered"][0]["was"], json!(was), "{r}");
+    let now = r["renumbered"][0]["now"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_else(|| panic!("no new ID: {r}"));
+    assert!(now > was, "{r}");
+    assert_eq!(r["changed"], json!([now]), "{r}");
+    assert!(doc(s).find_shape(Owner::Page(1), now).is_some(), "shape {now} is on the page: {r}");
+    assert!(doc(s).find_shape(Owner::Page(1), was).is_none(), "shape {was} is gone: {r}");
+}
+
 #[test]
 fn a_shape_near_the_deepest_a_file_nests_is_not_changed_to_a_master_whose_members_would_go_past_it() {
     // The bottom shape is `MAX_GROUP_DEPTH - 1` levels down, and the master adds two levels below it: the file would be nested past the deepest it may.
@@ -68,14 +78,14 @@ fn a_shape_that_would_reach_the_deepest_a_file_nests_is_changed_and_one_level_pa
     let depth = u32::try_from(MAX_GROUP_DEPTH).unwrap() - 2;
     let (mut s, _dir) = nested_session(depth);
     let r = run(&mut s, "shape.change", json!({"ids": [depth], "master": "Cluster", "stencil": "file-1"}));
-    assert_eq!(r["changed"], json!([depth]), "{r}");
+    assert_changed_one(&s, &r, depth);
     assert_eq!(check_session(&s), Ok(()));
     // A mixed selection: the shape that can be changed is, and the one that cannot is listed with the reason.
     let (mut s, _dir) = nested_session(depth + 1);
     let near = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9.0, "y": 9.0}));
     let near = u32::try_from(near["id"].as_u64().unwrap()).unwrap();
     let r = run(&mut s, "shape.change", json!({"ids": [depth + 1, near], "master": "Cluster", "stencil": "file-1"}));
-    assert_eq!(r["changed"], json!([near]), "{r}");
+    assert_changed_one(&s, &r, near);
     assert_eq!(r["skipped"][0]["id"], depth + 1, "{r}");
     assert!(r["skipped"][0]["why"].as_str().unwrap().contains("nested too deeply"), "{r}");
 }
@@ -178,5 +188,5 @@ fn a_shape_that_the_change_would_leave_with_more_cells_than_a_sheet_holds_is_ref
     let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
     add_cells(&mut s, a, MAX_CELLS_PER_CONTAINER - 4);
     let r = run(&mut s, "shape.change", json!({"ids": [a], "master": "square"}));
-    assert_eq!(r["changed"], json!([a]), "{r}");
+    assert_changed_one(&s, &r, a);
 }

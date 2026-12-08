@@ -60,11 +60,15 @@ enum Failure {
 /// What a thread reads a file for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OpenKind {
-    /// `file.open`: the drawing, stencil or template at the path.
-    Open,
+    /// `file.open`: the drawing, stencil or template at the path. With `edit_template`, a template file is opened itself, to be changed; without
+    /// it a template opens as a new drawing made from it, as the engine's own flag says.
+    Open { edit_template: bool },
     /// `file.new {template: path}`: a new drawing made from the template file at the path. It is a new unsaved drawing; its answer says it was made
     /// from a template, and `began_opened_drawing` counts it as another unnamed drawing, as it counts `file.open` of a template.
     NewFromTemplate,
+    /// `file.open {as_copy}`: a copy of the drawing at the path, a new drawing that has no file (Open a copy on a recent drawing's row). `began_opened_drawing` names it
+    /// "Copy of {name}". `edit_template` is [`OpenKind::Open`]'s, taken with it as the engine takes the two flags.
+    Copy { edit_template: bool },
 }
 
 /// A file being read on a thread.
@@ -79,6 +83,20 @@ pub(crate) struct OpenJob {
     done: Receiver<Result<Opened, Failure>>,
     /// The control channel's caller, waiting for the answer.
     reply: Option<Sender<ControlReply>>,
+    /// Who asked for it: what a person opens in the window is put on the list of recent drawings, and a program's open is not.
+    origin: Origin,
+    kind: OpenKind,
+}
+
+/// Who asked for a file to be opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// The person, in the window: the Open dialog or the Open page's Browse, the file given at the start, a drop.
+    Person,
+    /// The person, from a row of the list of recent drawings: a file that is gone is told.
+    Recent,
+    /// A program: the control channel, the MCP server, a window command run by a program. Never recorded.
+    Program,
 }
 
 /// The most reading threads that may be alive at once. A thread blocked on a disk that does not answer (a network mount that hung) cannot
@@ -102,7 +120,7 @@ impl Drop for Reading {
 }
 
 /// What reads a file into a session. The real one is [`read_in_new_session`]; a test of a reader that panics sets its own.
-type Reader = fn(&Path) -> Result<Opened, Failure>;
+type Reader = fn(&Path, bool) -> Result<Opened, Failure>;
 
 /// What the window keeps of opening files.
 pub(crate) struct Opening {
@@ -118,6 +136,10 @@ pub(crate) struct Opening {
     pub(crate) desktop: Option<crate::DocumentOpens>,
     /// The message of the last file that could not be opened, until it is dismissed.
     pub(crate) banner: Option<String>,
+    /// The message of a recent drawing that is gone, and its path as the list keeps it: while the banner shows that message it has a Remove from list button.
+    pub(crate) banner_recent: Option<(String, String)>,
+    /// A file a program asked to open with `window.recent`, opened in the next frame (the window's commands run with no frame at hand).
+    pub(crate) queued: Option<(PathBuf, diacraft_engine::file_access::ScopeHandle)>,
     /// What the reader said of the file that is open.
     pub(crate) reading: Vec<Finding>,
     /// How many reading threads are alive, the ones whose opening was cancelled included.
@@ -137,6 +159,8 @@ impl Default for Opening {
             #[cfg(not(target_arch = "wasm32"))]
             desktop: None,
             banner: None,
+            banner_recent: None,
+            queued: None,
             reading: Vec::new(),
             readers: Arc::new(AtomicUsize::new(0)),
             imports: crate::open_note::Imports::default(),
@@ -144,11 +168,21 @@ impl Default for Opening {
     }
 }
 
-/// Reads the file at `path` in a session of its own.
-fn read_in_new_session(path: &Path) -> Result<Opened, Failure> {
+/// Reads the file at `path` in a session of its own. `edit_template` is `file.open`'s own flag: true opens a template file itself, to be changed.
+fn read_in_new_session(path: &Path, edit_template: bool) -> Result<Opened, Failure> {
     let text = path.to_str().ok_or(Failure::NotText)?;
     let mut session = Session::new();
-    let result = session.execute("file.open", &json!({ "path": text })).map_err(Failure::Refused)?;
+    // False and left out are the engine's same thing, so a normal open sends the params it always did.
+    let params = if edit_template { json!({ "path": text, "edit_template": true }) } else { json!({ "path": text }) };
+    let result = session.execute("file.open", &params).map_err(Failure::Refused)?;
+    Ok(Opened { session, result, stencil_notes: Vec::new() })
+}
+
+/// Reads the file at `path` as a copy, a new drawing with no file, in a session of its own (Open a copy).
+fn read_copy_in_new_session(path: &Path, edit_template: bool) -> Result<Opened, Failure> {
+    let text = path.to_str().ok_or(Failure::NotText)?;
+    let mut session = Session::new();
+    let result = session.execute("file.open", &json!({ "path": text, "as_copy": true, "edit_template": edit_template })).map_err(Failure::Refused)?;
     Ok(Opened { session, result, stencil_notes: Vec::new() })
 }
 
@@ -238,6 +272,15 @@ impl DiacraftApp {
         self
     }
 
+    /// Whether this start names a file: one on the command line, or a request of the desktop's that is waiting.
+    pub(crate) fn starts_with_a_file(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.opening.desktop.as_ref().is_some_and(crate::DocumentOpens::waiting) {
+            return true;
+        }
+        self.opening.start.is_some()
+    }
+
     /// Opens `path` when the first frame is drawn, as `diacraft FILE` does.
     pub fn opening_at_start(mut self, path: impl Into<PathBuf>) -> DiacraftApp {
         self.opening.start = Some(path.into());
@@ -301,7 +344,12 @@ impl DiacraftApp {
 
     /// Opens the file at `path` on a thread. A file is opened at a time: while one is read, another request is told to wait.
     pub fn open_path(&mut self, ctx: &Context, path: PathBuf) {
-        if let Err(message) = self.start_open(ctx, path, None, OpenKind::Open) {
+        self.open_path_as(ctx, path, Origin::Person);
+    }
+
+    /// [`DiacraftApp::open_path`], saying who asked: a row of the list of recent drawings is [`Origin::Recent`].
+    pub(crate) fn open_path_as(&mut self, ctx: &Context, path: PathBuf, origin: Origin) {
+        if let Err(message) = self.start_open_as(ctx, path, None, OpenKind::Open { edit_template: false }, origin) {
             self.set_notice(&message);
         }
     }
@@ -316,6 +364,20 @@ impl DiacraftApp {
 
     /// Starts reading `path`. With a `reply`, the control channel's caller is answered when the reading ends, one way or the other.
     pub(crate) fn start_open(&mut self, ctx: &Context, path: PathBuf, reply: Option<Sender<ControlReply>>, kind: OpenKind) -> Result<(), String> {
+        self.start_open_as(ctx, path, reply, kind, Origin::Person)
+    }
+
+    /// [`DiacraftApp::start_open`], saying who asked. **A request with a `reply`, or made while the control channel's request or input is being handled, is a program's**
+    /// whatever `origin` says: it is never put on the list of recent drawings.
+    pub(crate) fn start_open_as(
+        &mut self,
+        ctx: &Context,
+        path: PathBuf,
+        reply: Option<Sender<ControlReply>>,
+        kind: OpenKind,
+        origin: Origin,
+    ) -> Result<(), String> {
+        let origin = if reply.is_some() || !self.person_acts() { Origin::Program } else { origin };
         if let Some(job) = &self.opening.job {
             return Err(format!("Still opening {}: wait for it to finish.", job.name));
         }
@@ -331,7 +393,7 @@ impl DiacraftApp {
         let (tx, done) = channel();
         let wake = ctx.clone();
         let reader = self.opening.reader;
-        // The stencils the window has open are opened again in the session this thread makes (`stencil_files.rs`).
+        // The stencils the window has open are opened in the session this thread makes, as the window holds them where their files are as they were (`stencil_files.rs`).
         let stencils = self.stencil_paths();
         let reading = Reading::begin(&self.opening.readers);
         let name_for_job = path.clone();
@@ -340,8 +402,9 @@ impl DiacraftApp {
             let _reading = reading;
             let outcome = guard::catch_panic(|| {
                 let read = match kind {
-                    OpenKind::Open => reader(&path),
+                    OpenKind::Open { edit_template } => reader(&path, edit_template),
                     OpenKind::NewFromTemplate => new_from_template_in_new_session(&path),
+                    OpenKind::Copy { edit_template } => read_copy_in_new_session(&path, edit_template),
                 };
                 read.map(|mut opened| {
                     opened.stencil_notes = crate::stencil_files::reopen(&mut opened.session, &stencils);
@@ -363,7 +426,7 @@ impl DiacraftApp {
             return Err(format!("{name} could not be opened: this build cannot read a file in the background."));
         }
         self.ui.backstage = None;
-        self.opening.job = Some(OpenJob { name, outgoing, path: name_for_job, started: self.clock.now(), done, reply });
+        self.opening.job = Some(OpenJob { name, outgoing, path: name_for_job, started: self.clock.now(), done, reply, origin, kind });
         ctx.request_repaint();
         Ok(())
     }
@@ -392,6 +455,13 @@ impl DiacraftApp {
     pub(crate) fn advance_open(&mut self, ctx: &Context) {
         if let Some(path) = self.opening.start.take() {
             self.open_path(ctx, path);
+        }
+        // A program's `window.recent {action: "open"}`: no question, nothing recorded.
+        // It is read under the automation roots that were in force when the program asked.
+        if let Some((path, scope)) = self.opening.queued.take()
+            && let Err(message) = scope.run(|| self.start_open_as(ctx, path, None, OpenKind::Open { edit_template: false }, Origin::Program))
+        {
+            self.set_notice(&message);
         }
         if let Some(rx) = &self.opening.pick {
             match rx.try_recv() {
@@ -437,6 +507,11 @@ impl DiacraftApp {
                 if !opened.stencil_notes.is_empty() {
                     self.set_drawing_notice(&crate::stencil_files::notes_message(&opened.stencil_notes));
                 }
+                // What the person opened in the window goes to the top of the list of recent drawings: a drawing with a file of its own, and no template
+                // made into a new drawing, no import with no file, no stencil.
+                if job.origin != Origin::Program && matches!(job.kind, OpenKind::Open { .. }) {
+                    self.record_recent(&job.path);
+                }
                 if let Some(reply) = job.reply {
                     let _ = reply.send(Ok(opened.result));
                 }
@@ -445,8 +520,12 @@ impl DiacraftApp {
                 if let Failure::Panicked(msg) = &failure {
                     log::error!("opening {} stopped on a panic: {msg}", job.name);
                 }
-                let text = failure_text(&job.name, &failure, self.session.document().is_some());
+                let gone = job.origin == Origin::Recent
+                    && matches!(&failure, Failure::Refused(EngineError::CannotOpen { problem: OpenProblem::NotFound, .. }));
+                let text = if gone { self.gone_words(&job.path) } else { failure_text(&job.name, &failure, self.session.document().is_some()) };
                 self.opening.banner = Some(text.clone());
+                // A recent drawing that is gone keeps its row, and the message offers to take it off.
+                self.opening.banner_recent = gone.then(|| job.path.to_str().map(|p| (text.clone(), p.to_owned()))).flatten();
                 if let Some(reply) = job.reply {
                     let message = match &failure {
                         Failure::Refused(e) => e.to_string(),
@@ -462,6 +541,10 @@ impl DiacraftApp {
     /// it is known: a draw.io diagram's card says what the open did (`open_note.rs`), and the Save dialog of the drawing made of it starts in the file's folder.
     pub(crate) fn began_opened_drawing(&mut self, result: &Value, from: Option<&Path>) {
         self.drawing_replaced();
+        // A copy of a file (Open a copy) is named after it until it is saved: "Copy of plan.vsdx".
+        if result.get("file").and_then(|f| f.get("as_copy")).and_then(Value::as_bool) == Some(true) {
+            self.recent_menu.named_copy(from.map(name_of));
+        }
         // A template makes a new unnamed drawing, and is counted as one: whether it came by `file.open` of a template file or by `file.new` with a template
         // that is a file. A file that is not a template has the name of its file.
         let new_from_template = result.get("file").and_then(|f| f.get("new_from_template")).and_then(Value::as_bool) == Some(true);
@@ -497,29 +580,48 @@ impl DiacraftApp {
         self.opening.reading = findings::from_reading(&warnings, total);
         // The card of an import, and its folder, or none for any other drawing.
         self.set_import_note(result, from);
+        self.set_diagram_origin(result, from);
     }
 
-    /// `engine.execute file.open` from the control channel: read on a thread, answered when the reading ends.
+    /// `engine.execute file.open` from the control channel: read on a thread, answered when the reading ends. `edit_template` is the engine's own
+    /// flag, carried through as it is: true opens a template file itself, to be changed; false, left out or null opens it as a new drawing made from it.
     pub(crate) fn control_open(&mut self, ctx: &Context, params: &Value, reply: Sender<ControlReply>) -> Result<(), String> {
         let object = params.as_object().ok_or("invalid parameters for `file.open`: they must be an object")?;
-        if let Some(key) = object.keys().find(|k| k.as_str() != "path") {
-            return Err(format!("invalid parameters for `file.open`: unknown parameter `{}`; the command takes: path", shown(key, 64)));
+        if let Some(key) = object.keys().find(|k| !matches!(k.as_str(), "path" | "edit_template" | "as_copy")) {
+            return Err(format!(
+                "invalid parameters for `file.open`: unknown parameter `{}`; the command takes: path, edit_template, as_copy",
+                shown(key, 64)
+            ));
         }
         let Some(Value::String(path)) = object.get("path") else {
             return Err("invalid parameters for `file.open`: `path` must be text".to_owned());
         };
-        self.start_open(ctx, PathBuf::from(path), Some(reply), OpenKind::Open)
+        // The engine's own optional-flag semantics: true or false, and null as left out; anything else is refused before a file is read.
+        let edit_template = match object.get("edit_template") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(edit)) => *edit,
+            Some(_) => return Err("invalid parameters for `file.open`: `edit_template` must be true or false".to_owned()),
+        };
+        // Open a copy: the file read as a new drawing with no file, on the same thread and with the same answer. The two flags go together,
+        // as the engine's `file.open` takes them: a template opened itself and made a copy.
+        let kind = match object.get("as_copy") {
+            None | Some(Value::Null | Value::Bool(false)) => OpenKind::Open { edit_template },
+            Some(Value::Bool(true)) => OpenKind::Copy { edit_template },
+            Some(_) => return Err("invalid parameters for `file.open`: `as_copy` must be true or false".to_owned()),
+        };
+        self.start_open(ctx, PathBuf::from(path), Some(reply), kind)
     }
 
     /// `engine.execute file.new` from the control channel with a template that is a file: read on a thread, answered when the reading ends.
     pub(crate) fn control_new_from_file(&mut self, ctx: &Context, params: &Value, reply: Sender<ControlReply>) -> Result<(), String> {
         let object = params.as_object().ok_or("invalid parameters for `file.new`: they must be an object")?;
-        if let Some(key) = object.keys().find(|k| k.as_str() != "template") {
-            return Err(format!("invalid parameters for `file.new`: unknown parameter `{}`; the command takes: template", shown(key, 64)));
+        if let Some(key) = object.keys().find(|k| !matches!(k.as_str(), "template" | "units")) {
+            return Err(format!("invalid parameters for `file.new`: unknown parameter `{}`; the command takes: template, units", shown(key, 64)));
         }
         let Some(Value::String(path)) = object.get("template") else {
             return Err("invalid parameters for `file.new`: `template` must be text".to_owned());
         };
+        diacraft_engine::template::requested_units(params).map_err(|e| e.to_string())?;
         self.start_open(ctx, PathBuf::from(path), Some(reply), OpenKind::NewFromTemplate)
     }
 
@@ -572,10 +674,13 @@ impl DiacraftApp {
         self.save_note_overlay(&ctx, t, area, below);
     }
 
-    /// The message about a file that could not be opened (or a save, an export or a print that did not work, or the note of an `.odg`) over the top of the drawing area, with the button that
-    /// dismisses it. Gives the bottom of the card, where the save note starts.
-    fn banner_overlay(&mut self, ctx: &Context, t: Tokens, area: Rect, message: &str) -> f32 {
+    /// The message about a file that could not be opened (or a save, an export or a print that did not work, or the note of an `.odg`) over the top of the drawing area, or of the File view's
+    /// page (`backstage.rs`), with the button that dismisses it. Gives the bottom of the card, where the save note starts.
+    pub(crate) fn banner_overlay(&mut self, ctx: &Context, t: Tokens, area: Rect, message: &str) -> f32 {
         let mut dismissed = false;
+        // A recent drawing that is gone: the message offers to take its row off the list.
+        let gone = self.opening.banner_recent.as_ref().filter(|(said, _)| said == message).map(|(_, path)| path.clone());
+        let mut remove = false;
         let shown = egui::Area::new(egui::Id::unique("open_error"))
             .order(Order::Foreground)
             .pivot(Align2::CENTER_TOP)
@@ -594,6 +699,18 @@ impl DiacraftApp {
                                 ui.set_max_width(words_width);
                                 let label = ui.add(egui::Label::new(egui::RichText::new(message).font(theme::font(size::TAB)).color(t.text)).wrap());
                                 label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, message));
+                                if gone.is_some() {
+                                    ui.add_space(6.0);
+                                    let words = "Remove from list";
+                                    let button = ui.add(
+                                        egui::Button::new(egui::RichText::new(words).font(theme::font(size::LABEL))).min_size(vec2(120.0, 24.0)),
+                                    );
+                                    widgets::name_button(&button, true, words);
+                                    self.note("open-error.removeFromList", button.rect, true);
+                                    if button.on_hover_text("Take this drawing off the list of recent drawings. The file is not touched.").clicked() {
+                                        remove = true;
+                                    }
+                                }
                             });
                             let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
                             widgets::name_button(&resp, true, "Dismiss message");
@@ -614,6 +731,12 @@ impl DiacraftApp {
             });
         if dismissed {
             self.opening.banner = None;
+        }
+        if remove && let Some(path) = gone {
+            // The person's Remove from list, through the window's command: it writes the list at once, and the message goes with the row.
+            if let Err(e) = self.execute("window.recent", &json!({"action": "remove", "path": path})) {
+                self.set_notice(&e.to_string());
+            }
         }
         shown.inner + 8.0
     }
@@ -714,7 +837,7 @@ mod tests {
         assert!(!name_of(Path::new("a\u{1b}[31m.vsdx")).contains('\u{1b}'));
     }
 
-    fn panicking(_: &Path) -> Result<Opened, Failure> {
+    fn panicking(_: &Path, _: bool) -> Result<Opened, Failure> {
         panic!("the reader broke on secret.vsdx")
     }
 
@@ -753,7 +876,7 @@ mod tests {
         app.opening.reader = panicking;
         let ctx = Context::default();
         let (reply, answer) = channel();
-        app.start_open(&ctx, PathBuf::from("/somewhere/plans.vsdx"), Some(reply), OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from("/somewhere/plans.vsdx"), Some(reply), OpenKind::Open { edit_template: false }).unwrap();
         assert!(app.opening_now().is_some(), "reading has begun on its thread");
         wait_for_the_reading(&mut app, &ctx);
         let message = app.open_error().expect("an error is shown").to_owned();
@@ -766,22 +889,22 @@ mod tests {
         assert!(!told.contains("secret"), "{told}");
         // The app goes on: another file can be opened at once.
         app.opening.reader = panicking;
-        assert!(app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open).is_ok());
+        assert!(app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open { edit_template: false }).is_ok());
         wait_for_the_reading(&mut app, &ctx);
         assert!(app.open_error().is_some_and(|m| m.contains("other.vsdx")));
     }
 
     #[test]
     fn a_second_open_while_one_is_read_is_told_to_wait_and_starts_nothing() {
-        fn slow(_: &Path) -> Result<Opened, Failure> {
+        fn slow(_: &Path, _: bool) -> Result<Opened, Failure> {
             std::thread::sleep(Duration::from_millis(300));
             Err(Failure::NotText)
         }
         let mut app = DiacraftApp::new(Session::new(), None);
         app.opening.reader = slow;
         let ctx = Context::default();
-        app.start_open(&ctx, PathBuf::from("/x/first.vsdx"), None, OpenKind::Open).unwrap();
-        let refused = app.start_open(&ctx, PathBuf::from("/x/second.vsdx"), None, OpenKind::Open).unwrap_err();
+        app.start_open(&ctx, PathBuf::from("/x/first.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap();
+        let refused = app.start_open(&ctx, PathBuf::from("/x/second.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap_err();
         assert!(refused.contains("first.vsdx") && refused.contains("wait"), "{refused}");
         assert_eq!(app.opening_now().map(|(n, _)| n), Some("first.vsdx"));
         wait_for_the_reading(&mut app, &ctx);
@@ -791,7 +914,7 @@ mod tests {
     static BLOCKED: AtomicUsize = AtomicUsize::new(0);
 
     /// A disk that does not answer: blocked until the test lets it go (and for at most thirty seconds, so a failing test ends).
-    fn hung(_: &Path) -> Result<Opened, Failure> {
+    fn hung(_: &Path, _: bool) -> Result<Opened, Failure> {
         for _ in 0..3000 {
             if HUNG.load(Ordering::SeqCst) == 1 {
                 break;
@@ -804,7 +927,7 @@ mod tests {
         Ok(Opened { session, result: json!({}), stencil_notes: Vec::new() })
     }
 
-    fn quick(_: &Path) -> Result<Opened, Failure> {
+    fn quick(_: &Path, _: bool) -> Result<Opened, Failure> {
         let mut session = Session::new();
         session.execute("file.new", &json!({})).unwrap();
         session.execute("page.add", &json!({"name": "Second"})).unwrap();
@@ -824,11 +947,11 @@ mod tests {
         HUNG.store(0, Ordering::SeqCst);
         app.opening.reader = hung;
         let (reply, answer) = channel();
-        app.start_open(&ctx, PathBuf::from("/mnt/hung/plans.vsdx"), Some(reply), OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from("/mnt/hung/plans.vsdx"), Some(reply), OpenKind::Open { edit_template: false }).unwrap();
         app.advance_open(&ctx);
         assert_eq!(app.opening_now().map(|(n, _)| n), Some("plans.vsdx"));
         assert!(
-            app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open).unwrap_err().contains("wait"),
+            app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap_err().contains("wait"),
             "while it hangs, another waits"
         );
         assert!(app.cancel_open());
@@ -838,7 +961,7 @@ mod tests {
         assert!(!app.cancel_open(), "nothing left to cancel");
         // The next open goes through, though the hung thread is still alive.
         app.opening.reader = quick;
-        app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap();
         wait_for_the_reading(&mut app, &ctx);
         assert_eq!(app.session().document().map(|d| d.pages.len()), Some(3), "the file that was not cancelled is open");
         // The disk answers at last: what it brings is thrown away, not put in the place of the drawing the person went on to.
@@ -855,7 +978,7 @@ mod tests {
     static GATE: AtomicUsize = AtomicUsize::new(0);
 
     /// A disk that answers when the test lets it (and at the latest after thirty seconds, so a failing test ends).
-    fn gated(_: &Path) -> Result<Opened, Failure> {
+    fn gated(_: &Path, _: bool) -> Result<Opened, Failure> {
         for _ in 0..3000 {
             if GATE.load(Ordering::SeqCst) == 1 {
                 break;
@@ -891,7 +1014,7 @@ mod tests {
         GATE.store(0, Ordering::SeqCst);
         w.state_mut().opening.reader = gated;
         let ctx = w.ctx.clone();
-        w.state_mut().start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open).unwrap();
+        w.state_mut().start_open(&ctx, PathBuf::from("/x/other.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap();
         w.step();
         w.step();
         assert!(w.state().opening_now().is_some() && w.state().is_modal_open(), "a file is being read");
@@ -938,7 +1061,7 @@ mod tests {
     /// Cancelling over and over does not pile threads up without end: past four that are still blocked, an Open is refused in words.
     #[test]
     fn threads_left_blocked_by_cancelled_opens_are_bounded() {
-        fn blocked(_: &Path) -> Result<Opened, Failure> {
+        fn blocked(_: &Path, _: bool) -> Result<Opened, Failure> {
             for _ in 0..3000 {
                 if BLOCKED.load(Ordering::SeqCst) == 1 {
                     break;
@@ -952,10 +1075,10 @@ mod tests {
         app.opening.reader = blocked;
         let ctx = Context::default();
         for n in 0..MAX_READERS {
-            app.start_open(&ctx, PathBuf::from(format!("/mnt/hung/{n}.vsdx")), None, OpenKind::Open).unwrap();
+            app.start_open(&ctx, PathBuf::from(format!("/mnt/hung/{n}.vsdx")), None, OpenKind::Open { edit_template: false }).unwrap();
             assert!(app.cancel_open());
         }
-        let refused = app.start_open(&ctx, PathBuf::from("/mnt/hung/last.vsdx"), None, OpenKind::Open).unwrap_err();
+        let refused = app.start_open(&ctx, PathBuf::from("/mnt/hung/last.vsdx"), None, OpenKind::Open { edit_template: false }).unwrap_err();
         assert!(refused.contains("still waiting on the disk") && !refused.contains("::"), "{refused}");
         assert!(app.opening_now().is_none(), "nothing was started");
         // They end when the disk gives up, and Open works again.
@@ -968,7 +1091,7 @@ mod tests {
         }
         assert_eq!(app.opening.readers.load(Ordering::SeqCst), 0, "the threads ended and were counted out");
         app.opening.reader = quick;
-        assert!(app.start_open(&ctx, PathBuf::from("/x/ok.vsdx"), None, OpenKind::Open).is_ok());
+        assert!(app.start_open(&ctx, PathBuf::from("/x/ok.vsdx"), None, OpenKind::Open { edit_template: false }).is_ok());
         wait_for_the_reading(&mut app, &ctx);
     }
 
@@ -995,7 +1118,7 @@ mod tests {
         session.execute("file.open", &json!({ "path": first })).unwrap();
         let mut app = DiacraftApp::new(session, None);
         let ctx = Context::default();
-        app.start_open(&ctx, PathBuf::from(&second), None, OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from(&second), None, OpenKind::Open { edit_template: false }).unwrap();
         wait_for_the_reading(&mut app, &ctx);
         println!("\nWINDOW message={}", app.open_error().unwrap_or("none"));
         println!("WINDOW pages={} VmPeak={}KiB", app.session().document().map_or(0, |d| d.pages.len()), status_kib("VmPeak"));
@@ -1011,7 +1134,7 @@ mod tests {
         diacraft_engine::memory::set_read_wait(Duration::from_secs(120));
         let mut app = DiacraftApp::new(Session::new(), None);
         let ctx = Context::default();
-        app.start_open(&ctx, PathBuf::from(&path), None, OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from(&path), None, OpenKind::Open { edit_template: false }).unwrap();
         assert!(app.cancel_open(), "a file was being opened");
         // The cancelled thread loads its file and then holds the budget while it parses; the next Open is made when it does, so that it finds the budget held and waits. (Made before, its
         // thread would hold the budget first, and the cancelled one would be the one to wait: the wait is then not what is tested.) A bound of looks, and no time of the machine's.
@@ -1024,7 +1147,7 @@ mod tests {
         assert!(diacraft_engine::memory::reserved() > 0, "the cancelled thread holds the budget while it parses");
         // The same file again, or the file the test names (`CHILD_SECOND`): a small one, which waits for the cancelled thread and is read when it ends.
         let next = std::env::var(CHILD_SECOND).unwrap_or_else(|_| path.clone());
-        app.start_open(&ctx, PathBuf::from(&next), None, OpenKind::Open).unwrap();
+        app.start_open(&ctx, PathBuf::from(&next), None, OpenKind::Open { edit_template: false }).unwrap();
         wait_for_a_long_reading(&mut app, &ctx);
         // The cancelled thread runs to its end, and gives back what it held.
         while app.opening.readers.load(Ordering::SeqCst) > 0 {

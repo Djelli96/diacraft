@@ -18,6 +18,7 @@ mod odg_render;
 mod odg_save;
 mod old_namespace;
 mod oracle;
+mod page_numbers;
 mod prefs;
 #[cfg(unix)]
 mod pty;
@@ -25,6 +26,7 @@ mod roundtrip;
 mod roundtrip_diacraft;
 mod roundtrip_odg;
 mod run;
+mod svg_import;
 mod ux;
 
 use std::io::Write;
@@ -70,11 +72,19 @@ impl Drop for TempDir {
 
 /// Runs the binary with `args`, giving it `stdin` (nothing, if `None`), and waits for it.
 pub fn cli(args: &[&str], stdin: Option<&[u8]>) -> Output {
+    cli_env(args, stdin, &[])
+}
+
+/// Runs the binary with `args` and `env` set for the child alone (the test process's environment is not changed), giving it `stdin` (nothing, if `None`), and waits for it.
+pub fn cli_env(args: &[&str], stdin: Option<&[u8]>, env: &[(&str, &str)]) -> Output {
     let mut child = Command::new(BIN)
         .args(args)
         .env_remove("RUST_LOG")
         // A test never reads or writes the person's settings: `run` and `mcp` open them unless this is set.
         .env("DIACRAFT_NO_PREFS", "1")
+        // The clock is the system's unless a test gives it one, whatever the shell that started the tests has.
+        .env_remove("SOURCE_DATE_EPOCH")
+        .envs(env.iter().copied())
         // A person who forces colour in the shell they test from does not get it in what the tests read.
         .env_remove("CLICOLOR_FORCE")
         .env_remove("NO_COLOR")

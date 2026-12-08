@@ -250,7 +250,7 @@ fn a_drawing_of_more_shapes_than_a_pool_can_hold_unshared_is_refused_at_save_in_
         doc.pages.push(Arc::new(copy));
     }
     // The copies share the first page's shapes (the one allocation), which is what held once means: the model is the 40,000.
-    let held = diacraft_sheetxml::model::held_bytes(&doc);
+    let held = diacraft_sheetxml::model::held_bytes_of([&doc], u64::MAX);
     assert!(held > most, "40,000 shapes: {held} against {most}");
     let mut handed = 0usize;
     let out = diacraft_sheetxml::model::save_parts(&doc, &mut MemBlobs::new(), &limits, &mut |_| {

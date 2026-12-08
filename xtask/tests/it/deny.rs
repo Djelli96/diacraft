@@ -65,23 +65,24 @@ fn deny_toml_allows_the_permissive_licences_and_no_copyleft() {
 }
 
 #[test]
-fn deny_toml_allows_only_the_storytold_git_sources_and_the_forks_a_pull_request_waits_on() {
+fn deny_toml_allows_only_the_intergrado_git_sources() {
     let text = deny_toml();
     assert_eq!(
         list(&text, "[sources]", "allow-git"),
         [
-            "https://github.com/storytold/craft-libs",
-            // `craft-pathops` and the `linesweeper` it sweeps with, at one immutable revision of the one-bit fork, until storytold/craft-libs#677
-            // merges: then both move to storytold/craft-libs and this source goes (and so does this line of the test).
-            "https://github.com/one-bit/craft-libs",
+            // The shared libraries (`craft-atomic`, `craft-pdf`, `craft-print`, `craft-window`, `craft-settings`, `craft-pathops`, `craft-snap`, and the patched
+            // `krilla`, `hayro-*` and `linesweeper`), at immutable revisions of the fork of storytold/craft-libs.
+            "https://github.com/intergrado/craft-libs",
             // `craft-print`'s Windows spooler calls, at immutable revisions of their own.
-            "https://github.com/storytold/winprint.rs",
-            // `rfd`, the native file dialogs, at one immutable revision of the one-bit fork, until the next rfd release holds its changes: then this source goes (and so does this line).
-            "https://github.com/one-bit/rfd",
-            // The egui family, at one immutable revision of the one-bit fork that holds the text fix for Ctrl and the left Alt key on Windows, until
-            // storytold/egui merges it: then the storytold/egui source returns in this place and this one goes (and so does this line).
-            "https://github.com/one-bit/egui",
-            "https://github.com/one-bit/winit"
+            "https://github.com/intergrado/winprint.rs",
+            // `rfd`, the native file dialogs, until an rfd release holds the changes: then this source goes (and so does this line).
+            "https://github.com/intergrado/rfd",
+            // `clipboard-win`, the Windows clipboard, until a clipboard-win release holds the metafile calls: then this source goes.
+            "https://github.com/intergrado/clipboard-win",
+            // The egui family, until a release holds the changes the fork carries.
+            "https://github.com/intergrado/egui",
+            // winit, the fork's branch with Finder document delivery, until a release holds the changes.
+            "https://github.com/intergrado/winit"
         ]
     );
     // The one licence outside the list is a certificate bundle's, for the one crate that brings it, and for nothing else.

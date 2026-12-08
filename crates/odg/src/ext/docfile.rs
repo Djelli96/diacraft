@@ -103,6 +103,56 @@ const MOST_GONE_TOKENS: usize = 4 * (diacraft_doc::MAX_SECTIONS_PER_SHEET + 16);
 /// The children of the root this build writes.
 const KNOWN: [&str; 12] = ["data", "windows", "words", "docsheet", "page", "group", "style", "blob", "master", "theme", "colors", super::items::ITEM];
 
+/// What the `page` entries keyed by `master` say of the master pages of the file (item 4): which is a background page and which is a copy of one made for
+/// another page size.
+#[derive(Debug, Default)]
+pub(crate) struct MasterMarks {
+    copy_of: std::collections::HashMap<String, String>,
+    backgrounds: std::collections::HashSet<String>,
+}
+
+impl MasterMarks {
+    /// The master page `name` is a copy of.
+    pub(crate) fn copy_of(&self, name: &str) -> Option<&str> {
+        self.copy_of.get(name).map(String::as_str)
+    }
+
+    /// Whether the entry of the master page `name` says it is a background page.
+    pub(crate) fn is_background(&self, name: &str) -> bool {
+        self.backgrounds.contains(name)
+    }
+
+    /// Whether the file has an entry for the master page `name`.
+    pub(crate) fn marks(&self, name: &str) -> bool {
+        self.is_background(name) || self.copy_of(name).is_some()
+    }
+}
+
+/// The marks of the `page` entries of the document file's tree `root` that are keyed by `master`.
+pub(crate) fn master_marks(r: &mut Reader<'_>, root: &El) -> Result<MasterMarks, OdgError> {
+    let mut marks = MasterMarks::default();
+    let sc = Sc::empty().enter(root);
+    for child in root.elements() {
+        let csc = sc.enter(child);
+        if !csc.is(child, "page") {
+            continue;
+        }
+        let Some(master) = child.attr("master") else { continue };
+        let copy_of = child.attr("copy-of");
+        r.take_items(1)?;
+        r.take_bytes(master.len().saturating_add(copy_of.map_or(0, str::len)))?;
+        match copy_of {
+            Some(of) => {
+                marks.copy_of.insert(master.to_owned(), of.to_owned());
+            }
+            None => {
+                marks.backgrounds.insert(master.to_owned());
+            }
+        }
+    }
+    Ok(marks)
+}
+
 /// A page as the file's native markup alone gives it: what the reader built before it put the document file over it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NativePage {
@@ -129,6 +179,10 @@ pub(crate) struct Native {
     /// The `Layer` section a page that has no layer set of its own reads: the document's (`None` when it holds no row a page reads). A page the writer adds is written with no
     /// layer set, so this is the section its markup gives it, whatever the pages the file has read.
     pub new_page_layers: Option<Arc<diacraft_doc::Section>>,
+    /// For each background page, by its place: the name of its master page and, where the file's entry says one, of the master page of its own background page.
+    pub masters: std::collections::HashMap<usize, (String, Option<String>)>,
+    /// The copies of master pages: each name and the name of the master page it is a copy of, by name.
+    pub copies: Vec<(String, String)>,
 }
 
 // A read report is compared as a value in tests; this bookkeeping is no part of what the read found.
@@ -140,12 +194,32 @@ impl PartialEq for Native {
 
 impl Eq for Native {}
 
+/// Puts on `sheet` the margins and the print orientation `given` holds, and takes off those it holds none of: the page cells of a page layout but its width and height.
+fn take_paper(sheet: &mut Arc<Sheet>, given: &Sheet) {
+    for &name in crate::write::PAGE_CELL_NAMES.iter().skip(LAYOUT_SIZE_CELLS) {
+        let address = diacraft_doc::CellAddr::direct(name);
+        let wanted = given.cells.get(name);
+        if sheet.cells.get(name) == wanted {
+            continue;
+        }
+        match wanted {
+            // A sheet of the markup holds far fewer cells than a sheet may.
+            Some(cell) => {
+                Arc::make_mut(sheet).set_cell(&address, cell.clone()).ok();
+            }
+            None => {
+                Arc::make_mut(sheet).remove_cell(&address);
+            }
+        }
+    }
+}
+
 impl Native {
     /// The native markup of the document as it will be after a save that writes the model's pages' native cells (a page's size, margins and orientation are
     /// written into the layout, so the file's markup then gives the model's values), in the order of the model's pages: each page of the model is the page of
     /// the file it was (`st`), or a page the save adds, which takes what the first page of the file has beside its layout cells. A page is read under the `ID` of its place
     /// (the pages that are not backgrounds from 0, the background pages after them) and a page that is not a background under its `draw:name` as its universal name.
-    pub(crate) fn after(&self, doc: &Document, st: &Structure) -> Native {
+    pub(crate) fn after(&self, doc: &Document, st: &Structure, entries: &crate::write::Entries) -> Native {
         let foreground = u32::try_from(doc.pages.iter().filter(|p| !p.background).count()).unwrap_or(u32::MAX);
         let (mut next_foreground, mut next_background) = (0u32, 0u32);
         let pages = doc
@@ -188,6 +262,17 @@ impl Native {
                         }
                     }
                 }
+                // A page on a master page of its background page takes the margins and the orientation of that master page's layout from the markup, not its own (Q33B (b)): its own then ride in
+                // its entry, and one it has none of is gone.
+                if let Some(paper) = entries.papers.get(&at) {
+                    let given = match *paper {
+                        crate::write::Paper::Model(place) => doc.pages.get(place).map(|p| &p.sheet),
+                        crate::write::Paper::Held(h) => self.pages.get(h).map(|p| &p.sheet),
+                    };
+                    if let Some(given) = given {
+                        take_paper(&mut sheet, given);
+                    }
+                }
                 let name_u = if model.background { from.and_then(|p| p.name_u.clone()) } else { Some(Arc::clone(&model.name)) };
                 NativePage { id, name_u, sheet }
             })
@@ -210,7 +295,14 @@ impl Native {
             let sheet = Sheet { links: crate::write::newstyles::markup_links(doc, at, &places), ..Sheet::default() };
             styles.push(NativeStyle { name_u: name.map(|n| Arc::from(n.as_str())), sheet: Arc::new(sheet) });
         }
-        Native { sheet: Arc::clone(&self.sheet), pages, styles, new_page_layers: self.new_page_layers.clone() }
+        Native {
+            sheet: Arc::clone(&self.sheet),
+            pages,
+            styles,
+            new_page_layers: self.new_page_layers.clone(),
+            masters: entries.backgrounds.clone(),
+            copies: sorted_copies(&entries.copies),
+        }
     }
 }
 
@@ -285,6 +377,12 @@ pub(crate) struct GroupEntry {
     pub item: Option<super::items::GroupItem>,
     /// Whether a `group` element made the entry; false for one made for an item alone.
     pub entry: bool,
+    /// The group's frame that is not the box of its members, which the entry keeps: read back while the box of the members the reader finds is the one it was
+    /// written beside.
+    pub frame: Option<crate::write::groups::KeptFrame>,
+    /// The standard glue id each of the group's first four connection rows is on, when its entry says so (item 5): a connector end that names id *i* of the
+    /// group is glued to the row that holds *i* here, and not to row *i* by the fixed map.
+    pub sides: Option<[u32; 4]>,
 }
 
 impl GroupEntry {
@@ -386,6 +484,37 @@ pub(crate) fn read_groups(r: &mut Reader<'_>, root: &El) -> Result<Groups, OdgEr
     counted(r, |r| read_group_entries(r, root))
 }
 
+/// The frame a `group` element keeps: its `box` and `frame`, and its `turn` when it has one. A pair that does not read keeps none, with `diacraft_group_frame_unread`; a `turn` that does
+/// not read, or one beside no frame, keeps neither the turn nor the frame, with `diacraft_group_turn_unread` (item 5).
+fn kept_frame_of(r: &mut Reader<'_>, child: &El) -> Option<crate::write::groups::KeptFrame> {
+    use crate::write::groups::{ATTR_FRAME, ATTR_MEMBERS_BOX, ATTR_TURN};
+    kept_frame_from(r, (child.attr(ATTR_MEMBERS_BOX), child.attr(ATTR_FRAME), child.attr(ATTR_TURN)))
+}
+
+/// The frame the three attributes say, of a group's entry or of a flat drawing's group style: see [`kept_frame_of`].
+pub(crate) fn kept_frame_from(
+    r: &mut Reader<'_>,
+    (members, said, turn): (Option<&str>, Option<&str>, Option<&str>),
+) -> Option<crate::write::groups::KeptFrame> {
+    use crate::write::groups::KeptFrame;
+    if members.is_none() && said.is_none() && turn.is_none() {
+        return None;
+    }
+    let frame = members.zip(said).and_then(|(members, said)| KeptFrame::parse(members, said, turn));
+    if frame.is_none() {
+        if turn.is_some() {
+            r.warn_once("diacraft_group_turn_unread", || {
+                "DiaCraft's document file holds the turn of a group that cannot be read: the group is read as the box of its members".to_owned()
+            });
+        } else {
+            r.warn_once("diacraft_group_frame_unread", || {
+                "DiaCraft's document file holds the frame of a group that cannot be read: the group is read as the box of its members".to_owned()
+            });
+        }
+    }
+    frame
+}
+
 fn read_group_entries(r: &mut Reader<'_>, root: &El) -> Result<Groups, OdgError> {
     let mut groups = Groups::default();
     let sc = Sc::empty().enter(root);
@@ -405,6 +534,8 @@ fn read_group_entries(r: &mut Reader<'_>, root: &El) -> Result<Groups, OdgError>
         let (page_key, key) = ((page.to_owned(), number("page-nth")), (name.to_owned(), nth));
         let (cells, sections, gone) = delta_of(r, child, &csc)?;
         let number_of = |attr: &str| child.attr(attr).and_then(diacraft_sheetxml::passthrough::canonical_u32);
+        // The frame the entry keeps: both attributes, each four numbers; anything else keeps none, and the group is the box of its members.
+        let frame = kept_frame_of(r, child);
         let entry = GroupEntry {
             id: number_of("id"),
             master: number_of("master"),
@@ -414,6 +545,8 @@ fn read_group_entries(r: &mut Reader<'_>, root: &El) -> Result<Groups, OdgError>
             gone,
             item: None,
             entry: true,
+            frame,
+            sides: child.attr(crate::write::groups::ATTR_SIDES).and_then(crate::write::groups::parse_sides),
         };
         match groups.pages.entry(page_key).or_default().entry(key) {
             std::collections::hash_map::Entry::Vacant(slot) => {
@@ -448,6 +581,8 @@ fn read_group_entries(r: &mut Reader<'_>, root: &El) -> Result<Groups, OdgError>
             gone: Vec::new(),
             item: None,
             entry: false,
+            frame: None,
+            sides: None,
         });
         if entry.item.is_none() {
             entry.item = Some(item);
@@ -490,6 +625,76 @@ fn put_style_identity(r: &mut Reader<'_>, style: &mut diacraft_doc::Style, child
     Ok(())
 }
 
+/// A `page` entry of DiaCraft's document file, put on the page it is for: a page by its name (`nth` of that name), a background page by its master page (item 4). The page a
+/// `back` names is noted in `backs`, to be put on the page once every page has its `ID`.
+fn page_entry(
+    r: &mut Reader<'_>,
+    doc: &mut Document,
+    child: &El,
+    csc: &Sc,
+    page_at: &mut Option<std::collections::HashMap<String, Vec<usize>>>,
+    native: &mut Native,
+    backs: &mut Vec<(usize, usize)>,
+) -> Result<(), OdgError> {
+    let name = child.attr("name").unwrap_or_default();
+    // The pages by their names, indexed once (the places of the pages of one name, in order), so that an entry for each of many pages is no search of them
+    // all for each entry: the index is charged for what it holds, before it is made. An entry is for the `nth` page of its name (the first when it
+    // says no more), which is how two pages of one name are told apart.
+    if page_at.is_none() {
+        r.take_items(doc.pages.len())?;
+    }
+    let index = page_at.get_or_insert_with(|| {
+        let mut by_name: std::collections::HashMap<String, Vec<usize>> = std::collections::HashMap::new();
+        for (at, p) in doc.pages.iter().enumerate() {
+            by_name.entry(p.name.to_string()).or_default().push(at);
+        }
+        by_name
+    });
+    let nth = child.attr("nth").and_then(diacraft_sheetxml::passthrough::canonical_u32).unwrap_or(1);
+    // A background page's entry is keyed by its master page (a copy's says nothing but that it is one).
+    let master = child.attr("master");
+    if child.attr("copy-of").is_some() {
+        return Ok(());
+    }
+    let at = match master {
+        Some(master) => r.master_pages.get(master).copied(),
+        None => index.get(name).and_then(|places| places.get((nth as usize).saturating_sub(1))).copied(),
+    };
+    if let (Some(at), Some(back)) = (at, child.attr("back")) {
+        r.take_items(1)?;
+        r.take_bytes(back.len())?;
+        if let Some(&t) = r.master_pages.get(back) {
+            backs.push((at, t));
+            if let Some(entry) = native.masters.get_mut(&at) {
+                entry.1 = Some(back.to_owned());
+            }
+        }
+    }
+    // A page on a master page of its background page may have margins and an orientation of its own, which that master page's layout does not say (Q33B (b)).
+    let own_paper = at.and_then(|at| doc.pages.get(at)).is_some_and(|p| !p.background && p.back_page.is_some());
+    let (cells, sections, gone) = delta_keeping(r, child, csc, if own_paper { LAYOUT_SIZE_CELLS } else { crate::write::PAGE_CELL_NAMES.len() })?;
+    match at {
+        Some(at) => {
+            if let Some(page) = doc.pages.get_mut(at).map(Arc::make_mut) {
+                if let Some(id) = child.attr("id").and_then(diacraft_sheetxml::passthrough::canonical_u32) {
+                    page.id = id;
+                }
+                if let Some(name_u) = child.attr("name-u") {
+                    r.take_bytes(name_u.len())?;
+                    page.name_u = Some(Arc::from(name_u));
+                }
+                let sheet = Arc::make_mut(&mut page.sheet);
+                charge_overlay(r, sheet, &sections, &gone)?;
+                super::payload::overlay(sheet, cells, sections, &gone)?;
+            }
+        }
+        None => {
+            r.warn("diacraft_page_unknown", || "DiaCraft's document file holds data for a page the drawing no longer has by that name".to_owned())
+        }
+    }
+    Ok(())
+}
+
 /// [`apply`], and `keep` says whether the masters it reads are put in the document: a writer that only asks what the reader would charge for a file does not keep them (they are read, charged, and let go
 /// one at a time), so that what it holds beside the model it saves is one master, and not a second copy of all of them.
 fn apply_to(r: &mut Reader<'_>, doc: &mut Document, root: Option<&mut El>, package: Option<&Package>, keep: bool) -> Result<Native, OdgError> {
@@ -501,12 +706,16 @@ fn apply_to(r: &mut Reader<'_>, doc: &mut Document, root: Option<&mut El>, packa
         Some(root) => styleids::restore(r, doc, root, keep)?,
         None => None,
     };
-    let native = Native {
+    let mut native = Native {
         sheet: Arc::clone(&doc.sheet),
         pages: doc.pages.iter().map(|p| NativePage { id: p.id, name_u: p.name_u.clone(), sheet: Arc::clone(&p.sheet) }).collect(),
         styles: doc.styles.iter().map(|s| NativeStyle { name_u: s.name_u.clone(), sheet: Arc::clone(&s.sheet) }).collect(),
         new_page_layers: None,
+        masters: r.master_pages.iter().map(|(name, &at)| (at, (name.clone(), None))).collect(),
+        copies: sorted_copies(&r.master_copies),
     };
+    // The background pages' own background pages, which a master page does not name: put on them once every page has its `ID`.
+    let mut backs: Vec<(usize, usize)> = Vec::new();
     let Some(root) = root else { return Ok(native) };
     let sc = Sc::empty().enter(root);
     // The pictures first, whatever their place among the children: a master names the one it shows by its number.
@@ -563,42 +772,7 @@ fn apply_to(r: &mut Reader<'_>, doc: &mut Document, root: Option<&mut El>, packa
             charge_overlay(r, sheet, &sections, &gone)?;
             super::payload::overlay(sheet, cells, sections, &gone)?;
         } else if csc.is(child, "page") {
-            let name = child.attr("name").unwrap_or_default();
-            // The pages by their names, indexed once (the places of the pages of one name, in order), so that an entry for each of many pages is no search of them
-            // all for each entry: the index is charged for what it holds, before it is made. An entry is for the `nth` page of its name (the first when it
-            // says no more), which is how two pages of one name are told apart.
-            if page_at.is_none() {
-                r.take_items(doc.pages.len())?;
-            }
-            let index = page_at.get_or_insert_with(|| {
-                let mut by_name: std::collections::HashMap<String, Vec<usize>> = std::collections::HashMap::new();
-                for (at, p) in doc.pages.iter().enumerate() {
-                    by_name.entry(p.name.to_string()).or_default().push(at);
-                }
-                by_name
-            });
-            let nth = child.attr("nth").and_then(diacraft_sheetxml::passthrough::canonical_u32).unwrap_or(1);
-            let at = index.get(name).and_then(|places| places.get((nth as usize).saturating_sub(1))).copied();
-            let (cells, sections, gone) = delta_of(r, child, &csc)?;
-            match at {
-                Some(at) => {
-                    if let Some(page) = doc.pages.get_mut(at).map(Arc::make_mut) {
-                        if let Some(id) = child.attr("id").and_then(diacraft_sheetxml::passthrough::canonical_u32) {
-                            page.id = id;
-                        }
-                        if let Some(name_u) = child.attr("name-u") {
-                            r.take_bytes(name_u.len())?;
-                            page.name_u = Some(Arc::from(name_u));
-                        }
-                        let sheet = Arc::make_mut(&mut page.sheet);
-                        charge_overlay(r, sheet, &sections, &gone)?;
-                        super::payload::overlay(sheet, cells, sections, &gone)?;
-                    }
-                }
-                None => r.warn("diacraft_page_unknown", || {
-                    "DiaCraft's document file holds data for a page the drawing no longer has by that name".to_owned()
-                }),
-            }
+            page_entry(r, doc, child, &csc, &mut page_at, &mut native, &mut backs)?;
         } else if csc.is(child, "style") {
             // A style sheet's entry: what the sheet holds that the file's common style of that name does not say, put over the sheet the reader
             // built from it. The styles are indexed by their names once, charged for what the index holds, before it is made; an entry names its style by the name the
@@ -670,10 +844,23 @@ fn apply_to(r: &mut Reader<'_>, doc: &mut Document, root: Option<&mut El>, packa
         }
     }
     renumber_back_pages(r, doc, &native)?;
+    for (at, back) in backs {
+        let Some(id) = doc.pages.get(back).map(|p| p.id) else { continue };
+        if let Some(page) = doc.pages.get_mut(at).filter(|p| p.back_page != Some(id)) {
+            Arc::make_mut(page).back_page = Some(id);
+        }
+    }
     // The items of the pages' and the styles' VSDX data: judged against the pages and styles the entries above made. The document's and its parts' are read after its properties are.
     let _ = (package, keep);
     super::items::read_early(r, doc, root)?;
     Ok(native)
+}
+
+/// The copies of master pages, by name.
+fn sorted_copies(copies: &[(String, String)]) -> Vec<(String, String)> {
+    let mut sorted = copies.to_vec();
+    sorted.sort();
+    sorted
 }
 
 /// A page names its background page by that page's `ID` (`BackPage`), which the reader numbered from the places the pages have; an entry of the file may give a page another
@@ -708,10 +895,20 @@ pub(crate) fn charge_overlay(r: &mut Reader<'_>, sheet: &Sheet, sections: &[Arc<
 /// What an element of the document file holds of a sheet: its cells, its sections whole, and what is gone.
 type Held = (diacraft_doc::Cells, Vec<Arc<diacraft_doc::Section>>, Vec<Gone>);
 
+/// How many of the page cells, from the first, are the page's size: `PageWidth` and `PageHeight`.
+const LAYOUT_SIZE_CELLS: usize = 2;
+
 /// The cells, sections and removals an element holds: its `sheet` child and its `gone` attribute. **A page cell is none of them**:
 /// `PageWidth` and the rest of the page's layout are what the file's markup says (a save writes them into the layout, from the model), so an entry of the document
 /// file that names one, or says it gone, is ignored: read, it made the model say a size the layout did not, and an untouched save was an edit that dropped the file.
+/// The one exception is the entry of a page that names a background page ([`page_entry`]).
 fn delta_of(r: &mut Reader<'_>, el: &El, sc: &Sc) -> Result<Held, OdgError> {
+    delta_keeping(r, el, sc, crate::write::PAGE_CELL_NAMES.len())
+}
+
+/// [`delta_of`] with the first `ignored` of the page cells taken for the markup's, and the others for the entry's.
+fn delta_keeping(r: &mut Reader<'_>, el: &El, sc: &Sc, ignored: usize) -> Result<Held, OdgError> {
+    let markup: &[&str] = crate::write::PAGE_CELL_NAMES.get(..ignored).unwrap_or(&crate::write::PAGE_CELL_NAMES);
     let mut sheet = Sheet::default();
     for child in el.elements() {
         let csc = sc.enter(child);
@@ -728,10 +925,10 @@ fn delta_of(r: &mut Reader<'_>, el: &El, sc: &Sc) -> Result<Held, OdgError> {
         .split_ascii_whitespace()
         .take(MOST_GONE_TOKENS)
         .filter_map(Gone::parse)
-        .filter(|g| !matches!(g, Gone::Cell(name) if crate::write::PAGE_CELL_NAMES.contains(&name.as_str())))
+        .filter(|g| !matches!(g, Gone::Cell(name) if markup.contains(&name.as_str())))
         .collect();
     let mut cells = sheet.cells;
-    for name in crate::write::PAGE_CELL_NAMES {
+    for &name in markup {
         cells.remove(name);
     }
     Ok((cells, sheet.sections, gone))
@@ -750,24 +947,30 @@ struct Gate<'w> {
     taken: u64,
     /// The comparison of two models ([`Gate::comparing`]) takes the sections of a sheet in the order of their names, which no sheet's meaning depends on.
     by_name: bool,
+    /// For a flat drawing, the turned or flipped groups of the page whose face says their text block: their block cells are the markup's and no data.
+    face_said: std::collections::HashSet<u32>,
+    /// The entries are made for the check of a flat drawing ([`flat_group_data`]): a frame or pose cell that holds a formula is then no data, since a flat drawing keeps none.
+    flat_check: bool,
+    /// The groups the save puts an `ID` on in their entries, by the page's `ID` and the group's (`WriteWork::stamped_groups`): an entry is made for each, with `nth` where its name is not its own.
+    stamped: std::collections::HashSet<(u32, u32)>,
 }
 
 impl<'w> Gate<'w> {
     fn new(work: &'w mut WriteWork) -> Gate<'w> {
-        Gate { work: Some(work), taken: 0, by_name: false }
+        Gate { work: Some(work), taken: 0, by_name: false, face_said: Default::default(), flat_check: false, stamped: Default::default() }
     }
 
     /// A gate that holds nothing and compares nothing: what a test writes a tree with (a comparison is [`Gate::comparing`]).
     #[cfg(test)]
     fn none() -> Gate<'static> {
-        Gate { work: None, taken: 0, by_name: false }
+        Gate { work: None, taken: 0, by_name: false, face_said: Default::default(), flat_check: false, stamped: Default::default() }
     }
 
     /// The gate of the comparison of two models by the elements they would make (`same`): it holds nothing, and **it takes a sheet's sections in the order of their names**:
     /// a sheet is matched by section key and never by place, and the order of the sections of a sheet is the file's own (a VSDX file's page sheet with a `User` section before its `Layer` section, which
     /// the reader of the `.odg` the save wrote gives back with the `Layer` section first). Compared in the order each model has them, an unedited save of such a drawing was an edit.
     fn comparing() -> Gate<'static> {
-        Gate { work: None, taken: 0, by_name: true }
+        Gate { work: None, taken: 0, by_name: true, face_said: Default::default(), flat_check: false, stamped: Default::default() }
     }
 
     /// Takes `bytes` of the room a save has left, or refuses the save in words.
@@ -1097,17 +1300,27 @@ fn small(doc: &Document, native: &Native, steps: &mut Steps, gate: &mut Gate<'_>
     let mut seen: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     for (at, page) in doc.pages.iter().enumerate() {
         let Some(n) = native.pages.get(at) else { return Err(WriteError::Unsupported("a page the file does not hold")) };
-        let mut attrs: Vec<(String, String)> = vec![("name".to_owned(), page.name.to_string())];
+        // A background page is found by its master page, a page by its name.
+        let master = page.background.then(|| native.masters.get(&at)).flatten();
+        let mut attrs: Vec<(String, String)> = match master {
+            Some((name, _)) => vec![("master".to_owned(), name.clone())],
+            None => vec![("name".to_owned(), page.name.to_string())],
+        };
         // A page whose name an earlier page has is told apart by its number among the pages of the name.
         let nth = {
             let count = seen.entry(&*page.name).or_insert(0);
             *count = count.saturating_add(1);
             *count
         };
-        if nth > 1 {
+        if nth > 1 && master.is_none() {
             attrs.push(("nth".to_owned(), nth.to_string()));
         }
-        let mut entry = false;
+        // A background page with no shapes is known as one by its entry alone; its own background page rides in it.
+        let mut entry = master.is_some() && page.shapes.is_empty();
+        if let Some((_, Some(back))) = master {
+            attrs.push(("back".to_owned(), back.clone()));
+            entry = true;
+        }
         if page.id != n.id {
             attrs.push(("id".to_owned(), page.id.to_string()));
             entry = true;
@@ -1126,11 +1339,15 @@ fn small(doc: &Document, native: &Native, steps: &mut Steps, gate: &mut Gate<'_>
         }
         out.extend(group_entries(page, nth, steps, gate)?);
     }
+    for (copy, of) in &native.copies {
+        out.push(el("page", vec![("master".to_owned(), copy.clone()), ("copy-of".to_owned(), of.clone())], Vec::new()));
+    }
     Ok(out)
 }
 
 /// The cells that make a group's frame and pose: the reader rebuilds them from the box of the members and the markup holds them in its members' places, so a
-/// group's entry never carries them.
+/// group's entry never carries them **as cells**. A turned or flipped group's turn rides in the entry's `turn` attribute with its kept frame, never as a cell of its sheet, which a build
+/// that knows no `turn` would put over the group and turn it a second time.
 const GROUP_FRAME: [&str; 9] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY"];
 
 /// Whether `rows` are the four side-middle rows the reader gives every shape it reads, by the formulas of each row's place.
@@ -1173,8 +1390,8 @@ fn is_rebuilt_connection(section: &diacraft_doc::Section) -> bool {
     standard_four(standard) && held_glue_rows(held)
 }
 
-/// What a group's sheet holds that the reader would not rebuild: its cells but the frame and the pose, and its sections but the standard `Connection` rows. The
-/// sheet the reader rebuilds, for the comparison that makes the entry.
+/// What a group's sheet holds that the reader would not rebuild: its cells but the frame and the pose (**a frame or pose cell that holds a formula is one the reader would not rebuild**), and its
+/// sections but the standard `Connection` rows. The sheet the reader rebuilds, for the comparison that makes the entry.
 ///
 /// **The reader gives every group the standard `Connection` rows** (groups included), and a `draw:g` has no style to say that it has none, as
 /// another shape's tier 2 does: so for a group that holds no `Connection` section and is `keyed` (its name is its own on the page) the sheet the reader
@@ -1185,7 +1402,8 @@ fn is_rebuilt_connection(section: &diacraft_doc::Section) -> bool {
 fn group_native(sheet: &Sheet, keyed: bool, model_path: bool) -> Sheet {
     let mut native = Sheet::default();
     for name in GROUP_FRAME {
-        if let Some(cell) = sheet.cells.get(name) {
+        // A frame or pose cell that holds a formula is not copied: it differs from the rebuild, so it rides in the entry, formula and value.
+        if let Some(cell) = sheet.cells.get(name).filter(|cell| !crate::write::groups::rides_as_frame_formula(name, cell)) {
             native.cells.insert(diacraft_doc::CellName::new(name), cell.clone());
         }
     }
@@ -1270,6 +1488,11 @@ impl Steps {
         }
         self.left -= n;
         true
+    }
+
+    /// The steps left (none, once over): what a walk that charges after it looks may count to.
+    pub(crate) fn left(&self) -> u64 {
+        self.left
     }
 
     /// The steps taken (all the room, once over).
@@ -1385,6 +1608,60 @@ fn group_name_counts<'a>(page: &'a diacraft_doc::Page, steps: &mut Steps) -> std
     counts
 }
 
+/// The glue ids of `all` (the side ids the caller gave the groups, by the `ID` of the page and of the group) that the document file can keep: those of a group that is **named, with a name no other
+/// group of its page has**, which is the group a `group` entry is keyed by ([`group_entries_of`]). A group whose entry would be found by its place cannot say its sides (a new entry with no key is
+/// refused), so its connectors are numbered by the fixed map as every shape's are. Each group of a page that has sides is a step, counted in the save's.
+pub(crate) fn keyed_sides(
+    doc: &Document,
+    all: &crate::write::GroupSides,
+    work: &mut crate::write::WriteWork,
+) -> Result<crate::write::GroupSides, WriteError> {
+    if all.is_empty() {
+        return Ok(Arc::clone(all));
+    }
+    let mut steps = Steps::new(work.step_cap.saturating_sub(work.steps_used()));
+    let with_sides: std::collections::HashSet<u32> = all.keys().map(|(page, _)| *page).collect();
+    let mut kept: std::collections::HashMap<(u32, u32), [u32; 4]> = std::collections::HashMap::new();
+    for page in doc.pages.iter().filter(|p| with_sides.contains(&p.id)) {
+        let totals = group_name_counts(page, &mut steps);
+        let mut stack: Vec<&Arc<diacraft_doc::Shape>> = page.shapes.iter().collect();
+        while let Some(shape) = stack.pop() {
+            if !steps.take(1) {
+                break;
+            }
+            if shape.children.is_empty() {
+                continue;
+            }
+            let name = shape.name_u.as_deref().unwrap_or_default();
+            if let Some(sides) = all.get(&(page.id, shape.id)).filter(|_| !name.is_empty() && totals.get(name) == Some(&1)) {
+                kept.insert((page.id, shape.id), *sides);
+            }
+            stack.extend(shape.children.iter());
+        }
+    }
+    let over = steps.over();
+    charge(work, &steps)?;
+    if over {
+        return Err(WriteError::Unsupported(WORDS_STEPS));
+    }
+    Ok(Arc::new(kept))
+}
+
+/// Whether the glue ids the save gives the groups differ from the ones the file's entries say, by the index the caller holds ([`crate::PageShapes::sides`]): the document file is written again then,
+/// whatever else of it is the same, so that its entries say what the connectors are numbered by.
+fn sides_differ(doc: &Document, elements: &Elements<'_>, work: &crate::write::WriteWork) -> bool {
+    let at_of: std::collections::HashMap<u32, usize> = doc.pages.iter().enumerate().map(|(at, page)| (page.id, at)).collect();
+    let mut counted: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for ((page, group), ids) in work.sides.iter() {
+        let Some(&at) = at_of.get(page) else { continue };
+        if elements.page(at).and_then(|(_, held, _)| held.sides(*group)) != Some(*ids) {
+            return true;
+        }
+        *counted.entry(at).or_insert(0) += 1;
+    }
+    (0..doc.pages.len()).any(|at| elements.page(at).is_some_and(|(_, held, _)| held.sides_count() != counted.get(&at).copied().unwrap_or(0)))
+}
+
 /// The `group` entries of one page of `doc`, in the pre-order of the page: a group is found by the page's name (and `nth`, its number among the pages of that name,
 /// when it is not the first) and its own `draw:name`. An entry is made **only for a group that holds data of its own, whose `ID` is named by another shape, or that has a
 /// link to a master**; the rest are rebuilt by the reader from the markup alone (Spec question 1).
@@ -1392,9 +1669,10 @@ fn group_name_counts<'a>(page: &'a diacraft_doc::Page, steps: &mut Steps) -> std
 /// **The key of an entry is the group's name, which is unique among the page's groups** (review: an entry found by the place of a
 /// group among those of its name went to another group when another program reordered, added or took away groups). A group with a name that no other group of the page
 /// has is keyed by it and the entry has no `nth`; **a group with no name, or one that another group has, has no key of its own**: its entry has `nth` always (its place
-/// among the groups of the name, the old key, which is the marker too), is made only when it holds data or a link to a master (an `ID` alone is not kept for it), and is
+/// among the groups of the name, the old key, which is the marker too), is made only when it holds data, a link to a master or a frame to keep (an `ID` alone is not kept for it), and is
 /// written by [`tree`] only when the file holds it already, so that a save never makes an entry that another program can bind to another group (and left out when its data is
-/// what the file's markup gives the group, which the reader builds again with no entry: [`from_markup`]).
+/// what the file's markup gives the group, which the reader builds again with no entry: [`from_markup`]). **An entry that holds nothing but what keeps the group's frame is made as the save needs it**
+/// ([`holds_a_frame_alone`]; the owner's Q36 (a)): the reader checks a frame and a formula against the group it finds, so an entry bound to another group is told stale.
 ///
 /// **Where to change the rule** if an entry should be made for every group: the test for `named` below. **Cost**: every shape of a page that holds a group is a step; a
 /// group's own sheet is charged by its cells, sections, rows and the cells of its rows, twice (the frame is taken out of it, and what is left is compared), before either
@@ -1411,6 +1689,13 @@ fn group_entries_of(page: &diacraft_doc::Page, nth: u32, steps: &mut Steps, gate
     }
     let named = named_ids(page, steps);
     let totals = group_name_counts(page, steps);
+    // The groups whose frame is not the box of their members, which an entry keeps for a group whose name is its own, by the group: one walk of the page, charged.
+    let mut walked = 0u64;
+    let off: std::collections::HashMap<*const diacraft_doc::Shape, crate::write::groups::KeptFrame> =
+        crate::write::groups::frames_off_box(page, &mut walked, steps.left()).into_iter().map(|f| (std::ptr::from_ref(f.shape), f.frame)).collect();
+    if !steps.take(walked) {
+        return Ok(Vec::new());
+    }
     let mut out: Vec<(u32, El)> = Vec::new();
     let mut by_name: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     // The shapes still to look at, the last first, so that the pre-order of the file is the order of the groups.
@@ -1441,7 +1726,9 @@ fn group_entries_of(page: &diacraft_doc::Page, nth: u32, steps: &mut Steps, gate
         // one, keeps its `ID` too**: it has an entry for its links whatever else it holds, so the `ID` costs it no entry, and a trip through an `.odg` gives it the number it
         // had, as it gives a master's instance that is no group.
         let linked = shape.master.is_some() || shape.master_shape.is_some();
-        if named.contains(&shape.id) || linked {
+        // **A group the save gives an `ID`** has it in its entry, with `nth` where its name is not its own: the reader finds the entry by the group's place among those of its name.
+        let forced = gate.stamped.contains(&(page.id, shape.id));
+        if named.contains(&shape.id) || linked || forced {
             attrs.push(("id".to_owned(), shape.id.to_string()));
         }
         if let Some(master) = shape.master {
@@ -1449,6 +1736,18 @@ fn group_entries_of(page: &diacraft_doc::Page, nth: u32, steps: &mut Steps, gate
         }
         if let Some(master_shape) = shape.master_shape {
             attrs.push(("master-shape".to_owned(), master_shape.to_string()));
+        }
+        // The frame of a group whose frame is not the box of its members, or that is turned or flipped on the page (with `turn`): kept for every such group (the owner's
+        // Q36 (a)), in the entry its name finds, or for a group whose name is not its own in an entry keyed by its place (`nth`).
+        let frame = off.get(&Arc::as_ptr(shape)).copied();
+        if let Some(frame) = frame {
+            attrs.extend(frame.attrs());
+        }
+        // The standard glue ids of the group's four first rows, when they are on the four sides in an order of their own: the connectors glued to the group name them, and the reader
+        // gives each id back its row. The caller worked them out, for a group of a package that is named and so has this entry.
+        let sides = if keyed { gate.work.as_deref().and_then(|work| work.sides.get(&(page.id, shape.id)).copied()) } else { None };
+        if let Some(sides) = sides {
+            attrs.push((crate::write::groups::ATTR_SIDES.to_owned(), crate::write::groups::sides_text(sides)));
         }
         // The VSDX data of the group, keyed as its entry is and stamped by its members' names. The item is paired with the group's `ID`, as the group's entry is.
         if let Some(shell) = super::shell::shape_shell(shape, &diacraft_doc::ShapeType::Group) {
@@ -1458,9 +1757,25 @@ fn group_entries_of(page: &diacraft_doc::Page, nth: u32, steps: &mut Steps, gate
             out.push((shape.id, super::items::group_item(keys, &shell, members)?));
         }
         // `delta_el` makes the element when it holds data or the attributes say something: a group with neither is none.
-        let data = delta_el("group", Vec::new(), &shape.sheet, &group_native_of(shape, keyed, gate.model_path()), gate)?;
+        let mut native = group_native_of(shape, keyed, gate.model_path());
+        // A flat drawing keeps a frame on the group's style and no formula of the frame: such a cell is no data there that the save would refuse to lose, as before this rule.
+        if gate.flat_check {
+            for name in GROUP_FRAME {
+                if let Some(cell) = shape.sheet.cells.get(name) {
+                    native.cells.insert(diacraft_doc::CellName::new(name), cell.clone());
+                }
+            }
+        }
+        if gate.face_said.contains(&shape.id) {
+            crate::write::groups::block_said_into(&shape.sheet, &mut native);
+        }
+        let data = delta_el("group", Vec::new(), &shape.sheet, &native, gate)?;
         // A group with no key of its own keeps an `ID` that a shape names no longer (it would be found by its place): its entry is for data and a link to a master.
-        let wanted = if keyed { data.is_some() || named.contains(&shape.id) || linked } else { data.is_some() || linked };
+        let wanted = if keyed {
+            data.is_some() || named.contains(&shape.id) || linked || frame.is_some() || forced || sides.is_some()
+        } else {
+            data.is_some() || linked || frame.is_some() || forced
+        };
         if wanted {
             let mut entry = data.unwrap_or_else(|| el("group", Vec::new(), Vec::new()));
             attrs.append(&mut entry.attrs);
@@ -1495,6 +1810,11 @@ pub fn groups_needing_a_key(page: &diacraft_doc::Page, room: u64) -> GroupKeys {
     // A page whose top level holds no group holds none.
     if !page.shapes.iter().all(|s| s.children.is_empty()) {
         let named = named_ids(page, &mut steps);
+        // A group whose frame is not the box of its members has its frame kept in its entry once it is named.
+        let mut walked = 0u64;
+        let off: std::collections::HashSet<*const diacraft_doc::Shape> =
+            crate::write::groups::frames_off_box(page, &mut walked, steps.left()).into_iter().map(|f| std::ptr::from_ref(f.shape)).collect();
+        let _ = steps.take(walked); // An overrun stops the walk below at its first step, and `over` says so.
         let mut stack: Vec<&Arc<diacraft_doc::Shape>> = page.shapes.iter().rev().collect();
         while let Some(shape) = stack.pop() {
             if !steps.take(1) {
@@ -1511,7 +1831,8 @@ pub fn groups_needing_a_key(page: &diacraft_doc::Page, room: u64) -> GroupKeys {
             let carried = super::shell::shape_shell(shape, &diacraft_doc::ShapeType::Group).is_some();
             // As the group will be keyed once it is named: a group with no `Connection` section is given the standard one by the reader, and its entry says it has none.
             let data = !sheet_delta(&shape.sheet, &group_native_of(shape, true, true)).is_empty();
-            if linked || carried || data || named.contains(&shape.id) {
+            let framed = off.contains(&Arc::as_ptr(shape));
+            if linked || carried || data || framed || named.contains(&shape.id) {
                 ids.insert(shape.id);
             }
         }
@@ -1585,7 +1906,11 @@ fn same_entries(now: Option<Vec<El>>, was: Option<Vec<El>>, steps: &mut Steps) -
         (Some(now), Some(was)) => {
             now.len() == was.len()
                 && now.iter().zip(&was).all(|(a, b)| {
-                    a == b || (is_group_entry(a) && a.name == b.name && a.attrs == b.attrs && same_nodes(&a.children, &b.children, false, steps))
+                    a == b
+                        || (is_group_entry(a)
+                            && a.name == b.name
+                            && crate::write::groups::same_entry_attrs(&a.attrs, &b.attrs)
+                            && same_nodes(&a.children, &b.children, false, steps))
                 })
         }
         _ => false,
@@ -1721,15 +2046,33 @@ fn flat_group_data(
     elements: &Elements<'_>,
     steps: &mut Steps,
     gate: &mut Gate<'_>,
+    figures: &crate::write::GroupFigures,
 ) -> Result<Option<El>, WriteError> {
-    const KEY: [&str; 4] = ["page", "page-nth", "name", "nth"];
+    // The key, and the frame a package's entry keeps, which is no data here: a flat drawing keeps no frame, and its save says so in its note.
+    const KEY: [&str; 8] = [
+        "page",
+        "page-nth",
+        "name",
+        "nth",
+        crate::write::groups::ATTR_MEMBERS_BOX,
+        crate::write::groups::ATTR_FRAME,
+        crate::write::groups::ATTR_TURN,
+        crate::write::groups::ATTR_SIDES,
+    ];
     let data = |e: &El| -> Vec<(String, String)> { e.attrs.iter().filter(|(k, _)| !KEY.contains(&k.as_str())).cloned().collect() };
     let (nths, base_nths) = (page_nths(doc), page_nths(base));
+    gate.flat_check = true;
     for (at, page) in doc.pages.iter().enumerate() {
         if !steps.take(1) {
             return Ok(None);
         }
+        let mut walked = 0u64;
+        gate.face_said = crate::write::groups::said_by_faces(page, figures, &mut walked, steps.left());
+        if !steps.take(walked) {
+            return Ok(None);
+        }
         let mut made = group_entries_of(page, nths.get(at).copied().unwrap_or(1), steps, gate)?;
+        gate.face_said.clear();
         made.retain(|(_, entry)| is_group_entry(entry) && flat_cannot_keep(entry));
         if made.is_empty() {
             continue;
@@ -1782,7 +2125,8 @@ pub(crate) fn refuse_flat_group_data(doc: &Document, base: &Document, elements: 
     }
     let mut steps = Steps::new(work.step_cap.saturating_sub(work.steps_used()));
     // The entries are compared as two models are, which holds no memory of the save's room (`Gate::comparing`).
-    let found = flat_group_data(doc, base, elements, &mut steps, &mut Gate::comparing());
+    let figures = std::sync::Arc::clone(&work.figures);
+    let found = flat_group_data(doc, base, elements, &mut steps, &mut Gate::comparing(), &figures);
     charge(work, &steps)?;
     match found? {
         None => Ok(()),
@@ -1827,7 +2171,10 @@ fn tree(old: Option<&El>, doc: &Document, native: &Native, markup: &[El], steps:
                 return Err(WriteError::Unsupported(WORDS_STEPS));
             }
             // An entry the file holds is the entry of the model when its numbers differ by rounding alone (a group moved since).
-            if !holds(&held, &entry, steps) {
+            //
+            // **An entry that holds nothing but what keeps a group's frame is new or changed as the save makes it** (the owner's Q36 (a)): the group is found by its place, and the reader checks the
+            // frame against the group it finds there before it is put on it.
+            if !holds_a_frame_alone(&entry) && !holds(&held, &entry, steps) {
                 if markup.iter().any(|m| m.attrs == entry.attrs && m.children == entry.children) {
                     continue;
                 }
@@ -1873,6 +2220,25 @@ fn tree(old: Option<&El>, doc: &Document, native: &Native, markup: &[El], steps:
     root.children.extend(tail);
     let holds = root.children.iter().any(|n| matches!(n, Node::El(_)));
     Ok(holds.then_some(root))
+}
+
+/// Whether a group's entry holds nothing but what keeps its frame (the owner's Q36 (a)) or its number: its `box`, `frame` and `turn`, its `id`, and a sheet of formulas of its
+/// frame and pose cells. A group with no key of its own may be given such an entry, keyed by its place (`nth`): the reader puts a frame or a formula over the group it finds there only where it agrees
+/// with the box of its members, and an `ID` that a formula names is the group's by its place among those of its name, as every shape's number is by its place in the file.
+fn holds_a_frame_alone(entry: &El) -> bool {
+    let frame_cells = |sheet: &El| {
+        sheet.name.ends_with(":sheet")
+            && sheet.children.iter().all(|node| {
+                matches!(node, Node::El(cell) if cell.name.ends_with(":Cell") && cell.attr("N").is_some_and(|name| GROUP_FRAME.contains(&name)))
+            })
+    };
+    let said = |key: &str| {
+        matches!(key, "page" | "page-nth" | "name" | "nth" | "id")
+            || [crate::write::groups::ATTR_MEMBERS_BOX, crate::write::groups::ATTR_FRAME, crate::write::groups::ATTR_TURN].contains(&key)
+    };
+    (entry.attr(crate::write::groups::ATTR_FRAME).is_some() || entry.attr("id").is_some() || !entry.children.is_empty())
+        && entry.attrs.iter().all(|(key, _)| said(key))
+        && entry.children.iter().all(|node| matches!(node, Node::El(sheet) if frame_cells(sheet)))
 }
 
 /// The words of the refusal of a document file past [`MOST_BYTES`], said before the trees that would make it are all made.
@@ -1958,15 +2324,20 @@ pub(crate) fn plan(
     doc: &Document,
     base: &Document,
     native: &Native,
-    elements: &Elements<'_>,
+    (elements, masters): (&Elements<'_>, &crate::write::Entries),
     old: Option<&[u8]>,
     limits: &crate::Limits,
     work: &mut crate::write::WriteWork,
 ) -> Result<Option<Change>, crate::write::WriteError> {
-    let after = native.after(doc, elements.st);
+    let after = native.after(doc, elements.st, masters);
     let mut steps = Steps::new(work.step_cap.saturating_sub(work.steps_used()));
     // A style of an earlier ODF version's form is written in 1.4's on the model path, and its source's form rides here, whatever else the document file holds.
-    let unchanged = same(doc, base, native, &after, work.drop_macros, &mut steps) && !(work.model_path && holds_older(doc, work));
+    let unchanged = same(doc, base, native, &after, work.drop_macros, &mut steps)
+        && !(work.model_path && holds_older(doc, work))
+        // A group the save puts an `ID` on is written in its entry, whether or not the entries of the model and the baseline's are the same.
+        && work.stamped_groups.is_empty()
+        // Groups whose rows are numbered by their sides say them in their entries, so that the connectors of the file are read as they were written.
+        && !sides_differ(doc, elements, work);
     charge(work, &steps)?;
     if unchanged {
         return Ok(None);
@@ -2004,7 +2375,9 @@ pub(crate) fn plan(
     let walk = if moved { (doc.pages.len() as u64).saturating_add(work.model_shapes) } else { 0 };
     let check = ReadCheck { doc, after: &after, room: (limits.max_items as u64).saturating_sub(rest), walk };
     // The trees are made, and written, while the save holds the memory they take; it is given back when the bytes are made.
+    let stamped = work.stamped_groups.clone();
     let mut gate = Gate::new(work);
+    gate.stamped = stamped;
     // The entries with no key whose data is the markup's own, which the file leaves out, are found first.
     let made = from_markup(doc, base, elements, old_tree.as_ref(), &mut steps, &mut gate)
         .and_then(|markup| tree(old_tree.as_ref(), doc, &after, &markup, &mut steps, &mut gate))
@@ -2129,6 +2502,7 @@ impl ReadCheck<'_> {
         r.take_items(usize::try_from(self.walk).unwrap_or(usize::MAX)).map_err(refused)?;
         drop(read_group_entries(&mut r, root).map_err(refused)?);
         let mut scratch = self.scratch();
+        r.master_pages = self.after.masters.iter().map(|(&at, (name, _))| (name.clone(), at)).collect();
         apply_to(&mut r, &mut scratch, Some(root), None, false).map_err(refused)?;
         Ok(())
     }
@@ -2234,7 +2608,7 @@ mod tests {
         };
         let mut doc = Document::empty();
         doc.styles = diacraft_doc::SharedVec::from_vec(vec![style(0, "No Style", 0), style(1, "My Theme", 0), style(2, "Next", 1)]);
-        let after = native.after(&doc, &Structure::identity(doc.pages.len()));
+        let after = native.after(&doc, &Structure::identity(doc.pages.len()), &crate::write::Entries::default());
         assert_eq!(after.styles.len(), 3);
         assert_eq!(after.styles[0].name_u.as_deref(), Some("No Style"), "the file's own is as it was");
         assert_eq!(after.styles[1].name_u.as_deref(), Some("My_20_Theme"), "a new one is held by the name R11 writes");
@@ -2271,7 +2645,7 @@ mod tests {
             ..Native::default()
         };
         let doc = document(1, None, sheet_with(&[("PageWidth", "9"), ("PageLeftMargin", "3"), ("DrawingScale", "7")]));
-        let after = native.after(&doc, &Structure::identity(1));
+        let after = native.after(&doc, &Structure::identity(1), &crate::write::Entries::default());
         let cells = &after.pages[0].sheet.cells;
         assert_eq!(cells.get("PageWidth"), Some(&constant("9")), "a changed layout cell is the model's");
         assert_eq!(cells.get("PageHeight"), None, "a layout cell the model lacks is gone");
@@ -2279,7 +2653,7 @@ mod tests {
         assert_eq!(cells.get("DrawingScale"), Some(&constant("5")), "a cell that is not the layout's is the markup's");
         // The same model makes no change, and the page keeps its id and universal name.
         let same = document(1, None, native.pages[0].sheet.clone());
-        let kept = native.after(&same, &Structure::identity(1));
+        let kept = native.after(&same, &Structure::identity(1), &crate::write::Entries::default());
         assert_eq!(kept.pages[0].sheet, native.pages[0].sheet);
         // The page is read under the `ID` of its place, from 0, and under its name as its universal name.
         assert_eq!((kept.pages[0].id, kept.pages[0].name_u.clone()), (0, Some(Arc::from("P"))));
@@ -2303,7 +2677,7 @@ mod tests {
         let structure = Structure { matched: vec![Some(0), None], template: Some(0), ..Structure::default() };
         // The document's layer rows differ from the first page's.
         native.new_page_layers = Some(section("Layer", true));
-        let after = native.after(&doc, &structure);
+        let after = native.after(&doc, &structure, &crate::write::Entries::default());
         let sheet = &after.pages[1].sheet;
         assert_eq!(sheet.section(&key("Layer")), native.new_page_layers.as_ref(), "the page added has the document's rows");
         assert_eq!(sheet.section(&key("User")), Some(&section("User", false)), "and the other sections the first page's markup gives");
@@ -2311,11 +2685,11 @@ mod tests {
         assert_eq!(after.pages[0].sheet.section(&key("Layer")), Some(&section("Layer", false)), "the page that stays has its own");
         // A document whose layer set holds no row: the page added has none.
         native.new_page_layers = None;
-        let after = native.after(&doc, &structure);
+        let after = native.after(&doc, &structure, &crate::write::Entries::default());
         assert_eq!(after.pages[1].sheet.sections, vec![section("User", false)]);
         // The same rows as the first page's: nothing to change.
         native.new_page_layers = Some(section("Layer", false));
-        let after = native.after(&doc, &structure);
+        let after = native.after(&doc, &structure, &crate::write::Entries::default());
         assert_eq!(after.pages[1].sheet.sections, vec![section("User", false), section("Layer", false)]);
     }
 
@@ -2353,7 +2727,8 @@ mod tests {
     fn planned(doc: &Document, old: Option<&[u8]>, limits: &crate::Limits) -> Result<Option<Change>, crate::write::WriteError> {
         let (st, none) = (Structure::identity(doc.pages.len()), ShapeIndex::default());
         let elements = Elements { st: &st, held: &none, fresh: &none };
-        plan(doc, &Document::empty(), &Native::default(), &elements, old, limits, &mut crate::write::WriteWork::default())
+        let entries = crate::write::Entries::default();
+        plan(doc, &Document::empty(), &Native::default(), (&elements, &entries), old, limits, &mut crate::write::WriteWork::default())
     }
 
     /// The index of a model whose shapes are numbered as a file's own are: the element of each shape is its `ID` (a group before its members, which the tests give consecutive `ID`s).
@@ -2434,7 +2809,7 @@ mod tests {
         let tree = tree(
             None,
             &doc,
-            &Native::default().after(&doc, &Structure::identity(doc.pages.len())),
+            &Native::default().after(&doc, &Structure::identity(doc.pages.len()), &crate::write::Entries::default()),
             &[],
             &mut Steps::new(u64::MAX),
             &mut Gate::none(),
@@ -2461,7 +2836,7 @@ mod tests {
     /// Whether the writer makes a file of the tree `root` at `limits`.
     fn writer_writes(root: El, limits: &crate::Limits) -> bool {
         let doc = Document::empty();
-        let after = Native::default().after(&doc, &Structure::identity(doc.pages.len()));
+        let after = Native::default().after(&doc, &Structure::identity(doc.pages.len()), &crate::write::Entries::default());
         written(root, limits, &ReadCheck { doc: &doc, after: &after, room: u64::MAX, walk: 0 }).is_ok()
     }
 
@@ -2857,8 +3232,11 @@ mod tests {
     #[test]
     fn an_entry_with_no_key_is_written_only_when_the_file_holds_it_already() {
         let native = |doc: &Document| {
-            Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }
-                .after(doc, &Structure::identity(doc.pages.len()))
+            Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }.after(
+                doc,
+                &Structure::identity(doc.pages.len()),
+                &crate::write::Entries::default(),
+            )
         };
         let doc_of = |page: Page| {
             let mut doc = Document::empty();
@@ -2917,8 +3295,11 @@ mod tests {
         let names: Vec<&str> = markup.iter().map(|e| e.name.rsplit(':').next().unwrap_or_default()).collect();
         assert_eq!(names, ["group"], "only the group's entry is the markup's: {markup:?}");
         // The file: the item, and no entry for the group; nothing refused.
-        let native = Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }
-            .after(&doc, &Structure::identity(doc.pages.len()));
+        let native = Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }.after(
+            &doc,
+            &Structure::identity(doc.pages.len()),
+            &crate::write::Entries::default(),
+        );
         let written = tree(None, &doc, &native, &markup, &mut Steps::new(u64::MAX), &mut Gate::none()).unwrap().expect("a file for the item");
         let items: Vec<&El> =
             written.elements().filter(|e| e.name.ends_with(&format!(":{}", crate::ext::items::ITEM)) && e.attr("of") == Some("group")).collect();
@@ -3059,8 +3440,11 @@ mod tests {
             doc.pages = diacraft_doc::SharedVec::from_vec(vec![Arc::new(page_of_groups(&[None, None], Some("1")))]);
             doc
         };
-        let native = Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }
-            .after(&doc, &Structure::identity(doc.pages.len()));
+        let native = Native { sheet: Arc::default(), pages: vec![native_page(1, Arc::default())], styles: Vec::new(), ..Native::default() }.after(
+            &doc,
+            &Structure::identity(doc.pages.len()),
+            &crate::write::Entries::default(),
+        );
         let held = El {
             name: format!("{}:document", body::P),
             attrs: vec![(format!("xmlns:{}", body::P), names::URN.to_owned())],
@@ -3103,7 +3487,7 @@ mod tests {
     }
 
     /// A group that a `Connect` row names (a connector glued to it) keeps its `ID` in the entry, and so does one a formula names; one that nothing names does not. Each
-    /// `Connect` row is a step, charged before it is looked at.
+    /// `Connect` row is a step, charged before it is looked at (the look at the groups whose frame an entry keeps has none for them since the owner's Q36 (a): a glued group keeps its frame).
     #[test]
     fn a_group_that_a_connect_row_names_keeps_its_id_and_each_row_is_a_step() {
         let entry = |connects: &[u32]| {
@@ -3122,14 +3506,15 @@ mod tests {
     }
 
     /// The steps a page of one group costs, exactly: `named_ids` takes a step for each of the two shapes to find the groups (2), then charges each shape's sheet (the
-    /// group's: one and its one cell; the member's: one), `group_name_counts` takes a step for each of the two shapes (2), and `group_entries` takes a step for each of the
-    /// two shapes and charges the group's sheet twice (2 each).
+    /// group's: one and its one cell; the member's: one), `group_name_counts` takes a step for each of the two shapes (2), the look at the groups whose frame an entry keeps
+    /// (`write::groups::frames_off_box`) a step for each of the two shapes (2), and `group_entries` takes a step for each of the two shapes and charges the
+    /// group's sheet twice (2 each).
     #[test]
     fn the_steps_of_a_page_of_one_group_are_counted_to_the_step() {
         let mut steps = Steps::new(u64::MAX);
         let out = groups_of(&page_with_a_group(&[]), 1, &mut steps);
         assert_eq!(out.len(), 1);
-        assert_eq!(steps.used(), 2 + (2 + 1) + 2 + (1 + 2 * 2 + 1), "{}", steps.used());
+        assert_eq!(steps.used(), 2 + (2 + 1) + 2 + 2 + (1 + 2 * 2 + 1), "{}", steps.used());
     }
 
     /// A page that is not the first of its name says so in each entry (`page-nth`), and the first does not.

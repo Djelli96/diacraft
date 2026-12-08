@@ -182,10 +182,10 @@ fn a_box_is_pulled_by_whichever_of_its_edges_and_middle_is_nearest_a_line() {
 #[test]
 fn the_rulers_subdivisions_are_a_target_of_their_own() {
     let doc = plain_page(&[]);
-    // Ruler only, in inches at 96 points to an inch: an eighth apart.
+    // Ruler only, in decimal inches at 96 points to an inch: a tenth apart (both inch forms counted eighths before).
     let out = snap_point(&doc, &only(|s| s.ruler = true), (1.06, 1.07), Use::Place, &[]);
     let (x, y) = out.apply((1.06, 1.07));
-    assert!(near(x, 1.0) && near(y, 1.125), "{x} {y}");
+    assert!(near(x, 1.1) && near(y, 1.1), "{x} {y}");
     assert!(out.hits.iter().all(|h| h.target == Target::Ruler));
     // With both on, the grid wins where it pulls: grid lines are the stronger of the two.
     let out = snap_point(&doc, &only(|s| (s.ruler, s.grid) = (true, true)), (1.06, 1.07), Use::Place, &[]);
@@ -850,8 +850,12 @@ fn the_cap_sets_the_cut_and_a_few_shapes_over_a_spot_are_all_looked_at() {
 
 /// A rectangle at (4, 4): its corner at the upper right, and its size.
 fn rectangle_at_4_4() -> (Document, DropInfo, (f64, f64)) {
+    master_at_4_4(find_master("rectangle").unwrap())
+}
+
+/// [`rectangle_at_4_4`] with a master of the test's choice.
+fn master_at_4_4(rectangle: &'static diacraft_engine::stencil::MasterSpec) -> (Document, DropInfo, (f64, f64)) {
     let mut doc = plain_page(&[]);
-    let rectangle = find_master("rectangle").unwrap();
     let info = drop_shape(&mut doc, 1, rectangle, 4.0, 4.0).unwrap();
     let corner = (4.0 + info.width / 2.0, 4.0 + info.height / 2.0);
     (doc, info, corner)
@@ -879,7 +883,7 @@ fn a_box_placed_near_a_corner_is_pulled_to_it_by_whichever_of_its_nine_points_is
 
 #[test]
 fn a_box_is_pulled_to_the_connection_points_the_handles_the_outline_and_the_crossings_of_other_shapes() {
-    let (mut doc, a, corner) = rectangle_at_4_4();
+    let (mut doc, a, corner) = master_at_4_4(diacraft_engine::stencil::synthetic::legacy::master("legacy.rectangle").unwrap());
     let (hw, hh) = (a.width / 2.0, a.height / 2.0);
     // The right-hand connection point: a box whose left middle is 0.05 off it.
     let r = Rect { x0: 4.0 + hw + 0.05, y0: 4.0 - 0.25 + 0.04, x1: 4.0 + hw + 1.05, y1: 4.0 + 0.25 + 0.04 };
@@ -895,7 +899,7 @@ fn a_box_is_pulled_to_the_connection_points_the_handles_the_outline_and_the_cros
     let out = snap_box(&doc, &only(|s| s.snap_geometry = true), r, &[]);
     assert!(near(out.dx, 0.0) && near(out.dy, -0.05) && out.hits[0].target == Target::Outline && out.hits[0].shape == Some(a.id), "{out:?}");
     // The crossing of two outlines: the centre of a box 0.04 right of and 0.03 under it.
-    let rectangle = find_master("rectangle").unwrap();
+    let rectangle = diacraft_engine::stencil::synthetic::legacy::master("legacy.rectangle").unwrap();
     let _b = drop_shape(&mut doc, 1, rectangle, 4.5, 4.4).unwrap();
     let at = (4.0 + hw, 4.4 - hh);
     let r = Rect { x0: at.0 + 0.04 - 0.2, y0: at.1 - 0.03 - 0.2, x1: at.0 + 0.04 + 0.2, y1: at.1 - 0.03 + 0.2 };

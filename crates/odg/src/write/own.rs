@@ -367,6 +367,38 @@ pub(crate) const TABLE: &[Row] = &[
         action: Action::Regenerate,
         words: "a change of a shape's outline",
     },
+    // **A flip of a shape of the file** (the bullet on flips): the mirrors and the text turn of a custom shape's geometry, a picture's
+    // `style:mirror`, and, of a plain element written again as a custom shape, the attributes of its kind, which are taken out.
+    Row {
+        family: Family::Outline,
+        attributes: &[
+            "draw:mirror-horizontal",
+            "draw:mirror-vertical",
+            "draw:text-rotate-angle",
+            "style:mirror",
+            "draw:points",
+            "svg:viewBox",
+            "svg:d",
+            "draw:kind",
+            "draw:start-angle",
+            "draw:end-angle",
+            "svg:cx",
+            "svg:cy",
+            "svg:r",
+            "svg:rx",
+            "svg:ry",
+            "draw:corner-radius",
+            "draw:corners",
+            "draw:concave",
+            "draw:sharpness",
+            "draw:caption-point-x",
+            "draw:caption-point-y",
+            "dr3d:transform",
+        ],
+        cells: &["FlipX", "FlipY"],
+        action: Action::Regenerate,
+        words: "a flip of a shape",
+    },
     Row { family: Family::Text, attributes: &[], cells: &["Text"], action: Action::Refuse, words: "a change of a shape's text" },
     Row {
         family: Family::Style,
@@ -495,6 +527,62 @@ pub(crate) fn unflipped(pose: &Pose, flips: (f64, f64)) -> Pose {
     // The factors are exactly 1 or -1 ([`flips_of`]): a flipped axis turns the column over.
     let by = |v: f64, f: f64| if f == -1.0 { -v } else { v };
     Pose { lin: [by(a, flips.0), by(b, flips.0), by(c, flips.1), by(d, flips.1)], ..*pose }
+}
+
+/// How far a page turn may be from 0 and still be none (radians): a turn that a member and the group round it undo (`a + (-a)`, or the nine places a drawing's copy holds
+/// each angle at) is no turn.
+pub(crate) const NO_TURN: f64 = 1e-9;
+
+/// An angle brought into (-pi, pi]; one that is there already is the number itself (and no negative zero). **A half turn within [`NO_TURN`] of pi either way is pi**: the nine places a
+/// drawing's copy holds a half turn at put it a hair past pi, which would otherwise come back as the half turn written the other way round (-180 degrees for 180).
+pub(crate) fn wrap_turn(angle: f64) -> f64 {
+    use std::f64::consts::PI;
+    if (angle.abs() - PI).abs() <= NO_TURN {
+        return PI;
+    }
+    if angle > -PI && angle <= PI {
+        return if angle == 0.0 { 0.0 } else { angle };
+    }
+    let r = angle.rem_euclid(2.0 * PI);
+    if r > PI { r - 2.0 * PI } else { r }
+}
+
+/// **A turn and flips as the page shows them**: the flips are the product of the shape's own and of every group's
+/// round it, one axis at a time (factors `1` and `-1`), and the turn is what is left once they are undone, in (-pi, pi].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PageTurn {
+    pub angle: f64,
+    pub flips: (f64, f64),
+}
+
+impl PageTurn {
+    /// The page's own frame: no turn and no flip.
+    pub(crate) const NONE: PageTurn = PageTurn { angle: 0.0, flips: (1.0, 1.0) };
+
+    /// The page pose of a shape whose own sheet is `sheet` in a frame whose page pose is this one: a flip taken past a turn turns it the other way, so the turn is
+    /// `a + gx gy theta` and the flips `(gx fx, gy fy)`. `None` for a cell that is not a number.
+    pub(crate) fn then(self, sheet: &Sheet) -> Option<PageTurn> {
+        let (fx, fy) = flips_of(sheet)?;
+        let angle = cell_number(sheet, "Angle").filter(|a| a.is_finite())?;
+        let handed = self.flips.0 * self.flips.1;
+        Some(PageTurn { angle: wrap_turn(self.angle + handed * angle), flips: (self.flips.0 * fx, self.flips.1 * fy) })
+    }
+
+    /// Whether the frame is neither turned nor flipped on the page.
+    pub(crate) fn is_upright(self) -> bool {
+        self.angle.abs() <= NO_TURN && self.flips == (1.0, 1.0)
+    }
+
+    /// The flips as the two flags of a markup (`FlipX`, `FlipY`).
+    pub(crate) fn mirrors(self) -> (bool, bool) {
+        (self.flips.0 == -1.0, self.flips.1 == -1.0)
+    }
+}
+
+/// The flips of the shape whose own sheet is `sheet` as the page shows them, in a frame whose page pose is `parent`: `None` for a cell that is not a number.
+pub(crate) fn page_flips(sheet: &Sheet, parent: PageTurn) -> Option<(f64, f64)> {
+    let (fx, fy) = flips_of(sheet)?;
+    Some((parent.flips.0 * fx, parent.flips.1 * fy))
 }
 
 /// Whether the two sets of ends are the same segment.
@@ -744,6 +832,9 @@ pub(crate) struct Tier2Delta {
     pub fields: bool,
     /// The inherited style cells (`F="Inh"`) among [`Tier2Delta::cells`] that the save also writes as attributes, fingerprinted by what it writes.
     pub inherited_written: Vec<diacraft_doc::CellName>,
+    /// For a member of a turned or flipped group, the turn and flip cells among [`Tier2Delta::cells`] **as a read gives them**, in the group's frame. The data is written as the page
+    /// shows them, and the check of the file made compares these.
+    pub read_as: diacraft_doc::Cells,
 }
 
 impl Tier2Delta {
@@ -776,6 +867,10 @@ pub(crate) struct Tier2Edit {
     /// The cells of a connector's ends that the glue the save writes rebuilds when the file is read: nothing of them is carried, and what the style carried of them
     /// before is let go.
     pub rebuilt: Vec<&'static str>,
+    /// Whether the save writes the shape's words. The fingerprint of the formatting that the file's markup had (`fp-format`) counts them, so it is made again for the words written.
+    pub retext: bool,
+    /// The save gives the shape its `ID` whether or not it carries other data: something names it, and the reader would number it by its place.
+    pub stamp: bool,
 }
 
 /// What a save writes of a shape's outline.
@@ -783,8 +878,10 @@ pub(crate) struct Tier2Edit {
 pub(crate) enum OutlineWrite {
     /// Nothing of it.
     No,
-    /// The path of a custom shape (`draw:enhanced-path`) and no modifier: the output is the path text the writer makes from the model's sheet.
+    /// The path of a custom shape (`draw:enhanced-path`) and no modifier, not written yet: nothing is known of its text.
     Path,
+    /// The path of a custom shape as the plan wrote it, in the element's own view box, by its fingerprint.
+    Written(crate::ext::fingerprint::Fp),
     /// Anything else of it: a polygon's points, a path's `svg:d`, the modifiers.
     Other,
     /// The whole outline of a polyline or a path, written from the model (a segment the file holds as one), with the fingerprint of what was written.
@@ -950,6 +1047,12 @@ pub(crate) fn sheet_change(old: &Sheet, new_sheet: &std::sync::Arc<Sheet>, route
         // Carried whole, the title and the description among its rows (the reader reconciles them with their elements).
         section_delta_into(&ua, &ub, &mut delta, steps);
     }
+    // **The text's rows that hold a formula ride in DiaCraft's data** (ORG.GROUPS.ODG): the retext writes each run's and paragraph's style with the value a formula was worked out to
+    // (`runs::Rows::of_values`), and the markup cannot say the formula, so the rows are carried whole while one of them holds one.
+    let (ta, tb) = (of(&ka, &["Character", "Paragraph"], true), of(&kb, &["Character", "Paragraph"], true));
+    if text_rows_ride(new, steps) && !same_all(&ta, &tb, steps) {
+        section_delta_into(&ta, &tb, &mut delta, steps);
+    }
     let (ca, cb) = (of(&ka, &[crate::sections::CONTROL], true), of(&kb, &[crate::sections::CONTROL], true));
     if !same_all(&ca, &cb, steps) && modifiers.is_empty() {
         section_delta_into(&ca, &cb, &mut delta, steps);
@@ -1093,7 +1196,7 @@ fn constant_zero(sheet: &Sheet, name: &str) -> bool {
 }
 
 /// A cell that only the extension carries: its value in the model, or its name as gone.
-fn carry(delta: &mut Tier2Delta, name: &diacraft_doc::CellName, now: Option<&diacraft_doc::Cell>) {
+pub(crate) fn carry(delta: &mut Tier2Delta, name: &diacraft_doc::CellName, now: Option<&diacraft_doc::Cell>) {
     match now {
         Some(cell) => {
             delta.cells.insert(name.clone(), cell.clone());
@@ -1108,6 +1211,27 @@ fn carry(delta: &mut Tier2Delta, name: &diacraft_doc::CellName, now: Option<&dia
 /// The work is linear in the sections of the two (the security review): those of `a` are indexed by their keys once, those of `b` are looked up in the
 /// index, and the keys of `b` are kept in a set that the removals are looked up in, so that no section is searched for among the others; and every turn of
 /// every loop is charged to `steps`, the save's own count.
+/// **Whether the text's rows of `sheet` ride whole in DiaCraft's data** (ORG.GROUPS.ODG): one of its `Character` or `Paragraph` sections holds a formula, which no run's or paragraph's style can
+/// say. The retext then writes the values ([`super::runs::Rows::of_values`]), and a row that no character uses is no loss.
+pub(crate) fn text_rows_ride(sheet: &Sheet, steps: &mut u64) -> bool {
+    sheet.sections.iter().filter(|s| matches!(s.name.as_str(), "Character" | "Paragraph")).any(|s| holds_a_formula(s, steps))
+}
+
+/// Whether a cell of `section`, its own or a row's, holds a formula of its own or one it inherits. A step for each row.
+fn holds_a_formula(section: &diacraft_doc::Section, steps: &mut u64) -> bool {
+    let formula = |c: &diacraft_doc::Cell| matches!(c.formula, diacraft_doc::FormulaSlot::Local(_) | diacraft_doc::FormulaSlot::Inherit);
+    *steps = steps.saturating_add(section.rows.len() as u64);
+    section.cells.values().any(formula) || section.rows.iter().any(|r| r.cells.values().any(formula))
+}
+
+/// **The `Geometry` sections of a shape of the file whose outline the file's path does not give back** (ORG.GROUPS.ODG; `geometry::file_outline`): carried by DiaCraft's data on the shape's style, as
+/// a section of another name is ([`section_delta_into`]), so that a flag or a coordinate a formula gives comes back with its formula.
+pub(crate) fn geometry_into_delta(old: &Sheet, new: &Sheet, delta: &mut Tier2Delta, steps: &mut u64) {
+    let of =
+        |s: &Sheet| -> Vec<std::sync::Arc<diacraft_doc::Section>> { s.sections.iter().filter(|x| x.name.as_str() == "Geometry").cloned().collect() };
+    section_delta_into(&of(old), &of(new), delta, steps);
+}
+
 fn section_delta_into(
     a: &[std::sync::Arc<diacraft_doc::Section>],
     b: &[std::sync::Arc<diacraft_doc::Section>],
@@ -1232,6 +1356,10 @@ pub(crate) fn shape_change(
     // A text is compared when its characters or markers differ, or a row of the runs or paragraphs does (the rows are compared by their cells there).
     let rows_differ = !text_rows_same(&old.sheet, &new.sheet, steps);
     let text = if crate::ext::text_same(old.text.as_ref(), new.text.as_ref()) && !rows_differ {
+        None
+    } else if !old.children.is_empty() || !new.children.is_empty() {
+        // **A group's own text is its face's** (ORG.GROUPS.ODG): a `draw:g` holds no paragraph, and the save writes the face again with the words
+        // (`compare::face_edit`), so no element of the group is retexted. Its rows are the group's (its entry carries them, the face writes what they say).
         None
     } else if old.kind == ShapeType::Foreign || new.kind == ShapeType::Foreign {
         // A picture or an object frame: the reader reads no text from it (its picture is the frame's), and no spec says where in the file the text of a

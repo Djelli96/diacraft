@@ -70,7 +70,8 @@ impl Store {
         let held = self.bytes();
         match &self.hold {
             Some(hold) => hold.set(held),
-            None => self.hold = Some(Hold::new(held)),
+            // The store is the program's, not a session's: its bytes are counted in the process's budget whichever command put them.
+            None => self.hold = Some(crate::memory::Budget::process().hold(held)),
         }
     }
 }
@@ -206,6 +207,19 @@ pub(crate) fn read(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), 
         let Some(moved) = store.files.remove(path) else { return Err(FileError::NotFound) };
         store.recount();
         Ok((moved.bytes, stamp))
+    })
+}
+
+/// The first bytes, at most `most`, of the entry under `path`, which stays, whatever it is read as.
+pub(crate) fn head(path: &Path, most: usize) -> Result<Vec<u8>, FileError> {
+    STORE.with(|store| {
+        let store = store.borrow();
+        let entry = store.files.get(path).ok_or(FileError::NotFound)?;
+        let part = entry.bytes.get(..entry.bytes.len().min(most)).unwrap_or(&entry.bytes);
+        let mut copy = Vec::new();
+        copy.try_reserve_exact(part.len()).map_err(|_| FileError::OutOfMemory)?;
+        copy.extend_from_slice(part);
+        Ok(copy)
     })
 }
 

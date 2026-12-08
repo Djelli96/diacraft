@@ -6,19 +6,16 @@
 
 use diacraft_units::Unit;
 
-/// The unit a length is shown in, and its short name. A compound unit (`F_I`, `P_PT`) shows in its larger unit with decimals; a unit that is not in the list of
-/// short names (the printer's units other than the point, the nautical mile) shows in inches (ours: the specification names no other).
-fn shown_in(unit: Unit) -> (Unit, &'static str) {
+/// The unit a length is shown in, and its short name. A compound unit (`F_I`, `P_PT`) shows in its larger unit with decimals; a unit of the Measurement units list shows
+/// in itself, with the short name of (`crate::lengths`; added the typographic units and the units of time, a day being a drawing inch);
+/// any other (the nautical mile, the implicit units) shows in inches (ours: the specification names no other).
+fn shown_in(unit: Unit) -> (Unit, String) {
     match unit {
-        Unit::Foot | Unit::FeetInches => (Unit::Foot, "ft"),
-        Unit::Yard => (Unit::Yard, "yd"),
-        Unit::Mile | Unit::MileFine => (Unit::Mile, "mi"),
-        Unit::Millimetre => (Unit::Millimetre, "mm"),
-        Unit::Centimetre => (Unit::Centimetre, "cm"),
-        Unit::Metre => (Unit::Metre, "m"),
-        Unit::Kilometre => (Unit::Kilometre, "km"),
-        Unit::Point => (Unit::Point, "pt"),
-        _ => (Unit::Inch, "in"),
+        Unit::FeetInches => (Unit::Foot, "ft".to_owned()),
+        Unit::PicaPoints => (Unit::Pica, crate::lengths::short_name(Unit::Pica)),
+        Unit::CiceroDidot => (Unit::Cicero, crate::lengths::short_name(Unit::Cicero)),
+        listed if crate::lengths::measure_unit(listed).is_some() => (listed, crate::lengths::short_name(listed)),
+        _ => (Unit::Inch, "in".to_owned()),
     }
 }
 
@@ -153,6 +150,19 @@ mod tests {
         assert_eq!(length(2.0, f64::NAN, Unit::Inch), "2 in");
         assert_eq!(length(2.0, -3.0, Unit::Inch), "2 in");
         assert_eq!(length(f64::NAN, 1.0, Unit::Inch), "0 in");
+    }
+
+    /// A page in a typographic unit or a unit of time labels its marks in it (a day is a drawing inch).
+    #[test]
+    fn the_typographic_units_and_the_units_of_time_label_in_themselves() {
+        assert_eq!(length(1.0, 1.0, Unit::Pica), "6 p");
+        assert_eq!(length(Unit::Cicero.to_internal(1.0), 1.0, Unit::Cicero), "1 c");
+        assert_eq!(length(Unit::Didot.to_internal(3.0), 1.0, Unit::Didot), "3 d");
+        assert_eq!(length(14.0, 1.0, Unit::ElapsedWeek), "2 ew.");
+        assert_eq!(length(1.0, 1.0, Unit::ElapsedDay), "1 ed.");
+        assert_eq!(length(1.0, 1.0, Unit::ElapsedHour), "24 eh.");
+        assert_eq!(length(1.0, 1.0, Unit::InchFine), "1 in");
+        assert_eq!(length(1.0, 1.0, Unit::NauticalMile), "1 in", "a unit of no list shows in inches");
     }
 
     #[test]

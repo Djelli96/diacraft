@@ -177,7 +177,7 @@ fn what_cannot_be_asked_is_refused_before_anything_is_written() {
     }
     assert!(dir.files().is_empty(), "nothing was written: {:?}", dir.files());
     // No document, no export.
-    assert!(matches!(Session::new().execute("file.export", &json!({"path": p("x.svg")})), Err(EngineError::Disabled { .. })));
+    assert!(matches!(Session::isolated().execute("file.export", &json!({"path": p("x.svg")})), Err(EngineError::Disabled { .. })));
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn open_drawing_named(dir: &Dir, name: &str) -> (Session, Vec<u8>) {
     let sheet = r#"<Cell N="PageWidth" V="4"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "First").sheet(sheet)).build();
     std::fs::write(dir.path(name), &bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.path(name)}));
     (s, bytes)
 }
@@ -274,7 +274,7 @@ fn a_page_too_large_for_the_format_is_an_error_and_not_a_file() {
     let sheet = r#"<Cell N="PageWidth" V="1000000000"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Huge").sheet(sheet)).build();
     std::fs::write(dir.path("huge.vsdx"), bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.path("huge.vsdx")}));
     let before = untouched(&s);
     for name in ["p.png", "p.svg", "p.pdf"] {

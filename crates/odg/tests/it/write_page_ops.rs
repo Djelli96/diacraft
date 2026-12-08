@@ -473,18 +473,28 @@ fn a_new_page_that_holds_what_a_vsdx_page_holds_is_saved_and_the_data_is_read_ba
 }
 
 #[test]
-fn a_new_page_that_holds_what_a_new_element_cannot_is_refused_in_words() {
-    for (what, change) in [
-        ("a background page", Box::new(|p: &mut Page| p.background = true) as Box<dyn Fn(&mut Page)>),
-        ("a page naming a background page", Box::new(|p: &mut Page| p.back_page = Some(0))),
-    ] {
-        let mut o = open(&pages_of(1));
-        let mut page = new_page(&o.doc, 1, "New", Vec::new());
-        change(&mut page);
-        o.doc.pages.push(Arc::new(page));
-        let words = refused(&o);
-        assert!(words.contains("new page") || words.contains("background page"), "{what}: {words}");
-    }
+fn a_new_page_naming_a_page_that_is_no_background_page_is_refused_in_words() {
+    let mut o = open(&pages_of(1));
+    let mut page = new_page(&o.doc, 1, "New", Vec::new());
+    page.back_page = Some(0);
+    o.doc.pages.push(Arc::new(page));
+    let words = refused(&o);
+    assert!(words.contains("names no background page"), "{words}");
+}
+
+#[test]
+fn a_new_background_page_with_no_shapes_is_read_back_as_a_background_page() {
+    let mut o = open(&pages_of(1));
+    let mut page = new_page(&o.doc, 1, "Empty ground", Vec::new());
+    page.background = true;
+    o.doc.pages.push(Arc::new(page));
+    page_mut(&mut o.doc, 0).back_page = Some(1);
+    let saved = save(&o);
+    let back = reopen(&saved);
+    let ground = back.doc.pages.get(1).unwrap();
+    assert!(ground.background && ground.shapes.is_empty(), "{ground:?}");
+    assert_eq!(back.doc.pages.get(0).unwrap().back_page, Some(ground.id));
+    assert_second_save_is_no_edit(&o, &saved);
 }
 
 #[test]
@@ -644,9 +654,8 @@ fn background_drawing() -> Drawing {
 }
 
 #[test]
-fn a_background_page_is_not_added_taken_away_renamed_or_put_before_a_page_and_the_others_are_moved_around_it() {
-    // A file reads its pages first and its background pages after them, so the model's must stand so for a save that changes the pages; and a background page is a master page
-    // that holds shapes, which this save neither writes new nor takes away.
+fn a_background_page_is_taken_away_or_added_around_but_not_renamed() {
+    // A file reads its pages first and its background pages after them. A background page is a master page that holds shapes.
     let o = open(&background_drawing());
     assert_eq!(o.doc.pages.len(), 3);
     assert!(o.doc.pages.get(2).unwrap().background);
@@ -674,27 +683,42 @@ fn a_background_page_is_not_added_taken_away_renamed_or_put_before_a_page_and_th
     );
     assert_eq!(back.doc.pages.get(0).unwrap().back_page, fewer.doc.pages.get(0).unwrap().back_page, "as the model had it");
     assert_second_save_is_no_edit(&fewer, &saved);
-    // The background page taken away, renamed, or put before a page that is not one.
+    // The background page taken away: the pages let go of it, as the engine has them, and name a master page with no shapes.
     let mut gone = open(&background_drawing());
+    for at in 0..2 {
+        page_mut(&mut gone.doc, at).back_page = None;
+    }
     gone.doc.pages.remove(2);
-    assert!(refused(&gone).contains("background page"), "taken away");
+    let saved = save(&gone);
+    let back = reopen(&saved);
+    assert_eq!(names(&back.doc), names(&gone.doc), "taken away");
+    assert!(back.doc.pages.iter().all(|p| !p.background && p.back_page.is_none()), "taken away");
+    assert_second_save_is_no_edit(&gone, &saved);
+    // Renamed: refused.
     let mut renamed = open(&background_drawing());
     page_mut(&mut renamed.doc, 2).name = Arc::from("Another master");
     assert!(refused(&renamed).contains("own fields"), "renamed");
+    // Put before the pages, as a VSDX drawing lists it: the file has it where it was.
     let mut before = open(&background_drawing());
     let background = before.doc.pages.remove(2).unwrap();
     before.doc.pages.insert(0, background).unwrap();
-    assert!(refused(&before).contains("background"), "put before a page that is not one");
-    // A page added after the background page, as the engine adds one (at the end of the list).
-    let mut added = open(&background_drawing());
-    let page = new_page(&added.doc, 3, "Page-4", Vec::new());
-    added.doc.pages.push(Arc::new(page));
-    assert!(refused(&added).contains("background"), "added after a background page");
-    // And one put among the foreground pages has no master page of its own without shapes to take its size from: the pages all name the one that holds shapes.
-    let mut among = open(&background_drawing());
-    let page = new_page(&among.doc, 3, "Page-4", Vec::new());
-    among.doc.pages.insert(2, Arc::new(page)).unwrap();
-    assert!(refused(&among).contains("master page"), "no master page without shapes");
+    let saved = save(&before);
+    assert_eq!(names(&reopen(&saved).doc), names(&o.doc), "put before a page that is not one");
+    // A page added after the background page, as the engine adds one (at the end of the list), and one added among the pages: each names a master page with no shapes.
+    for among in [false, true] {
+        let mut added = open(&background_drawing());
+        let page = new_page(&added.doc, 3, "Page-4", Vec::new());
+        if among {
+            added.doc.pages.insert(2, Arc::new(page)).unwrap();
+        } else {
+            added.doc.pages.push(Arc::new(page));
+        }
+        let saved = save(&added);
+        let back = reopen(&saved);
+        assert_eq!(names(&back.doc)[2], "Page-4", "among {among}");
+        let made = back.doc.pages.get(2).unwrap();
+        assert!(!made.background && made.back_page.is_none() && made.shapes.is_empty(), "among {among}: {made:?}");
+    }
 }
 
 #[test]
@@ -1255,16 +1279,17 @@ fn drawing_with_a_background_beside_an_empty_master_page() -> Drawing {
 }
 
 #[test]
-fn a_page_added_after_a_background_page_is_refused_in_the_words_of_the_order_a_file_reads_its_pages_in() {
-    // This file has a master page without shapes to take a new page's size from, so the refusal the other test sees (no such master page) is not what
-    // refuses here: a page put after the background page would be written before it, and the next save would find the pages in another order than the model's.
+fn a_page_added_after_a_background_page_is_written_before_it_where_a_file_reads_its_pages() {
+    // A file reads its pages first and its background pages after them. The engine adds a page at the end of the list, after the background pages; it is written among the
+    // pages, and the next save of the same model is no edit.
     let mut o = open(&drawing_with_a_background_beside_an_empty_master_page());
     assert_eq!(names(&o.doc), ["page1", "page2", "Bg"]);
     assert!(o.doc.pages.get(2).unwrap().background && !o.doc.pages.get(1).unwrap().background);
     let page = new_page(&o.doc, 3, "Page-4", Vec::new());
     o.doc.pages.push(Arc::new(page));
-    let words = refused(&o);
-    assert!(words.contains("a file reads its pages first"), "the words of the order: {words}");
+    let saved = save(&o);
+    assert_eq!(names(&reopen(&saved).doc), ["page1", "page2", "Page-4", "Bg"]);
+    assert_second_save_is_no_edit(&o, &saved);
     // The same page put before the background page is written, on the master page that holds no shape, and read back where it was put.
     let mut before = open(&drawing_with_a_background_beside_an_empty_master_page());
     let page = new_page(&before.doc, 3, "Page-4", Vec::new());

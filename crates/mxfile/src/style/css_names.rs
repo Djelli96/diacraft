@@ -10,7 +10,7 @@ const NAMED: [(&str, [u8; 3]); 148] = [
     ("antiquewhite", [250, 235, 215]),
     ("aqua", [0, 255, 255]),
     ("aquamarine", [127, 255, 212]),
-    ("azure", [240, 255, 255]),
+    ("azure", [240, 255, 255]), // brand-ok: a colour keyword CSS defines, no provider
     ("beige", [245, 245, 220]),
     ("bisque", [255, 228, 196]),
     ("black", [0, 0, 0]),

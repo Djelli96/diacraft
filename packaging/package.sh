@@ -4,7 +4,7 @@
 #
 #   packaging/package.sh PLATFORM NAME OUT_DIR BIN_DIR...
 #
-#   PLATFORM  linux, windows or macos.
+#   PLATFORM  linux, windows, macos or web.
 #   NAME      what goes in the file name: the release's version (0.2.0), or a label for a test build. Letters, digits, `.`, `_` and `-` only. A tag (v0.2.0) is
 #             named as its version: a launcher wants the version to start with a digit, so no file name has the tag's `v`.
 #   OUT_DIR   where the archive is written; created when it is not there.
@@ -14,12 +14,18 @@
 # Writes (the last line printed is the archive's path; macOS also writes a disk image, and prints its path before it):
 #   Linux    diacraft-NAME-linux-CPU.tar.gz      a folder holding both programs, the launcher entry, the icon, an install script, the licences (LICENSE-MIT,
 #                                                LICENSE-APACHE), NOTICE, ATTRIBUTION.md, THIRD-PARTY-LICENSES.txt, a README
-#   Windows  diacraft-NAME-windows-CPU-portable.zip   a folder holding both .exe files, the same licence files, a README (the folder is diacraft-NAME-windows-CPU)
+#   Windows  diacraft-NAME-windows-CPU-portable.zip   a folder holding both .exe files, the empty `portable` marker, the same licence files, a README (the folder
+#                                                is diacraft-NAME-windows-CPU)
 #   macOS    diacraft-NAME-macos-CPU.zip         a folder holding DiaCraft.app (with its icon, and the licence files in its Resources), diacraft-cli, the licence
 #                                                files, a README
 #            diacraft-NAME-macos-CPU.dmg         a disk image of that same folder, with a link to Applications beside the app
 #            CPU is read from the header of the program (never from the machine the script runs on, which may be a cross build's), and written as a file name has it
 #            (common.sh, `file_arch`): Linux x86_64 or aarch64, Windows x64 or arm64, macOS x86_64 or arm64.
+#   web      diacraft-NAME-web.zip               a folder (diacraft-NAME-web) holding the web app as the build made it, to put on a web server of the person's own at any path
+#                                                The page, the loader, the program in parts and its data, a README that says how to serve it, and the licence files
+#                                                (LICENSE-MIT, LICENSE-APACHE, NOTICE, ATTRIBUTION.md, THIRD-PARTY-LICENSES-WEB.txt). Not the files of the project's own site, which are
+#                                                no use on another server: `_headers` (the headers of its Cloudflare Pages project), `.well-known/` (the MCP Registry's proof of the domain
+#                                                diacraft.app), `robots.txt`, `sitemap.xml` and the share picture `social.jpg` (they name that site's address).
 #
 # Environment (all optional):
 #   DIACRAFT_REPOSITORY  owner/name of the GitHub repository, for the link in the README.
@@ -133,6 +139,10 @@ windows)
     add_licences "$dir"
     need "$dir/diacraft.exe" "$dir/diacraft-cli.exe" "$dir/README.txt"
     need_licences "$dir"
+    # The portable marker (owner ruling 2026-11-29): an empty file named `portable` beside the programs makes craft-settings keep the settings and the logs in
+    # `config\` beside them. `need` refuses an empty file, so it is checked here. The .msi, which installs elsewhere, carries no marker.
+    : >"$dir/portable"
+    [ -f "$dir/portable" ] && [ ! -s "$dir/portable" ] || die "the portable marker was not written: $dir/portable"
     # The zip holds the whole program in a folder, and needs no installer, so its name says `portable` (the installer, the .msi, has the name without it).
     archive=$out/$base-portable.zip
     rm -f "$archive"
@@ -244,8 +254,44 @@ macos)
     [ -s "$dmg" ] || die "the disk image was not written: $dmg"
     ;;
 
+web)
+    [ ${#bin_dirs[@]} -eq 1 ] || die "web takes one APP_DIR: the folder the web app was made into"
+    app=${bin_dirs[0]}
+    # The folder of `cargo xtask site --web` (`--app-out`), and not what trunk alone makes (`dist/web`, which has no loader and no list of the parts of the program: it would start nothing).
+    for f in index.html start.js manifest.json diacraft.webmanifest; do
+        need "$app/$f"
+    done
+    [ -n "$(find "$app/parts" -type f -name '*.wasm' -size +0c 2>/dev/null | sed -n 1p)" ] || die "$app/parts/ holds no program (.wasm): is that the folder of cargo xtask site --web?"
+    # Files only, and the files of the app: a link could point out of the folder, and a hidden file (trunk's lock) is no part of it. `.well-known` is the one hidden folder, and is left out below.
+    link=$(find "$app" -type l | sed -n 1p)
+    [ -z "$link" ] || die "$link is a link: the web download holds files only"
+    hidden=$(find "$app" -name '.*' ! -name . ! -path "$app/.well-known" ! -path "$app/.well-known/*" | sed -n 1p)
+    [ -z "$hidden" ] || die "$hidden is a hidden file: the app's folder holds no such file"
+    base="diacraft-$name-web"
+    dir=$stage/$base
+    mkdir -p "$dir"
+    cp -R "$app/." "$dir/"
+    # What the project's own site needs and a server of someone else's does not (see the header): its headers, the proof of its domain, and the files that name its address.
+    for f in _headers .well-known robots.txt sitemap.xml social.jpg; do
+        rm -rf "${dir:?}/$f"
+    done
+    render_readme "$root/packaging/web/README.txt" "$dir/README.txt"
+    # The licences of the web version: its list of libraries, and not the desktop's.
+    for f in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md THIRD-PARTY-LICENSES-WEB.txt; do
+        [ -s "$root/$f" ] || die "missing or empty $root/$f"
+        cp "$root/$f" "$dir/$f"
+    done
+    need "$dir/index.html" "$dir/start.js" "$dir/manifest.json" "$dir/diacraft.webmanifest" "$dir/README.txt" "$dir/LICENSE-MIT" "$dir/LICENSE-APACHE" "$dir/NOTICE" "$dir/ATTRIBUTION.md" \
+        "$dir/THIRD-PARTY-LICENSES-WEB.txt"
+    command -v zip >/dev/null 2>&1 || die "zip is not installed: the web download is a zip"
+    archive=$out/$base.zip
+    rm -f "$archive"
+    # Files in a fixed order (a folder is no entry of its own).
+    (cd "$stage" && find "$base" -type f | LC_ALL=C sort | zip -q -X "$archive" -@)
+    ;;
+
 *)
-    die "PLATFORM must be linux, windows or macos: '$platform'"
+    die "PLATFORM must be linux, windows, macos or web: '$platform'"
     ;;
 esac
 

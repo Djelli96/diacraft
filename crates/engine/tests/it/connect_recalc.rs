@@ -62,22 +62,24 @@ struct Diagram {
 }
 
 fn drop_uml(s: &mut Session, master: &str, x: f64, y: f64) -> u32 {
-    id_of(&run(s, "shape.drop", json!({"master": master, "stencil": "uml-class", "page": 1, "x": x, "y": y})))
+    id_of(&run(s, "shape.drop", json!({"master": master, "stencil": "legacy-uml-class", "page": 1, "x": x, "y": y})))
 }
 
 /// The class diagram of the bug: an interface whose operations are two long lines, two classes under it, and a realization from each class to the interface.
 fn diagram() -> Diagram {
     let faces = Faces::set();
-    let mut s = Session::new();
-    run(&mut s, "file.new", json!({"template": "uml_class"}));
-    let interface = drop_uml(&mut s, "uml-class.interface", 4.0, 6.0);
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"template": "uml_class","units":"us"}));
+    // This font-metric fixture supplies the unthemed face only.
+    run(&mut s, "theme.apply", json!({"theme":"none"}));
+    let interface = drop_uml(&mut s, "legacy.uml-class.interface", 4.0, 6.0);
     let operations = interface + 2;
     run(&mut s, "shape.set_text", json!({"id": operations, "text": "+ authorize(amount : Money)\n+ capture() : Receipt"}));
-    let left = drop_uml(&mut s, "uml-class.class", 3.0, 3.0);
-    let right = drop_uml(&mut s, "uml-class.class", 5.5, 3.0);
+    let left = drop_uml(&mut s, "legacy.uml-class.class", 3.0, 3.0);
+    let right = drop_uml(&mut s, "legacy.uml-class.class", 5.5, 3.0);
     let mut wires = [0; 2];
     for (wire, class) in wires.iter_mut().zip([left, right]) {
-        *wire = drop_uml(&mut s, "uml-class.realization", 1.0, 1.0);
+        *wire = drop_uml(&mut s, "legacy.uml-class.realization", 1.0, 1.0);
         run(&mut s, "connector.reconnect", json!({"id": *wire, "end": "begin", "target": {"id": class, "point": 1}}));
         run(&mut s, "connector.reconnect", json!({"id": *wire, "end": "end", "target": {"id": interface, "point": 7}}));
     }
@@ -355,7 +357,7 @@ fn opening_a_drawing_whose_cached_sizes_are_stale_changes_no_route_and_the_next_
     let mut db = FontDb::empty();
     assert_eq!(db.add_font_data(SynthFont::new("Liberation Sans").ascii(900).build()).added, 1);
     set_measure_fonts(Some(Arc::new(db)));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(height(&s, d.interface), tall, "the file's size stands, stale as it is");
     let opened: Vec<Vec<(f64, f64)>> = d.wires.iter().map(|w| route(doc(&s), *w)).collect();

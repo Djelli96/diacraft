@@ -313,6 +313,82 @@ fn a_value_the_file_gives_a_cell_the_drawing_held_nothing_for_is_a_difference() 
     assert_eq!(said(&from_root, &after).0, vec![(Class::ShapeAttributes, 1)]);
 }
 
+/// The section `name` of the sheet of shape `id`, to change.
+fn section_mut<'d>(doc: &'d mut Document, id: u32, name: &str) -> &'d mut diacraft_doc::Section {
+    let sheet = Arc::make_mut(&mut shape_mut(doc, id).sheet);
+    Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == name).unwrap())
+}
+
+/// **Only a Geometry section is numbered**: a section a save writes anew has no `IX` of its own on any other, so that the `IX` another program wrote
+/// on a `User` or `Connection` section is no content of it. Any other attribute of it is kept data, and one the drawing holds that the file does not is named.
+#[test]
+fn the_ix_a_section_that_is_not_geometry_holds_is_no_content_and_another_attribute_is() {
+    let mut before = base();
+    section_mut(&mut before, 1, "User").raw = RawAttrs::from_pairs([("IX", "0")]);
+    let after = damaged(&before, |doc| section_mut(doc, 1, "User").raw = RawAttrs::new());
+    assert_eq!(said(&before, &after), (vec![], false));
+    section_mut(&mut before, 1, "User").raw = RawAttrs::from_pairs([("IX", "0"), ("Made", "here")]);
+    let after = damaged(&before, |doc| section_mut(doc, 1, "User").raw = RawAttrs::new());
+    assert_eq!(said(&before, &after).0, vec![(Class::KeptData, 1)]);
+}
+
+/// The mark of a master whose VSDX file's row had no `PageSheet`.
+fn marked_with_no_page_sheet(doc: &mut Document) {
+    Arc::make_mut(doc.masters.get_mut(0).unwrap()).ext.make_mut().vsdx.0.push((Arc::from("NoPageSheet"), diacraft_doc::Kept::default()));
+}
+
+/// **A master that was given cells has a `PageSheet`**: the mark that the file's row had none is no content of it then. A master with nothing in its sheet keeps the mark.
+#[test]
+fn the_mark_of_a_master_row_with_no_page_sheet_is_no_content_once_the_sheet_holds_something() {
+    let mut before = base();
+    marked_with_no_page_sheet(&mut before);
+    Arc::make_mut(&mut Arc::make_mut(before.masters.get_mut(0).unwrap()).sheet)
+        .cells
+        .insert(CellName::new("PageWidth"), Cell::constant(Value::from_text("2")));
+    let after = damaged(&before, |doc| Arc::make_mut(doc.masters.get_mut(0).unwrap()).ext = Default::default());
+    assert_eq!(said(&before, &after), (vec![], false));
+    let mut empty = base();
+    marked_with_no_page_sheet(&mut empty);
+    Arc::make_mut(empty.masters.get_mut(0).unwrap()).sheet = Default::default();
+    let after = damaged(&empty, |doc| Arc::make_mut(doc.masters.get_mut(0).unwrap()).ext = Default::default());
+    assert_eq!(said(&empty, &after).0, vec![(Class::KeptData, 1)]);
+}
+
+/// A drawing whose root style is the one an earlier build made: `No Style` with a `Character` row 0 of a size and a colour, and nothing else.
+fn with_an_earlier_root() -> Document {
+    let mut doc = base();
+    let root = Arc::make_mut(doc.styles.get_mut(0).unwrap());
+    root.name_u = Some(Arc::from("No Style"));
+    let mut sheet = diacraft_doc::Sheet::default();
+    for (name, value) in [("Size", "0.17"), ("Color", "0")] {
+        sheet.set_cell(&diacraft_doc::CellAddr::in_row("Character", None, RowKey::Ix(0), name), Cell::constant(Value::from_text(value))).unwrap();
+    }
+    root.sheet = Arc::new(sheet);
+    doc
+}
+
+/// Writes `value` to the cell `name` of row 0 of the `Paragraph` section of the root style.
+fn root_paragraph(doc: &mut Document, name: &str, value: &str) {
+    let root = Arc::make_mut(doc.styles.get_mut(0).unwrap());
+    let addr = diacraft_doc::CellAddr::in_row("Paragraph", None, RowKey::Ix(0), name);
+    Arc::make_mut(&mut root.sheet).set_cell(&addr, Cell::constant(Value::from_text(value))).unwrap();
+}
+
+/// **What the root of a drawing of DiaCraft's own states where nothing says is no difference**: a file may hold the cells a writer gave the root while the drawing
+/// that was saved holds the root as it was. Another value than the assumed one is a difference, and so is a cell added to the root of a drawing that came from another program's file.
+#[test]
+fn what_a_writer_states_for_a_root_of_diacrafts_own_is_no_difference() {
+    let before = with_an_earlier_root();
+    let after = damaged(&before, |doc| root_paragraph(doc, "HorzAlign", "1"));
+    assert_eq!(said(&before, &after), (vec![], false));
+    let after = damaged(&before, |doc| root_paragraph(doc, "HorzAlign", "2"));
+    assert_eq!(said(&before, &after).0, vec![(Class::TextFormatting, 1)]);
+    let mut foreign = base();
+    foreign.parts.push(part("/themes/theme9.xml", PartRole::Other, b"<x/>"));
+    let after = damaged(&foreign, |doc| root_paragraph(doc, "HorzAlign", "1"));
+    assert_eq!(said(&foreign, &after).0, vec![(Class::TextFormatting, 1)]);
+}
+
 /// A section of `name` (with no `IX`) holding one row of `key` with the cell `cell` of `value`.
 fn section_of(name: &str, key: RowKey, cell: &str, value: &str) -> Arc<diacraft_doc::Section> {
     let mut row = diacraft_doc::Row::default();

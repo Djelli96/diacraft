@@ -94,10 +94,11 @@ fn snap_at_nudges_each_way_as_the_command_does_and_a_press_with_nothing_ahead_is
         assert!(near(at["left"].as_f64().unwrap(), after.x0) && near(at["top"].as_f64().unwrap(), after.y1), "{direction}: {at} {after:?}");
         assert!(at["dx"].as_f64().unwrap().abs() + at["dy"].as_f64().unwrap().abs() > 0.0, "the press goes somewhere: {at}");
     }
-    // Nothing ahead (the grid, the dynamic grid and the alignment off): one tick, the one told and, without, the ruler's at the zoom (an eighth of an inch at 96).
+    // Nothing ahead (the grid, the dynamic grid and the alignment off): one tick, the one told and, without, the ruler's at the zoom (a tenth of an inch at 96 on this page, which
+    // names no unit and reads decimal inches).
     let mut s = session_of(page_of(&[(1, 5.0, 5.0, 6.0, 6.0)]));
     run(&mut s, "snap.set", json!({"dynamic_grid": false, "alignment_box": false}));
-    for (tick, want) in [(json!({"tick": 0.5}), 0.5), (json!({}), 0.125)] {
+    for (tick, want) in [(json!({"tick": 0.5}), 0.5), (json!({}), 0.1)] {
         let at = snap_at(&mut s, 1, json!({"nudge": with_direction("up", tick)}));
         assert!(near(at["dy"].as_f64().unwrap(), want) && near(at["dx"].as_f64().unwrap(), 0.0), "{at}");
         assert!(near(at["bottom"].as_f64().unwrap(), 5.0 + want), "{at}");

@@ -19,6 +19,7 @@ use serde_json::json;
 use crate::native_common::{Dir, pinned};
 use crate::odg_build::{Drawing, rect};
 use crate::run;
+use crate::save_check_splice::names_nothing;
 
 /// The cells under the root of the VSDX file `bytes`, and row 0 of its `Paragraph` section when it has one.
 fn root_of(bytes: &[u8]) -> (BTreeMap<String, String>, Option<BTreeMap<String, String>>) {
@@ -96,7 +97,7 @@ fn a_new_drawing_saved_as_a_vsdx_type_has_the_whole_paragraph_row_in_its_root() 
 fn a_drawing_made_from_a_template_saved_as_a_vsdx_type_has_the_whole_paragraph_row_in_its_root() {
     let dir = Dir::new();
     let mut s = pinned();
-    run(&mut s, "file.new", json!({ "template": "basic_diagram" }));
+    run(&mut s, "file.new", json!({ "template": "c4_diagram" }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.vsdx") }));
     let (direct, paragraph) = root_of(&dir.read("t.vsdx"));
     let paragraph = paragraph.expect("the root holds a Paragraph row 0");
@@ -110,7 +111,7 @@ fn a_diacraft_file_of_an_earlier_build_made_from_a_template_saved_as_vsdx_states
     // The skeleton's package data that a template drawing holds is DiaCraft's own and no file's: the drawing came from no VSDX file.
     let dir = Dir::new();
     let mut s = pinned();
-    run(&mut s, "file.new", json!({ "template": "basic_diagram" }));
+    run(&mut s, "file.new", json!({ "template": "c4_diagram" }));
     let mut doc = s.document().expect("a drawing").clone();
     doc.styles = SharedVec::from_vec(vec![Arc::new(old_root())]);
     let bytes = diacraft_native::write(&doc, &State::default(), None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}")).bytes;
@@ -151,13 +152,13 @@ fn a_save_into_the_file_a_save_as_wrote_keeps_the_cells_the_save_as_added() {
     assert_states_the_reading(&dir.read("b.vsdx"));
     // An edit, and a save into the file: the drawing the session holds is not the file's root (or it is: either way the file keeps what it holds).
     run(&mut s, "page.rename", json!({ "id": 1, "name": "Renamed" }));
-    run(&mut s, "file.save", json!({}));
+    names_nothing(&run(&mut s, "file.save", json!({}))).unwrap();
     assert_states_the_reading(&dir.read("b.vsdx"));
     // And the file opens and saves into itself once more.
     let mut t = pinned();
     run(&mut t, "file.open", json!({ "path": dir.path("b.vsdx") }));
     run(&mut t, "page.rename", json!({ "id": 1, "name": "Again" }));
-    run(&mut t, "file.save", json!({}));
+    names_nothing(&run(&mut t, "file.save", json!({}))).unwrap();
     assert_states_the_reading(&dir.read("b.vsdx"));
 }
 
@@ -170,7 +171,9 @@ fn an_odg_drawing_saved_as_vsdx_has_the_root_a_new_drawing_has() {
     run(&mut s, "file.save_as", json!({ "path": dir.path("b.vsdx") }));
     let (direct, paragraph) = root_of(&dir.read("b.vsdx"));
     let paragraph = paragraph.expect("the root of a drawing read from an .odg holds a Paragraph row 0");
-    assert_eq!(paragraph.get("HorzAlign").map(String::as_str), Some("1"), "{paragraph:?}");
+    // A file whose default styles say no alignment reads a root that aligns left, as the program that wrote it draws such a paragraph (before, the root centred);
+    // the rest of the row is a new drawing's.
+    assert_eq!(paragraph.get("HorzAlign").map(String::as_str), Some("0"), "{paragraph:?}");
     assert_eq!(paragraph.len(), 12, "the reader makes the root from a new drawing's: the whole row");
     assert_eq!(direct.get("DefaultTabStop").map(String::as_str), Some("0.5"));
 }

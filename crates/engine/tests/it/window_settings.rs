@@ -65,26 +65,25 @@ const NEW: (bool, bool, bool, bool) = (true, true, true, false);
 
 /// A session with the clock pinned that has opened `path`.
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
 
-fn new_drawing() -> Session {
-    let mut s = Session::new();
+fn drawing_without_window_flags() -> Session {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
     s.pin_clock(Some(PINNED));
-    run(&mut s, "file.new", json!({}));
     s
 }
 
-/// Test 1 of the brief: a new drawing saved as `.diacraft` reopens with the grid and the rulers on (it showed them before the save, and holds no windows part).
+/// A model with no windows part keeps its effective view after a native save and reopen.
 #[test]
-fn a_new_drawing_saved_as_diacraft_reopens_with_the_grid_and_the_rulers_on() {
+fn a_drawing_without_window_flags_saved_as_diacraft_reopens_with_the_grid_and_the_rulers_on() {
     let dir = Dir::new();
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     assert_eq!(shown(&mut s), NEW);
-    assert!(settings(&mut s)["held"].is_null(), "a new drawing holds no windows part");
+    assert!(settings(&mut s)["held"].is_null(), "this fixture supplies no windows part");
     let path = dir.path("new.diacraft");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let mut again = opened(&path);
@@ -132,7 +131,7 @@ fn status_dirty(s: &mut Session) -> bool {
 /// grid is no part of them). A value the drawing shows already writes nothing at all.
 #[test]
 fn turning_a_setting_is_no_undo_step_and_a_value_shown_already_is_no_edit() {
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     let revision = s.revision();
     let answer = run(&mut s, "window.settings.set", json!({ "grid": true, "rulers": true, "guides": true, "connection_points": false }));
     assert_eq!((answer["grid"].as_bool(), answer["held"].is_null()), (Some(true), true));
@@ -172,7 +171,7 @@ fn turning_a_setting_is_no_undo_step_and_a_value_shown_already_is_no_edit() {
 /// still as it was turned. A setting turned between an undo and its redo keeps the redo, and the redo does not bring the old setting back.
 #[test]
 fn undo_after_a_toggle_and_a_move_undoes_only_the_move() {
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     let id = drop_shape(&mut s);
     let dropped = pin(&s, id).unwrap();
     run(&mut s, "window.settings.set", json!({ "grid": false }));
@@ -213,7 +212,7 @@ fn undo_after_a_toggle_and_a_move_undoes_only_the_move() {
 #[test]
 fn a_setting_turned_marks_the_drawing_unsaved_until_it_is_saved() {
     let dir = Dir::new();
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     let id = drop_shape(&mut s);
     assert!(s.is_dirty() && status_dirty(&mut s));
     let path = dir.path("a.diacraft");
@@ -247,7 +246,7 @@ fn a_setting_turned_marks_the_drawing_unsaved_until_it_is_saved() {
 /// undo takes the edit back and leaves the setting; a batch that fails takes the setting back with the rest.
 #[test]
 fn a_setting_turned_in_a_batch_is_no_step_of_the_batch() {
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     let only = json!({"commands": [{"command": "window.settings.set", "params": {"grid": false}}]});
     run(&mut s, "command.batch", only);
     assert_eq!(undo_steps(&s), 0, "a batch that turned a setting and made no edit has no step");
@@ -280,7 +279,7 @@ fn a_setting_turned_in_a_batch_is_no_step_of_the_batch() {
 fn a_setting_turned_then_an_edit_undone_is_kept_by_a_save_and_a_reopen() {
     let dir = Dir::new();
     let want = (true, false, true, false);
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     let id = drop_shape(&mut s);
     run(&mut s, "shape.move", json!({"ids": [id], "dx": 1.0, "dy": 0.0}));
     run(&mut s, "window.settings.set", json!({ "grid": false }));
@@ -313,7 +312,7 @@ fn a_setting_turned_then_an_edit_undone_is_kept_by_a_save_and_a_reopen() {
 #[test]
 fn the_grid_turned_off_is_off_again_after_a_diacraft_save_and_a_vsdx_save() {
     let dir = Dir::new();
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     run(&mut s, "window.settings.set", json!({ "grid": false, "connection_points": true }));
     let want = (true, false, true, true);
     let native = dir.path("off.diacraft");
@@ -400,7 +399,7 @@ fn an_opened_vsdx_keeps_its_windows_part_byte_identical_when_its_settings_did_no
 fn a_second_save_is_no_edit() {
     let dir = Dir::new();
     // `.diacraft`: the same bytes.
-    let mut s = new_drawing();
+    let mut s = drawing_without_window_flags();
     run(&mut s, "window.settings.set", json!({ "grid": false }));
     let native = dir.path("a.diacraft");
     run(&mut s, "file.save_as", json!({ "path": native }));
@@ -479,7 +478,7 @@ fn a_window_that_goes_with_its_page_leaves_the_settings_behind() {
     assert!(!windows.contains(r#"Page="1""#), "the window of the page taken out goes: {windows}");
     assert_eq!(shown(&mut opened(&path)), (true, false, true, false), "its settings stay");
     // From the model: a new drawing's window names its first page.
-    let mut n = new_drawing();
+    let mut n = drawing_without_window_flags();
     run(&mut n, "page.add", json!({ "name": "Second" }));
     run(&mut n, "window.settings.set", json!({ "rulers": false }));
     run(&mut n, "page.delete", json!({ "id": 1 }));

@@ -576,10 +576,12 @@ fn s_r26_in_a_plain_label_a_line_feed_is_a_line_break_and_backslash_n_is_two_cha
     assert_eq!(lines(&plain("one\r\ntwo\rthree\n\nfour")), [format!("one{BR}two{BR}three{BR}{BR}four")]);
     assert_eq!(lines(&plain("one\\ntwo")), ["one\\ntwo"]);
     assert_eq!(plain("one\ntwo").label.paras.len(), 1, "one paragraph: a break, not a new paragraph");
-    assert_eq!(lines(&plain("one\n")), ["one"], "a break at the very end makes no line");
+    assert_eq!(lines(&plain("one\n")), [format!("one{BR}")], "a line feed is a break at the end too");
     assert_eq!(lines(&plain("\none")), [format!("{BR}one")]);
     assert_eq!(plain("\n").label.paras.len(), 1);
-    assert!(plain("\n").label.is_empty());
+    assert_eq!(lines(&plain("\n")), [BR.to_string()], "a label of line breaks alone is those breaks");
+    assert_eq!(lines(&plain("\r\n\n")), [format!("{BR}{BR}")]);
+    assert!(!plain("\n").label.is_empty());
     assert_eq!(plain("").label.paras.len(), 0, "no text, no paragraph");
     assert_eq!(lines(&plain("a\u{1}\u{FFFE}\u{FFFF}b\u{B}")), ["ab"], "a character XML cannot hold is left out");
 }

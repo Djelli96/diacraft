@@ -103,10 +103,11 @@ fn refused(s: &mut Session, command: &str, params: Json) -> String {
 }
 
 #[test]
-fn the_gallery_has_fourteen_tiles_with_ids_and_names() {
+fn the_gallery_has_fourteen_basic_tiles_with_ids_and_names() {
     let mut s = blank_session();
     let styles = run(&mut s, "callout.styles", json!({}));
-    let tiles = styles["styles"].as_array().unwrap();
+    // The decorative designs follow them, marked as their own collection (`callout_decor.rs`).
+    let tiles: Vec<&Json> = styles["styles"].as_array().unwrap().iter().filter(|t| t["collection"] == "basic").collect();
     assert_eq!(tiles.len(), 14);
     let ids: std::collections::BTreeSet<&str> = tiles.iter().map(|t| t["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), 14, "the ids differ");
@@ -165,9 +166,14 @@ fn a_callout_made_with_no_shape_is_where_asked_and_tied_to_nothing() {
     assert_eq!(target_of(&mut s, c), None);
     assert!(relationships(doc(&s), c).is_none(), "a callout tied to nothing holds no ties");
     assert_eq!(list(&mut s, c)["is_callout"], true);
-    // Its end stays where it was put in its own frame: below and to the left of the box.
+    // Its end stays where it was put in its own frame: for a balloon in a US drawing, as a blank one is, off the lower left of the 1 by 5/8 in box, a quarter of its width to the left and
+    // 0.6 of its height below.
     let (tx, ty) = tip_of(&mut s, c);
-    assert!(tx < 4.0 - 0.75 && ty < 5.0 - 0.25, "the end is outside the box, down and to the left: {tx} {ty}");
+    let (w, h) = (1.0, 0.625);
+    assert!(
+        (tx - (4.0 - 0.75 * w)).abs() < 1e-6 && (ty - (5.0 - 1.1 * h)).abs() < 1e-6,
+        "the end is outside the box, down and to the left: {tx} {ty}"
+    );
     // With no place it is in the middle of the page.
     let page = run(&mut s, "callout.insert", json!({}));
     let c2 = id_of(&page);
@@ -510,7 +516,8 @@ fn a_shape_has_at_most_256_callouts() {
 fn every_tile_makes_a_callout_whose_leader_follows_the_target() {
     let mut s = blank_session();
     let styles = run(&mut s, "callout.styles", json!({}));
-    for tile in styles["styles"].as_array().unwrap() {
+    // The decorative designs, which draw in members and need no leader, are `callout_decor.rs`'s.
+    for tile in styles["styles"].as_array().unwrap().iter().filter(|t| t["collection"] == "basic") {
         let id = tile["id"].as_str().unwrap();
         let t = drop_shape(&mut s, "rectangle", 3.0, 3.0);
         let c = id_of(&run(&mut s, "callout.insert", json!({"ids": [t], "style": id})));
@@ -612,8 +619,10 @@ fn a_target_changed_to_another_master_keeps_its_callouts_and_they_still_follow_i
     let mut s = blank_session();
     let t = drop_shape(&mut s, "rectangle", 3.0, 3.0);
     let c = callout_for(&mut s, t);
-    run(&mut s, "shape.change", json!({"ids": [t], "master": "ellipse"}));
-    assert_eq!(callouts_of(&mut s, t), [c], "the shape keeps its ID and its Relationships");
+    let r = run(&mut s, "shape.change", json!({"ids": [t], "master": "ellipse"}));
+    // The shape takes a new `ID`, and its ties and its callout's name it.
+    let t = r["changed"][0].as_u64().unwrap() as u32;
+    assert_eq!(callouts_of(&mut s, t), [c], "the new shape names its callout in its Relationships");
     assert_eq!(target_of(&mut s, c), Some(t));
     let tip0 = tip_of(&mut s, c);
     assert!(off_edge(tip0, page_box(&s, t)) < EPS, "the end of the leader is on the edge of the box of the shape as it is now: {tip0:?}");

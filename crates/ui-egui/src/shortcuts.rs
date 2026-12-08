@@ -6,6 +6,7 @@
 
 use diacraft_engine::command_specs;
 use egui::os::OperatingSystem;
+use egui::text_selection::LabelSelectionState;
 use egui::{Event, InputState, Key, KeyboardShortcut, Modifiers};
 use serde_json::{Value, json};
 
@@ -76,6 +77,10 @@ pub const MAC_ALSO: &[(&str, &str)] = &[("shape.delete", "Backspace"), ("view.zo
 /// - Align Text Bottom, **Option+Command+B** (Shift+Command+V pastes as; Option and Control with V are taken too).
 /// - The Format Painter, **Option+Command+C** (Shift+Command+P is Page Setup): the Mac's own key to copy the style of the selection.
 /// - Group, **Option+Command+G** (Shift+Command+G finds the previous match): the key a sibling craft app gives its Group.
+/// - Paste Special, **Shift+Command+V** (a proposal, DiaCraft's own; Control+Command+V, Office for Mac's Paste Special key, is reserved
+///   on the Mac, and Option+Command+V applies a style to the selection): the Mac's own key to "paste as", which is what Paste Special does, so
+///   lets it have the key; free since Align Text Bottom took Option+Command+B. It never fires on Command+V, nor Command+V's Paste on it: a press must be
+///   a shortcut's exactly ([`press_matches`]), and a raw Paste key is Command+V with no Shift (`system_clipboard/window.rs`).
 ///
 /// Every other key stays: a Mac reserves none of them. Command+Shift+W, Command+H, Command+J, Command+Shift+4, F11, Command+Shift+C, Command+Shift+A,
 /// Command+Shift+V, Command+Shift+P and Command+Shift+G are then left to the system there.
@@ -92,6 +97,7 @@ pub const MAC_KEYS: &[(&str, &str, &str)] = &[
     ("format.text", "Cmd+Shift+V", "Cmd+Alt+B"),
     ("format.painter", "Cmd+Shift+P", "Cmd+Alt+C"),
     ("shape.group", "Cmd+Shift+G", "Cmd+Alt+G"),
+    ("window.pasteSpecial", "Cmd+Alt+V", "Cmd+Shift+V"),
 ];
 
 /// Keys of the browser version only: the command and its key, written as the registry writes it. **Ctrl+W (Cmd+W on a Mac) closes the window**, as it does in a browser's tab and in an
@@ -311,7 +317,9 @@ pub const WINDOW_KEYS: &[WindowKey] = &[
     key("Cmd+J", "arrange.flip", r#"{"axis":"vertical"}"#, "inventory-shapes: Rotate 90 and flip", false),
     key("F3", "window.pane", r#"{"pane":"format_shape","shown":true}"#, "inventory-styling: Format Shape pane with live preview", false),
     key("F11", "window.textDialog", r#"{"tab":"Font"}"#, "inventory-shapes: Font and size", true),
+    key("Shift+F11", "window.insertPage", "{}", "c-keyboard-shortcuts E10: Shift+F11 inserts a page at the end", false),
     key("Alt+F9", "window.snapGlue", r#"{"tab":"General"}"#, "inventory-document: Snap on or off (Alt+F9 opens the dialog)", false),
+    key("Shift+F5", "window.pageSetup", r#"{"tab":"Page Size"}"#, "c-keyboard-shortcuts: Page Setup dialog, Shift+F5", false),
     key("Cmd+Shift+F", "arrange.order", r#"{"to":"front"}"#, "inventory-shapes: Bring to front and send to back", false),
     key("Cmd+Shift+B", "arrange.order", r#"{"to":"back"}"#, "inventory-shapes: Bring to front and send to back", false),
     // Double and halve the connection points of the edge under the pointer, else of every edge of the shapes selected: **ours**, a DiaCraft extra beyond the reference app (owner,
@@ -465,6 +473,16 @@ pub(crate) fn consume_exact(i: &mut InputState, modifiers: Modifiers, key: Key) 
 }
 
 impl DiacraftApp {
+    /// Whether a clipboard key is the drawing's: no question on the screen, no File view, and no text box, field or ShapeSheet with the keys.
+    pub(crate) fn drawing_takes_the_clipboard(&self, ctx: &egui::Context) -> bool {
+        !self.is_modal_open()
+            && self.ui.backstage.is_none()
+            && !self.ui.edit.editing_text()
+            && !self.sheet_keys_held()
+            && !self.shape_filter_keys_held()
+            && !ctx.text_edit_focused()
+    }
+
     /// Runs the command of each shortcut pressed in this frame.
     ///
     /// **Which keys are free** (L6 of the M3 review). With a question on the screen or a file being read, none: the keys are the card's.
@@ -489,9 +507,12 @@ impl DiacraftApp {
         for binding in shortcuts_for(ctx.os(), self.in_browser()) {
             let id = binding.id;
             // Close joins the commands on files (the browser version's Ctrl+W): it works in the File view and in a text box, where the label being typed is sent first.
-            let files = id.starts_with("file.") || id == "app.closeWindow";
+            // The Open page's key (Ctrl+O) is one of them: it works in the File view and in a text box.
+            let files = id.starts_with("file.") || id == "app.closeWindow" || id == "window.openView";
             let sheet_allows = !sheet || crate::sheet::shortcut_allowed(id);
-            let allowed = files || (!backstage && !other_box && sheet_allows && (!editing || binding.in_text_box));
+            // F5 in a shape's text ends the edit, keeping what was typed, then starts Presentation Mode: the command sends the text first (`ends_text_edit`).
+            let presents = id == "window.presentation";
+            let allowed = files || (!backstage && !other_box && sheet_allows && (!editing || binding.in_text_box || presents));
             // The keys that double and halve connection points take their press when they stand aside as well (`edit/conn_edges.rs`): egui lets an extra Alt or Shift match a shortcut, so a press
             // left over would go to Ctrl+Shift+K (Small Caps) or Ctrl+K (Link) instead. They also stand aside while a menu is open. A press that typed a character (AltGr+K is ł on some layouts) never gets here: `let_typed_text_win` takes it out of the frame first.
             let ours = id == "window.connectionPointsDo";
@@ -515,18 +536,25 @@ impl DiacraftApp {
     /// Whether the key `id` runs with `params` (the text of a JSON object) can run now, and if not why. **The same command with another action can differ** (doubling and halving connection points),
     /// so a key asks with its parameters; every other key asks the command alone.
     fn shortcut_enabled(&self, id: &str, params: &str) -> std::result::Result<(), String> {
+        // In the browser version Ctrl+O is the page's chooser, which says itself why it cannot open now.
+        if id == "window.openView" && self.browser_files() {
+            return Ok(());
+        }
         if id == "window.connectionPointsDo" { self.connection_verdict_for(params) } else { self.command_enabled(id) }
     }
 
     /// Ctrl+C, Ctrl+X and Ctrl+V from a desktop. **egui-winit turns them into `Event::Copy`, `Event::Cut` and `Event::Paste` and sends no key**, so the
     /// table of keys never sees them: this takes the events (when no text field has the keyboard, which would want them for its text) and runs the
     /// commands. The text a paste event carries is the system clipboard's, and is not used: a paste is the session's clipboard (`clipboard.rs`).
+    /// With nothing selected, a Copy while text of a label is selected is the label's: egui copies it, and no page is copied over it.
     fn run_clipboard_events(&mut self, ctx: &egui::Context) {
+        let label_text =
+            self.ui.edit.selection().is_empty() && ctx.plugin_opt::<LabelSelectionState>().is_some_and(|plugin| plugin.lock().has_selection());
         let (mut copy, mut cut, mut paste) = (false, false, false);
         ctx.input_mut(|i| {
             i.events.retain(|e| {
                 match e {
-                    Event::Copy => copy = true,
+                    Event::Copy if !label_text => copy = true,
                     Event::Cut => cut = true,
                     Event::Paste(_) => paste = true,
                     _ => return true,
@@ -534,6 +562,8 @@ impl DiacraftApp {
                 false
             });
         });
+        // A paste the page raised itself: its host took the browser's event, which egui then never sees, so the two are never one paste twice.
+        paste |= std::mem::take(&mut self.board.page_paste);
         for (asked, id) in [(copy, "clipboard.copy"), (cut, "clipboard.cut"), (paste, "clipboard.paste")] {
             if asked && self.command_enabled(id).is_ok() {
                 self.run_shortcut_command(ctx, id, "");
@@ -547,6 +577,8 @@ impl DiacraftApp {
     fn run_shortcut_command(&mut self, ctx: &egui::Context, id: &str, params: &str) {
         match id {
             "file.open" => self.pick_and_open(ctx),
+            // Ctrl+O: the Open page on the desktop, the chooser in the browser version, which has no Open page.
+            "window.openView" if self.browser_files() => self.pick_and_open(ctx),
             "file.new" => self.ask_then(ctx, crate::save::Then::New),
             "file.save" => self.save(ctx),
             "file.save_as" => self.save_as(ctx),
@@ -753,7 +785,7 @@ mod tests {
         ("Cmd+M", "minimize the window", None),
         ("Cmd+Alt+M", "minimize the app's windows", None),
         ("Cmd+N", "a new document", Some(("file.new", ""))),
-        ("Cmd+O", "open a document", Some(("file.open", ""))),
+        ("Cmd+O", "open a document", Some(("window.openView", ""))),
         ("Cmd+P", "print", Some(("file.print", ""))),
         ("Cmd+Shift+P", "Page Setup", None),
         ("Cmd+Q", "quit (the app menu's Quit)", None),
@@ -766,7 +798,8 @@ mod tests {
         ("Cmd+Alt+T", "the toolbar", None),
         ("Cmd+U", "underline", Some(("format.toggle", r#"{"what":"underline"}"#))),
         ("Cmd+V", "paste", Some(("clipboard.paste", ""))),
-        ("Cmd+Shift+V", "paste as", None),
+        // Paste Special is "paste as".
+        ("Cmd+Shift+V", "paste as", Some(("window.pasteSpecial", ""))),
         ("Cmd+Alt+V", "apply a style to the selection", None),
         ("Cmd+Alt+Shift+V", "paste and match the style", None),
         ("Ctrl+Cmd+V", "apply formatting to the selection", None),
@@ -785,6 +818,32 @@ mod tests {
         ("Ctrl+Space", "the input source before", None),
         ("Ctrl+Alt+Space", "the next input source", None),
     ];
+
+    /// Paste Special is Ctrl+Alt+V off a Mac and Shift+Command+V on one, each the one binding on its key; neither runs on Ctrl+V or Command+V,
+    /// and Ctrl+V or Command+V never runs Paste Special or anything but Paste.
+    #[test]
+    fn paste_special_is_its_own_key_and_never_fires_on_paste() {
+        let none = Modifiers::NONE;
+        for os in SYSTEMS {
+            let all = shortcuts(os);
+            let mine: Vec<KeyboardShortcut> = all.iter().filter(|b| b.id == "window.pasteSpecial").map(|b| b.shortcut).collect();
+            let want = if os == OperatingSystem::Mac { "Cmd+Shift+V" } else { "Cmd+Alt+V" };
+            assert_eq!(mine, [parse(want).unwrap()], "{os:?}");
+            let on: Vec<&str> = all.iter().filter(|b| b.shortcut == mine[0]).map(|b| b.id).collect();
+            assert_eq!(on, ["window.pasteSpecial"], "{os:?}: no other binding has the key");
+            let paste = shortcut_of(os, "clipboard.paste", false).unwrap();
+            let (plain, special) = if os == OperatingSystem::Mac {
+                (Modifiers { mac_cmd: true, command: true, ..none }, Modifiers { mac_cmd: true, command: true, shift: true, ..none })
+            } else {
+                (Modifiers { ctrl: true, command: true, ..none }, Modifiers { ctrl: true, command: true, alt: true, ..none })
+            };
+            assert!(press_matches(os, &paste, Key::V, plain) && !press_matches(os, &paste, Key::V, special), "{os:?}: Paste on its key alone");
+            assert!(
+                press_matches(os, &mine[0], Key::V, special) && !press_matches(os, &mine[0], Key::V, plain),
+                "{os:?}: Paste Special on its key alone"
+            );
+        }
+    }
 
     /// No key of the Mac's table is one the Mac reserves, unless the key does there what the Mac does with it. Command+H (the app menu's
     /// Hide), Command+Shift+4 (a screenshot) and F11 (Show Desktop) were the window's, and six more by convention; each now has a Mac key of its own.
@@ -944,6 +1003,55 @@ mod tests {
         for (id, spec) in MAC_ALSO {
             assert!(diacraft_engine::find_command(id).is_some() || crate::commands::find_ui_command(id).is_some(), "{id}");
             assert!(parse(spec).is_some(), "{spec}");
+        }
+    }
+
+    /// Shift+F5 opens the Page Setup dialog's Page Size tab on every system, and the
+    /// press runs nothing else. No F5 binding fires on Shift+F5, and F5 alone runs Presentation Mode only.
+    #[test]
+    fn shift_f5_opens_the_page_setup_dialog_on_page_size() {
+        let setup = KeyboardShortcut::new(Modifiers::SHIFT, Key::F5);
+        for os in SYSTEMS {
+            let pressed: Vec<_> = shortcuts(os)
+                .into_iter()
+                .filter(|b| press_matches(os, &b.shortcut, Key::F5, Modifiers::SHIFT))
+                .map(|b| (b.id, b.params, b.in_text_box))
+                .collect();
+            assert_eq!(pressed, [("window.pageSetup", r#"{"tab":"Page Size"}"#, false)], "{os:?}: Shift+F5 runs Page Setup only");
+            assert!(shortcuts(os).iter().any(|b| b.shortcut == setup && b.id == "window.pageSetup"), "{os:?}");
+            let present = KeyboardShortcut::new(Modifiers::NONE, Key::F5);
+            assert!(
+                shortcuts(os)
+                    .iter()
+                    .all(|b| b.shortcut.logical_key != Key::F5 || b.shortcut == setup || (b.shortcut == present && b.id == "window.presentation")),
+                "{os:?}: only Shift+F5 and Presentation Mode's F5 are on F5"
+            );
+            let alone: Vec<_> =
+                shortcuts(os).into_iter().filter(|b| press_matches(os, &b.shortcut, Key::F5, Modifiers::NONE)).map(|b| b.id).collect();
+            assert_eq!(alone, ["window.presentation"], "{os:?}: F5 alone runs Presentation Mode only");
+        }
+    }
+
+    /// Shift+F11 adds a page at the end and shows it, on every system, and
+    /// no other key runs on that press; F11 alone is still the Text dialog where the system gives it that key.
+    #[test]
+    fn shift_f11_adds_a_page_at_the_end_on_every_system() {
+        let insert = KeyboardShortcut::new(Modifiers::SHIFT, Key::F11);
+        for os in SYSTEMS {
+            let keys_of = |id: &str| shortcuts(os).into_iter().filter(|b| b.id == id).map(|b| b.shortcut).collect::<Vec<_>>();
+            assert_eq!(keys_of("window.insertPage"), [insert], "{os:?}: the new command is on Shift+F11");
+            let pressed: Vec<_> = shortcuts(os)
+                .into_iter()
+                .filter(|b| press_matches(os, &b.shortcut, Key::F11, Modifiers::SHIFT))
+                .map(|b| (b.id, b.params, b.in_text_box))
+                .collect();
+            assert_eq!(pressed, [("window.insertPage", "{}", false)], "{os:?}: Shift+F11 runs the new command only");
+            if os != OperatingSystem::Mac {
+                assert!(
+                    shortcuts(os).iter().any(|b| b.id == "window.textDialog" && press_matches(os, &b.shortcut, Key::F11, Modifiers::NONE)),
+                    "{os:?}: F11 alone still opens the Text dialog"
+                );
+            }
         }
     }
 

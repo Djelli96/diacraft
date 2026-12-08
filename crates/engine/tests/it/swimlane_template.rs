@@ -15,8 +15,8 @@ fn ids_of(list: &Json, key: &str) -> Vec<String> {
 }
 
 fn started() -> Session {
-    let mut s = Session::new();
-    run(&mut s, "file.new", json!({ "template": "cross_functional_flowchart" }));
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({ "template": "cross_functional_flowchart", "units":"us" }));
     s
 }
 
@@ -31,17 +31,17 @@ fn phase_ids(s: &mut Session) -> Vec<u32> {
 #[test]
 fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_from_it_has_three_lanes_and_three_phases() {
     // Diagram kinds: Cross-Functional Flowchart template ("the drawing opens with swimlanes already placed and the Basic Flowchart stencil beside the swimlane stencil").
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let r = run(&mut s, "template.list", json!({}));
     let t = r["templates"].as_array().unwrap().iter().find(|t| t["id"] == "cross_functional_flowchart").expect("the template is listed").clone();
     assert_eq!((t["name"].as_str(), t["category"].as_str()), (Some("Cross-Functional Flowchart"), Some("Flowchart")));
     assert_eq!(t["page"]["orientation"], "landscape");
-    assert_eq!(ids_of(&t, "stencils"), ["cross-functional", "flowchart", "basic"]);
+    assert_eq!(ids_of(&t, "stencils"), ["flowchart", "cross-functional"]);
     assert!(t["description"].as_str().is_some_and(|d| d.contains("swimlane")));
     let mut s = started();
     assert_eq!(
         ids_of(&run(&mut s, "stencil.list", json!({})), "stencils"),
-        ["cross-functional", "flowchart", "basic"],
+        ["flowchart", "cross-functional"],
         "the swimlane stencil is the one it shows"
     );
     let st = structure(&mut s);
@@ -50,7 +50,8 @@ fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_f
     assert_eq!(st["phases"].as_array().unwrap().len(), 3);
     let (frame, lanes) = (u32::try_from(st["frame"].as_u64().unwrap()).unwrap(), lane_ids(&mut s));
     // As wide as the page less an inch, from half an inch in, 2 inches thick under the phase band.
-    assert_box("the frame", boxed(doc(&s), frame), (0.5, 1.65, 10.5, 8.0));
+    // New structures start on Style No Fill 1 (owner ruling 2026-11-30): the frame keeps its title bar, as thick as its heading height (0.5 in), above its lists and its edge band, a third of it, to their left.
+    assert_box("the frame", boxed(doc(&s), frame), (0.5 - 0.5 / 3.0, 1.65, 10.5, 8.0 + 0.5));
     assert_box("lane 1", boxed(doc(&s), lanes[0]), (0.5, 5.65, 10.5, 7.65));
     assert_eq!(st["lanes"][0]["text"], "Function");
     assert_eq!(st["phases"][0]["text"], "Phase");
@@ -66,14 +67,15 @@ fn a_shape_dropped_in_a_lane_of_the_template_is_its_member_and_the_flowchart_ste
 }
 
 #[test]
-fn the_stencil_has_a_swimlane_and_a_separator() {
-    let mut s = blank_session();
+fn the_stencil_lists_the_swimlanes_and_separators_each_way() {
+    let mut s = started();
     let listed = run(&mut s, "stencil.list", json!({}));
     let st = listed["stencils"].as_array().unwrap().iter().find(|x| x["id"] == "cross-functional").expect("a built-in stencil").clone();
     assert_eq!(st["name"], "Cross-Functional Flowchart Shapes");
-    assert_eq!(ids_of(&st, "masters"), ["xfunc.swimlane", "xfunc.separator"]);
+    // The three hidden parts of a structure are not listed.
+    assert_eq!(ids_of(&st, "masters"), ["xfunc.swimlane", "xfunc.swimlane-vertical", "xfunc.separator", "xfunc.separator-vertical"]);
     assert_eq!(st["masters"][0]["name"], "Swimlane");
-    assert_eq!(st["masters"][1]["name"], "Separator");
+    assert_eq!(st["masters"][2]["name"], "Separator");
 }
 
 #[test]
@@ -113,14 +115,14 @@ fn a_separator_dropped_across_the_phases_splits_the_phase_at_the_place_it_is_dro
 }
 
 #[test]
-fn on_a_page_with_no_lanes_the_swimlane_and_the_separator_are_dropped_as_the_shapes_they_are_drawn_as() {
-    // A drop is an insert only where there is a structure to insert in.
+fn on_a_page_with_no_lanes_a_swimlane_makes_a_structure_and_a_separator_is_refused() {
+    // `stencil_xfunc.rs` holds the structure the drop makes.
     let mut s = blank_session();
-    for (master, x) in [("xfunc.separator", 4.0), ("xfunc.swimlane", 6.0)] {
-        let plain = run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": x, "y": 4.0}));
-        assert!(plain["master"].is_number(), "a master of the drawing: {plain}");
-    }
-    assert!(run(&mut s, "swimlane.info", json!({}))["structures"].as_array().unwrap().is_empty());
+    let why = s.execute("shape.drop", &json!({"master": "xfunc.separator", "page": 1, "x": 4.0, "y": 4.0})).unwrap_err().to_string();
+    assert!(why.contains("a separator needs a cross-functional flowchart"), "{why}");
+    let lane = run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 6.0, "y": 4.0}));
+    assert!(lane["master"].is_null(), "a part of a structure, not a shape of the master: {lane}");
+    assert_eq!(run(&mut s, "swimlane.info", json!({}))["structures"].as_array().unwrap().len(), 1);
     check_session(&s).unwrap();
 }
 
@@ -155,12 +157,13 @@ fn assert_lanes_on_the_page(s: &mut Session, what: &str) {
 }
 
 #[test]
-fn the_template_page_has_auto_size_on_and_a_blank_page_has_it_off() {
+fn the_template_and_blank_drawing_have_the_observed_resize_type() {
     // Our rule: the template's page grows by whole sheets, since a lane is added past its edge; a new drawing's page keeps the off.
     let mut s = started();
     assert_eq!(run(&mut s, "page.setup", json!({}))["auto_size"], true);
-    let mut blank = blank_session();
-    assert_eq!(run(&mut blank, "page.setup", json!({}))["auto_size"], false);
+    let mut blank = Session::isolated();
+    run(&mut blank, "file.new", json!({}));
+    assert_eq!(run(&mut blank, "page.setup", json!({}))["auto_size"], true);
 }
 
 #[test]

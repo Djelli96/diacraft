@@ -350,7 +350,7 @@ fn the_gradients_cells_come_back_from_a_diacraft_file_and_a_vsdx_file_as_they_we
         for target in ["matrix.diacraft", "matrix.vsdx"] {
             let path = dir.path(&format!("{name}-{target}"));
             run(&mut s, "file.save_as", json!({ "path": path }));
-            let mut back = Session::new();
+            let mut back = Session::isolated();
             run(&mut back, "file.open", json!({ "path": path }));
             assert_eq!(all_cells(&back), want, "{name} saved as {target}: the cells");
             assert_eq!(looks(&mut back), want_looks, "{name} saved as {target}: the gradients the engine reads");

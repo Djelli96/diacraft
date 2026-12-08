@@ -1,4 +1,4 @@
-//! The command line: `diacraft [--control <port>] [--reset-graphics] [--version] [--help] [FILE]`.
+//! The command line: `diacraft [--control <port> [--automation-open-links]] [--reset-graphics] [--version] [--help] [FILE]`.
 //!
 //! `FILE` is a drawing to open when the window appears. One file, and `--` before it if its name begins with a dash (`--help` and `--version` included: after `--` they are names of files). The window
 //! opens it on a thread and says plainly if it cannot; the arguments only keep it.
@@ -14,6 +14,9 @@
 //! those folders (gaps A2 and A5, `diacraft_engine::file_access`). They are the control channel's, so a flag without `--control` is an error; the variables are
 //! left unused by a start with no channel, so that a person who sets them for every start is not stopped by the ones that have none.
 //!
+//! `--automation-open-links` (owner ruling Q73 (a)) lets `window.followLink`, on the control channel, open a web, FTP or mail address. It is off unless the start gives it, is read
+//! once, and takes no value; without `--control` it is an error, like the folder flags. No variable, settings file, command or window control gives the leave.
+//!
 //! `--reset-graphics` starts DiaCraft after forgetting the graphics adapters that earlier starts left out because a start ended while testing them
 //! (`marker`): every adapter is tested again. It is an option of the start, not a command: the window opens as usual.
 
@@ -24,6 +27,9 @@ use diacraft_engine::shown;
 
 /// The most characters of an argument an error echoes.
 const MOST_SHOWN: usize = 64;
+
+/// The flag that lets `window.followLink` open an address.
+pub const OPEN_LINKS_FLAG: &str = "--automation-open-links";
 
 /// The port the documentation and the examples use. Sibling craft apps default to 7979.
 pub const DEFAULT_CONTROL_PORT: u16 = 7997;
@@ -50,6 +56,8 @@ pub struct Options {
     pub roots: RootRequest,
     /// `--reset-graphics`: forget the adapters earlier starts left out before this start tests any.
     pub reset_graphics: bool,
+    /// `--automation-open-links`: `window.followLink` may open an address.
+    pub open_links: bool,
 }
 
 /// The environment variables the command line reads (`DIACRAFT_CONTROL_PORT`, `DIACRAFT_AUTOMATION_READ_ROOT`, `DIACRAFT_AUTOMATION_WRITE_ROOT`); `None`: not set.
@@ -91,6 +99,11 @@ Options:
                      screenshot). A kind with no folder grants no access of its kind: give both, or
                      give / (and a drive's root on Windows) to keep no limit. With neither flag the
                      channel may reach any path you can.
+  --automation-open-links
+                     Let window.followLink, on the control channel, open a web or mail address of a
+                     link of the drawing (and FTP). Needs --control. Without it the command answers
+                     the address and opens nothing. A click that a program sends never opens an
+                     address, with or without it. No command and no settings file turns it on.
   --reset-graphics   Start after forgetting the graphics adapters that earlier starts left out. When a
                      start ends (a driver crashes or blocks) while DiaCraft tests an adapter, the next
                      start leaves that adapter out, and says so in the log; this tests it again
@@ -108,9 +121,11 @@ Environment:
                           what it changes in memory until it ends
   DIACRAFT_CONFIG_DIR     The folder of the settings and of the log, in place of the platform's
                           (~/.config/diacraft on Linux, ~/Library/Application Support/diacraft
-                          on macOS, %APPDATA%\\diacraft on Windows). Set but empty, it does what
-                          DIACRAFT_NO_PREFS does. A settings file that is broken, too big, from a newer
-                          build or not writable is said once in the status bar, and the app goes on
+                          on macOS, %APPDATA%\\diacraft on Windows); with it unset, a file named
+                          portable next to the program keeps them in config beside it instead. Set but
+                          empty, it does what DIACRAFT_NO_PREFS does. A settings file that is broken, too
+                          big, from a newer build or not writable is said once in the status bar, and the
+                          app goes on
   DIACRAFT_NO_SPLASH      Set it to start without the splash popup (the octopus, the version, the
                           git release and the licence); About DiaCraft in the File view shows it
   DIACRAFT_NO_ERROR_BOX   Set it (to anything) to never open the message box that says DiaCraft could
@@ -154,6 +169,7 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
     let mut only_files = false;
     let mut roots = RootRequest::default();
     let mut reset_graphics = false;
+    let mut open_links = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         // A name that does not begin with a dash is the file; so is anything after `--`.
@@ -169,6 +185,10 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
         }
         if arg == "--reset-graphics" {
             reset_graphics = true;
+            continue;
+        }
+        if arg == OPEN_LINKS_FLAG {
+            open_links = true;
             continue;
         }
         if roots.flag(arg, &mut rest)? {
@@ -201,8 +221,13 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
             "{READ_FLAG} and {WRITE_FLAG} keep the control channel to folders, and there is no control channel: give --control <port> (or set DIACRAFT_CONTROL_PORT)"
         ));
     }
+    if control_port.is_none() && open_links {
+        return Err(format!(
+            "{OPEN_LINKS_FLAG} lets a program on the control channel open web and mail addresses, and there is no control channel: give --control <port> (or set DIACRAFT_CONTROL_PORT)"
+        ));
+    }
     let roots = roots.with_environment(env.read_roots.as_deref(), env.write_roots.as_deref());
-    Ok(Action::Run(Options { control_port, path, roots, reset_graphics }))
+    Ok(Action::Run(Options { control_port, path, roots, reset_graphics, open_links }))
 }
 
 /// Whether the window shows its splash popup when it starts: not when `DIACRAFT_NO_SPLASH` is set, whatever it holds (as `DIACRAFT_NO_PREFS` is). The

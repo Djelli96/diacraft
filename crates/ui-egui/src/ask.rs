@@ -3,13 +3,16 @@
 //! * **Unsaved changes** (`save.rs`): New, Open and the window's close would throw them away.
 //! * **A file that is there** ([`Replacing`]): the Save dialog or the Export dialog gave a name with no file type, the window added one
 //!   (`.vsdx`, `.png`), and the file with that name is already in the folder. The dialog asked about the name it was given and could not know
-//!   (M2 of the M3 review).
+//!   (M2 of the M3 review). The same where the Save dialog gave a name that ends in `.svg` or `.png` alone and the window made it the diagram
+//!   inside that picture ([`Replacing::Picture`]).
+//! * **The name of the diagram the drawing came from** ([`Replacing::Opened`]): the window's own name card (the browser's, which has no file system to look in) was
+//!   given the name of the diagram that was opened. A download may keep both files or replace one, and the window cannot tell which, so it asks and claims neither.
 //! * **A file changed on the disk** ([`SaveAgain`]): the engine's `file.save` ended with `EngineError::ChangedOnDisk`, because something else
 //!   wrote the drawing's file since the drawing was opened or last saved (M3 of the M3 review). The person overwrites it (the command is run
 //!   again with `force`), saves the drawing as another file, or cancels.
 //! * **A macro project the type chosen cannot hold** ([`SaveWithout`]): the engine's `file.save_as` ended with `EngineError::MacrosNotAllowed`, because
 //!   the drawing holds one and the new type (`.vsdx`, `.vssx` or `.vstx`) has none. The card is "Leave the macros out?"
-//!   with **Save without macros**, which runs the same `file.save_as` again with `drop_macros`; **Save as .vsdm** (`.vssm` for a stencil, `.vstm` for a template; the
+//!   with **Save without macros**, which runs the same `file.save_as` again with `drop_macros`; **Save as .vsdm** (`.vssm` for a stencil, `.vstm` for a template, and for a draw.io diagram, which holds none, `.vsdm`; the
 //!   macro-enabled type of the one chosen, [`crate::save_kinds::macro_twin`]), which runs `file.save_as` onto that name with no option, so the project is kept, after asking about a file
 //!   that is there ([`Replacing::Macros`]); and Cancel, which leaves the drawing and its file as they were and
 //!   **ends what waited on the save** (a New, an Open or the close: it does not happen, and the person asks for it again). Its words are the engine's
@@ -38,12 +41,16 @@ use crate::theme::{self, Tokens, size};
 pub(crate) enum Replacing {
     /// Save As, with the full name (the type added).
     Save(String),
+    /// Save As, with the name of the diagram picture (`.drawio.svg`, `.drawio.png`) the window made of a name that ended in `.svg` or `.png` alone.
+    Picture(String),
     /// Export, with the full name.
     Export(PathBuf),
     /// Print to a PDF (`print.rs`), with the full name.
     Print(PathBuf),
     /// Save As, with the macro-enabled name the person chose to keep the macro project under: the window changed the type, and the file with that name is there.
     Macros(String),
+    /// A save or an export the name card named after the diagram the drawing was opened from: `path` is the name in the engine's memory.
+    Opened { path: PathBuf, export: bool },
 }
 
 /// What to run again, with `force`, if the person says to overwrite the file that changed on the disk.
@@ -96,7 +103,12 @@ impl DiacraftApp {
             || self.saving.changed.is_some()
             || self.saving.macros.is_some()
             || self.name_card_open()
+            || self.bin_question_open()
+            || self.bin_warning_open()
+            || self.bin_copy_question_open()
+            || self.clear_question_open()
             || self.opening_now().is_some()
+            || self.ui.new_page.wizard.is_some()
             || self.ui.page_setup.dialog.is_some()
             || self.ui.page_setup.reorder.is_some()
             || self.ui.text_dialog.is_some()
@@ -106,6 +118,8 @@ impl DiacraftApp {
             || self.ui.shape_data.define.is_some()
             || self.ui.shape_data.ask.is_some()
             || self.ui.zoom_dialog.is_some()
+            || self.ui.reports_dialog.is_some()
+            || self.ui.ruler_grid.is_some()
             || self.ui.offset_dialog.is_some()
             || self.ui.fit_dialog.is_some()
             || self.ui.colors_dialog.is_some()
@@ -113,11 +127,19 @@ impl DiacraftApp {
             || self.ui.relayout.spacing.is_some()
             || self.ui.options_dialog.is_some()
             || self.ui.select_by_type.is_some()
+            || self.ui.protection.is_some()
+            || self.ui.callout_fields.is_some()
+            || self.ui.schedule_dialog.is_some()
+            || self.ui.repeat_plants.is_some()
+            || self.ui.org_arrange.is_some()
             || self.ui.insert.links.is_some()
             || self.ui.insert.field.is_some()
             || self.ui.insert.symbol.is_some()
             || self.sheet_card_open()
             || self.ui.licenses.is_some()
+            || self.presentation_page_dialog_open()
+            || self.paste_offer_open()
+            || self.paste_special_open()
     }
 
     /// Whether the question about replacing a file that is there (a name the window gave a file type to) is on the screen.
@@ -217,18 +239,30 @@ impl DiacraftApp {
     fn replace_prompt(&mut self, ctx: &Context, t: Tokens) {
         let Some(replacing) = self.saving.replacing.clone() else { return };
         let (path, kind) = match &replacing {
-            Replacing::Save(text) | Replacing::Macros(text) => {
+            Replacing::Save(text) | Replacing::Picture(text) | Replacing::Macros(text) => {
                 let path = Path::new(text);
-                (path, path.extension().and_then(|e| e.to_str()).unwrap_or(crate::save::DEFAULT_EXTENSION))
+                (path, crate::save_kinds::extension_of(text).unwrap_or(crate::save::DEFAULT_EXTENSION))
             }
             Replacing::Export(path) => (path.as_path(), crate::export::DEFAULT_EXTENSION),
             Replacing::Print(path) => (path.as_path(), "pdf"),
+            Replacing::Opened { path, .. } => (path.as_path(), crate::save_kinds::DRAWIO_EXTENSION),
         };
         let name = path.file_name().map_or_else(|| "That file".to_owned(), |n| diacraft_engine::shown(&n.to_string_lossy(), 64));
-        let heading = format!("{name} already exists. Do you want to replace it?");
-        let detail = if matches!(replacing, Replacing::Macros(_)) {
+        let opened = matches!(replacing, Replacing::Opened { .. });
+        let heading = if opened { format!("Use the name {name} again?") } else { format!("{name} already exists. Do you want to replace it?") };
+        let detail = if opened {
+            format!(
+                "This drawing was opened from {name}. Your browser may keep both files under that name or replace the one you opened, and DiaCraft cannot tell which."
+            )
+        } else if matches!(replacing, Replacing::Macros(_)) {
             format!(
                 "You chose to keep the macros, so the drawing is saved as .{kind}, a type that holds them, and a file with that name is already in the folder. \
+                 Replacing it cannot be undone."
+            )
+        } else if matches!(replacing, Replacing::Picture(_)) {
+            let ended = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+            format!(
+                "The name you chose ended in .{ended}, which Save As writes as .{kind}, and a file with that name is already in the folder. \
                  Replacing it cannot be undone."
             )
         } else {
@@ -237,20 +271,24 @@ impl DiacraftApp {
                  Replacing it cannot be undone."
             )
         };
+        let yes = if opened { "Use this name" } else { "Replace" };
         let card = Card {
             id: "card_replace",
             heading: &heading,
             detail: &detail,
-            buttons: &[("Replace", "replace.replace", true), ("Cancel", "replace.cancel", true)],
+            buttons: &[(yes, "replace.replace", true), ("Cancel", "replace.cancel", true)],
             cancel: 1,
         };
         match self.show_card(ctx, t, &card) {
             Some(0) => {
                 self.saving.replacing = None;
                 match replacing {
-                    Replacing::Save(text) | Replacing::Macros(text) => self.save_text_to(ctx, &text, false),
+                    Replacing::Save(text) | Replacing::Picture(text) | Replacing::Macros(text) => self.save_text_to(ctx, &text, false),
                     Replacing::Export(path) => self.export_text_to(ctx, &path.to_string_lossy()),
                     Replacing::Print(path) => self.print_pdf_text(ctx, &path.to_string_lossy()),
+                    // The card's name went through no check of the window's own yet.
+                    Replacing::Opened { path, export: true } => self.export_to(ctx, path),
+                    Replacing::Opened { path, export: false } => self.save_to(ctx, path),
                 }
             }
             Some(_) => {

@@ -47,6 +47,8 @@ struct Header {
     masks: [u32; 3],
     pal_off: usize,
     pal_n: usize,
+    /// A 32-bit pixel's alpha mask; 0 for none.
+    alpha: u32,
 }
 
 impl Header {
@@ -81,8 +83,90 @@ impl Header {
             // Deeper formats may carry a colour table the pixels do not use.
             (false, _) => 0,
         };
-        Ok(Header { w, h: height, top_down: h < 0, bpp, masks, pal_off, pal_n })
+        Ok(Header { w, h: height, top_down: h < 0, bpp, masks, pal_off, pal_n, alpha: 0 })
     }
+}
+
+/// A packed device-independent bitmap decoded to straight RGBA, rows from the top.
+pub struct PackedBitmap {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Decodes a packed bitmap, a header of 40 bytes or a later version with the masks and colour table it says and then the rows, as the Windows clipboard holds
+/// one (`CF_DIB`, `CF_DIBV5`). A version 5 header's colour profile may stand between the two, and the rows then follow it. A 32-bit pixel's alpha is
+/// the header's alpha mask's, in a header of 56 bytes or more; with none every pixel is opaque. The
+/// bounds are this crate's: [`limits::MAX_BITMAP_SIDE`](crate::limits::MAX_BITMAP_SIDE) a side and [`limits::MAX_BITMAP_PIXELS`](crate::limits::MAX_BITMAP_PIXELS)
+/// in all, checked before anything is allocated. → why not, in words that follow "the bitmap ".
+pub fn packed_dib(dib: &[u8]) -> Result<PackedBitmap, &'static str> {
+    const BROKEN: &str = "is broken, or of a kind that is not read (a header under 40 bytes, or run-length, JPEG or PNG data)";
+    const HUGE: &str = "is larger than the 40 megapixels a bitmap may have";
+    let b = Bytes(dib);
+    let size = b.count(0).ok_or(BROKEN)?;
+    let compression = b.u32(16).ok_or(BROKEN)?;
+    let info_len = packed_info_len(dib).filter(|n| *n <= dib.len()).ok_or(BROKEN)?;
+    let mut start = rows_start(dib, info_len);
+    let alpha = if size >= 56 { b.u32(52).ok_or(BROKEN)? } else { 0 };
+    // Some programs repeat the three masks of a later header after it, before the rows: taken when the bytes there are those masks and the rows still fit
+    // before whatever follows them.
+    if compression == BI_BITFIELDS && size > 40 {
+        let repeated = b.slice(40, 12).zip(b.slice(start, 12)).is_some_and(|(masks, after)| masks == after);
+        let rows = row_bytes(dib).ok_or(BROKEN)?;
+        let most = rows_end(dib, start.saturating_add(rows));
+        if repeated && start.checked_add(12).and_then(|s| s.checked_add(rows)).is_some_and(|end| end <= most) {
+            start += 12;
+        }
+    }
+    let info = dib.get(..start).ok_or(BROKEN)?;
+    let bits = dib.get(start..).ok_or(BROKEN)?;
+    let mut budget = Budget::new();
+    let decoded = masked(info, bits, false, alpha, &mut budget).map_err(|why| match why {
+        Refusal::TooBig => HUGE,
+        Refusal::Undecodable => BROKEN,
+    })?;
+    Ok(PackedBitmap { width: decoded.width, height: decoded.height, rgba: decoded.rgba })
+}
+
+/// Where the rows of a packed bitmap must end at the latest: where a version 5 header's colour profile starts, when it says it has one after the
+/// rows (`CF_DIBV5` keeps it there, as a file does), else the end of the bytes. `rows_to` is where the rows end without a repeat of the masks, so
+/// that a profile before them (or a place the header gives that cannot hold one) bounds nothing.
+fn rows_end(dib: &[u8], rows_to: usize) -> usize {
+    profile(dib).map(|(at, _)| at).filter(|at| (rows_to..=dib.len()).contains(at)).unwrap_or(dib.len())
+}
+
+/// Where a version 5 header's colour profile starts and ends, counted from the start of the header (`bV5ProfileData`, `bV5ProfileSize`), when the
+/// header says it has one (`bV5CSType` linked or embedded) and the bytes hold all of it.
+fn profile(dib: &[u8]) -> Option<(usize, usize)> {
+    // `PROFILE_LINKED` and `PROFILE_EMBEDDED`, the two values of `bV5CSType` that give `bV5ProfileData` a meaning.
+    const PROFILE: [u32; 2] = [0x4C49_4E4B, 0x4D42_4544];
+    let b = Bytes(dib);
+    b.count(0).filter(|size| *size >= 124)?;
+    b.u32(56).filter(|kind| PROFILE.contains(kind))?;
+    let at = b.count(112)?;
+    let len = usize::try_from(b.u32(116)?).ok()?;
+    let end = at.checked_add(len)?;
+    (len > 0 && end <= dib.len()).then_some((at, end))
+}
+
+/// Where the rows of a packed bitmap start: after its info (`info` bytes: header, masks and colour table), or after its colour profile when the
+/// profile stands there. A packed bitmap keeps the profile after the rows, but one loaded into memory keeps it after the colour table, and the
+/// rows follow it. The profile is taken to stand before the rows when it starts at or after the info, where rows that followed the info would
+/// run into it, and leaves room for them after it.
+pub(crate) fn rows_start(dib: &[u8], info: usize) -> usize {
+    let after_profile = || {
+        let (at, end) = profile(dib)?;
+        let rows = row_bytes(dib)?;
+        (at >= info && at < info.checked_add(rows)? && end.checked_add(rows)? <= dib.len()).then_some(end)
+    };
+    after_profile().unwrap_or(info)
+}
+
+/// How many bytes the rows of a bitmap of this header take.
+fn row_bytes(dib: &[u8]) -> Option<usize> {
+    let hd = Header::read(Bytes(dib)).ok()?;
+    let stride = usize::try_from(hd.w).ok()?.checked_mul(hd.bpp as usize)?.checked_add(31)? / 32 * 4;
+    stride.checked_mul(usize::try_from(hd.h).ok()?)
 }
 
 /// How many bytes the info of a packed bitmap takes (its header, masks and colour table), so that the pixels follow: a WMF stores the bitmap
@@ -100,7 +184,8 @@ pub(crate) fn packed_info_len(dib: &[u8]) -> Option<usize> {
     let n = match (bpp <= 8, clr_used) {
         (true, 0) => 1usize << bpp.min(8),
         (true, n) => n.min(1usize << bpp.min(8)),
-        (false, n) => n.min(256),
+        // A true-colour bitmap's table is as long as the header says; the caller refuses one past the bytes it holds.
+        (false, n) => n,
     };
     size.checked_add(masks_len)?.checked_add(n.checked_mul(4)?)
 }
@@ -108,8 +193,13 @@ pub(crate) fn packed_info_len(dib: &[u8]) -> Option<usize> {
 /// Decodes a bitmap given as its info (header, masks, colour table) and its pixel bits. The 32-bit fourth byte is alpha only when
 /// `keep_alpha` is set; otherwise pixels are opaque (the rule for BMP files, and Windows documents the byte as unused).
 pub(crate) fn decode(info: &[u8], bits: &[u8], keep_alpha: bool, budget: &mut Budget) -> Result<Decoded, Refusal> {
+    masked(info, bits, keep_alpha, 0, budget)
+}
+
+/// [`decode`], a 32-bit pixel's alpha taken by `alpha` when it is a mask (not 0).
+fn masked(info: &[u8], bits: &[u8], keep_alpha: bool, alpha: u32, budget: &mut Budget) -> Result<Decoded, Refusal> {
     let info = Bytes(info);
-    let hd = Header::read(info)?;
+    let hd = Header { alpha, ..Header::read(info)? };
     let pixels = u64::from(hd.w) * u64::from(hd.h);
     // The pixels the bytes hold are checked before anything is allocated for the pixels the header claims.
     let stride = (usize::try_from(hd.w).map_err(|_| Refusal::TooBig)?)
@@ -157,7 +247,11 @@ fn pixel(line: &[u8], x: usize, hd: &Header, pal: &[u8], keep_alpha: bool) -> Op
         }
         _ => {
             let v = u32::from_le_bytes(line.get(x * 4..x * 4 + 4)?.try_into().ok()?);
-            let a = if keep_alpha { (v >> 24) as u8 } else { 255 };
+            let a = match hd.alpha {
+                0 if keep_alpha => (v >> 24) as u8,
+                0 => 255,
+                mask => field(v, mask),
+            };
             return Some([field(v, m_r), field(v, m_g), field(v, m_b), a]);
         }
     };

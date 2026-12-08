@@ -17,9 +17,9 @@ This file is made by `cargo xtask licenses` from Cargo.lock and the crates' own 
 1. What is in it
 --------------------------------------------------------------------------------
 
-  Web                    191 crates (diacraft-web 191), 8 licences, 91 texts
+  Web                    193 crates (diacraft-web 193), 8 licences, 93 texts
 
-The counts leave out DiaCraft's own 25 crates, which are under DiaCraft's licence. A crate that
+The counts leave out DiaCraft's own 28 crates, which are under DiaCraft's licence. A crate that
 offers a choice of licences (MIT OR Apache-2.0) is listed under the one DiaCraft uses it under:
 MIT where it is offered, then Apache-2.0. The web build also uses what the browser provides
 (WebAssembly, the canvas, WebGL and WebGPU), which is not part of the program.
@@ -200,7 +200,7 @@ epaint 0.37.0
     https://github.com/emilk/egui/tree/main/crates/epaint
     built into diacraft-web: Web
 epaint_default_fonts 0.37.0
-    licence (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0, used under MIT and OFL-1.1 and Ubuntu-font-1.0; text 36, 38, 85, 86
+    licence (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0, used under MIT and OFL-1.1 and Ubuntu-font-1.0; text 36, 38, 87, 88
     https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts
     built into diacraft-web: Web
 equivalent 1.0.3
@@ -224,7 +224,7 @@ fearless_simd 1.3.0
     https://github.com/linebender/fearless_simd
     built into diacraft-web: Web
 fixed_decimal 0.7.3
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 flate2 1.1.11
@@ -236,7 +236,7 @@ float-cmp 0.9.0
     https://github.com/mikedilger/float-cmp
     built into diacraft-web: Web
 foldhash 0.2.0
-    licence Zlib; text 90
+    licence Zlib; text 92
     https://github.com/orlp/foldhash
     built into diacraft-web: Web
 font-types 0.11.3
@@ -284,7 +284,7 @@ harfrust 0.12.0
     https://github.com/harfbuzz/harfrust
     built into diacraft-web: Web
 harfrust 0.16.2
-    licence MIT; text 50, 88
+    licence MIT; text 50, 90
     https://github.com/harfbuzz/harfrust
     built into diacraft-web: Web
 hashbrown 0.17.2
@@ -292,71 +292,71 @@ hashbrown 0.17.2
     https://github.com/rust-lang/hashbrown
     built into diacraft-web: Web
 icu_calendar 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_collections 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_datetime 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_decimal 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_locale_core 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_locale_fallback 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_locale_fallback_data 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_normalizer 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_normalizer_data 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_pattern 0.5.1
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_plurals 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_properties 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_properties_data 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_provider 2.3.1
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_provider_adapters 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_provider_blob 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 icu_time 2.3.0
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 image 0.25.10
@@ -416,7 +416,7 @@ linesweeper 0.5.0
     https://github.com/jneem/linesweeper
     built into diacraft-web: Web
 litemap 0.8.3
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 lock_api 0.4.14
@@ -483,7 +483,7 @@ percent-encoding 2.3.2
     licence MIT OR Apache-2.0, used under MIT; text 59
     https://github.com/servo/rust-url/
     built into diacraft-web: Web
-pin-project-lite 0.2.18
+pin-project-lite 0.2.19
     licence Apache-2.0 OR MIT, used under MIT; text 18
     https://github.com/taiki-e/pin-project-lite
     built into diacraft-web: Web
@@ -500,7 +500,7 @@ postcard 1.2.0
     https://github.com/jamesmunns/postcard
     built into diacraft-web: Web
 potential_utf 0.1.6
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 profiling 1.0.18
@@ -567,7 +567,7 @@ serde_core 1.0.229
     licence MIT OR Apache-2.0, used under MIT; text 18
     https://github.com/serde-rs/serde
     built into diacraft-web: Web
-serde_json 1.0.154
+serde_json 1.0.157
     licence MIT OR Apache-2.0, used under MIT; text 18
     https://github.com/serde-rs/json
     built into diacraft-web: Web
@@ -600,7 +600,7 @@ slab 0.4.12
     https://github.com/tokio-rs/slab
     built into diacraft-web: Web
 slotmap 1.1.1
-    licence Zlib; text 91
+    licence Zlib; text 93
     https://github.com/orlp/slotmap
     built into diacraft-web: Web
 smallvec 1.16.6
@@ -620,23 +620,31 @@ strict-num 0.1.1
     https://github.com/RazrFalcon/strict-num
     built into diacraft-web: Web
 subsetter 0.2.6
-    licence MIT OR Apache-2.0, used under MIT; text 31, 84
+    licence MIT OR Apache-2.0, used under MIT; text 31, 86
     https://github.com/typst/subsetter
     built into diacraft-web: Web
+svgtypes 0.16.2
+    licence Apache-2.0 OR MIT, used under MIT; text 74
+    https://github.com/linebender/svgtypes
+    built into diacraft-web: Web
 sys-locale 0.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 74
+    licence MIT OR Apache-2.0, used under MIT; text 75
     https://github.com/1Password/sys-locale
     built into diacraft-web: Web
 thiserror 2.0.21
     licence MIT OR Apache-2.0, used under MIT; text 18
     https://github.com/dtolnay/thiserror
     built into diacraft-web: Web
+tiff 0.11.3
+    licence MIT; text 76
+    https://github.com/image-rs/image-tiff
+    built into diacraft-web: Web
 tiny-skia-path 0.12.0
     licence BSD-3-Clause; text 7
     https://github.com/linebender/tiny-skia/tree/master/path
     built into diacraft-web: Web
 tinystr 0.8.5
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 toml 1.2.3+spec-1.1.0
@@ -660,11 +668,11 @@ toml_writer 1.2.0+spec-1.1.0
     https://github.com/toml-rs/toml
     built into diacraft-web: Web
 type-map 0.5.1
-    licence MIT/Apache-2.0, used under MIT; text 75
+    licence MIT/Apache-2.0, used under MIT; text 77
     https://github.com/kardeiz/type-map
     built into diacraft-web: Web
 unicode-bidi 0.3.18
-    licence MIT OR Apache-2.0, used under MIT; text 13, 76
+    licence MIT OR Apache-2.0, used under MIT; text 13, 78
     https://github.com/servo/unicode-bidi
     built into diacraft-web: Web
 unicode-general-category 1.1.0
@@ -672,7 +680,7 @@ unicode-general-category 1.1.0
     https://github.com/yeslogic/unicode-general-category
     built into diacraft-web: Web
 unicode-ident 1.0.27
-    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 18, 89
+    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 18, 91
     https://github.com/dtolnay/unicode-ident
     built into diacraft-web: Web
 unicode-linebreak 0.1.5
@@ -680,47 +688,47 @@ unicode-linebreak 0.1.5
     https://github.com/axelf4/unicode-linebreak
     built into diacraft-web: Web
 unicode-properties 0.1.5
-    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 9, 76, 88
+    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 9, 78, 90
     https://github.com/unicode-rs/unicode-properties
     built into diacraft-web: Web
 unicode-segmentation 1.13.3
-    licence MIT OR Apache-2.0, used under MIT; text 9, 76
+    licence MIT OR Apache-2.0, used under MIT; text 9, 78
     https://github.com/unicode-rs/unicode-segmentation
     built into diacraft-web: Web
 unicode-width 0.2.3
-    licence MIT OR Apache-2.0, used under MIT; text 9, 76
+    licence MIT OR Apache-2.0, used under MIT; text 9, 78
     https://github.com/unicode-rs/unicode-width
     built into diacraft-web: Web
 utf16_iter 1.1.0
-    licence Apache-2.0 OR MIT, used under MIT; text 14, 77
+    licence Apache-2.0 OR MIT, used under MIT; text 14, 79
     https://github.com/hsivonen/utf16_iter
     built into diacraft-web: Web
 utf8_iter 1.1.0
-    licence Apache-2.0 OR MIT, used under MIT; text 15, 77
+    licence Apache-2.0 OR MIT, used under MIT; text 15, 79
     https://github.com/hsivonen/utf8_iter
     built into diacraft-web: Web
 utf_types 1.0.0
-    licence Apache-2.0 OR MIT, used under MIT; text 16, 77
+    licence Apache-2.0 OR MIT, used under MIT; text 16, 79
     https://github.com/hsivonen/utf_types
     built into diacraft-web: Web
 uuid 1.29.3
-    licence Apache-2.0 OR MIT, used under MIT; text 78
+    licence Apache-2.0 OR MIT, used under MIT; text 80
     https://github.com/uuid-rs/uuid
     built into diacraft-web: Web
 vello_common 0.2.0
-    licence Apache-2.0 OR MIT, used under MIT; text 79
+    licence Apache-2.0 OR MIT, used under MIT; text 81
     https://github.com/linebender/vello
     built into diacraft-web: Web
 vello_common 0.4.0
-    licence Apache-2.0 OR MIT, used under MIT; text 79
+    licence Apache-2.0 OR MIT, used under MIT; text 81
     https://github.com/linebender/vello
     built into diacraft-web: Web
 vello_cpu 0.2.0
-    licence Apache-2.0 OR MIT, used under MIT; text 79
+    licence Apache-2.0 OR MIT, used under MIT; text 81
     https://github.com/linebender/vello
     built into diacraft-web: Web
 vello_cpu 0.4.0
-    licence Apache-2.0 OR MIT, used under MIT; text 79
+    licence Apache-2.0 OR MIT, used under MIT; text 81
     https://github.com/linebender/vello
     built into diacraft-web: Web
 wasm-bindgen 0.2.130
@@ -740,11 +748,11 @@ web-sys 0.3.107
     https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys
     built into diacraft-web: Web
 web-time 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 80
+    licence MIT OR Apache-2.0, used under MIT; text 82
     https://github.com/daxpedda/web-time
     built into diacraft-web: Web
 weezl 0.1.12
-    licence MIT OR Apache-2.0, used under MIT; text 81
+    licence MIT OR Apache-2.0, used under MIT; text 83
     https://github.com/image-rs/weezl
     built into diacraft-web: Web
 wgpu 30.0.2
@@ -780,11 +788,11 @@ write-fonts 0.48.1
     https://github.com/googlefonts/fontations
     built into diacraft-web: Web
 write16 1.0.0
-    licence Apache-2.0 OR MIT, used under MIT; text 16, 77
+    licence Apache-2.0 OR MIT, used under MIT; text 16, 79
     https://github.com/hsivonen/write16
     built into diacraft-web: Web
 writeable 0.6.4
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 xmp-writer 0.3.3
@@ -792,35 +800,35 @@ xmp-writer 0.3.3
     https://github.com/typst/xmp-writer
     built into diacraft-web: Web
 yoke 0.8.4
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 zerocopy 0.8.66
-    licence BSD-2-Clause OR Apache-2.0 OR MIT, used under MIT; text 82
+    licence BSD-2-Clause OR Apache-2.0 OR MIT, used under MIT; text 84
     https://github.com/google/zerocopy
     built into diacraft-web: Web
 zerofrom 0.1.8
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 zerotrie 0.2.5
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 zerovec 0.11.9
-    licence Unicode-3.0; text 87
+    licence Unicode-3.0; text 89
     https://github.com/unicode-org/icu4x
     built into diacraft-web: Web
 zmij 1.0.23
     licence MIT; text 18
     https://github.com/dtolnay/zmij
     built into diacraft-web: Web
-zune-core 0.5.3
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 83
+zune-core 0.5.4
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 85
     https://github.com/etemesi254/zune-image
     built into diacraft-web: Web
 zune-jpeg 0.5.15
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 83
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 85
     https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
     built into diacraft-web: Web
 
@@ -2269,8 +2277,8 @@ Text 18: MIT License
 ================================================================================
 From: LICENSE-MIT, LICENSE-MIT.txt
 Carried by: adler2 2.0.1, glow 0.17.0, itoa 1.0.19, once_cell 1.21.4, pin-project-lite
-    0.2.18, rustc-hash 1.1.0, rustc-hash 2.1.3, send_wrapper 0.6.0, serde
-    1.0.229, serde_core 1.0.229, serde_json 1.0.154, siphasher 1.0.4,
+    0.2.19, rustc-hash 1.1.0, rustc-hash 2.1.3, send_wrapper 0.6.0, serde
+    1.0.229, serde_core 1.0.229, serde_json 1.0.157, siphasher 1.0.4,
     thiserror 2.0.21, unicode-ident 1.0.27, winnow 1.0.5, zmij 1.0.23
 
 Permission is hereby granted, free of charge, to any
@@ -3813,7 +3821,7 @@ This Rust library contains the following copyrights:
 Portions of this software are derived from third-party works licensed under
 terms compatible with the above MIT license:
 
-* musl libc https://www.musl-libc.org/. This library contains the following
+* musl libc https://musl.libc.org/. This library contains the following
   copyright:
 
       Copyright © 2005-2020 Rich Felker, et al.
@@ -4407,6 +4415,32 @@ THE SOFTWARE.
 Text 74: MIT License
 ================================================================================
 From: LICENSE-MIT
+Carried by: svgtypes 0.16.2
+
+Copyright (c) 2018 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
+Text 75: MIT License
+================================================================================
+From: LICENSE-MIT
 Carried by: sys-locale 0.3.2
 
 MIT License
@@ -4432,7 +4466,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 75: MIT License
+Text 76: MIT License
+================================================================================
+From: LICENSE
+Carried by: tiff 0.11.3
+
+MIT License
+
+Copyright (c) 2018 PistonDevelopers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+Text 77: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: type-map 0.5.1
@@ -4518,7 +4580,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 76: MIT License
+Text 78: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: unicode-bidi 0.3.18, unicode-properties 0.1.5, unicode-segmentation 1.13.3,
@@ -4551,7 +4613,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 77: MIT License
+Text 79: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: utf16_iter 1.1.0, utf8_iter 1.1.0, utf_types 1.0.0, write16 1.0.0
@@ -4583,7 +4645,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 78: MIT License
+Text 80: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: uuid 1.29.3
@@ -4616,7 +4678,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 79: MIT License
+Text 81: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: vello_common 0.2.0, vello_common 0.4.0, vello_cpu 0.2.0, vello_cpu 0.4.0
@@ -4648,7 +4710,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 80: MIT License
+Text 82: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: web-time 1.1.0
@@ -4676,7 +4738,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 81: MIT License
+Text 83: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: weezl 0.1.12
@@ -4704,7 +4766,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 82: MIT License
+Text 84: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: zerocopy 0.8.66
@@ -4736,10 +4798,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 83: MIT License
+Text 85: MIT License
 ================================================================================
 From: LICENSE-MIT
-Carried by: zune-core 0.5.3, zune-jpeg 0.5.15
+Carried by: zune-core 0.5.4, zune-jpeg 0.5.15
 
 MIT License
 
@@ -4764,7 +4826,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 84: Notice
+Text 86: Notice
 ================================================================================
 From: NOTICE
 Carried by: subsetter 0.2.6
@@ -5303,7 +5365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 85: SIL Open Font License 1.1
+Text 87: SIL Open Font License 1.1
 ================================================================================
 From: OFL.txt
 Carried by: epaint_default_fonts 0.37.0
@@ -5402,7 +5464,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-Text 86: Ubuntu Font Licence 1.0
+Text 88: Ubuntu Font Licence 1.0
 ================================================================================
 From: UFL.txt
 Carried by: epaint_default_fonts 0.37.0
@@ -5505,7 +5567,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-Text 87: Unicode License v3
+Text 89: Unicode License v3
 ================================================================================
 From: LICENSE
 Carried by: fixed_decimal 0.7.3, icu_calendar 2.3.0, icu_collections 2.3.0, icu_datetime
@@ -5565,7 +5627,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 ================================================================================
-Text 88: Unicode License v3
+Text 90: Unicode License v3
 ================================================================================
 From: LICENSE-UNICODE
 Carried by: harfrust 0.16.2, unicode-properties 0.1.5
@@ -5611,7 +5673,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Text 89: Unicode License v3
+Text 91: Unicode License v3
 ================================================================================
 From: LICENSE-UNICODE
 Carried by: unicode-ident 1.0.27
@@ -5657,7 +5719,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Text 90: zlib License
+Text 92: zlib License
 ================================================================================
 From: LICENSE
 Carried by: foldhash 0.2.0
@@ -5683,7 +5745,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ================================================================================
-Text 91: zlib License
+Text 93: zlib License
 ================================================================================
 From: LICENSE
 Carried by: slotmap 1.1.1

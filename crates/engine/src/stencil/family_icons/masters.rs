@@ -1,0 +1,1101 @@
+//! The seven Icons stencils' masters as their specs give them (`/`): names, ids, DiaCraft's order, the observed sizes, the search words,
+//! the Quick Shapes, the reference names a drawing may hold, and the art of each master. Written by `work/gen.txt` of the task's run folder from the specs;
+//! the own drawings it names are in `own/` and the Tabler definitions in `stencil::icon_data`.
+
+use super::art::{self, Art};
+use super::icon;
+use crate::stencil::MasterSpec;
+use crate::stencil::family::Alias;
+use crate::stencil::icon_data::tabler;
+use crate::stencil::meta::Catalog;
+
+/// The titles of the seven stencils.
+pub(super) const STENCIL_NAMES: [(&str, &str); 7] = [
+    ("icons-accessibility", "Accessibility"),
+    ("icons-body-parts", "Body Parts"),
+    ("icons-bugs", "Bugs"),
+    ("icons-holidays", "Holidays"),
+    ("icons-landscape", "Landscape"),
+    ("icons-process", "Process"),
+    ("icons-games", "Puzzles and Games"),
+];
+
+/// The first number of each stencil's identities.
+pub(super) static SERIES: [(&str, u16); 7] = [
+    ("icons-accessibility", 1030),
+    ("icons-body-parts", 1031),
+    ("icons-bugs", 1032),
+    ("icons-holidays", 1033),
+    ("icons-landscape", 1034),
+    ("icons-process", 1035),
+    ("icons-games", 1036),
+];
+
+/// The display names of the 160 masters (M1).
+pub(super) static MASTER_NAMES: [(&str, &str); 160] = [
+    ("icons-accessibility.blind", "Blind"),
+    ("icons-accessibility.braille", "Braille"),
+    ("icons-accessibility.deaf", "Deaf"),
+    ("icons-accessibility.low-vision", "Low Vision"),
+    ("icons-accessibility.new-wheelchair", "New Wheelchair"),
+    ("icons-accessibility.sign-language", "Sign Language"),
+    ("icons-accessibility.speaker-phone", "Speaker Phone"),
+    ("icons-accessibility.subtitles", "Subtitles"),
+    ("icons-accessibility.support-dog", "Support Dog"),
+    ("icons-accessibility.universal-access", "Universal Access"),
+    ("icons-accessibility.wheelchair-access", "Wheel Chair Access"),
+    ("icons-body-parts.bone", "Bone"),
+    ("icons-body-parts.ear", "Ear"),
+    ("icons-body-parts.eyes", "Eyes"),
+    ("icons-body-parts.fingerprint", "Fingerprint"),
+    ("icons-body-parts.foot", "Foot"),
+    ("icons-body-parts.heart-organ", "Heart organ"),
+    ("icons-body-parts.kidneys", "Kidneys"),
+    ("icons-body-parts.lashes", "Lashes"),
+    ("icons-body-parts.lips", "Lips"),
+    ("icons-body-parts.lungs", "Lungs"),
+    ("icons-body-parts.moustache", "Moustache"),
+    ("icons-body-parts.muscular-arm", "Muscular arm"),
+    ("icons-body-parts.nose", "Nose"),
+    ("icons-body-parts.open-hand", "Open hand"),
+    ("icons-body-parts.protecting-hand", "Protecting hand"),
+    ("icons-body-parts.skeleton", "Skeleton"),
+    ("icons-body-parts.stomach", "Stomach"),
+    ("icons-body-parts.tongue", "Tongue"),
+    ("icons-bugs.ant", "Ant"),
+    ("icons-bugs.bee", "Bee"),
+    ("icons-bugs.beehive", "Beehive"),
+    ("icons-bugs.beetle", "Beetle"),
+    ("icons-bugs.bug", "Bug"),
+    ("icons-bugs.bug-under-magnifying-glass", "Bug under magnifying glass"),
+    ("icons-bugs.butterfly", "Butterfly"),
+    ("icons-bugs.caterpillar", "Caterpillar"),
+    ("icons-bugs.grasshopper", "Grasshopper"),
+    ("icons-bugs.ladybug", "Ladybug"),
+    ("icons-bugs.mosquito", "Mosquito"),
+    ("icons-bugs.spider", "Spider"),
+    ("icons-bugs.spider-web", "Spider web"),
+    ("icons-bugs.worm", "Worm"),
+    ("icons-holidays.acorn", "Acorn"),
+    ("icons-holidays.bells", "Bells"),
+    ("icons-holidays.bow", "Bow"),
+    ("icons-holidays.buddha-silhouette", "Buddha Silhouette"),
+    ("icons-holidays.bunny-face", "Bunny face"),
+    ("icons-holidays.candy-cane", "Candy cane"),
+    ("icons-holidays.carp-streamer", "Carp streamer"),
+    ("icons-holidays.champagne-glasses", "Champagne glasses"),
+    ("icons-holidays.chick", "Chick"),
+    ("icons-holidays.cobweb", "Cobweb"),
+    ("icons-holidays.coffin", "Coffin"),
+    ("icons-holidays.cooked-turkey", "Cooked turkey"),
+    ("icons-holidays.cookie", "Cookie"),
+    ("icons-holidays.corn", "Corn"),
+    ("icons-holidays.dia-de-muertos", "Dia De Muertos"),
+    ("icons-holidays.dragon-dance", "Dragon dance"),
+    ("icons-holidays.eggs-in-basket", "Eggs in basket"),
+    ("icons-holidays.fan", "Fan"),
+    ("icons-holidays.fanous", "Fanous"),
+    ("icons-holidays.festive-lantern", "Festive lantern"),
+    ("icons-holidays.firecracker", "Firecracker"),
+    ("icons-holidays.fireworks", "Fireworks"),
+    ("icons-holidays.fortune-cookie", "Fortune cookie"),
+    ("icons-holidays.four-leaf-clover", "Four Leaf Clover"),
+    ("icons-holidays.grain", "Grain"),
+    ("icons-holidays.gravestone", "Gravestone"),
+    ("icons-holidays.harvest-basket", "Harvest basket"),
+    ("icons-holidays.heart-lock", "Heart lock"),
+    ("icons-holidays.holiday-tree", "Holiday tree"),
+    ("icons-holidays.holiday-wreath", "Holiday wreath"),
+    ("icons-holidays.horseshoe", "Horseshoe"),
+    ("icons-holidays.jack-o-lantern", "Jack-O-Lantern"),
+    ("icons-holidays.japanese-doll", "Japanese doll"),
+    ("icons-holidays.joker-hat", "Joker hat"),
+    ("icons-holidays.ketupat", "Ketupat"),
+    ("icons-holidays.leprechaun-hat", "Leprechaun hat"),
+    ("icons-holidays.love-letter", "Love letter"),
+    ("icons-holidays.money-envelope", "Money envelope"),
+    ("icons-holidays.moon-viewing-ceremony", "Moon viewing ceremony"),
+    ("icons-holidays.party-mask", "Party mask"),
+    ("icons-holidays.pine-decoration", "Pine decoration"),
+    ("icons-holidays.pot-of-gold", "Pot of gold"),
+    ("icons-holidays.prayer-candle", "Prayer candle"),
+    ("icons-holidays.pumpkin", "Pumpkin"),
+    ("icons-holidays.rainbow", "Rainbow"),
+    ("icons-holidays.shamrock", "Shamrock"),
+    ("icons-holidays.skull", "Skull"),
+    ("icons-holidays.sparkler", "Sparkler"),
+    ("icons-holidays.stocking", "Stocking"),
+    ("icons-holidays.tanabata-tree", "Tanabata tree"),
+    ("icons-holidays.turkey", "Turkey"),
+    ("icons-holidays.waning-crescent-moon", "Waning Crescent Moon"),
+    ("icons-holidays.wind-chime", "Wind chime"),
+    ("icons-holidays.wishbone", "Wishbone"),
+    ("icons-landscape.agriculture", "Agriculture"),
+    ("icons-landscape.bridge-scene", "Bridge scene"),
+    ("icons-landscape.canyon-scene", "Canyon scene"),
+    ("icons-landscape.castle-scene", "Castle scene"),
+    ("icons-landscape.crops", "Crops"),
+    ("icons-landscape.desert-scene", "Desert scene"),
+    ("icons-landscape.evening-moon", "Evening Moon"),
+    ("icons-landscape.farm-scene", "Farm scene"),
+    ("icons-landscape.forest-scene", "Forest scene"),
+    ("icons-landscape.highway-scene", "Highway scene"),
+    ("icons-landscape.hill-scene", "Hill scene"),
+    ("icons-landscape.lighthouse-scene", "Lighthouse scene"),
+    ("icons-landscape.mountain-scene", "Mountain scene"),
+    ("icons-landscape.neighborhood", "Neighborhood"),
+    ("icons-landscape.outer-space-landscape", "Outer Space Landscape"),
+    ("icons-landscape.park-scene", "Park scene"),
+    ("icons-landscape.rainforest", "Rainforest"),
+    ("icons-landscape.rainy-scene", "Rainy scene"),
+    ("icons-landscape.rolling-hills", "Rolling hills"),
+    ("icons-landscape.suburban-scene", "Suburban scene"),
+    ("icons-landscape.sunrise", "Sunrise"),
+    ("icons-landscape.sunset-scene", "Sunset scene"),
+    ("icons-landscape.tropical-scene", "Tropical scene"),
+    ("icons-landscape.waterfall-scene", "Waterfall scene"),
+    ("icons-process.arrow-circle", "Arrow circle"),
+    ("icons-process.branching-diagram", "Branching diagram"),
+    ("icons-process.cause-and-effect", "Cause And Effect"),
+    ("icons-process.chevron-arrows", "Chevron arrows"),
+    ("icons-process.circle-with-right-arrow", "Circle with right arrow"),
+    ("icons-process.circles-with-arrows", "Circles with arrows"),
+    ("icons-process.circles-with-lines", "Circles with lines"),
+    ("icons-process.circular-flowchart", "Circular flowchart"),
+    ("icons-process.connected", "Connected"),
+    ("icons-process.continuous-improvement", "Continuous Improvement"),
+    ("icons-process.continuous-improvement-1", "Continuous Improvement 1"),
+    ("icons-process.cycle-with-people", "Cycle with people"),
+    ("icons-process.decision-chart", "Decision chart"),
+    ("icons-process.disconnected", "Disconnected"),
+    ("icons-process.lightbulb-and-gear", "Lightbulb and gear"),
+    ("icons-process.lightbulb-and-pencil", "Lightbulb and pencil"),
+    ("icons-process.network-diagram", "Network diagram"),
+    ("icons-process.pyramid-with-levels", "Pyramid with levels"),
+    ("icons-process.transfer", "Transfer"),
+    ("icons-games.chess-pieces", "Chess pieces"),
+    ("icons-games.club-suit", "Club Suit"),
+    ("icons-games.diamond-suit", "Diamond Suit"),
+    ("icons-games.dice", "Dice"),
+    ("icons-games.domino-tile", "Domino Tile"),
+    ("icons-games.gambling-chips", "Gambling Chips"),
+    ("icons-games.game-controller", "Game controller"),
+    ("icons-games.joker", "Joker"),
+    ("icons-games.mahjong", "Mahjong"),
+    ("icons-games.maze", "Maze"),
+    ("icons-games.pawn", "Pawn"),
+    ("icons-games.playing-card", "Playing card"),
+    ("icons-games.pool-8-ball", "Pool 8 Ball"),
+    ("icons-games.puzzle", "Puzzle"),
+    ("icons-games.puzzle-pieces", "Puzzle pieces"),
+    ("icons-games.slot-machine", "Slot Machine"),
+    ("icons-games.slot-machine-lose", "Slot Machine Lose"),
+    ("icons-games.spade-suit", "Spade Suit"),
+    ("icons-games.spin-top", "Spin Top"),
+    ("icons-games.tic-tac-toe", "Tic Tac Toe"),
+];
+
+/// The search words of each master (M1, ours).
+pub(super) static WORDS: [(&str, &str); 160] = [
+    ("icons-accessibility.blind", "blind, visually impaired, cane, accessibility"),
+    ("icons-accessibility.braille", "braille, tactile, reading, accessibility"),
+    ("icons-accessibility.deaf", "deaf, hearing, accessibility"),
+    ("icons-accessibility.low-vision", "low vision, sight, glasses"),
+    ("icons-accessibility.new-wheelchair", "wheelchair, mobility, accessibility"),
+    ("icons-accessibility.sign-language", "sign language, hand, signing"),
+    ("icons-accessibility.speaker-phone", "speaker phone, telephone, audio"),
+    ("icons-accessibility.subtitles", "subtitles, captions, cc"),
+    ("icons-accessibility.support-dog", "support dog, guide dog, assistance"),
+    ("icons-accessibility.universal-access", "universal access, accessibility, inclusive"),
+    ("icons-accessibility.wheelchair-access", "wheelchair access, accessible, ramp"),
+    ("icons-body-parts.bone", "bone, skeleton, anatomy"),
+    ("icons-body-parts.ear", "ear, hearing, anatomy"),
+    ("icons-body-parts.eyes", "eyes, sight, anatomy"),
+    ("icons-body-parts.fingerprint", "fingerprint, identity, biometric"),
+    ("icons-body-parts.foot", "foot, anatomy"),
+    ("icons-body-parts.heart-organ", "heart, organ, anatomy, cardiology"),
+    ("icons-body-parts.kidneys", "kidneys, organ, anatomy"),
+    ("icons-body-parts.lashes", "lashes, eye, beauty"),
+    ("icons-body-parts.lips", "lips, mouth, beauty"),
+    ("icons-body-parts.lungs", "lungs, breathing, anatomy"),
+    ("icons-body-parts.moustache", "moustache, mustache, face"),
+    ("icons-body-parts.muscular-arm", "arm, muscle, strength, fitness"),
+    ("icons-body-parts.nose", "nose, smell, anatomy"),
+    ("icons-body-parts.open-hand", "hand, palm, open"),
+    ("icons-body-parts.protecting-hand", "hand, protect, care"),
+    ("icons-body-parts.skeleton", "skeleton, bones, anatomy"),
+    ("icons-body-parts.stomach", "stomach, digestion, organ"),
+    ("icons-body-parts.tongue", "tongue, taste, mouth"),
+    ("icons-bugs.ant", "ant, insect"),
+    ("icons-bugs.bee", "bee, insect, honey"),
+    ("icons-bugs.beehive", "beehive, hive, bees, honey"),
+    ("icons-bugs.beetle", "beetle, insect"),
+    ("icons-bugs.bug", "bug, insect, defect"),
+    ("icons-bugs.bug-under-magnifying-glass", "bug, magnifier, debug, inspect"),
+    ("icons-bugs.butterfly", "butterfly, insect"),
+    ("icons-bugs.caterpillar", "caterpillar, larva"),
+    ("icons-bugs.grasshopper", "grasshopper, insect"),
+    ("icons-bugs.ladybug", "ladybug, ladybird, insect"),
+    ("icons-bugs.mosquito", "mosquito, insect"),
+    ("icons-bugs.spider", "spider, arachnid"),
+    ("icons-bugs.spider-web", "web, cobweb, spider"),
+    ("icons-bugs.worm", "worm, earthworm"),
+    ("icons-holidays.acorn", "acorn, autumn, oak"),
+    ("icons-holidays.bells", "bells, festive, winter"),
+    ("icons-holidays.bow", "bow, ribbon, gift"),
+    ("icons-holidays.buddha-silhouette", "buddha, buddhism, meditation"),
+    ("icons-holidays.bunny-face", "bunny, rabbit, easter, spring"),
+    ("icons-holidays.candy-cane", "candy cane, sweet, winter"),
+    ("icons-holidays.carp-streamer", "carp, streamer, koinobori"),
+    ("icons-holidays.champagne-glasses", "champagne, toast, new year, celebration"),
+    ("icons-holidays.chick", "chick, easter, spring"),
+    ("icons-holidays.cobweb", "cobweb, web, halloween"),
+    ("icons-holidays.coffin", "coffin, halloween"),
+    ("icons-holidays.cooked-turkey", "roast, turkey, thanksgiving, dinner"),
+    ("icons-holidays.cookie", "cookie, biscuit"),
+    ("icons-holidays.corn", "corn, maize, harvest"),
+    ("icons-holidays.dia-de-muertos", "day of the dead, skull, mexico"),
+    ("icons-holidays.dragon-dance", "dragon, lunar new year, dance"),
+    ("icons-holidays.eggs-in-basket", "eggs, basket, easter"),
+    ("icons-holidays.fan", "fan, folding fan"),
+    ("icons-holidays.fanous", "fanous, lantern, ramadan"),
+    ("icons-holidays.festive-lantern", "lantern, festival, lunar new year"),
+    ("icons-holidays.firecracker", "firecracker, new year"),
+    ("icons-holidays.fireworks", "fireworks, new year, celebration"),
+    ("icons-holidays.fortune-cookie", "fortune cookie, luck"),
+    ("icons-holidays.four-leaf-clover", "clover, luck, four leaf"),
+    ("icons-holidays.grain", "grain, wheat, harvest"),
+    ("icons-holidays.gravestone", "gravestone, grave, halloween"),
+    ("icons-holidays.harvest-basket", "harvest, basket, thanksgiving"),
+    ("icons-holidays.heart-lock", "heart, lock, love, valentine"),
+    ("icons-holidays.holiday-tree", "tree, christmas, winter"),
+    ("icons-holidays.holiday-wreath", "wreath, winter, door"),
+    ("icons-holidays.horseshoe", "horseshoe, luck"),
+    ("icons-holidays.jack-o-lantern", "jack-o-lantern, pumpkin, halloween"),
+    ("icons-holidays.japanese-doll", "doll, hinamatsuri, japan"),
+    ("icons-holidays.joker-hat", "jester, hat, carnival"),
+    ("icons-holidays.ketupat", "ketupat, eid"),
+    ("icons-holidays.leprechaun-hat", "leprechaun, hat, st patrick"),
+    ("icons-holidays.love-letter", "love letter, valentine, envelope"),
+    ("icons-holidays.money-envelope", "red envelope, money, gift"),
+    ("icons-holidays.moon-viewing-ceremony", "moon, mid-autumn, tsukimi"),
+    ("icons-holidays.party-mask", "mask, masquerade, carnival"),
+    ("icons-holidays.pine-decoration", "kadomatsu, pine, new year"),
+    ("icons-holidays.pot-of-gold", "pot of gold, luck, st patrick"),
+    ("icons-holidays.prayer-candle", "candle, prayer, remembrance"),
+    ("icons-holidays.pumpkin", "pumpkin, autumn, harvest"),
+    ("icons-holidays.rainbow", "rainbow, colours"),
+    ("icons-holidays.shamrock", "shamrock, clover, st patrick"),
+    ("icons-holidays.skull", "skull, halloween"),
+    ("icons-holidays.sparkler", "sparkler, celebration"),
+    ("icons-holidays.stocking", "stocking, christmas"),
+    ("icons-holidays.tanabata-tree", "tanabata, bamboo, wishes"),
+    ("icons-holidays.turkey", "turkey, thanksgiving"),
+    ("icons-holidays.waning-crescent-moon", "crescent, moon, ramadan, eid"),
+    ("icons-holidays.wind-chime", "wind chime, summer"),
+    ("icons-holidays.wishbone", "wishbone, wish, luck"),
+    ("icons-landscape.agriculture", "agriculture, farming, tractor"),
+    ("icons-landscape.bridge-scene", "bridge, river"),
+    ("icons-landscape.canyon-scene", "canyon, gorge, desert"),
+    ("icons-landscape.castle-scene", "castle, fortress"),
+    ("icons-landscape.crops", "crops, field, farm"),
+    ("icons-landscape.desert-scene", "desert, cactus, dunes"),
+    ("icons-landscape.evening-moon", "moon, night, evening"),
+    ("icons-landscape.farm-scene", "farm, barn, fields"),
+    ("icons-landscape.forest-scene", "forest, trees, woods"),
+    ("icons-landscape.highway-scene", "highway, road"),
+    ("icons-landscape.hill-scene", "hill, landscape"),
+    ("icons-landscape.lighthouse-scene", "lighthouse, coast, sea"),
+    ("icons-landscape.mountain-scene", "mountain, peak"),
+    ("icons-landscape.neighborhood", "neighbourhood, houses, town"),
+    ("icons-landscape.outer-space-landscape", "space, planet, stars"),
+    ("icons-landscape.park-scene", "park, trees, path"),
+    ("icons-landscape.rainforest", "rainforest, jungle"),
+    ("icons-landscape.rainy-scene", "rain, weather"),
+    ("icons-landscape.rolling-hills", "hills, countryside"),
+    ("icons-landscape.suburban-scene", "suburb, house, garden"),
+    ("icons-landscape.sunrise", "sunrise, dawn, morning"),
+    ("icons-landscape.sunset-scene", "sunset, dusk, evening"),
+    ("icons-landscape.tropical-scene", "tropical, beach, island"),
+    ("icons-landscape.waterfall-scene", "waterfall, river"),
+    ("icons-process.arrow-circle", "cycle, loop, circular arrow"),
+    ("icons-process.branching-diagram", "branching, hierarchy, tree"),
+    ("icons-process.cause-and-effect", "cause and effect, fishbone, ishikawa"),
+    ("icons-process.chevron-arrows", "chevron, steps, progress"),
+    ("icons-process.circle-with-right-arrow", "next, forward, arrow"),
+    ("icons-process.circles-with-arrows", "circles, arrows, flow"),
+    ("icons-process.circles-with-lines", "circles, lines, links"),
+    ("icons-process.circular-flowchart", "circular, flowchart, cycle"),
+    ("icons-process.connected", "connected, link, plug"),
+    ("icons-process.continuous-improvement", "continuous improvement, loop, kaizen"),
+    ("icons-process.continuous-improvement-1", "continuous improvement, cycle, pdca"),
+    ("icons-process.cycle-with-people", "cycle, people, team"),
+    ("icons-process.decision-chart", "decision, tree, chart"),
+    ("icons-process.disconnected", "disconnected, unlink, plug"),
+    ("icons-process.lightbulb-and-gear", "idea, gear, innovation"),
+    ("icons-process.lightbulb-and-pencil", "idea, pencil, creativity"),
+    ("icons-process.network-diagram", "network, nodes"),
+    ("icons-process.pyramid-with-levels", "pyramid, levels, hierarchy"),
+    ("icons-process.transfer", "transfer, exchange, swap"),
+    ("icons-games.chess-pieces", "chess, knight, game"),
+    ("icons-games.club-suit", "club, suit, cards"),
+    ("icons-games.diamond-suit", "diamond, suit, cards"),
+    ("icons-games.dice", "dice, die, game"),
+    ("icons-games.domino-tile", "domino, tile, game"),
+    ("icons-games.gambling-chips", "chips, poker, casino"),
+    ("icons-games.game-controller", "game controller, gamepad, video game"),
+    ("icons-games.joker", "joker, jester, cards"),
+    ("icons-games.mahjong", "mahjong, tile, game"),
+    ("icons-games.maze", "maze, labyrinth, puzzle"),
+    ("icons-games.pawn", "pawn, chess, board game"),
+    ("icons-games.playing-card", "card, playing card"),
+    ("icons-games.pool-8-ball", "pool, billiards, eight ball"),
+    ("icons-games.puzzle", "puzzle, jigsaw"),
+    ("icons-games.puzzle-pieces", "puzzle, pieces, fit"),
+    ("icons-games.slot-machine", "slot machine, casino, jackpot"),
+    ("icons-games.slot-machine-lose", "slot machine, lose, casino"),
+    ("icons-games.spade-suit", "spade, suit, cards"),
+    ("icons-games.spin-top", "spinning top, toy"),
+    ("icons-games.tic-tac-toe", "tic tac toe, noughts and crosses, game"),
+];
+
+/// The reference's names that read otherwise than DiaCraft's (S-R2: the import key that maps a drawing's master to DiaCraft's).
+pub(super) static ALIASES: [Alias; 9] = [
+    Alias::name(concat!("Low", "Vision"), "icons-accessibility.low-vision"),
+    Alias::name("NewWheelchair", "icons-accessibility.new-wheelchair"),
+    Alias::name("SignLanguage", "icons-accessibility.sign-language"),
+    Alias::name("SpeakerPhone", "icons-accessibility.speaker-phone"),
+    Alias::name("SubtitlesLTR", "icons-accessibility.subtitles"),
+    Alias::name("SupportDog", "icons-accessibility.support-dog"),
+    Alias::name("UniversalAccess", "icons-accessibility.universal-access"),
+    Alias::name("WheelchairAccess", "icons-accessibility.wheelchair-access"),
+    Alias::name("Continuous Improvement1", "icons-process.continuous-improvement-1"),
+];
+
+/// Accessibility: the 11 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static ACCESSIBILITY: [MasterSpec; 11] = [
+    icon("icons-accessibility.blind", (1030, 1), 20.32, 19.81),
+    icon("icons-accessibility.braille", (1030, 2), 20.32, 13.55),
+    icon("icons-accessibility.deaf", (1030, 3), 19.78, 20.32),
+    icon("icons-accessibility.low-vision", (1030, 4), 20.32, 19.16),
+    icon("icons-accessibility.new-wheelchair", (1030, 5), 15.19, 20.32),
+    icon("icons-accessibility.sign-language", (1030, 6), 16.02, 20.32),
+    icon("icons-accessibility.speaker-phone", (1030, 7), 20.32, 20.03),
+    icon("icons-accessibility.subtitles", (1030, 8), 20.32, 18.53),
+    icon("icons-accessibility.support-dog", (1030, 9), 20.32, 14.05),
+    icon("icons-accessibility.universal-access", (1030, 10), 20.32, 12.47),
+    icon("icons-accessibility.wheelchair-access", (1030, 11), 20.32, 20.32),
+];
+
+/// Accessibility: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static ACCESSIBILITY_QUICK: [&str; 4] =
+    ["icons-accessibility.blind", "icons-accessibility.braille", "icons-accessibility.deaf", "icons-accessibility.low-vision"];
+
+/// Accessibility: the art of each master, in DiaCraft's order (M18).
+pub(super) static ACCESSIBILITY_ART: [Art; 11] = [
+    Art::Tabler(&tabler::BLIND),
+    Art::Tabler(&tabler::BRAILLE),
+    Art::Tabler(&tabler::DEAF),
+    Art::Tabler(&tabler::EYEGLASS),
+    Art::Tabler(&tabler::WHEELCHAIR),
+    Art::Tabler(&tabler::HAND_LOVE_YOU),
+    Art::Tabler(&tabler::PHONE_CALL),
+    Art::Tabler(&tabler::SUBTITLES),
+    Art::Tabler(&tabler::DOG),
+    Art::Tabler(&tabler::ACCESSIBLE),
+    Art::Tabler(&tabler::DISABLED),
+];
+
+/// Body Parts: the 18 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static BODY_PARTS: [MasterSpec; 18] = [
+    icon("icons-body-parts.bone", (1031, 1), 20.32, 20.3),
+    icon("icons-body-parts.ear", (1031, 2), 15.42, 20.32),
+    icon("icons-body-parts.eyes", (1031, 3), 20.32, 5.82),
+    icon("icons-body-parts.fingerprint", (1031, 4), 14.94, 20.32),
+    icon("icons-body-parts.foot", (1031, 5), 20.32, 18.86),
+    icon("icons-body-parts.heart-organ", (1031, 6), 15.53, 20.32),
+    icon("icons-body-parts.kidneys", (1031, 7), 20.32, 16.6),
+    icon("icons-body-parts.lashes", (1031, 8), 20.32, 4.43),
+    icon("icons-body-parts.lips", (1031, 9), 20.32, 10.11),
+    icon("icons-body-parts.lungs", (1031, 10), 20.32, 19.76),
+    icon("icons-body-parts.moustache", (1031, 11), 20.32, 5.36),
+    icon("icons-body-parts.muscular-arm", (1031, 12), 17.68, 20.32),
+    icon("icons-body-parts.nose", (1031, 13), 13.99, 20.32),
+    icon("icons-body-parts.open-hand", (1031, 14), 20.32, 8.81),
+    icon("icons-body-parts.protecting-hand", (1031, 15), 20.32, 8.81),
+    icon("icons-body-parts.skeleton", (1031, 16), 9.89, 20.32),
+    icon("icons-body-parts.stomach", (1031, 17), 20.32, 18.47),
+    icon("icons-body-parts.tongue", (1031, 18), 20.32, 16.91),
+];
+
+/// Body Parts: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static BODY_PARTS_QUICK: [&str; 4] =
+    ["icons-body-parts.bone", "icons-body-parts.ear", "icons-body-parts.eyes", "icons-body-parts.fingerprint"];
+
+/// Body Parts: the art of each master, in DiaCraft's order (M18).
+pub(super) static BODY_PARTS_ART: [Art; 18] = [
+    Art::Tabler(&tabler::BONE),
+    Art::Tabler(&tabler::EAR),
+    Art::Tabler(&tabler::EYE),
+    Art::Tabler(&tabler::FINGERPRINT),
+    Art::Own(super::own::body::foot),
+    Art::Own(super::own::body::heart_organ),
+    Art::Own(super::own::body::kidneys),
+    Art::Own(super::own::body::lashes),
+    Art::Own(super::own::body::lips),
+    Art::Tabler(&tabler::LUNGS),
+    Art::Tabler(&tabler::MOUSTACHE),
+    Art::Own(super::own::body::muscular_arm),
+    Art::Own(super::own::body::nose),
+    Art::Tabler(&tabler::HAND_STOP),
+    Art::Own(super::own::body::protecting_hand),
+    Art::Own(super::own::body::skeleton),
+    Art::Own(super::own::body::stomach),
+    Art::Own(super::own::body::tongue),
+];
+
+/// Bugs: the 14 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static BUGS: [MasterSpec; 14] = [
+    icon("icons-bugs.ant", (1032, 1), 17.31, 20.32),
+    icon("icons-bugs.bee", (1032, 2), 20.32, 17.55),
+    icon("icons-bugs.beehive", (1032, 3), 20.32, 20.02),
+    icon("icons-bugs.beetle", (1032, 4), 16.03, 20.32),
+    icon("icons-bugs.bug", (1032, 5), 19.34, 20.32),
+    icon("icons-bugs.bug-under-magnifying-glass", (1032, 6), 20.31, 20.32),
+    icon("icons-bugs.butterfly", (1032, 7), 20.32, 13.53),
+    icon("icons-bugs.caterpillar", (1032, 8), 20.32, 15.66),
+    icon("icons-bugs.grasshopper", (1032, 9), 20.32, 19.92),
+    icon("icons-bugs.ladybug", (1032, 10), 18.25, 20.32),
+    icon("icons-bugs.mosquito", (1032, 11), 19.75, 20.32),
+    icon("icons-bugs.spider", (1032, 12), 17.67, 20.32),
+    icon("icons-bugs.spider-web", (1032, 13), 20.32, 20.32),
+    icon("icons-bugs.worm", (1032, 14), 20.32, 9.12),
+];
+
+/// Bugs: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static BUGS_QUICK: [&str; 4] = ["icons-bugs.ant", "icons-bugs.bee", "icons-bugs.beetle", "icons-bugs.beehive"];
+
+/// Bugs: the art of each master, in DiaCraft's order (M18).
+pub(super) static BUGS_ART: [Art; 14] = [
+    Art::Own(super::own::bugs::ant),
+    Art::Own(super::own::bugs::bee),
+    Art::Own(super::own::bugs::beehive),
+    Art::Own(super::own::bugs::beetle),
+    Art::Tabler(&tabler::BUG),
+    Art::Pair(&art::BUG_UNDER_LENS),
+    Art::Tabler(&tabler::BUTTERFLY),
+    Art::Own(super::own::bugs::caterpillar),
+    Art::Own(super::own::bugs::grasshopper),
+    Art::Own(super::own::bugs::ladybug),
+    Art::Own(super::own::bugs::mosquito),
+    Art::Tabler(&tabler::SPIDER),
+    Art::Own(super::own::bugs::spider_web),
+    Art::Own(super::own::bugs::worm),
+];
+
+/// Holidays: the 54 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static HOLIDAYS: [MasterSpec; 54] = [
+    icon("icons-holidays.acorn", (1033, 1), 20.32, 20.31),
+    icon("icons-holidays.bells", (1033, 2), 20.32, 15.58),
+    icon("icons-holidays.bow", (1033, 3), 20.32, 16.94),
+    icon("icons-holidays.buddha-silhouette", (1033, 4), 17.12, 20.32),
+    icon("icons-holidays.bunny-face", (1033, 5), 13.82, 20.32),
+    icon("icons-holidays.candy-cane", (1033, 6), 18.52, 20.32),
+    icon("icons-holidays.carp-streamer", (1033, 7), 19.39, 20.32),
+    icon("icons-holidays.champagne-glasses", (1033, 8), 14.6, 20.32),
+    icon("icons-holidays.chick", (1033, 9), 15.7, 20.32),
+    icon("icons-holidays.cobweb", (1033, 10), 20.32, 20.31),
+    icon("icons-holidays.coffin", (1033, 11), 16.17, 20.32),
+    icon("icons-holidays.cooked-turkey", (1033, 12), 20.32, 14.56),
+    icon("icons-holidays.cookie", (1033, 13), 18.94, 20.32),
+    icon("icons-holidays.corn", (1033, 14), 20.32, 19.95),
+    icon("icons-holidays.dia-de-muertos", (1033, 15), 16.14, 20.32),
+    icon("icons-holidays.dragon-dance", (1033, 16), 19.52, 20.32),
+    icon("icons-holidays.eggs-in-basket", (1033, 17), 16.14, 20.32),
+    icon("icons-holidays.fan", (1033, 18), 20.32, 13.92),
+    icon("icons-holidays.fanous", (1033, 19), 10.6, 20.32),
+    icon("icons-holidays.festive-lantern", (1033, 20), 16.35, 20.32),
+    icon("icons-holidays.firecracker", (1033, 21), 19.91, 20.32),
+    icon("icons-holidays.fireworks", (1033, 22), 20.32, 16.81),
+    icon("icons-holidays.fortune-cookie", (1033, 23), 20.32, 17.11),
+    icon("icons-holidays.four-leaf-clover", (1033, 24), 17.46, 20.32),
+    icon("icons-holidays.grain", (1033, 25), 20.32, 18.74),
+    icon("icons-holidays.gravestone", (1033, 26), 14.37, 20.32),
+    icon("icons-holidays.harvest-basket", (1033, 27), 20.32, 16.08),
+    icon("icons-holidays.heart-lock", (1033, 28), 14.59, 20.32),
+    icon("icons-holidays.holiday-tree", (1033, 29), 14.35, 20.32),
+    icon("icons-holidays.holiday-wreath", (1033, 30), 18.31, 20.32),
+    icon("icons-holidays.horseshoe", (1033, 31), 19.35, 20.32),
+    icon("icons-holidays.jack-o-lantern", (1033, 32), 20.32, 19.25),
+    icon("icons-holidays.japanese-doll", (1033, 33), 19.0, 20.32),
+    icon("icons-holidays.joker-hat", (1033, 34), 20.32, 11.66),
+    icon("icons-holidays.ketupat", (1033, 35), 16.27, 20.32),
+    icon("icons-holidays.leprechaun-hat", (1033, 36), 20.32, 14.27),
+    icon("icons-holidays.love-letter", (1033, 37), 20.32, 20.32),
+    icon("icons-holidays.money-envelope", (1033, 38), 14.32, 20.32),
+    icon("icons-holidays.moon-viewing-ceremony", (1033, 39), 20.28, 20.32),
+    icon("icons-holidays.party-mask", (1033, 40), 20.32, 13.73),
+    icon("icons-holidays.pine-decoration", (1033, 41), 18.77, 20.32),
+    icon("icons-holidays.pot-of-gold", (1033, 42), 20.32, 19.47),
+    icon("icons-holidays.prayer-candle", (1033, 43), 15.28, 20.32),
+    icon("icons-holidays.pumpkin", (1033, 44), 20.32, 16.8),
+    icon("icons-holidays.rainbow", (1033, 45), 20.32, 11.47),
+    icon("icons-holidays.shamrock", (1033, 46), 16.81, 20.32),
+    icon("icons-holidays.skull", (1033, 47), 16.14, 20.32),
+    icon("icons-holidays.sparkler", (1033, 48), 20.32, 20.32),
+    icon("icons-holidays.stocking", (1033, 49), 12.59, 20.32),
+    icon("icons-holidays.tanabata-tree", (1033, 50), 17.7, 20.32),
+    icon("icons-holidays.turkey", (1033, 51), 20.32, 19.29),
+    icon("icons-holidays.waning-crescent-moon", (1033, 52), 20.25, 20.32),
+    icon("icons-holidays.wind-chime", (1033, 53), 10.85, 20.32),
+    icon("icons-holidays.wishbone", (1033, 54), 14.1, 20.32),
+];
+
+/// Holidays: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static HOLIDAYS_QUICK: [&str; 4] =
+    ["icons-holidays.acorn", "icons-holidays.bells", "icons-holidays.bow", "icons-holidays.buddha-silhouette"];
+
+/// Holidays: the art of each master, in DiaCraft's order (M18).
+pub(super) static HOLIDAYS_ART: [Art; 54] = [
+    Art::Tabler(&tabler::ACORN),
+    Art::Tabler(&tabler::BELL),
+    Art::Own(super::own::holidays::bow),
+    Art::Own(super::own::holidays::buddha_silhouette),
+    Art::Own(super::own::holidays::bunny_face),
+    Art::Own(super::own::holidays::candy_cane),
+    Art::Own(super::own::holidays::carp_streamer),
+    Art::Tabler(&tabler::GLASS_CHAMPAGNE),
+    Art::Own(super::own::holidays::chick),
+    Art::Own(super::own::holidays::cobweb),
+    Art::Tabler(&tabler::COFFIN),
+    Art::Own(super::own::holidays::cooked_turkey),
+    Art::Tabler(&tabler::COOKIE),
+    Art::Own(super::own::holidays::corn),
+    Art::Tabler(&tabler::SKULL),
+    Art::Tabler(&tabler::DRAGON),
+    Art::Tabler(&tabler::EGGS),
+    Art::Own(super::own::holidays::fan),
+    Art::Own(super::own::holidays::fanous),
+    Art::Own(super::own::holidays::festive_lantern),
+    Art::Own(super::own::holidays::firecracker),
+    Art::Own(super::own::holidays::fireworks),
+    Art::Own(super::own::holidays::fortune_cookie),
+    Art::Tabler(&tabler::CLOVER),
+    Art::Tabler(&tabler::WHEAT),
+    Art::Tabler(&tabler::GRAVE),
+    Art::Tabler(&tabler::BASKET),
+    Art::Tabler(&tabler::LOCK_HEART),
+    Art::Tabler(&tabler::CHRISTMAS_TREE),
+    Art::Own(super::own::holidays::holiday_wreath),
+    Art::Tabler(&tabler::HORSESHOE),
+    Art::Tabler(&tabler::PUMPKIN_SCARY),
+    Art::Own(super::own::holidays::japanese_doll),
+    Art::Own(super::own::holidays::joker_hat),
+    Art::Own(super::own::holidays::ketupat),
+    Art::Own(super::own::holidays::leprechaun_hat),
+    Art::Tabler(&tabler::MAIL_HEART),
+    Art::Tabler(&tabler::MAIL_DOLLAR),
+    Art::Tabler(&tabler::MOON_STARS),
+    Art::Own(super::own::holidays::party_mask),
+    Art::Own(super::own::holidays::pine_decoration),
+    Art::Own(super::own::holidays::pot_of_gold),
+    Art::Tabler(&tabler::CANDLE),
+    Art::Own(super::own::holidays::pumpkin),
+    Art::Tabler(&tabler::RAINBOW),
+    Art::Tabler(&tabler::CLOVER_2),
+    Art::Tabler(&tabler::SKULL),
+    Art::Own(super::own::holidays::sparkler),
+    Art::Own(super::own::holidays::stocking),
+    Art::Own(super::own::holidays::tanabata_tree),
+    Art::Own(super::own::holidays::turkey),
+    Art::Tabler(&tabler::MOON),
+    Art::Own(super::own::holidays::wind_chime),
+    Art::Own(super::own::holidays::wishbone),
+];
+
+/// Landscape: the 24 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static LANDSCAPE: [MasterSpec; 24] = [
+    icon("icons-landscape.agriculture", (1034, 1), 20.32, 19.17),
+    icon("icons-landscape.bridge-scene", (1034, 2), 20.32, 17.3),
+    icon("icons-landscape.canyon-scene", (1034, 3), 20.32, 17.57),
+    icon("icons-landscape.castle-scene", (1034, 4), 19.79, 20.32),
+    icon("icons-landscape.crops", (1034, 5), 20.32, 18.12),
+    icon("icons-landscape.desert-scene", (1034, 6), 20.32, 18.99),
+    icon("icons-landscape.evening-moon", (1034, 7), 20.32, 19.81),
+    icon("icons-landscape.farm-scene", (1034, 8), 20.32, 17.73),
+    icon("icons-landscape.forest-scene", (1034, 9), 20.32, 17.37),
+    icon("icons-landscape.highway-scene", (1034, 10), 20.32, 18.19),
+    icon("icons-landscape.hill-scene", (1034, 11), 20.32, 19.37),
+    icon("icons-landscape.lighthouse-scene", (1034, 12), 18.43, 20.32),
+    icon("icons-landscape.mountain-scene", (1034, 13), 20.32, 19.89),
+    icon("icons-landscape.neighborhood", (1034, 14), 20.32, 17.17),
+    icon("icons-landscape.outer-space-landscape", (1034, 15), 20.32, 18.77),
+    icon("icons-landscape.park-scene", (1034, 16), 20.32, 17.47),
+    icon("icons-landscape.rainforest", (1034, 17), 20.32, 17.02),
+    icon("icons-landscape.rainy-scene", (1034, 18), 20.32, 19.37),
+    icon("icons-landscape.rolling-hills", (1034, 19), 20.32, 19.34),
+    icon("icons-landscape.suburban-scene", (1034, 20), 20.32, 15.89),
+    icon("icons-landscape.sunrise", (1034, 21), 19.12, 20.32),
+    icon("icons-landscape.sunset-scene", (1034, 22), 20.32, 16.0),
+    icon("icons-landscape.tropical-scene", (1034, 23), 18.42, 20.32),
+    icon("icons-landscape.waterfall-scene", (1034, 24), 19.63, 20.32),
+];
+
+/// Landscape: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static LANDSCAPE_QUICK: [&str; 4] =
+    ["icons-landscape.agriculture", "icons-landscape.bridge-scene", "icons-landscape.canyon-scene", "icons-landscape.castle-scene"];
+
+/// Landscape: the art of each master, in DiaCraft's order (M18).
+pub(super) static LANDSCAPE_ART: [Art; 24] = [
+    Art::Tabler(&tabler::TRACTOR),
+    Art::Tabler(&tabler::BUILDING_BRIDGE),
+    Art::Own(super::own::landscape::canyon_scene),
+    Art::Tabler(&tabler::BUILDING_CASTLE),
+    Art::Tabler(&tabler::WHEAT),
+    Art::Tabler(&tabler::CACTUS),
+    Art::Tabler(&tabler::MOON_STARS),
+    Art::Tabler(&tabler::WINDMILL),
+    Art::Tabler(&tabler::TREES),
+    Art::Tabler(&tabler::ROAD),
+    Art::Own(super::own::landscape::hill_scene),
+    Art::Tabler(&tabler::BUILDING_LIGHTHOUSE),
+    Art::Tabler(&tabler::MOUNTAIN),
+    Art::Tabler(&tabler::BUILDING_COMMUNITY),
+    Art::Tabler(&tabler::PLANET),
+    Art::Own(super::own::landscape::park_scene),
+    Art::Own(super::own::landscape::rainforest),
+    Art::Tabler(&tabler::CLOUD_RAIN),
+    Art::Own(super::own::landscape::rolling_hills),
+    Art::Tabler(&tabler::HOME),
+    Art::Tabler(&tabler::SUNRISE),
+    Art::Tabler(&tabler::SUNSET),
+    Art::Tabler(&tabler::BEACH),
+    Art::Own(super::own::landscape::waterfall_scene),
+];
+
+/// Process: the 19 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static PROCESS: [MasterSpec; 19] = [
+    icon("icons-process.arrow-circle", (1035, 1), 20.32, 19.66),
+    icon("icons-process.branching-diagram", (1035, 2), 20.32, 20.32),
+    icon("icons-process.cause-and-effect", (1035, 3), 20.25, 20.32),
+    icon("icons-process.chevron-arrows", (1035, 4), 20.32, 14.26),
+    icon("icons-process.circle-with-right-arrow", (1035, 5), 20.32, 19.68),
+    icon("icons-process.circles-with-arrows", (1035, 6), 18.46, 20.32),
+    icon("icons-process.circles-with-lines", (1035, 7), 20.32, 20.32),
+    icon("icons-process.circular-flowchart", (1035, 8), 20.32, 20.32),
+    icon("icons-process.connected", (1035, 9), 17.93, 20.32),
+    icon("icons-process.continuous-improvement", (1035, 10), 20.32, 9.04),
+    icon("icons-process.continuous-improvement-1", (1035, 11), 20.32, 19.61),
+    icon("icons-process.cycle-with-people", (1035, 12), 20.32, 20.32),
+    icon("icons-process.decision-chart", (1035, 13), 18.83, 20.32),
+    icon("icons-process.disconnected", (1035, 14), 17.93, 20.32),
+    icon("icons-process.lightbulb-and-gear", (1035, 15), 18.69, 20.32),
+    icon("icons-process.lightbulb-and-pencil", (1035, 16), 20.08, 20.32),
+    icon("icons-process.network-diagram", (1035, 17), 20.32, 20.32),
+    icon("icons-process.pyramid-with-levels", (1035, 18), 20.32, 17.64),
+    icon("icons-process.transfer", (1035, 19), 20.32, 15.26),
+];
+
+/// Process: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static PROCESS_QUICK: [&str; 4] =
+    ["icons-process.arrow-circle", "icons-process.branching-diagram", "icons-process.cause-and-effect", "icons-process.chevron-arrows"];
+
+/// Process: the art of each master, in DiaCraft's order (M18).
+pub(super) static PROCESS_ART: [Art; 19] = [
+    Art::Tabler(&tabler::REFRESH),
+    Art::Tabler(&tabler::SITEMAP),
+    Art::Tabler(&tabler::FISH_BONE),
+    Art::Tabler(&tabler::CHEVRONS_RIGHT),
+    Art::Tabler(&tabler::CIRCLE_ARROW_RIGHT),
+    Art::Tabler(&tabler::TOPOLOGY_RING),
+    Art::Tabler(&tabler::TOPOLOGY_STAR),
+    Art::Tabler(&tabler::TOPOLOGY_RING_3),
+    Art::Tabler(&tabler::PLUG_CONNECTED),
+    Art::Tabler(&tabler::INFINITY),
+    Art::Tabler(&tabler::REPEAT),
+    Art::Pair(&art::CYCLE_WITH_PEOPLE),
+    Art::Tabler(&tabler::BINARY_TREE),
+    Art::Tabler(&tabler::PLUG_CONNECTED_X),
+    Art::Pair(&art::BULB_AND_GEAR),
+    Art::Pair(&art::BULB_AND_PENCIL),
+    Art::Tabler(&tabler::NETWORK),
+    Art::Tabler(&tabler::PYRAMID),
+    Art::Tabler(&tabler::TRANSFER),
+];
+
+/// Puzzles and Games: the 20 masters in DiaCraft's order (S-R6), with their sizes on drop (M5, millimetres).
+pub(super) static GAMES: [MasterSpec; 20] = [
+    icon("icons-games.chess-pieces", (1036, 1), 20.32, 18.34),
+    icon("icons-games.club-suit", (1036, 2), 17.5, 20.32),
+    icon("icons-games.diamond-suit", (1036, 3), 18.06, 20.32),
+    icon("icons-games.dice", (1036, 4), 19.8, 20.32),
+    icon("icons-games.domino-tile", (1036, 5), 10.16, 20.32),
+    icon("icons-games.gambling-chips", (1036, 6), 20.32, 20.32),
+    icon("icons-games.game-controller", (1036, 7), 20.32, 13.51),
+    icon("icons-games.joker", (1036, 8), 14.83, 20.32),
+    icon("icons-games.mahjong", (1036, 9), 17.34, 20.32),
+    icon("icons-games.maze", (1036, 10), 20.32, 20.32),
+    icon("icons-games.pawn", (1036, 11), 12.62, 20.32),
+    icon("icons-games.playing-card", (1036, 12), 14.83, 20.32),
+    icon("icons-games.pool-8-ball", (1036, 13), 20.32, 20.32),
+    icon("icons-games.puzzle", (1036, 14), 20.32, 20.32),
+    icon("icons-games.puzzle-pieces", (1036, 15), 20.32, 19.94),
+    icon("icons-games.slot-machine", (1036, 16), 20.32, 19.54),
+    icon("icons-games.slot-machine-lose", (1036, 17), 20.32, 19.54),
+    icon("icons-games.spade-suit", (1036, 18), 16.96, 20.32),
+    icon("icons-games.spin-top", (1036, 19), 20.32, 17.18),
+    icon("icons-games.tic-tac-toe", (1036, 20), 20.32, 19.28),
+];
+
+/// Puzzles and Games: the Quick Shapes the reference shows above its divider (S-R1).
+pub(super) static GAMES_QUICK: [&str; 4] =
+    ["icons-games.club-suit", "icons-games.chess-pieces", "icons-games.diamond-suit", "icons-games.domino-tile"];
+
+/// Puzzles and Games: the art of each master, in DiaCraft's order (M18).
+pub(super) static GAMES_ART: [Art; 20] = [
+    Art::Tabler(&tabler::CHESS_KNIGHT),
+    Art::Tabler(&tabler::CLUBS),
+    Art::Tabler(&tabler::DIAMONDS),
+    Art::Tabler(&tabler::DICE_5),
+    Art::Own(super::own::games::domino_tile),
+    Art::Tabler(&tabler::POKER_CHIP),
+    Art::Tabler(&tabler::DEVICE_GAMEPAD_2),
+    Art::Tabler(&tabler::JOKER),
+    Art::Own(super::own::games::mahjong),
+    Art::Own(super::own::games::maze),
+    Art::Tabler(&tabler::CHESS),
+    Art::Tabler(&tabler::PLAY_CARD),
+    Art::Tabler(&tabler::SPORT_BILLIARD),
+    Art::Tabler(&tabler::PUZZLE),
+    Art::Tabler(&tabler::PUZZLE_2),
+    Art::Own(super::own::games::slot_machine),
+    Art::Own(super::own::games::slot_machine_lose),
+    Art::Tabler(&tabler::SPADE),
+    Art::Own(super::own::games::spin_top),
+    Art::Tabler(&tabler::TIC_TAC),
+];
+
+/// What the catalogue knows of each master, by its identity: its observed size, its two drawing-mode items, its `User` rows and its four points.
+pub(super) static CATALOG: [((u16, u16), &Catalog); 160] = [
+    ((1030, 1), &C_1030_1),
+    ((1030, 2), &C_1030_2),
+    ((1030, 3), &C_1030_3),
+    ((1030, 4), &C_1030_4),
+    ((1030, 5), &C_1030_5),
+    ((1030, 6), &C_1030_6),
+    ((1030, 7), &C_1030_7),
+    ((1030, 8), &C_1030_8),
+    ((1030, 9), &C_1030_9),
+    ((1030, 10), &C_1030_10),
+    ((1030, 11), &C_1030_11),
+    ((1031, 1), &C_1031_1),
+    ((1031, 2), &C_1031_2),
+    ((1031, 3), &C_1031_3),
+    ((1031, 4), &C_1031_4),
+    ((1031, 5), &C_1031_5),
+    ((1031, 6), &C_1031_6),
+    ((1031, 7), &C_1031_7),
+    ((1031, 8), &C_1031_8),
+    ((1031, 9), &C_1031_9),
+    ((1031, 10), &C_1031_10),
+    ((1031, 11), &C_1031_11),
+    ((1031, 12), &C_1031_12),
+    ((1031, 13), &C_1031_13),
+    ((1031, 14), &C_1031_14),
+    ((1031, 15), &C_1031_15),
+    ((1031, 16), &C_1031_16),
+    ((1031, 17), &C_1031_17),
+    ((1031, 18), &C_1031_18),
+    ((1032, 1), &C_1032_1),
+    ((1032, 2), &C_1032_2),
+    ((1032, 3), &C_1032_3),
+    ((1032, 4), &C_1032_4),
+    ((1032, 5), &C_1032_5),
+    ((1032, 6), &C_1032_6),
+    ((1032, 7), &C_1032_7),
+    ((1032, 8), &C_1032_8),
+    ((1032, 9), &C_1032_9),
+    ((1032, 10), &C_1032_10),
+    ((1032, 11), &C_1032_11),
+    ((1032, 12), &C_1032_12),
+    ((1032, 13), &C_1032_13),
+    ((1032, 14), &C_1032_14),
+    ((1033, 1), &C_1033_1),
+    ((1033, 2), &C_1033_2),
+    ((1033, 3), &C_1033_3),
+    ((1033, 4), &C_1033_4),
+    ((1033, 5), &C_1033_5),
+    ((1033, 6), &C_1033_6),
+    ((1033, 7), &C_1033_7),
+    ((1033, 8), &C_1033_8),
+    ((1033, 9), &C_1033_9),
+    ((1033, 10), &C_1033_10),
+    ((1033, 11), &C_1033_11),
+    ((1033, 12), &C_1033_12),
+    ((1033, 13), &C_1033_13),
+    ((1033, 14), &C_1033_14),
+    ((1033, 15), &C_1033_15),
+    ((1033, 16), &C_1033_16),
+    ((1033, 17), &C_1033_17),
+    ((1033, 18), &C_1033_18),
+    ((1033, 19), &C_1033_19),
+    ((1033, 20), &C_1033_20),
+    ((1033, 21), &C_1033_21),
+    ((1033, 22), &C_1033_22),
+    ((1033, 23), &C_1033_23),
+    ((1033, 24), &C_1033_24),
+    ((1033, 25), &C_1033_25),
+    ((1033, 26), &C_1033_26),
+    ((1033, 27), &C_1033_27),
+    ((1033, 28), &C_1033_28),
+    ((1033, 29), &C_1033_29),
+    ((1033, 30), &C_1033_30),
+    ((1033, 31), &C_1033_31),
+    ((1033, 32), &C_1033_32),
+    ((1033, 33), &C_1033_33),
+    ((1033, 34), &C_1033_34),
+    ((1033, 35), &C_1033_35),
+    ((1033, 36), &C_1033_36),
+    ((1033, 37), &C_1033_37),
+    ((1033, 38), &C_1033_38),
+    ((1033, 39), &C_1033_39),
+    ((1033, 40), &C_1033_40),
+    ((1033, 41), &C_1033_41),
+    ((1033, 42), &C_1033_42),
+    ((1033, 43), &C_1033_43),
+    ((1033, 44), &C_1033_44),
+    ((1033, 45), &C_1033_45),
+    ((1033, 46), &C_1033_46),
+    ((1033, 47), &C_1033_47),
+    ((1033, 48), &C_1033_48),
+    ((1033, 49), &C_1033_49),
+    ((1033, 50), &C_1033_50),
+    ((1033, 51), &C_1033_51),
+    ((1033, 52), &C_1033_52),
+    ((1033, 53), &C_1033_53),
+    ((1033, 54), &C_1033_54),
+    ((1034, 1), &C_1034_1),
+    ((1034, 2), &C_1034_2),
+    ((1034, 3), &C_1034_3),
+    ((1034, 4), &C_1034_4),
+    ((1034, 5), &C_1034_5),
+    ((1034, 6), &C_1034_6),
+    ((1034, 7), &C_1034_7),
+    ((1034, 8), &C_1034_8),
+    ((1034, 9), &C_1034_9),
+    ((1034, 10), &C_1034_10),
+    ((1034, 11), &C_1034_11),
+    ((1034, 12), &C_1034_12),
+    ((1034, 13), &C_1034_13),
+    ((1034, 14), &C_1034_14),
+    ((1034, 15), &C_1034_15),
+    ((1034, 16), &C_1034_16),
+    ((1034, 17), &C_1034_17),
+    ((1034, 18), &C_1034_18),
+    ((1034, 19), &C_1034_19),
+    ((1034, 20), &C_1034_20),
+    ((1034, 21), &C_1034_21),
+    ((1034, 22), &C_1034_22),
+    ((1034, 23), &C_1034_23),
+    ((1034, 24), &C_1034_24),
+    ((1035, 1), &C_1035_1),
+    ((1035, 2), &C_1035_2),
+    ((1035, 3), &C_1035_3),
+    ((1035, 4), &C_1035_4),
+    ((1035, 5), &C_1035_5),
+    ((1035, 6), &C_1035_6),
+    ((1035, 7), &C_1035_7),
+    ((1035, 8), &C_1035_8),
+    ((1035, 9), &C_1035_9),
+    ((1035, 10), &C_1035_10),
+    ((1035, 11), &C_1035_11),
+    ((1035, 12), &C_1035_12),
+    ((1035, 13), &C_1035_13),
+    ((1035, 14), &C_1035_14),
+    ((1035, 15), &C_1035_15),
+    ((1035, 16), &C_1035_16),
+    ((1035, 17), &C_1035_17),
+    ((1035, 18), &C_1035_18),
+    ((1035, 19), &C_1035_19),
+    ((1036, 1), &C_1036_1),
+    ((1036, 2), &C_1036_2),
+    ((1036, 3), &C_1036_3),
+    ((1036, 4), &C_1036_4),
+    ((1036, 5), &C_1036_5),
+    ((1036, 6), &C_1036_6),
+    ((1036, 7), &C_1036_7),
+    ((1036, 8), &C_1036_8),
+    ((1036, 9), &C_1036_9),
+    ((1036, 10), &C_1036_10),
+    ((1036, 11), &C_1036_11),
+    ((1036, 12), &C_1036_12),
+    ((1036, 13), &C_1036_13),
+    ((1036, 14), &C_1036_14),
+    ((1036, 15), &C_1036_15),
+    ((1036, 16), &C_1036_16),
+    ((1036, 17), &C_1036_17),
+    ((1036, 18), &C_1036_18),
+    ((1036, 19), &C_1036_19),
+    ((1036, 20), &C_1036_20),
+];
+
+static C_1030_1: Catalog = super::catalog(20.32, 19.81);
+static C_1030_2: Catalog = super::catalog(20.32, 13.55);
+static C_1030_3: Catalog = super::catalog(19.78, 20.32);
+static C_1030_4: Catalog = super::catalog(20.32, 19.16);
+static C_1030_5: Catalog = super::catalog(15.19, 20.32);
+static C_1030_6: Catalog = super::catalog(16.02, 20.32);
+static C_1030_7: Catalog = super::catalog(20.32, 20.03);
+static C_1030_8: Catalog = super::catalog(20.32, 18.53);
+static C_1030_9: Catalog = super::catalog(20.32, 14.05);
+static C_1030_10: Catalog = super::catalog(20.32, 12.47);
+static C_1030_11: Catalog = super::catalog(20.32, 20.32);
+static C_1031_1: Catalog = super::catalog(20.32, 20.3);
+static C_1031_2: Catalog = super::catalog(15.42, 20.32);
+static C_1031_3: Catalog = super::catalog(20.32, 5.82);
+static C_1031_4: Catalog = super::catalog(14.94, 20.32);
+static C_1031_5: Catalog = super::catalog(20.32, 18.86);
+static C_1031_6: Catalog = super::catalog(15.53, 20.32);
+static C_1031_7: Catalog = super::catalog(20.32, 16.6);
+static C_1031_8: Catalog = super::catalog(20.32, 4.43);
+static C_1031_9: Catalog = super::catalog(20.32, 10.11);
+static C_1031_10: Catalog = super::catalog(20.32, 19.76);
+static C_1031_11: Catalog = super::catalog(20.32, 5.36);
+static C_1031_12: Catalog = super::catalog(17.68, 20.32);
+static C_1031_13: Catalog = super::catalog(13.99, 20.32);
+static C_1031_14: Catalog = super::catalog(20.32, 8.81);
+static C_1031_15: Catalog = super::catalog(20.32, 8.81);
+static C_1031_16: Catalog = super::catalog(9.89, 20.32);
+static C_1031_17: Catalog = super::catalog(20.32, 18.47);
+static C_1031_18: Catalog = super::catalog(20.32, 16.91);
+static C_1032_1: Catalog = super::catalog(17.31, 20.32);
+static C_1032_2: Catalog = super::catalog(20.32, 17.55);
+static C_1032_3: Catalog = super::catalog(20.32, 20.02);
+static C_1032_4: Catalog = super::catalog(16.03, 20.32);
+static C_1032_5: Catalog = super::catalog(19.34, 20.32);
+static C_1032_6: Catalog = super::catalog(20.31, 20.32);
+static C_1032_7: Catalog = super::catalog(20.32, 13.53);
+static C_1032_8: Catalog = super::catalog(20.32, 15.66);
+static C_1032_9: Catalog = super::catalog(20.32, 19.92);
+static C_1032_10: Catalog = super::catalog(18.25, 20.32);
+static C_1032_11: Catalog = super::catalog(19.75, 20.32);
+static C_1032_12: Catalog = super::catalog(17.67, 20.32);
+static C_1032_13: Catalog = super::catalog(20.32, 20.32);
+static C_1032_14: Catalog = super::catalog(20.32, 9.12);
+static C_1033_1: Catalog = super::catalog(20.32, 20.31);
+static C_1033_2: Catalog = super::catalog(20.32, 15.58);
+static C_1033_3: Catalog = super::catalog(20.32, 16.94);
+static C_1033_4: Catalog = super::catalog(17.12, 20.32);
+static C_1033_5: Catalog = super::catalog(13.82, 20.32);
+static C_1033_6: Catalog = super::catalog(18.52, 20.32);
+static C_1033_7: Catalog = super::catalog(19.39, 20.32);
+static C_1033_8: Catalog = super::catalog(14.6, 20.32);
+static C_1033_9: Catalog = super::catalog(15.7, 20.32);
+static C_1033_10: Catalog = super::catalog(20.32, 20.31);
+static C_1033_11: Catalog = super::catalog(16.17, 20.32);
+static C_1033_12: Catalog = super::catalog(20.32, 14.56);
+static C_1033_13: Catalog = super::catalog(18.94, 20.32);
+static C_1033_14: Catalog = super::catalog(20.32, 19.95);
+static C_1033_15: Catalog = super::catalog(16.14, 20.32);
+static C_1033_16: Catalog = super::catalog(19.52, 20.32);
+static C_1033_17: Catalog = super::catalog(16.14, 20.32);
+static C_1033_18: Catalog = super::catalog(20.32, 13.92);
+static C_1033_19: Catalog = super::catalog(10.6, 20.32);
+static C_1033_20: Catalog = super::catalog(16.35, 20.32);
+static C_1033_21: Catalog = super::catalog(19.91, 20.32);
+static C_1033_22: Catalog = super::catalog(20.32, 16.81);
+static C_1033_23: Catalog = super::catalog(20.32, 17.11);
+static C_1033_24: Catalog = super::catalog(17.46, 20.32);
+static C_1033_25: Catalog = super::catalog(20.32, 18.74);
+static C_1033_26: Catalog = super::catalog(14.37, 20.32);
+static C_1033_27: Catalog = super::catalog(20.32, 16.08);
+static C_1033_28: Catalog = super::catalog(14.59, 20.32);
+static C_1033_29: Catalog = super::catalog(14.35, 20.32);
+static C_1033_30: Catalog = super::catalog(18.31, 20.32);
+static C_1033_31: Catalog = super::catalog(19.35, 20.32);
+static C_1033_32: Catalog = super::catalog(20.32, 19.25);
+static C_1033_33: Catalog = super::catalog(19.0, 20.32);
+static C_1033_34: Catalog = super::catalog(20.32, 11.66);
+static C_1033_35: Catalog = super::catalog(16.27, 20.32);
+static C_1033_36: Catalog = super::catalog(20.32, 14.27);
+static C_1033_37: Catalog = super::catalog(20.32, 20.32);
+static C_1033_38: Catalog = super::catalog(14.32, 20.32);
+static C_1033_39: Catalog = super::catalog(20.28, 20.32);
+static C_1033_40: Catalog = super::catalog(20.32, 13.73);
+static C_1033_41: Catalog = super::catalog(18.77, 20.32);
+static C_1033_42: Catalog = super::catalog(20.32, 19.47);
+static C_1033_43: Catalog = super::catalog(15.28, 20.32);
+static C_1033_44: Catalog = super::catalog(20.32, 16.8);
+static C_1033_45: Catalog = super::catalog(20.32, 11.47);
+static C_1033_46: Catalog = super::catalog(16.81, 20.32);
+static C_1033_47: Catalog = super::catalog(16.14, 20.32);
+static C_1033_48: Catalog = super::catalog(20.32, 20.32);
+static C_1033_49: Catalog = super::catalog(12.59, 20.32);
+static C_1033_50: Catalog = super::catalog(17.7, 20.32);
+static C_1033_51: Catalog = super::catalog(20.32, 19.29);
+static C_1033_52: Catalog = super::catalog(20.25, 20.32);
+static C_1033_53: Catalog = super::catalog(10.85, 20.32);
+static C_1033_54: Catalog = super::catalog(14.1, 20.32);
+static C_1034_1: Catalog = super::catalog(20.32, 19.17);
+static C_1034_2: Catalog = super::catalog(20.32, 17.3);
+static C_1034_3: Catalog = super::catalog(20.32, 17.57);
+static C_1034_4: Catalog = super::catalog(19.79, 20.32);
+static C_1034_5: Catalog = super::catalog(20.32, 18.12);
+static C_1034_6: Catalog = super::catalog(20.32, 18.99);
+static C_1034_7: Catalog = super::catalog(20.32, 19.81);
+static C_1034_8: Catalog = super::catalog(20.32, 17.73);
+static C_1034_9: Catalog = super::catalog(20.32, 17.37);
+static C_1034_10: Catalog = super::catalog(20.32, 18.19);
+static C_1034_11: Catalog = super::catalog(20.32, 19.37);
+static C_1034_12: Catalog = super::catalog(18.43, 20.32);
+static C_1034_13: Catalog = super::catalog(20.32, 19.89);
+static C_1034_14: Catalog = super::catalog(20.32, 17.17);
+static C_1034_15: Catalog = super::catalog(20.32, 18.77);
+static C_1034_16: Catalog = super::catalog(20.32, 17.47);
+static C_1034_17: Catalog = super::catalog(20.32, 17.02);
+static C_1034_18: Catalog = super::catalog(20.32, 19.37);
+static C_1034_19: Catalog = super::catalog(20.32, 19.34);
+static C_1034_20: Catalog = super::catalog(20.32, 15.89);
+static C_1034_21: Catalog = super::catalog(19.12, 20.32);
+static C_1034_22: Catalog = super::catalog(20.32, 16.0);
+static C_1034_23: Catalog = super::catalog(18.42, 20.32);
+static C_1034_24: Catalog = super::catalog(19.63, 20.32);
+static C_1035_1: Catalog = super::catalog(20.32, 19.66);
+static C_1035_2: Catalog = super::catalog(20.32, 20.32);
+static C_1035_3: Catalog = super::catalog(20.25, 20.32);
+static C_1035_4: Catalog = super::catalog(20.32, 14.26);
+static C_1035_5: Catalog = super::catalog(20.32, 19.68);
+static C_1035_6: Catalog = super::catalog(18.46, 20.32);
+static C_1035_7: Catalog = super::catalog(20.32, 20.32);
+static C_1035_8: Catalog = super::catalog(20.32, 20.32);
+static C_1035_9: Catalog = super::catalog(17.93, 20.32);
+static C_1035_10: Catalog = super::catalog(20.32, 9.04);
+static C_1035_11: Catalog = super::catalog(20.32, 19.61);
+static C_1035_12: Catalog = super::catalog(20.32, 20.32);
+static C_1035_13: Catalog = super::catalog(18.83, 20.32);
+static C_1035_14: Catalog = super::catalog(17.93, 20.32);
+static C_1035_15: Catalog = super::catalog(18.69, 20.32);
+static C_1035_16: Catalog = super::catalog(20.08, 20.32);
+static C_1035_17: Catalog = super::catalog(20.32, 20.32);
+static C_1035_18: Catalog = super::catalog(20.32, 17.64);
+static C_1035_19: Catalog = super::catalog(20.32, 15.26);
+static C_1036_1: Catalog = super::catalog(20.32, 18.34);
+static C_1036_2: Catalog = super::catalog(17.5, 20.32);
+static C_1036_3: Catalog = super::catalog(18.06, 20.32);
+static C_1036_4: Catalog = super::catalog(19.8, 20.32);
+static C_1036_5: Catalog = super::catalog(10.16, 20.32);
+static C_1036_6: Catalog = super::catalog(20.32, 20.32);
+static C_1036_7: Catalog = super::catalog(20.32, 13.51);
+static C_1036_8: Catalog = super::catalog(14.83, 20.32);
+static C_1036_9: Catalog = super::catalog(17.34, 20.32);
+static C_1036_10: Catalog = super::catalog(20.32, 20.32);
+static C_1036_11: Catalog = super::catalog(12.62, 20.32);
+static C_1036_12: Catalog = super::catalog(14.83, 20.32);
+static C_1036_13: Catalog = super::catalog(20.32, 20.32);
+static C_1036_14: Catalog = super::catalog(20.32, 20.32);
+static C_1036_15: Catalog = super::catalog(20.32, 19.94);
+static C_1036_16: Catalog = super::catalog(20.32, 19.54);
+static C_1036_17: Catalog = super::catalog(20.32, 19.54);
+static C_1036_18: Catalog = super::catalog(16.96, 20.32);
+static C_1036_19: Catalog = super::catalog(20.32, 17.18);
+static C_1036_20: Catalog = super::catalog(20.32, 19.28);

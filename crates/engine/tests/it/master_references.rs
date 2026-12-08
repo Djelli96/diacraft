@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use diacraft_engine::Session;
-use diacraft_engine::draw::{Placement, copy_shapes, paste_shapes};
+use diacraft_engine::draw::{PasteRoute, Placement, copy_shapes, paste_shapes};
 use diacraft_testkit::package::{MasterSpec, NS_2012, NS_R, OD, PageSpec, Pkg, VsdxBuilder, shape};
 use serde_json::json;
 
@@ -65,7 +65,7 @@ fn a_master_brought_from_a_stencil_leaves_its_reference_out_says_so_and_the_file
     let dir = Dir::new();
     let stencils = StencilDir::new();
     let drawing = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shape(1, &box_cells(1.0, 1.0)))).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &drawing) }));
     let opened = open(&mut s, &stencils.write("refs.vssx", &stencil));
     let stencil_id = opened["id"].as_str().unwrap().to_owned();
@@ -81,7 +81,7 @@ fn a_master_brought_from_a_stencil_leaves_its_reference_out_says_so_and_the_file
     assert!(bad.is_empty(), "no reference of the file dangles: {bad:?}");
     let part = master_part_with(&written, "<!-- kept -->").expect("the master's part keeps what it kept beside its shapes");
     assert!(!part.contains("rId9"), "the reference is left out: {part}");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.vsdx") }));
     crate::check_session(&again).unwrap();
 }
@@ -96,7 +96,7 @@ fn a_master_a_paste_puts_back_leaves_its_reference_out_says_so_and_the_file_it_i
     let clip = copy_shapes(&doc, 1, &[2]).unwrap();
     doc.masters.remove(0).unwrap();
     Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes.remove(0).unwrap();
-    let pasted = paste_shapes(&mut doc, 1, &clip, Placement::Offset(0.0, 0.0), 2).unwrap();
+    let pasted = paste_shapes(&mut doc, 1, &clip, Placement::Offset(0.0, 0.0), 2, PasteRoute::Paste).unwrap();
     assert_eq!(doc.masters.len(), 1, "the paste puts the master back");
     let back = doc.masters.iter().next().unwrap();
     let shapes = back

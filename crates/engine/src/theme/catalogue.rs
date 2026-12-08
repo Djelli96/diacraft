@@ -52,25 +52,25 @@ impl CatalogueTheme {
     }
 }
 
-/// A theme's recipe: the numbers it is made from.
-struct Recipe {
-    id: &'static str,
-    name: &'static str,
-    scheme: u32,
+/// A theme's recipe: the numbers it is made from. A colour set (`color_sets.rs`) is made from one too.
+pub(super) struct Recipe {
+    pub(super) id: &'static str,
+    pub(super) name: &'static str,
+    pub(super) scheme: u32,
     /// dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink, as 0xRRGGBB.
-    colours: [u32; 12],
-    background: u32,
-    major: &'static str,
-    minor: &'static str,
-    look: Look,
+    pub(super) colours: [u32; 12],
+    pub(super) background: u32,
+    pub(super) major: &'static str,
+    pub(super) minor: &'static str,
+    pub(super) look: Look,
 }
 
-const fn rgb(hex: u32) -> Rgba {
+pub(super) const fn rgb(hex: u32) -> Rgba {
     Rgba::rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
 /// Thin lines, square corners, light shadows.
-const PLAIN: Look = Look {
+pub(super) const PLAIN: Look = Look {
     widths: [12_700, 19_050, 28_575, 12_700, 6_350],
     rounding: 0,
     shadows: [Some((50_800, 25_400, 35_000)), Some((76_200, 38_100, 45_000)), Some((12_700, 12_700, 30_000))],
@@ -158,7 +158,7 @@ const RECIPES: [Recipe; 5] = [
     },
 ];
 
-fn build(r: &Recipe) -> Option<CatalogueTheme> {
+pub(super) fn build(r: &Recipe) -> Option<CatalogueTheme> {
     let colours = r.colours.map(rgb);
     let accents = [colours[4], colours[5], colours[6], colours[7], colours[8], colours[9]];
     let def = ThemeDef {

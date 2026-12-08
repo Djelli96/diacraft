@@ -181,10 +181,10 @@ fn a_group_of_the_file_with_no_name_that_is_given_data_is_refused_in_words() {
     assert!(said.contains("a group with no name that is unique among the page's groups"), "{said}");
 }
 
-/// The review: an angle or a flip set on a group of the file is refused in words, each of the three cells alone, and one that is the same number is
-/// not a change.
+/// The review: an angle set on a group of the file is written (its members turned, its entry's `turn`), a flip
+/// is written too (its members mirrored), and one that is the same number is not a change.
 #[test]
-fn an_angle_or_a_flip_set_on_a_group_of_the_file_is_refused_in_words() {
+fn an_angle_and_a_flip_on_a_group_of_the_file_are_written() {
     let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
     let first = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, pair(first, 10.0));
@@ -196,16 +196,16 @@ fn an_angle_or_a_flip_set_on_a_group_of_the_file_is_refused_in_words() {
         Arc::make_mut(&mut group.sheet).cells.insert(CellName::new(cell_name), cell(None, value));
         real(&again.doc, &one.bytes, &again.index).map_err(|e| e.to_string())
     };
-    for name in ["Angle", "FlipX", "FlipY"] {
-        let said = set(name, 1.0).map(|_| ()).unwrap_err();
-        assert!(said.contains("a group that is turned or flipped"), "{name}: {said}");
+    for name in ["FlipX", "FlipY"] {
+        let written = set(name, 1.0).unwrap_or_else(|said| panic!("{name}: {said}"));
+        assert!(written.edited, "{name}: a flip is written");
     }
+    assert!(set("Angle", 1.0).is_ok_and(|w| w.edited), "a turn is written");
     // The same number is no change: a cell of 0 that was not there, and one a rounding apart.
     assert!(!set("Angle", 0.0).unwrap().edited, "an angle of 0 is the angle there was");
     assert!(!set("FlipX", 0.0).unwrap().edited);
-    assert!(!set("Angle", 1e-12).unwrap().edited, "a rounding is no change");
-    assert!(set("Angle", 1e-9).is_ok(), "the least that is no change to the writer: 1e-9 from the angle there was is not refused");
-    assert!(set("Angle", 1e-8).is_err(), "and ten times that is one");
+    assert!(!set("Angle", 1e-13).unwrap().edited, "a rounding is no change");
+    assert!(set("Angle", 1e-8).unwrap().edited, "and this is a turn, which is written");
 }
 
 /// The survivors of the mutation run of the fix round: a turn a group already holds (its entry in the document file says so) is not a change, so a move of the group is
@@ -228,21 +228,21 @@ fn a_group_that_holds_a_turn_already_is_moved_and_an_empty_text_on_a_group_of_th
     move_by(&mut o.doc, 0, id, 1.0, 0.0);
     let saved = real(&o.doc, &bytes, &o.index).unwrap_or_else(|e| panic!("a group that holds a turn and is moved was not saved: {e}"));
     assert!(saved.edited);
-    // The turn it holds is the same number: a change of 1e-9 is none, and one of 1e-8 is.
+    // The turn it holds is the same number: a change of 1e-13 is none (R15 item 5 compares a turn within 1e-12), and one of 1e-8 is, and is written.
     let mut same = open_bytes(bytes.clone());
     let page = Arc::make_mut(same.doc.pages.get_mut(0).unwrap());
     let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
-    Arc::make_mut(&mut group.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5 + 1e-9));
-    assert!(!real(&same.doc, &bytes, &same.index).unwrap().edited, "a rounding of 1e-9 is no change");
+    Arc::make_mut(&mut group.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5 + 1e-13));
+    assert!(!real(&same.doc, &bytes, &same.index).unwrap().edited, "a rounding of 1e-13 is no change");
     let page = Arc::make_mut(same.doc.pages.get_mut(0).unwrap());
     let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
     Arc::make_mut(&mut group.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5 + 1e-8));
-    assert!(real(&same.doc, &bytes, &same.index).is_err(), "a change of 1e-8 is one");
-    // A text with something in it is refused as a text of the group; an empty run and no part are no text.
+    assert!(real(&same.doc, &bytes, &same.index).unwrap().edited, "a change of 1e-8 is one");
+    // A text with something in it is written in the face on the turned group's frame; an empty run and no part are no text.
     for (parts, refused) in [
         (vec![diacraft_doc::TextPart::Chars(Arc::from(""))], false),
         (Vec::new(), false),
-        (vec![diacraft_doc::TextPart::Chars(Arc::from("x"))], true),
+        (vec![diacraft_doc::TextPart::Chars(Arc::from("x"))], false),
     ] {
         let mut o = open_bytes(bytes.clone());
         let page = Arc::make_mut(o.doc.pages.get_mut(0).unwrap());
@@ -252,12 +252,11 @@ fn a_group_that_holds_a_turn_already_is_moved_and_an_empty_text_on_a_group_of_th
     }
 }
 
-/// The review, on a group of the file, and the mutation run's O2: the guard that refuses a text on a group of the file **in the words of the group's
-/// text**. A group of the file has no paragraph, so a text with characters or a field is refused before the guard, by the check of the paragraphs (in other words); a text
-/// that holds only a marker (a character format on no characters) gets past that check and is no change of its own, so it is the guard that refuses it, alone and beside
-/// another edit (the group moved). With the guard gone the marker was dropped and the move saved. A text with nothing in it is no text.
+/// The review, on a group of the file, and the mutation run's O2. ORG.GROUPS.ODG: **a text on a group of the file is written in a face** (one more member),
+/// a text that holds only a marker (a character format on no characters) as well, alone and beside another edit (the group moved): the save is made, and the file reads back with the group's
+/// text as the model has it. A text with nothing in it is no text: nothing to save, and the move alone is saved.
 #[test]
-fn a_marker_text_on_a_group_of_the_file_is_refused_in_the_words_of_the_groups_text_alone_and_beside_another_edit() {
+fn a_marker_text_on_a_group_of_the_file_is_written_in_its_face_alone_and_beside_another_edit() {
     use diacraft_doc::TextPart;
     let bytes = Drawing::a4()
         .page(r#"<draw:g draw:name="Box"><draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:rect></draw:g>"#)
@@ -270,18 +269,22 @@ fn a_marker_text_on_a_group_of_the_file_is_refused_in_the_words_of_the_groups_te
         if moved {
             move_by(&mut o.doc, 0, id, 1.0, 0.0);
         }
-        real(&o.doc, &bytes, &o.index).map(|w| w.edited).map_err(|e| e.to_string())
+        real(&o.doc, &bytes, &o.index)
+            .map(|w| (w.edited, open_bytes(w.bytes).doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.as_ref().map(|t| t.parts.clone())))
+            .map_err(|e| e.to_string())
     };
     for parts in [vec![TextPart::Cp(0)], vec![TextPart::Chars(Arc::from("")), TextPart::Pp(0)], vec![TextPart::Cp(0), TextPart::Chars(Arc::from(""))]]
     {
         for moved in [false, true] {
-            let said = with(parts.clone(), moved).expect_err(&format!("{parts:?} (moved: {moved}) was saved"));
-            assert!(said.contains("a text on a group of the file"), "{parts:?} (moved: {moved}): {said}");
+            let saved = with(parts.clone(), moved).unwrap_or_else(|e| panic!("{parts:?} (moved: {moved}) was refused: {e}"));
+            // An empty run says nothing: the text reads back without it, as any shape's does.
+            let said: Vec<TextPart> = parts.iter().filter(|p| !matches!(p, TextPart::Chars(c) if c.is_empty())).cloned().collect();
+            assert_eq!(saved, (true, Some(said)), "{parts:?} (moved: {moved})");
         }
     }
     // A text with nothing in it is no text: nothing to save, and the move alone is saved.
-    assert_eq!(with(Vec::new(), false), Ok(false));
-    assert_eq!(with(vec![TextPart::Chars(Arc::from(""))], false), Ok(false));
-    assert_eq!(with(Vec::new(), true), Ok(true));
-    assert_eq!(with(vec![TextPart::Chars(Arc::from(""))], true), Ok(true));
+    assert_eq!(with(Vec::new(), false).map(|w| w.0), Ok(false));
+    assert_eq!(with(vec![TextPart::Chars(Arc::from(""))], false).map(|w| w.0), Ok(false));
+    assert_eq!(with(Vec::new(), true).map(|w| w.0), Ok(true));
+    assert_eq!(with(vec![TextPart::Chars(Arc::from(""))], true).map(|w| w.0), Ok(true));
 }

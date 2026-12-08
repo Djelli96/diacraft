@@ -20,6 +20,8 @@ use crate::Session;
 const CROWD: u32 = 10_000;
 
 fn run(s: &mut Session, id: &str, params: Json) -> Json {
+    // The routes measured here are between four-port boxes: the legacy rectangle, read for the drop alone.
+    let _legacy = params["master"].as_str().is_some_and(|m| m.starts_with("legacy.")).then(crate::stencil::synthetic::legacy::install);
     s.execute(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
@@ -34,7 +36,7 @@ fn blank() -> Session {
 }
 
 fn drop_rectangle(s: &mut Session, x: f64, y: f64) -> u32 {
-    id_of(&run(s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": y})))
+    id_of(&run(s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": x, "y": y})))
 }
 
 /// A cell of shape `id` of page 1, by inheritance.
@@ -467,7 +469,8 @@ fn the_pages_a_commit_reached_are_routed_within_one_budget_of_steps() {
     let one = drop_rectangle(&mut s, 1.0, 1.0);
     for k in 0..3 {
         let page = id_of(&run(&mut s, "page.add", json!({"name": format!("Reader-{k}")})));
-        let drop = |s: &mut Session, x: f64, y: f64| id_of(&run(s, "shape.drop", json!({"master": "rectangle", "page": page, "x": x, "y": y})));
+        let drop =
+            |s: &mut Session, x: f64, y: f64| id_of(&run(s, "shape.drop", json!({"master": "legacy.rectangle", "page": page, "x": x, "y": y})));
         let (a, b) = (drop(&mut s, 2.0, 2.0), drop(&mut s, 6.0, 4.0));
         run(&mut s, "connector.add", json!({"page": page, "from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}}));
         run(&mut s, "sheet.set_cell", json!({"page": page, "id": a, "cell": "PinX", "formula": format!("Pages[One]!Sheet.{one}!PinX+1")}));
@@ -788,7 +791,8 @@ fn text_diagrams(pages: u32, readers: u32) -> Session {
     let mut s = blank();
     for p in 1..=pages {
         let page = if p == 1 { 1 } else { id_of(&run(&mut s, "page.add", json!({"name": format!("Page-{p}")}))) };
-        let drop = |s: &mut Session, x: f64, y: f64| id_of(&run(s, "shape.drop", json!({"master": "rectangle", "page": page, "x": x, "y": y})));
+        let drop =
+            |s: &mut Session, x: f64, y: f64| id_of(&run(s, "shape.drop", json!({"master": "legacy.rectangle", "page": page, "x": x, "y": y})));
         let (b, d) = (drop(&mut s, 2.0, 2.0), drop(&mut s, 7.0, 4.0));
         run(&mut s, "shape.set_text", json!({"page": page, "id": b, "text": "Hi"}));
         run(&mut s, "sheet.set_cell", json!({"page": page, "id": b, "cell": "Width", "formula": "TEXTWIDTH(TheText)+0.4"}));

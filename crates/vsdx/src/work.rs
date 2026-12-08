@@ -36,6 +36,8 @@ mod on {
         static CARRY_JUDGED: Cell<u64> = const { Cell::new(0) };
         static CARRY_BLOB_BYTES: Cell<u64> = const { Cell::new(0) };
         static CARRY_PARTS: Cell<u64> = const { Cell::new(0) };
+        static CARRY_PNG_STAMPED: Cell<u64> = const { Cell::new(0) };
+        static CARRY_PNG_CHECKED: Cell<u64> = const { Cell::new(0) };
         static XML_EVENTS: Cell<u64> = const { Cell::new(0) };
         static CARRY_COPIED: Cell<u64> = const { Cell::new(0) };
         static AHEAD_USED: Cell<u64> = const { Cell::new(0) };
@@ -71,6 +73,8 @@ mod on {
         CARRY_JUDGED.with(|c| c.set(0));
         CARRY_BLOB_BYTES.with(|c| c.set(0));
         CARRY_PARTS.with(|c| c.set(0));
+        CARRY_PNG_STAMPED.with(|c| c.set(0));
+        CARRY_PNG_CHECKED.with(|c| c.set(0));
         XML_EVENTS.with(|c| c.set(0));
         CARRY_COPIED.with(|c| c.set(0));
         AHEAD_USED.with(|c| c.set(0));
@@ -214,6 +218,18 @@ mod on {
         CARRY_PARTS.with(Cell::get)
     }
 
+    /// The bytes of PNG stand-ins the carrier hashed to stamp the picture items of a save: each PNG once, however many shapes show it.
+    #[must_use]
+    pub fn carry_png_bytes_stamped() -> u64 {
+        CARRY_PNG_STAMPED.with(Cell::get)
+    }
+
+    /// The bytes of PNG parts the reader's judge hashed to check the stamps of picture items.
+    #[must_use]
+    pub fn carry_png_bytes_checked() -> u64 {
+        CARRY_PNG_CHECKED.with(Cell::get)
+    }
+
     /// The events the XML parser read in the parts of the document the reader parses (the document, the indexes, the pages and masters, the themes, the properties and the DiaCraft part).
     /// A part the reader does not parse (a macro project, an embedded object, a part of DiaCraft's) adds none.
     #[must_use]
@@ -239,6 +255,14 @@ mod on {
 
     pub(crate) fn carry_part_read(n: usize) {
         CARRY_PARTS.with(|c| c.set(c.get().saturating_add(n as u64)));
+    }
+
+    pub(crate) fn carry_png_stamped(n: usize) {
+        CARRY_PNG_STAMPED.with(|c| c.set(c.get().saturating_add(n as u64)));
+    }
+
+    pub(crate) fn carry_png_checked(n: usize) {
+        CARRY_PNG_CHECKED.with(|c| c.set(c.get().saturating_add(n as u64)));
     }
 
     pub(crate) fn xml_events(n: u64) {
@@ -422,18 +446,18 @@ mod on {
 
 #[cfg(feature = "test-support")]
 pub(crate) use on::{
-    ahead_abandoned, ahead_stopped, ahead_used, carry_blob_bytes, carry_copied, carry_judged, carry_part_read, carry_stamped, carry_walked,
-    comment_entry, held_bytes, held_part, held_rows, id_scan, lookahead_violation, model_bytes, model_part, model_row, model_type, name_probe,
-    object_bytes_copied, object_bytes_read, object_frames, object_parts, overrides, parts, rels, rels_parse, theme_bytes, type_rows, type_scan,
-    waits_for_the_work_ahead, xml_events,
+    ahead_abandoned, ahead_stopped, ahead_used, carry_blob_bytes, carry_copied, carry_judged, carry_part_read, carry_png_checked, carry_png_stamped,
+    carry_stamped, carry_walked, comment_entry, held_bytes, held_part, held_rows, id_scan, lookahead_violation, model_bytes, model_part, model_row,
+    model_type, name_probe, object_bytes_copied, object_bytes_read, object_frames, object_parts, overrides, parts, rels, rels_parse, theme_bytes,
+    type_rows, type_scan, waits_for_the_work_ahead, xml_events,
 };
 #[cfg(feature = "test-support")]
 pub use on::{
-    carry_bytes_copied, carry_items_judged, carry_items_stamped, carry_nodes_copied, carry_objects_walked, carry_parts_read, comment_entries_read,
-    held_bytes_copied, held_parts_walked, held_rows_walked, id_scans, lookahead_violations, model_bytes_written, model_parts_planned,
-    model_rows_walked, model_types_decided, name_probes, object_bytes_checked, object_bytes_decoded, object_frames_walked, object_parts_indexed,
-    overrides_visited, parts_visited, rels_parsed, rels_visited, reset, theme_bytes_hashed, trees_abandoned, trees_taken_ahead, type_rows_walked,
-    type_scans, wait_for_the_work_ahead, works_ended_for_memory, xml_events_read,
+    carry_bytes_copied, carry_items_judged, carry_items_stamped, carry_nodes_copied, carry_objects_walked, carry_parts_read, carry_png_bytes_checked,
+    carry_png_bytes_stamped, comment_entries_read, held_bytes_copied, held_parts_walked, held_rows_walked, id_scans, lookahead_violations,
+    model_bytes_written, model_parts_planned, model_rows_walked, model_types_decided, name_probes, object_bytes_checked, object_bytes_decoded,
+    object_frames_walked, object_parts_indexed, overrides_visited, parts_visited, rels_parsed, rels_visited, reset, theme_bytes_hashed,
+    trees_abandoned, trees_taken_ahead, type_rows_walked, type_scans, wait_for_the_work_ahead, works_ended_for_memory, xml_events_read,
 };
 
 /// Shipped code never waits for the work ahead: a part no thread has begun is parsed by the read.
@@ -491,6 +515,10 @@ pub(crate) fn carry_judged(_: usize) {}
 pub(crate) fn carry_blob_bytes(_: usize) {}
 #[cfg(not(feature = "test-support"))]
 pub(crate) fn carry_part_read(_: usize) {}
+#[cfg(not(feature = "test-support"))]
+pub(crate) fn carry_png_stamped(_: usize) {}
+#[cfg(not(feature = "test-support"))]
+pub(crate) fn carry_png_checked(_: usize) {}
 #[cfg(not(feature = "test-support"))]
 pub(crate) fn xml_events(_: u64) {}
 

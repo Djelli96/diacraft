@@ -2,8 +2,8 @@
 //!
 //! Nothing here touches the browser, so it builds and is tested on every target.
 
-use diacraft_engine::{Session, shown};
-use diacraft_ui_egui::DiacraftApp;
+use diacraft_engine::shown;
+use diacraft_ui_egui::{DiacraftApp, start_session};
 
 /// The id of the `<canvas>` in `index.html` that the app draws on.
 pub const CANVAS_ID: &str = "diacraft_canvas";
@@ -15,14 +15,15 @@ pub const LOADING_ID: &str = "diacraft_loading";
 /// ours to put in front of a person whole.
 const MAX_REASON_CHARS: usize = 300;
 
-/// The window the page runs: an empty session and no control channel (a browser cannot listen on a socket).
+/// The window the page runs: a new blank drawing (and -12: the window has it before its first frame, and takes none from the page's address, from the browser's storage or
+/// from an earlier visit), and no control channel (a browser cannot listen on a socket).
 ///
 /// It is `DiacraftApp` as the desktop runs it, so the fonts (Hack and Ubuntu Light, installed on its first pass)
 /// and the theme are the desktop's. The shell never installs a font of its own. **It starts with the splash popup**, with the same git release and year as
 /// the desktop app's: this crate's build script says them (`build.rs`), and the engine answers them in `app.version` too.
 pub fn new_app() -> DiacraftApp {
     diacraft_engine::build_info::set(diacraft_engine::build_info::BuildInfo::new(env!("DIACRAFT_BUILD_GIT"), env!("DIACRAFT_BUILD_YEAR")));
-    DiacraftApp::new(Session::new(), None).with_start_splash()
+    DiacraftApp::new(start_session(), None).with_start_splash()
 }
 
 /// [`new_app`] with a host for files (`FileHost`): the browser's own way of choosing a file, taking one dropped on the page and handing one over, so that the window opens, saves, exports and
@@ -41,7 +42,8 @@ pub fn new_app_in_browser(
     new_app_with_files(files).with_asset_host(assets).with_page_host(page)
 }
 
-/// `app` with the person's settings opened in `host`, which in the browser is the page's `localStorage` (`prefs::StorageHost`): the window saves what changes. The system's
+/// `app` with the person's settings opened in `host`, which in the browser is the page's `localStorage` (`prefs::StorageHost`): the window saves what changes. With them it
+/// shows what the person's start shows (`with_launch_page`), so the page calls this last. The system's
 /// language, as the browser's languages say it, is the first editing language of a profile that has none. What is wrong with the settings (a text that is broken, too big or from a newer build,
 /// a storage that is full or forbidden) is logged and is the status bar's notice, once. The page makes this one in the browser, and the tests make theirs with a host of their own.
 pub fn with_prefs_in_browser(app: DiacraftApp, host: std::sync::Arc<dyn diacraft_ui_egui::prefs_host::PrefsHost>) -> DiacraftApp {
@@ -51,10 +53,12 @@ pub fn with_prefs_in_browser(app: DiacraftApp, host: std::sync::Arc<dyn diacraft
         log::warn!("diacraft-web: settings: {note}");
     }
     let app = app.with_prefs(profile);
-    match report.sentence() {
+    let app = match report.sentence() {
         Some(sentence) => app.with_notice(sentence),
         None => app,
-    }
+    };
+    // Last: with Show New screen on launch on, the page starts on the File view's Home page, with the new drawing behind it.
+    app.with_launch_page()
 }
 
 /// The lines shown when the page has no canvas to draw on.

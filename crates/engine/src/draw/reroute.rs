@@ -43,7 +43,7 @@ use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, SheetRef, Value};
 use super::Problem;
 use super::connectors::{EndFacts, TO_PART_BASE};
 use super::glue::{WHOLE_SHAPE, exit_at_among};
-use super::hand::{Followed, MAX_HAND_POINTS, base_route_within, follow_ends};
+use super::hand::{self, Followed, MAX_HAND_POINTS, base_route_within, follow_ends};
 use super::read::{GluedPoints, Reader};
 use super::route::{Dir, P};
 use super::route_clear;
@@ -257,8 +257,8 @@ impl EndIndex {
             return Fate::Route;
         }
         match next.was.as_ref().and_then(|was| follow(reader, old, was, at)) {
-            Some(followed) if next.check && (followed.folded || self.crosses_route(reader, located, at, next.id, &followed.points)) => Fate::Route,
-            Some(followed) => Fate::Square(followed.points),
+            Some(moved) if next.check && (moved.route.folded || self.crosses_route(reader, located, at, next.id, &moved.route.points)) => Fate::Route,
+            Some(moved) => Fate::Square(moved),
             None if next.check && self.crosses(reader, located, next.id) => Fate::Route,
             None => Fate::Stays,
         }
@@ -331,26 +331,61 @@ pub(crate) struct ToRoute {
     pub was: Option<ShapeRef>,
 }
 
+/// The connectors `ids` of `page` as ones to follow from where each was to the ends it has now (`settle::follow_imported`): a drawing whose shapes are where they were. One on a locked
+/// layer keeps the route it has, as [`connectors_to_route`] leaves it.
+pub(crate) fn to_follow(doc: &Document, page: u32, ids: &[u32], located: &Located) -> Result<Vec<ToRoute>, Problem> {
+    let reader = Reader::new(doc);
+    let mut locks = super::layers::Locks::default();
+    let mut out = Vec::new();
+    for id in ids {
+        let Some(at) = located.get(id) else { continue };
+        if let Some(shape) = doc.shape(at)
+            && locks.of(reader.worked(), page, shape, || SheetRef::Shape(at.clone()))?.is_some()
+        {
+            continue;
+        }
+        out.push(ToRoute { id: *id, check: false, was: Some(at.clone()) });
+    }
+    Ok(out)
+}
+
 /// What the try of a connector comes to ([`EndIndex::fate`]).
 #[derive(Debug, PartialEq)]
 pub(crate) enum Fate {
     /// Its rows stay as they are.
     Stays,
     /// Its route is followed square: these are its corners on the page, which are written in the connector's frame (`connectors::plan_squared`).
-    Square(Vec<P>),
+    Square(FixedMove),
     /// A new route by the connector's style (rules 1 to 7).
     Route,
 }
 
+/// The new route and the remaining work after the endpoint formulas have been evaluated.
+#[derive(Debug, PartialEq)]
+pub(crate) struct FixedMove {
+    pub route: Followed,
+    pub same_rows: bool,
+    pub bend_fraction: Option<f64>,
+}
+
 /// The route connector `at` had in `old` (the document as the command found it, where it was at `was`), **followed square** to where its ends are now: `None`
-/// when both ends moved by one vector (the route goes with them, as its rows in the connector's frame already do), when the rows the connector holds now already give the
+/// when both ends moved by one vector (the route goes with them, as its rows in the connector's frame already do), when imported rows already give the
 /// followed route (a route of one leg whose last row is `Width*1`, as a file's is: its rows run from the begin to the end however they move, and its formulas stay as they are) and
 /// when the route it had is not a path of at most [`MAX_HAND_POINTS`] points read from at most [`MAX_CROSSING_ROWS`] rows (unread: a curve, a route of more).
-fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) -> Option<Followed> {
+fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) -> Option<FixedMove> {
     let (sheet, old_sheet) = (SheetRef::Shape(at.clone()), SheetRef::Shape(was.clone()));
-    let Ok(Some(route)) = base_route_within(old, &old_sheet, &old.pose(&old_sheet), MAX_CROSSING_ROWS) else { return None };
+    let Ok(Some(mut route)) = base_route_within(old, &old_sheet, &old.pose(&old_sheet), MAX_CROSSING_ROWS) else { return None };
+    let native = super::label::native_text(reader, at, &sheet);
+    let hand_bend = native && matches!(at.owner, diacraft_doc::Owner::Page(page) if path_style(reader, page, &sheet) == PathStyle::RightAngle);
     let (begin, end) =
         ((reader.number(&sheet, "BeginX"), reader.number(&sheet, "BeginY")), (reader.number(&sheet, "EndX"), reader.number(&sheet, "EndY")));
+    // A genuinely single fixed leg stays one leg, even when its style is right-angle.
+    if hand_bend
+        && route.len() == 2
+        && let Some(fraction) = hand::bend_fraction(old, was)
+    {
+        hand::restore_bend(&mut route, fraction);
+    }
     let followed = follow_ends(&route, begin, end).filter(|followed| !followed.carried)?;
     // The rows as they are now, in the frame the recalculation gave the connector: if they are the followed route already, nothing is written.
     let now = base_route_within(reader, &sheet, &reader.pose(&sheet), MAX_CROSSING_ROWS).ok().flatten();
@@ -358,11 +393,15 @@ fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) 
         now.len() == followed.points.len()
             && now.iter().zip(&followed.points).all(|(a, b)| (a.0 - b.0).abs() < SAME_ROUTE && (a.1 - b.1).abs() < SAME_ROUTE)
     });
-    (!same).then_some(followed)
+    if same && !native {
+        return None;
+    }
+    let bend_fraction = if hand_bend { hand::collapsed_fraction(&route, &followed.points) } else { None };
+    Some(FixedMove { route: followed, same_rows: same, bend_fraction })
 }
 
 /// How far two routes' corners may differ and be the same route: a millionth of a drawing unit (the rows are written to nine places and carried through the connector's turn).
-const SAME_ROUTE: f64 = 1.0e-6;
+pub(super) const SAME_ROUTE: f64 = 1.0e-6;
 
 /// The connectors to route again after a command, and those to route again if their route crosses a shape they are glued to, in the order of their `ID`s. `reach`
 /// is the shapes the command changed and everything inside them; `touched` and `extra` are the shapes it wrote and the connectors it is about (see

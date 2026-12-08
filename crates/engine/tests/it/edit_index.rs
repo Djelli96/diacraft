@@ -18,7 +18,7 @@ const FORMULAS: u64 = 14 * SHAPES as u64;
 fn page() -> (Session, Vec<u32>) {
     let dir = Dir::new();
     let path = dir.write("a.vsdx", &typical_drawing(1, SHAPES, None));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let ids = s.document().unwrap().pages.iter().next().unwrap().shapes.iter().map(|sh| sh.id).collect();
     (s, ids)
@@ -109,4 +109,63 @@ fn a_set_resize_a_set_turn_and_a_group_resize_after_the_first_edit_ask_the_formu
     let grown = asked(&mut s, "shape.resize", json!({"id": group, "x": gx0, "y": gy0, "width": 2.0 * (gx1 - gx0), "height": gy1 - gy0}));
     assert!((joint(&s, &[group]).2 - (gx0 + 2.0 * (gx1 - gx0))).abs() < 1e-6, "the group was stretched");
     assert!(grown <= 3 * 15, "a resize of a group of two asked {grown} formulas of the {FORMULAS} on the page");
+}
+
+/// What one drop of an organization chart's position asks of the formulas of the page, inside an edit that drops `n` of them one after another: (formulas asked, the evaluator's steps) of
+/// the `at`-th drop of each `at` of `counted`. A position is a group whose members read rows of the group's sheet (`Sheet.5!User.DiaCraftOrgPictureHidden`, `Sheet.5!Prop.Name`),
+/// the formul each drop paying for again on every shape of the page.
+fn drops_in_one_edit(n: usize, counted: &[usize]) -> Vec<(u64, u64)> {
+    let mut s = crate::blank_session();
+    let spec = diacraft_engine::stencil::find_master("orgchart.position").unwrap();
+    let mut work = Vec::new();
+    s.edit("positions", |d| {
+        for k in 1..=n {
+            let (x, y) = (1.0 + 2.5 * (k % 50) as f64, 1.0 + 1.5 * (k / 50) as f64);
+            diacraft_calc::work::reset();
+            diacraft_engine::draw::drop_shape(d, 1, spec, x, y).unwrap();
+            if counted.contains(&k) {
+                work.push((diacraft_calc::work::formulas_asked(), diacraft_calc::work::steps()));
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    work
+}
+
+/// **A drop asks the formulas of the shapes it adds, however many the page holds.** A shape added at the end of the page used to make the session's index give up and walk every
+/// formula of the page again (the index followed a shape replaced, not a list that grew), so each drop of a position cost more than the one before, and the 2,100 drops
+/// character budget test took most of two minutes. The 500th drop of an edit asks what the 50th asks, and so does a drop that is a command of its own on a page of 500 positions and on one of 50.
+#[test]
+fn a_drop_asks_the_formulas_of_what_it_adds_and_no_others_however_many_shapes_the_page_holds() {
+    let within = drops_in_one_edit(500, &[50, 500]);
+    let (fiftieth, last) = (within[0], within[1]);
+    assert_eq!(fiftieth.0, last.0, "formulas asked by the 50th and the 500th drop of one edit");
+    // A walk of a page of 500 positions asks about 8,500 formulas: the drop asks those of the position it adds (a hundred, its members' with the ones they inherit), fewer than one a position.
+    assert!(last.0 > 0 && last.0 < 500, "the drop asks the formulas of the position it adds: {last:?}");
+    assert!(last.1 <= fiftieth.1 + 64, "the steps of the 500th drop of one edit, {}, against the 50th's, {}", last.1, fiftieth.1);
+    // A drop that is an edit of its own, after one that made the session's index.
+    let command = |n: usize| {
+        let mut s = crate::blank_session();
+        let spec = diacraft_engine::stencil::find_master("orgchart.position").unwrap();
+        s.edit("positions", |d| {
+            for k in 0..n {
+                diacraft_engine::draw::drop_shape(d, 1, spec, 1.0 + 2.5 * (k % 50) as f64, 1.0 + 1.5 * (k / 50) as f64).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+        // Beside the rows of positions (they end at 123.5 inches across), so that the drop lands on none: one dropped on a position becomes its report, and the chart is laid out again.
+        run(&mut s, "shape.drop", json!({"master": "orgchart.position", "page": 1, "x": 140.0, "y": 1.0}));
+        (0..3)
+            .map(|k| {
+                diacraft_calc::work::reset();
+                run(&mut s, "shape.drop", json!({"master": "orgchart.position", "page": 1, "x": 145.0 + 5.0 * f64::from(k), "y": 1.0}));
+                (diacraft_calc::work::formulas_asked(), diacraft_calc::work::steps())
+            })
+            .fold((0, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
+    };
+    let (small, big) = (command(50), command(500));
+    assert_eq!(small.0, big.0, "formulas asked by a drop on a page of 50 positions and of 500");
+    assert!(big.1 <= small.1 + 64, "the steps of a drop on a page of 500 positions, {}, against 50, {}", big.1, small.1);
 }

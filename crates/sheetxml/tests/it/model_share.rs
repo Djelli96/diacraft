@@ -996,7 +996,7 @@ fn the_floor_of_a_drawing_of_the_usual_shapes_is_most_of_what_the_open_charges()
     let doc = super::model_capacity::drawing("typical", 300, 3);
     let (floor, charged) = (diacraft_sheetxml::model::held_bytes(&doc), charged_held(&doc));
     assert!(floor <= charged && floor * 10 >= charged * 5, "a floor of {floor} against {charged}");
-    assert_eq!(diacraft_sheetxml::model::held_bytes(&Document::empty()), element_bytes("sheet"), "a document of nothing is its sheet");
+    assert_eq!(diacraft_sheetxml::model::held_bytes(&Document::empty()), 0, "a document of nothing writes no sheet, and the floor counts none");
 }
 
 #[test]
@@ -1005,19 +1005,15 @@ fn the_floor_counts_every_shape_of_a_group_and_every_page_and_master_and_style()
     let shape = |id: u32, kids: Vec<Arc<Shape>>| Arc::new(Shape { children: ShapeList::from_vec(kids), ..Shape::new(id) });
     let mut doc = Document::empty();
     let empty = diacraft_sheetxml::model::held_bytes(&doc);
-    let sheet = element_bytes("sheet");
+    // The sheets here are empty and are in no file, so the floor counts the elements that are written.
     let mut page = Page::new(1, "P");
     page.shapes = ShapeList::from_vec(vec![shape(1, vec![shape(2, vec![shape(3, vec![])]), shape(4, vec![])])]);
     doc.pages.push(Arc::new(page));
     let with_page = diacraft_sheetxml::model::held_bytes(&doc);
-    assert_eq!(
-        with_page - empty,
-        element_bytes("page") + sheet + 4 * (element_bytes("shape") + sheet),
-        "a page and four shapes, two of them in groups"
-    );
+    assert_eq!(with_page - empty, element_bytes("page") + 4 * element_bytes("shape"), "a page and four shapes, two of them in groups");
     doc.masters.push(Arc::new(Master { shapes: ShapeList::from_vec(vec![shape(1, vec![])]), ..Master::default() }));
     let with_master = diacraft_sheetxml::model::held_bytes(&doc);
-    assert_eq!(with_master - with_page, element_bytes("master") + sheet + element_bytes("shape") + sheet);
+    assert_eq!(with_master - with_page, element_bytes("master") + element_bytes("shape"));
     doc.styles.push(Arc::new(Style {
         id: 1,
         name: None,
@@ -1027,7 +1023,80 @@ fn the_floor_counts_every_shape_of_a_group_and_every_page_and_master_and_style()
         passthrough: Default::default(),
         ext: Default::default(),
     }));
-    assert_eq!(diacraft_sheetxml::model::held_bytes(&doc) - with_master, element_bytes("style") + sheet);
+    assert_eq!(diacraft_sheetxml::model::held_bytes(&doc) - with_master, element_bytes("style"));
+}
+
+/// The sheet of the shrunk document, decoded for itself, so that no allocation of it is shared with another call's.
+fn sheet_apart() -> Arc<diacraft_doc::Sheet> {
+    let inner = shape(1, &format!("{}{}", pin(1), geometry()));
+    Arc::clone(sheet_of(&page_of(&inner), 0))
+}
+
+fn style_of(id: u32, sheet: Arc<diacraft_doc::Sheet>) -> Arc<diacraft_doc::Style> {
+    Arc::new(diacraft_doc::Style {
+        id,
+        name: None,
+        name_u: None,
+        sheet,
+        raw: Default::default(),
+        passthrough: Default::default(),
+        ext: Default::default(),
+    })
+}
+
+/// No pages and no masters, and a style whose sheet equals the document's and is another allocation. The file says the sheet once and a `same`, so the
+/// floor counts it once: as it counts the one that both places hold.
+#[test]
+fn the_floor_of_a_style_whose_sheet_equals_the_documents_counts_the_sheet_once_as_the_file_says_it() {
+    let (mut apart, mut one) = (Document::empty(), Document::empty());
+    apart.sheet = sheet_apart();
+    apart.styles.push(style_of(1, sheet_apart()));
+    one.sheet = sheet_apart();
+    one.styles.push(style_of(1, Arc::clone(&one.sheet)));
+    assert!(!Arc::ptr_eq(&apart.sheet, &apart.styles.get(0).unwrap().sheet));
+    let (floor, charged) = (diacraft_sheetxml::model::held_bytes(&apart), charged_held(&apart));
+    assert!(floor <= charged, "a floor of {floor} against {charged}");
+    assert_eq!(floor, diacraft_sheetxml::model::held_bytes(&one), "equal sheets apart are one sheet to the floor");
+    // What the model holds is another figure, and counts both: it is what a save and an edit are held to.
+    let held = |doc: &Document| diacraft_sheetxml::model::held_bytes_of([doc], u64::MAX);
+    assert!(held(&apart) > held(&one), "{} against {}", held(&apart), held(&one));
+}
+
+/// The same for sections: two sheets that differ, each with its own copy of an equal section.
+#[test]
+fn the_floor_of_equal_sections_of_sheets_that_differ_counts_the_section_once_as_the_file_says_it() {
+    let mut doc = Document::empty();
+    doc.sheet = sheet_apart();
+    let mut other = (*sheet_apart()).clone();
+    other.cells.insert(diacraft_doc::CellName::new("PinY"), diacraft_doc::Cell::new());
+    doc.styles.push(style_of(1, Arc::new(other)));
+    assert!(!Arc::ptr_eq(&doc.sheet.sections[0], &doc.styles.get(0).unwrap().sheet.sections[0]));
+    let (floor, charged) = (diacraft_sheetxml::model::held_bytes(&doc), charged_held(&doc));
+    assert!(floor <= charged, "a floor of {floor} against {charged}");
+    let mut one = doc.clone();
+    let mut shared = (*one.styles.get(0).unwrap().sheet).clone();
+    shared.sections = one.sheet.sections.clone();
+    one.styles = std::iter::once(style_of(1, Arc::new(shared))).collect();
+    assert_eq!(floor, diacraft_sheetxml::model::held_bytes(&one));
+}
+
+/// The empty sheet has no element in a file, so that an open charges nothing for it and the floor must count nothing for it. A hundred styles of `ID` 0
+/// write neither an `ID` nor a sheet, and the floor that counted their sheets was above the charge (40,032 against 39,066).
+#[test]
+fn the_floor_of_styles_with_nothing_in_them_counts_no_empty_sheet_that_no_file_writes() {
+    let mut doc = Document::empty();
+    for _ in 0..100 {
+        doc.styles.push(style_of(0, Arc::new(Sheet::default())));
+    }
+    let (floor, charged) = (diacraft_sheetxml::model::held_bytes(&doc), charged_held(&doc));
+    assert!(floor <= charged, "a floor of {floor} against {charged}");
+    assert_eq!(floor, diacraft_sheetxml::model::held_bytes(&Document::empty()) + 100 * element_bytes("style"), "a style and no sheet for each");
+    // What the model holds is memory, and it holds each allocation: the empty sheets are counted there.
+    let held = diacraft_sheetxml::model::held_bytes_of([&doc], u64::MAX);
+    assert_eq!(
+        held,
+        diacraft_sheetxml::model::held_bytes_of([&Document::empty()], u64::MAX) + 100 * (element_bytes("style") + element_bytes("sheet"))
+    );
 }
 
 #[test]

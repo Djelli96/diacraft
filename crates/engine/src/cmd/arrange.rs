@@ -10,6 +10,7 @@ use super::{CommandSpec, has_document, required_text};
 use crate::Session;
 use crate::draw::{self, Align, FlipAxis, Stack, Turn};
 use crate::error::{Result, bad, failed};
+use crate::undo_label;
 
 /// The most degrees a turn may be given as: past any angle a person types, short of an arithmetic that has lost its digits.
 const MAX_DEGREES: f64 = 1.0e6;
@@ -40,7 +41,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange"],
             None,
             "ids: array of whole numbers, the shapes to flip; axis: text, horizontal (left to right) or vertical (top to bottom): the picture is mirrored, \
-             several shapes as one about the middle of their joint box; \
+             several shapes as one about the middle of their joint box. A shape with LockRotate is not flipped (its box still counts in the joint box) and is listed in the answer's locked, \
+             with says, the words of why, and a flip of only such shapes is refused in words; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             flip
@@ -61,7 +63,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Align Shapes",
             ["Home", "Arrange"],
             None,
-            "ids: array of whole numbers, the shapes to align: the first one named stays and the others move to it; \
+            "ids: array of whole numbers, the shapes to align: the first one named stays and the others move to it, and when the move locks hold all that is left to move it fails in the words that say why; \
              how: text, left, center, right, top, middle or bottom; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
@@ -129,7 +131,11 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
         (turn, None, _) => turn,
     };
     let about = about_of(p, ID)?;
-    let mut out = s.edit_if("Rotate shapes", |doc| {
+    // A quarter turn, as Ctrl+R, Ctrl+L and the ribbon's Rotate Right and Left make, is the reference's name; a turn by the rotation handle (to an angle, or of several shapes about a point) and any other
+    // angle keep DiaCraft's until the census reads them.
+    let quarter = about.is_none() && degrees(p, "by", ID)?.is_some_and(|by| (by.abs() - 90.0).abs() < 1.0e-9);
+    let label = if quarter { undo_label::ROTATE_SHAPE } else { undo_label::ROTATE_SHAPES };
+    let mut out = s.edit_if(label, |doc| {
         let k = units_per_inch(doc, page);
         let turned = draw::turn_shapes(doc, page, &ids, turn, about.map(|a| (a.0 * k, a.1 * k))).map_err(|problem| problem.into_engine(ID))?;
         if turned.count > 0 {
@@ -137,9 +143,9 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         }
         let mut out = json!({ "page": page, "rotated": turned.count });
-        if let (Some(map), false) = (out.as_object_mut(), turned.locked.is_empty()) {
-            map.insert("locked".into(), json!(turned.locked));
-        }
+        // The shapes a LockRotate left alone, with the words that say why.
+        let passed = draw::protect::passed_own(doc, page, &turned.locked, draw::protect::Lock::Rotate).map_err(|problem| problem.into_engine(ID))?;
+        super::protect::note(&passed, "turned", &mut out);
         Ok((out, turned.count > 0))
     })?;
     if let (Some(map), false) = (out.as_object_mut(), told.is_null()) {
@@ -149,7 +155,7 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Flips shapes → `{page, flipped}`.
-fn flip(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.flip";
     let ids = required_ids(p, "ids", ID)?;
     let axis = match required_text(p, "axis", ID)? {
@@ -158,24 +164,27 @@ fn flip(s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(ID, "`axis` must be `horizontal` or `vertical`")),
     };
     let page = target_page(s, p, &ids, ID)?;
-    s.edit_if("Flip shapes", |doc| {
+    s.edit_if(undo_label::FLIP_SHAPE, |doc| {
+        // A shape whose LockRotate is set is left alone and listed, with words.
         let flipped = draw::flip_shapes(doc, page, &ids, axis).map_err(|problem| problem.into_engine(ID))?;
-        if flipped > 0 {
+        if flipped.count > 0 {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         }
-        Ok((json!({ "page": page, "flipped": flipped }), flipped > 0))
+        let mut out = json!({ "page": page, "flipped": flipped.count });
+        super::protect::note(&flipped.locked, "flipped", &mut out);
+        Ok((out, flipped.count > 0))
     })
 }
 
 /// Changes the drawing order → `{page, moved}`: how many of the shapes named changed place. An order that does not change is no undo step.
-fn order(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn order(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.order";
     let ids = required_ids(p, "ids", ID)?;
     let (to, label) = match required_text(p, "to", ID)? {
-        "front" => (Stack::Front, "Bring to front"),
-        "back" => (Stack::Back, "Send to back"),
-        "forward" => (Stack::Forward, "Bring forward"),
-        "backward" => (Stack::Backward, "Send backward"),
+        "front" => (Stack::Front, undo_label::BRING_TO_FRONT),
+        "back" => (Stack::Back, undo_label::SEND_TO_BACK),
+        "forward" => (Stack::Forward, undo_label::BRING_FORWARD),
+        "backward" => (Stack::Backward, undo_label::SEND_BACKWARD),
         _ => return Err(bad(ID, "`to` must be `front`, `back`, `forward` or `backward`")),
     };
     let page = target_page(s, p, &ids, ID)?;
@@ -185,7 +194,8 @@ fn order(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// Aligns shapes to the first one named → `{page, moved}`: how many moved.
+/// Aligns shapes to the first one named → `{page, moved, locked?, says?}`: how many moved, and the shapes their move locks held. When the locks held all that was
+/// left to move, the align fails.
 fn align(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.align";
     let ids = required_ids(p, "ids", ID)?;
@@ -200,10 +210,14 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let page = target_page(s, p, &ids, ID)?;
     s.edit_if("Align shapes", |doc| {
-        let moved = draw::align_shapes(doc, page, &ids, how).map_err(|problem| problem.into_engine(ID))?;
-        if moved > 0 {
+        // A shape goes no further than its move locks let it, and is listed with words that say why.
+        let done = draw::align_shapes(doc, page, &ids, how).map_err(|problem| problem.into_engine(ID))?;
+        if done.moved > 0 {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         }
-        Ok((json!({ "page": page, "moved": moved }), moved > 0))
+        super::protect::held_whole(ID, done.moved > 0, &done.locked)?;
+        let mut out = json!({ "page": page, "moved": done.moved });
+        super::shape::note_move_locks(&done.locked, &mut out);
+        Ok((out, done.moved > 0))
     })
 }

@@ -380,3 +380,58 @@ fn edges_a_page_of_the_most_connectors_ends_as_a_read_or_a_refusal_in_words_and_
         eprintln!("{scenario}: {outcome} ({})", stdout.lines().find_map(|l| l.split_once("PEAKS ").map(|(_, r)| r)).unwrap_or(""));
     }
 }
+
+// ------------------------------------------------------------------------------------------------------------------------------------ ends on connectors
+
+/// `n` connectors, each the target of the one before it in the file, and the last free: the far end of the chain is placed first, so the rounds are `n`.
+fn chain(n: usize) -> String {
+    (0..n)
+        .map(|i| {
+            let target = if i + 1 < n { format!(" target=\"e{}\"", i + 1) } else { String::new() };
+            format!(
+                "<mxCell id=\"e{i}\" edge=\"1\" parent=\"1\"{target}><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"0\" y=\"{}\" as=\"sourcePoint\"/><mxPoint x=\"100\" y=\"{}\" as=\"targetPoint\"/></mxGeometry></mxCell>",
+                i % 900,
+                (i % 900) + 50
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn edges_a_chain_of_ends_on_connectors_is_placed_whole_and_costs_in_proportion() {
+    let work = |n: usize| {
+        let (result, work) = counted(&page(&chain(n)), &Limits::default());
+        let read = result.unwrap();
+        assert!(!read.report.warnings.contains_key("drawio_end_unresolved"), "{:?}", read.report.warnings);
+        assert_eq!(read.doc.pages.get(0).unwrap().connects.len(), n - 1, "every end but the last connector's is glued");
+        work
+    };
+    let (a, b) = (work(1_000), work(2_000));
+    assert!(within(b.model_items, 2 * a.model_items, 0.05), "{} items for a chain of 1,000 and {} for 2,000", a.model_items, b.model_items);
+    assert!(within(b.model_cells, 2 * a.model_cells, 0.05), "{} and {}", a.model_cells, b.model_cells);
+}
+
+#[test]
+fn edges_the_rows_a_connector_is_given_for_ends_on_it_stop_at_4096_and_the_rest_are_free() {
+    let long = "<mxCell id=\"t\" edge=\"1\" parent=\"1\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"0\" y=\"0\" as=\"sourcePoint\"/><mxPoint x=\"50000\" y=\"0\" as=\"targetPoint\"/></mxGeometry></mxCell>";
+    let n = 4_100;
+    let ends: String = (0..n)
+        .map(|i| {
+            let x = f64::from(i) / 5_000.0;
+            format!(
+                "<mxCell id=\"e{i}\" style=\"entryX={x};entryY=0;\" edge=\"1\" parent=\"1\" target=\"t\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"0\" y=\"500\" as=\"sourcePoint\"/><mxPoint x=\"7\" y=\"9\" as=\"targetPoint\"/></mxGeometry></mxCell>"
+            )
+        })
+        .collect();
+    let (result, _) = counted(&page(&format!("{long}{ends}")), &Limits::default());
+    let read = result.unwrap();
+    let shapes = &read.doc.pages.get(0).unwrap().shapes;
+    let rows = shapes.iter().next().unwrap().sheet.sections.iter().find(|s| s.name.as_str() == "Connection").map_or(0, |s| s.rows.len());
+    assert_eq!(rows, 4_096);
+    assert_eq!(read.doc.pages.get(0).unwrap().connects.len(), 4_096);
+    assert_eq!(read.report.warnings["drawio_end_unresolved"].count, 4);
+    // The ends past the rows are free at their own points.
+    let last = shapes.iter().next_back().unwrap();
+    let n = |c: &str| last.sheet.cells.get(c).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap();
+    assert!((n("EndX") - 0.07).abs() < 1e-9, "{}", n("EndX"));
+}

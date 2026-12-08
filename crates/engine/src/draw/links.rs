@@ -37,6 +37,12 @@ pub const MAX_ROWS: usize = 4_096;
 pub const MAX_TEXT_CHARS: usize = 4_096;
 /// The most bytes of text one call reads from a shape's links.
 pub const MAX_READ_BYTES: usize = 8 * 1024 * 1024;
+/// The schemes of the addresses a click opens: the one list, used by the follow and by the window's last check ([`check_opening`]). `mailto` is a mail address, every other one a web
+/// or FTP address.
+pub const OPEN_SCHEMES: [&str; 5] = ["http", "https", "ftp", "ftps", "mailto"];
+/// The longest address a click opens, as it is written for the system, in bytes: a longer one is refused in words, never cut. The address and sub-address as the drawing holds them are read to
+/// [`MAX_TEXT_CHARS`] characters each, and a longer one is refused too.
+pub const MAX_OPEN_BYTES: usize = 8_192;
 
 /// One link of a shape, as its row holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,6 +57,10 @@ pub struct Link {
     pub new_window: bool,
     pub default: bool,
     pub invisible: bool,
+    /// The `SortKey` cell, which orders the shortcut menu: a number, or text that holds one, or empty.
+    pub sort_key: String,
+    /// The address or the sub-address was longer than [`MAX_TEXT_CHARS`] characters and is held cut: it is not followed, since the cut text is another address.
+    pub cut: bool,
 }
 
 /// What a link is given in a set: the cells it names. A link that names a `name` is that row, and the cells it leaves out stay; a link with no name is a new row.
@@ -103,6 +113,11 @@ fn text_of(row: &RowView<'_, '_>, name: &str, spent: &mut usize) -> Result<Strin
     Ok(text.get(..take).unwrap_or_default().to_owned())
 }
 
+/// Whether the text of cell `name` is longer than [`MAX_TEXT_CHARS`] characters, so that [`text_of`] holds it cut.
+fn is_cut(row: &RowView<'_, '_>, name: &str) -> bool {
+    row.text(name).is_some_and(|text| text.as_str().chars().nth(MAX_TEXT_CHARS).is_some())
+}
+
 fn flag_of(row: &RowView<'_, '_>, name: &str) -> bool {
     row.number(name).is_some_and(|n| n.is_finite() && n != 0.0)
 }
@@ -132,7 +147,9 @@ fn read_links_at(doc: &Document, at: &ShapeRef) -> Result<Vec<Link>, Problem> {
             return Err(Problem::failed(format!("the shape has more than {MAX_LINKS} hyperlinks, and at most {MAX_LINKS} are read")));
         }
         let row = worked.row(&sheet, &section, effective);
+        let cut = ["Address", "SubAddress"].iter().any(|cell| is_cut(&row, cell));
         out.push(Link {
+            cut,
             name: name.to_string(),
             description: text_of(&row, "Description", &mut spent)?,
             address: text_of(&row, "Address", &mut spent)?,
@@ -142,9 +159,38 @@ fn read_links_at(doc: &Document, at: &ShapeRef) -> Result<Vec<Link>, Problem> {
             new_window: flag_of(&row, "NewWindow"),
             default: flag_of(&row, "Default"),
             invisible: flag_of(&row, "Invisible"),
+            sort_key: match row.number("SortKey") {
+                Some(key) => key.to_string(),
+                None => text_of(&row, "SortKey", &mut spent)?,
+            },
         });
     }
     Ok(out)
+}
+
+/// The schemes of an address Paste as Hyperlink takes from text: web, FTP, mail and file.
+const PASTED_SCHEMES: [&str; 5] = ["http", "https", "ftp", "mailto", "file"];
+
+/// The address `text` is, for Paste as Hyperlink (ours): with the blanks at its ends trimmed, one `http`, `https`, `ftp`, `mailto` or
+/// `file` address, of at most [`MAX_TEXT_CHARS`] characters, with no blank, control character or invisible mark in it. A web or FTP address names a host
+/// (`//` and more), a `file` address a path (`/` and more), and a `mailto` address something. `None` for any other text: two words, a path, a line of prose,
+/// another program's scheme.
+pub fn address_in(text: &str) -> Option<&str> {
+    let address = text.trim();
+    if address.is_empty() || address.chars().take(MAX_TEXT_CHARS + 1).count() > MAX_TEXT_CHARS {
+        return None;
+    }
+    if address.chars().any(|c| c.is_whitespace() || is_hidden(c)) {
+        return None;
+    }
+    let (scheme, rest) = scheme_of(address)?;
+    let scheme = PASTED_SCHEMES.into_iter().find(|w| scheme.eq_ignore_ascii_case(w))?;
+    let named = match scheme {
+        "mailto" => !rest.is_empty(),
+        "file" => rest.starts_with('/') && rest.trim_start_matches('/').chars().next().is_some(),
+        _ => rest.strip_prefix("//").and_then(|host| host.chars().next()).is_some_and(|c| c != '/'),
+    };
+    named.then_some(address)
 }
 
 /// A character a link's text may not hold: the controls, and the invisible and direction marks that make an address read as another.
@@ -313,6 +359,176 @@ pub fn set_links(doc: &mut Document, page: u32, id: u32, specs: &[LinkSpec]) -> 
     Ok(SetOutcome { changed: true })
 }
 
+/// The most link rows one [`add_links`] writes over all its shapes: 256 links on each of 256 shapes. Counted before any shape is read.
+pub const MAX_ADD_ROWS: usize = 65_536;
+/// The most bytes of text one [`add_links`] writes over all its shapes (the text of the links given, once for each shape). Counted before any shape is read.
+pub const MAX_ADD_BYTES: usize = 64 * 1024 * 1024;
+
+/// What an add made of the shapes it was given ([`add_links`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AddOutcome {
+    /// The shapes that gained the links, in the order they were named, each once.
+    pub linked: Vec<u32>,
+    /// The shapes passed over, each with the words that say why: a shape on a locked layer.
+    pub skipped: Vec<(u32, String)>,
+    /// The rows made, over all the shapes.
+    pub added: usize,
+}
+
+/// What one shape gains in an add, worked out before anything is written.
+struct Gain {
+    at: ShapeRef,
+    /// The name of each new row, in the order of the links given.
+    names: Vec<String>,
+    /// The rows it has that are its default, whose `Default` a new default link clears.
+    defaults: Vec<String>,
+}
+
+/// The words of a refusal of the links given to an add, before any shape is read.
+fn check_added(specs: &[LinkSpec], shapes: usize) -> Result<(), Problem> {
+    if specs.is_empty() {
+        return Err(Problem::bad("`links` must hold at least one link to add"));
+    }
+    if specs.len() > MAX_LINKS {
+        return Err(Problem::bad(format!("a shape holds at most {MAX_LINKS} hyperlinks")));
+    }
+    if shapes.checked_mul(specs.len()).is_none_or(|rows| rows > MAX_ADD_ROWS) {
+        return Err(Problem::bad(format!(
+            "{} links on each of {shapes} shapes is more than one call adds: at most {MAX_ADD_ROWS} links in all",
+            specs.len()
+        )));
+    }
+    let mut bytes = 0usize;
+    for (n, spec) in specs.iter().enumerate() {
+        let label = n + 1;
+        if spec.name.is_some() {
+            return Err(Problem::bad(format!("link {label}: a link that is added is a new row, and takes no `name`")));
+        }
+        for (what, text) in [
+            ("description", &spec.description),
+            ("address", &spec.address),
+            ("sub_address", &spec.sub_address),
+            ("extra_info", &spec.extra_info),
+            ("frame", &spec.frame),
+        ] {
+            if let Some(text) = text {
+                check_text(what, text).map_err(|p| Problem::bad(format!("link {label}: {}", p.message)))?;
+                bytes = bytes.saturating_add(text.len());
+            }
+        }
+        let blank = |t: &Option<String>| t.as_deref().is_none_or(|t| t.trim().is_empty());
+        if blank(&spec.address) && blank(&spec.sub_address) {
+            return Err(Problem::bad(format!("link {label} needs an address or a sub-address")));
+        }
+    }
+    if specs.iter().filter(|s| s.default == Some(true)).count() > 1 {
+        return Err(Problem::bad("only one link can be the default"));
+    }
+    if bytes.checked_mul(shapes).is_none_or(|all| all > MAX_ADD_BYTES) {
+        return Err(Problem::bad(format!(
+            "the links given hold {bytes} bytes of text, which on each of {shapes} shapes is more than one call writes: at most {} MiB in all",
+            MAX_ADD_BYTES / (1024 * 1024)
+        )));
+    }
+    Ok(())
+}
+
+/// Census F379; the brief's provisional rule while is open: adds the links `specs` to
+/// each of the shapes `ids` of page `page`, after the links each holds, which are kept as they are. Each link is a new row named as [`set_links`] names one (`Row_<n>`),
+/// and a link added as the default clears the `Default` of the rows that were (one link is the default). **A shape on a locked layer is passed over** and named in
+/// [`AddOutcome::skipped`] (it is not edited); when every shape named is, the add is refused in the words of the lock. A shape named twice gains the links once.
+///
+/// Refused, with the document as it was, for no link, a link that names a row, text a link may not hold, a link with no address and no sub-address, more than one default, a
+/// shape that is not on the page, a shape that would hold more than [`MAX_LINKS`] links, and more than [`MAX_ADD_ROWS`] rows or [`MAX_ADD_BYTES`] of text in all (both counted
+/// before any shape is read).
+pub fn add_links(doc: &mut Document, page: u32, ids: &[u32], specs: &[LinkSpec]) -> Result<AddOutcome, Problem> {
+    let ids = super::scan::distinct(ids);
+    check_added(specs, ids.len())?;
+    super::require_page(doc, page)?;
+    let (gains, mut outcome) = plan_gains(doc, page, &ids, specs.len())?;
+    if outcome.linked.is_empty() {
+        let why = outcome.skipped.first().map_or_else(|| "no shape is named".to_owned(), |(_, why)| why.clone());
+        return Err(Problem::bad(why));
+    }
+    let takes_default = specs.iter().any(|s| s.default == Some(true));
+    let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
+    for gain in &gains {
+        gain_writes(gain, specs, takes_default, &mut writes);
+        outcome.added = outcome.added.saturating_add(gain.names.len());
+    }
+    let cells: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(s, a, _)| (s.clone(), a.clone())).collect();
+    write_cells(doc, writes)?;
+    super::settle::settle_cells(doc, page, cells)?;
+    Ok(outcome)
+}
+
+/// What each shape of `ids` gains from `count` new links, and the shapes passed over, before anything is written: a shape that is not on the page refuses the add, one on a locked
+/// layer is passed over, and one that would hold more than [`MAX_LINKS`] refuses it. Each shape's links are read one shape at a time, and only their names and defaults are kept.
+fn plan_gains(doc: &Document, page: u32, ids: &[u32], count: usize) -> Result<(Vec<Gain>, AddOutcome), Problem> {
+    let wanted: std::collections::HashSet<u32> = ids.iter().copied().collect();
+    let found = super::scan::scan(doc, page, &wanted)?.found;
+    let worked = Worked::new(doc);
+    let mut locks = super::layers::Locks::default();
+    let mut outcome = AddOutcome::default();
+    let mut gains: Vec<Gain> = Vec::with_capacity(ids.len());
+    for id in ids {
+        let missing = || Problem::bad(format!("page {page} has no shape {id}"));
+        let at = found.get(id).ok_or_else(missing)?;
+        let shape = doc.shape(at).ok_or_else(missing)?;
+        if let Some(layer) = locks.of(&worked, page, shape, || SheetRef::Shape(at.clone()))? {
+            outcome.skipped.push((*id, super::layers::locked_words(*id, &layer)));
+            continue;
+        }
+        let current = read_links_at(doc, at)?;
+        if current.len().saturating_add(count) > MAX_LINKS {
+            return Err(Problem::bad(format!(
+                "shape {id} holds {} hyperlinks, and {count} more would be more than the {MAX_LINKS} a shape holds",
+                current.len()
+            )));
+        }
+        let taken: Vec<String> = current.iter().map(|l| l.name.clone()).collect();
+        let mut names: Vec<String> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = fresh_name(&taken, &names);
+            names.push(name);
+        }
+        let defaults = current.iter().filter(|l| l.default).map(|l| l.name.clone()).collect();
+        gains.push(Gain { at: at.clone(), names, defaults });
+        outcome.linked.push(*id);
+    }
+    Ok((gains, outcome))
+}
+
+/// The cells one shape's gain writes: the `Default` of its old default rows cleared when a new link is the default, and each new row's cells, the three the dialog shows always and
+/// the others when they hold something.
+fn gain_writes(gain: &Gain, specs: &[LinkSpec], takes_default: bool, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
+    let sheet = SheetRef::Shape(gain.at.clone());
+    let mut put = |name: &str, cell: &str, text: &str| {
+        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), CellEdit::Value(Value::from_text(text))));
+    };
+    if takes_default {
+        for name in &gain.defaults {
+            put(name, "Default", "0");
+        }
+    }
+    for (spec, name) in specs.iter().zip(&gain.names) {
+        let text = |t: &Option<String>| t.clone().unwrap_or_default();
+        put(name, "Description", &text(&spec.description));
+        put(name, "Address", &text(&spec.address));
+        put(name, "SubAddress", &text(&spec.sub_address));
+        for (cell, value) in [("ExtraInfo", &spec.extra_info), ("Frame", &spec.frame)] {
+            if let Some(value) = value.as_deref().filter(|v| !v.is_empty()) {
+                put(name, cell, value);
+            }
+        }
+        for (cell, on) in [("NewWindow", spec.new_window), ("Default", spec.default), ("Invisible", spec.invisible)] {
+            if on == Some(true) {
+                put(name, cell, "1");
+            }
+        }
+    }
+}
+
 /// What kind of address a link has, the way a click treats it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scheme {
@@ -335,8 +551,13 @@ fn scheme_of(address: &str) -> Option<(&str, &str)> {
 
 fn classify(address: &str) -> Scheme {
     match scheme_of(address) {
-        Some((s, _)) if ["http", "https", "ftp", "ftps"].iter().any(|w| s.eq_ignore_ascii_case(w)) => Scheme::Web,
-        Some((s, _)) if s.eq_ignore_ascii_case("mailto") => Scheme::Mail,
+        Some((s, _)) if OPEN_SCHEMES.iter().any(|w| s.eq_ignore_ascii_case(w)) => {
+            if s.eq_ignore_ascii_case("mailto") {
+                Scheme::Mail
+            } else {
+                Scheme::Web
+            }
+        }
         Some(_) => Scheme::Other,
         None => Scheme::File,
     }
@@ -453,7 +674,11 @@ fn follow_mail(address: &str, rest: &str) -> Result<Target, Problem> {
     let mut url = String::from("mailto:");
     let mut people: Vec<String> = Vec::new();
     for person in recipients.split(',').filter(|r| !r.trim().is_empty()) {
-        people.push(percent_encode(text(person.trim(), "recipient")?.trim(), recipient_safe, false));
+        let read = text(person.trim(), "recipient")?;
+        // A recipient that reads as nothing (`%20`) names nobody.
+        if !read.trim().is_empty() {
+            people.push(percent_encode(read.trim(), recipient_safe, false));
+        }
     }
     url.push_str(&people.join(","));
     let mut params: Vec<String> = Vec::new();
@@ -473,6 +698,9 @@ fn follow_mail(address: &str, rest: &str) -> Result<Target, Problem> {
         }
         params.push(format!("{lower}={}", percent_encode(&text(value, &format!("{lower} value"))?, value_safe, false)));
     }
+    if people.is_empty() && params.is_empty() {
+        return Err(refuse("it names no one".to_owned()));
+    }
     if !params.is_empty() {
         url.push('?');
         url.push_str(&params.join("&"));
@@ -489,7 +717,12 @@ fn follow_address(address: &str, sub_address: &str) -> Result<Target, Problem> {
     if classify(address) != Scheme::Mail && address.chars().any(is_hidden) {
         return Err(Problem::failed("the link's address holds control characters or invisible marks, and is not followed"));
     }
-    match classify(address) {
+    let kind = classify(address);
+    // Looked for in the address as the drawing holds it, before it is written again: a browser reads `\` as `/`, so `https:\\host\share` is another address than it looks.
+    if matches!(kind, Scheme::Web | Scheme::Mail) && address.contains('\\') {
+        return Err(Problem::failed(format!("the link's address {} holds a backslash, and is not followed", crate::error::shown(address))));
+    }
+    match kind {
         Scheme::Web => {
             // The browser decodes the percent sequences, so what is looked at is what they stand for, and an address whose do not decode is not followed.
             match hides_something(address) {
@@ -505,10 +738,17 @@ fn follow_address(address: &str, sub_address: &str) -> Result<Target, Problem> {
                 }
                 Ok(false) => {}
             }
-            let rest = scheme_of(address).map_or("", |(_, r)| r);
-            let host = rest.strip_prefix("//").unwrap_or("").split(['/', '?', '#']).next().unwrap_or("");
-            if host.is_empty() {
+            let (scheme, rest) = scheme_of(address).unwrap_or(("", ""));
+            let authority = rest.strip_prefix("//").unwrap_or("").split(['/', '?', '#']).next().unwrap_or("");
+            if authority.is_empty() {
                 return Err(Problem::failed(format!("the link's address {} names no host, and is not followed", crate::error::shown(address))));
+            }
+            // A user part of an http or https address, empty too, shows one name and opens another (RFC 9110, 4.2.4; Q75 (a)). FTP keeps its user name.
+            if ["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s)) && authority.contains('@') {
+                return Err(Problem::failed(format!(
+                    "the link's address {} has a user part before the host, which hides where it goes, and is not followed",
+                    crate::error::shown(address)
+                )));
             }
             let base = percent_encode(address, address_safe, true);
             let sub = sub_address.trim();
@@ -591,8 +831,30 @@ fn in_drawing(doc: &Document, sub_address: &str) -> Result<Target, Problem> {
     Err(Problem::failed(format!("this drawing has no page named {}", crate::error::shown(text))))
 }
 
+/// The window's last check before an address is handed to the system: `url` is an address of [`OPEN_SCHEMES`] written exactly as a follow writes one, of at most
+/// [`MAX_OPEN_BYTES`] bytes, with no backslash and no line break or invisible mark. → why not, in words.
+pub fn check_opening(url: &str) -> Result<(), String> {
+    if url.len() > MAX_OPEN_BYTES {
+        return Err(format!("the address is longer than {MAX_OPEN_BYTES} bytes"));
+    }
+    if url.contains('\\') {
+        return Err("the address holds a backslash".to_owned());
+    }
+    if url.chars().any(|c| is_hidden(c) || matches!(c, '\u{2028}' | '\u{2029}')) {
+        return Err("the address holds a control character, a line break or an invisible mark".to_owned());
+    }
+    match follow_address(url, "") {
+        Ok(Target::Web { url: written } | Target::Mail { url: written }) if written == url => Ok(()),
+        Ok(_) => Err("the address is not written as a follow writes one".to_owned()),
+        Err(problem) => Err(problem.message),
+    }
+}
+
 /// Where `link` goes. The links of this drawing are found in `doc`.
 pub fn resolve(doc: &Document, link: &Link) -> Result<Target, Problem> {
+    if link.cut {
+        return Err(Problem::failed(format!("the link's address or sub-address is longer than {MAX_TEXT_CHARS} characters, and is not followed")));
+    }
     if link.address.trim().is_empty() {
         if link.sub_address.trim().is_empty() {
             return Err(Problem::failed("the link has no address and no sub-address"));
@@ -621,6 +883,26 @@ pub fn kind_of(doc: &Document, link: &Link) -> &'static str {
         Scheme::Other => "other",
         Scheme::File => "file",
     }
+}
+
+/// The links a shape's shortcut menu lists, in its order: those that are not invisible, the lowest `SortKey` first (a key that is no number, or none, is 0), links of
+/// one key in row order. → their places in `links`.
+pub fn menu_order(links: &[Link]) -> Vec<usize> {
+    let key = |link: &Link| link.sort_key.trim().parse::<f64>().ok().filter(|k| k.is_finite() && *k != 0.0).unwrap_or(0.0);
+    let mut listed: Vec<(f64, usize)> = links.iter().enumerate().filter(|(_, link)| !link.invisible).map(|(at, link)| (key(link), at)).collect();
+    // A stable sort: links of one key stay in row order.
+    listed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    listed.into_iter().map(|(_, at)| at).collect()
+}
+
+/// The most characters of a link's name in the shortcut menu.
+const MENU_LABEL_CHARS: usize = 60;
+
+/// What the shortcut menu calls a link: its `Description`, or where it goes when it has none (the address, else the sub-address; our reading), with control characters and
+/// invisible marks written out and a long name cut.
+pub fn menu_label(link: &Link) -> String {
+    let words = [&link.description, &link.address, &link.sub_address].into_iter().map(|t| t.trim()).find(|t| !t.is_empty()).unwrap_or("Hyperlink");
+    crate::text::shown(words, MENU_LABEL_CHARS)
 }
 
 /// The link a click follows: the default one, else the first that is not hidden, else the first; or the one named `name`.

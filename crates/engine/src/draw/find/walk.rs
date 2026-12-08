@@ -1,6 +1,7 @@
 //! The walk of Find: the shapes of a scope, in document order, once each.
 //!
-//! **Document order** is the pages in the document's order, and on a page a group before its members, each member in its place in the group (the order of
+//! **Document order** is the pages in the order they are numbered (`Document::numbered_pages`: the foreground pages, then the background pages, each in the file's order,
+//! as the tabs show them; a file lists its background pages first), and on a page a group before its members, each member in its place in the group (the order of
 //! `Document::find_shape`). The walk is iterative, goes no deeper than the model allows ([`MAX_SHAPE_DEPTH`]), visits at most [`MAX_SHAPES_PER_PAGE`] shapes on a
 //! page, and is charged a few steps for each shape, so a hostile drawing cannot make it long. A shape that is deleted from its master (`Del`) and a guide are not
 //! visited: neither is content.
@@ -22,7 +23,7 @@ pub enum Scope {
     Selection { page: u32, ids: Vec<u32> },
     /// One page.
     Page(u32),
-    /// Every page, in order.
+    /// Every page, in the order they are numbered.
     All,
 }
 
@@ -56,7 +57,7 @@ pub fn walk<'a>(
         _ => HashSet::new(),
     };
     let only_selected = matches!(scope, Scope::Selection { .. });
-    for page in doc.pages.iter() {
+    for page in doc.numbered_pages() {
         let wanted = match scope {
             Scope::All => true,
             Scope::Page(id) | Scope::Selection { page: id, .. } => page.id == *id,

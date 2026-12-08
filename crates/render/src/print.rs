@@ -35,6 +35,11 @@
 //! layer's `Visible` does not count: a hidden layer with `Print` 1 prints. A group with `NonPrinting` 1 is left off whole, with
 //! its members (**ours**: the cell is the group's). `PrintGrid`, headers and footers are not printed yet.
 //!
+//! **A part of a page, or some of its shapes**. [`plan_view`] plans **Current View**: the
+//! part of a page the window shows, cut to the page, tiled at the page's scale from the printable corner, and nothing outside it drawn
+//! ([`Sheet::area`]). A sheet whose [`Sheet::shapes`] names shapes is **Print Selection**'s: the walk draws those top shapes of the page with
+//! what is in them, and leaves the other shapes and the background pages off. [`job_of`] numbers the sheets of plans made either way.
+//!
 //! **Colour or black and white** ([`PrintColor`], [`Renderer::set_print_color`]): in black and white every colour a sheet draws is the grey of its
 //! luma, by BT.601's weights (`gray.rs`; **ours**), the same in the preview's pixels and in the PDF.
 
@@ -127,7 +132,7 @@ pub const PAPERS: &[Paper] = &[
     Paper { kind: 9, name: "A4", width: mm(210.0), height: mm(297.0) },
     Paper { kind: 10, name: "A4 Small", width: mm(210.0), height: mm(297.0) },
     Paper { kind: 11, name: "A5", width: mm(148.0), height: mm(210.0) },
-    Paper { kind: 12, name: "B4 (JIS)", width: mm(250.0), height: mm(354.0) },
+    Paper { kind: 12, name: "B4 (JIS)", width: mm(257.0), height: mm(364.0) },
     Paper { kind: 13, name: "B5 (JIS)", width: mm(182.0), height: mm(257.0) },
     Paper { kind: 14, name: "Folio", width: 8.5, height: 13.0 },
     Paper { kind: 15, name: "Quarto", width: mm(215.0), height: mm(275.0) },
@@ -279,6 +284,14 @@ pub enum PrintError {
     TooLarge(String),
     /// Nothing is left to print: the drawing has no page that prints.
     NothingToPrint,
+    /// **Custom Print**: the pages `from` to `to` (counted from 1) are not pages of the `count` a print of the whole drawing covers.
+    PagesOutOfRange { from: u32, to: u32, count: usize },
+    /// **Current View**: the part in view shows none of the page.
+    NothingInView { name: String },
+    /// **Print Selection** with no shape selected.
+    NothingSelected,
+    /// **Print Selection**: the page has no shape with this `ID`.
+    NoShape { page: String, id: u32 },
 }
 
 impl fmt::Display for PrintError {
@@ -296,6 +309,24 @@ impl fmt::Display for PrintError {
             ),
             PrintError::TooLarge(what) => write!(f, "this print is too large: {what}"),
             PrintError::NothingToPrint => write!(f, "the drawing has no page to print"),
+            PrintError::PagesOutOfRange { from, to, count } => {
+                if *from == 0 || *to == 0 {
+                    write!(f, "pages are counted from 1, so a print of pages {from} to {to} cannot be made")
+                } else if from > to {
+                    write!(f, "the first page to print, {from}, comes after the last, {to}")
+                } else if *count == 1 {
+                    let past = if *from > 1 { from } else { to };
+                    write!(f, "the drawing has 1 page to print, and page {past} is past it")
+                } else {
+                    let past = if usize::try_from(*from).is_ok_and(|n| n > *count) { from } else { to };
+                    write!(f, "the drawing has {count} pages to print, and page {past} is past them")
+                }
+            }
+            PrintError::NothingInView { name } => {
+                write!(f, "the part of the drawing in view shows none of the page {name}, so there is nothing to print")
+            }
+            PrintError::NothingSelected => write!(f, "nothing is selected: select the shapes to print first"),
+            PrintError::NoShape { page, id } => write!(f, "the page {page} has no shape {id}"),
         }
     }
 }
@@ -320,10 +351,18 @@ pub struct Sheet {
     pub printable: Rect,
     /// Page paper inches (the page's lower left corner is the origin, y up, [`crate::View::to_px`]'s space) to sheet inches (y down).
     pub to_sheet: Affine,
+    /// **Current View** ([`plan_view`]): the part of the page the print keeps, in page paper inches (y up). What lies outside it is not drawn,
+    /// though the sheet has room for it. `None`: the whole page.
+    pub area: Option<Rect>,
+    /// **Print Selection**: the top shapes of the page (by `ID`) the sheet draws, each with what is in it. Every other shape of the page and
+    /// the background pages behind it are left off. `None`: every shape. A list that names a shape the page does not have draws nothing for
+    /// it.
+    pub shapes: Option<Arc<[u32]>>,
 }
 
 impl Sheet {
-    /// The printable part of the sheet in page paper inches: the clip that cuts off what the margins and the neighbouring tiles own.
+    /// The printable part of the sheet in page paper inches: the clip that cuts off what the margins and the neighbouring tiles own, and
+    /// what lies outside the part in view of a print of a view.
     pub fn clip_in_page(&self) -> BezPath {
         self.clip_rect_in_page().to_path(0.1)
     }
@@ -331,7 +370,11 @@ impl Sheet {
     /// The same as a rectangle: a sheet's transform only scales and moves, so the printable part is still a rectangle in page paper inches.
     pub fn clip_rect_in_page(&self) -> Rect {
         let back = if self.to_sheet.determinant().abs() > 1.0e-18 { self.to_sheet.inverse() } else { Affine::IDENTITY };
-        back.transform_rect_bbox(self.printable)
+        let printable = back.transform_rect_bbox(self.printable);
+        match self.area {
+            Some(area) => printable.intersect(area),
+            None => printable,
+        }
     }
 }
 
@@ -356,6 +399,9 @@ pub struct PagePlan {
     pub across: u32,
     pub down: u32,
     pub sheets: Vec<Sheet>,
+    /// **Current View**: the part of the page the print keeps, in page paper inches (y up), cut to the page ([`plan_view`]). `None`: the
+    /// whole page.
+    pub area: Option<Rect>,
 }
 
 /// A page's tiles: how many printable widths of `size` it takes, never fewer than 1.
@@ -370,6 +416,14 @@ fn tiles(size: f64, printable: f64) -> u64 {
 
 /// Works out how `page` prints. See the module documentation for the rules.
 pub fn plan_page(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
+    let mut plan = untiled(doc, page)?;
+    let (pw, ph) = plan.page_size;
+    tile(&mut plan, Rect::new(0.0, 0.0, pw, ph))?;
+    Ok(plan)
+}
+
+/// The plan of `page`'s paper, margins and scale, with no sheets yet: what [`tile`] cuts into sheets.
+fn untiled(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
     let found = doc.page(page).ok_or(PrintError::NoSuchPage(page))?;
     let name = Arc::clone(&found.name);
     let (pw, ph) = page_paper_size(doc, page).ok_or_else(|| PrintError::NoPageSize { name: name.to_string() })?;
@@ -392,39 +446,8 @@ pub fn plan_page(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
     } else {
         setup.scale_x
     };
-    let (dw, dh) = (pw * scale, ph * scale);
-    if !(scale.is_finite() && scale > 0.0 && dw.is_finite() && dh.is_finite()) {
+    if !(scale.is_finite() && scale > 0.0) {
         return Err(PrintError::NoPageSize { name: name.to_string() });
-    }
-    let (across, down) = (tiles(dw, printable_w), tiles(dh, printable_h));
-    let needed = across.saturating_mul(down);
-    if needed > MAX_SHEETS_PER_PAGE {
-        return Err(PrintError::TooManySheets { name: name.to_string(), needed });
-    }
-    // Both counts are at most the cap now: their product is, and neither is 0.
-    let (across, down) = (u32::try_from(across).unwrap_or(1), u32::try_from(down).unwrap_or(1));
-    let (assembled_w, assembled_h) = (f64::from(across) * printable_w, f64::from(down) * printable_h);
-    let ox = if setup.centre_x { (assembled_w - dw) / 2.0 } else { 0.0 };
-    let oy = if setup.centre_y { (assembled_h - dh) / 2.0 } else { 0.0 };
-    let printable = Rect::new(setup.left, setup.top, sw - setup.right, sh - setup.bottom);
-    let mut sheets = Vec::with_capacity(usize::try_from(needed).unwrap_or(1));
-    for row in 0..down {
-        for col in 0..across {
-            // A point of the page, y up, lands on the sheet at its tile's offset from the assembled printable area, y down.
-            let tx = setup.left + ox - f64::from(col) * printable_w;
-            let ty = setup.top + oy + dh - f64::from(row) * printable_h;
-            sheets.push(Sheet {
-                page,
-                number: sheets.len(),
-                index: sheets.len(),
-                col,
-                row,
-                width: sw,
-                height: sh,
-                printable,
-                to_sheet: Affine::new([scale, 0.0, 0.0, -scale, tx, ty]),
-            });
-        }
     }
     Ok(PagePlan {
         page,
@@ -437,10 +460,81 @@ pub fn plan_page(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
         printable_size: (printable_w, printable_h),
         page_size: (pw, ph),
         scale,
-        across,
-        down,
-        sheets,
+        across: 1,
+        down: 1,
+        sheets: Vec::new(),
+        area: None,
     })
+}
+
+/// Cuts `extent` (page paper inches, y up) of the page of `plan` into the plan's tiles, at its scale, and sets its sheets: the top left corner
+/// of `extent` lands at the top left corner of the printable part of the first sheet, or the extent is centred on the sheets it covers when
+/// the page says so. The whole page is the extent of a page's print, and the part in view a view's.
+fn tile(plan: &mut PagePlan, extent: Rect) -> Result<(), PrintError> {
+    let (scale, setup) = (plan.scale, &plan.setup);
+    let ((sw, sh), (printable_w, printable_h)) = (plan.sheet_size, plan.printable_size);
+    let (dw, dh) = (extent.width() * scale, extent.height() * scale);
+    if !(dw.is_finite() && dh.is_finite() && dw > 0.0 && dh > 0.0) {
+        return Err(PrintError::NoPageSize { name: plan.name.to_string() });
+    }
+    let (across, down) = (tiles(dw, printable_w), tiles(dh, printable_h));
+    let needed = across.saturating_mul(down);
+    if needed > MAX_SHEETS_PER_PAGE {
+        return Err(PrintError::TooManySheets { name: plan.name.to_string(), needed });
+    }
+    // Both counts are at most the cap now: their product is, and neither is 0.
+    let (across, down) = (u32::try_from(across).unwrap_or(1), u32::try_from(down).unwrap_or(1));
+    let (assembled_w, assembled_h) = (f64::from(across) * printable_w, f64::from(down) * printable_h);
+    let ox = if setup.centre_x { (assembled_w - dw) / 2.0 } else { 0.0 };
+    let oy = if setup.centre_y { (assembled_h - dh) / 2.0 } else { 0.0 };
+    let printable = Rect::new(setup.left, setup.top, sw - setup.right, sh - setup.bottom);
+    let area = plan.area;
+    let mut sheets = Vec::with_capacity(usize::try_from(needed).unwrap_or(1));
+    for row in 0..down {
+        for col in 0..across {
+            // A point of the page, y up, lands on the sheet at its tile's offset from the assembled printable area, y down: the extent's
+            // left edge at the printable part's left, its top at the printable part's top.
+            let tx = setup.left + ox - extent.x0 * scale - f64::from(col) * printable_w;
+            let ty = setup.top + oy + extent.y1 * scale - f64::from(row) * printable_h;
+            sheets.push(Sheet {
+                page: plan.page,
+                number: sheets.len(),
+                index: sheets.len(),
+                col,
+                row,
+                width: sw,
+                height: sh,
+                printable,
+                to_sheet: Affine::new([scale, 0.0, 0.0, -scale, tx, ty]),
+                area,
+                shapes: None,
+            });
+        }
+    }
+    plan.across = across;
+    plan.down = down;
+    plan.sheets = sheets;
+    Ok(())
+}
+
+/// Works out how **the part `area` of `page`** prints (**Current View**): `area` is in page paper
+/// inches from the page's lower left corner (y up), what the window shows of the page. It is cut to the page, so a view that shows the whole
+/// page and the room round it prints as the page does (**ours**). The part prints on the page's paper, held the page's way, inside its
+/// margins and **at the page's own print scale** (**ours**: the part is as large on paper as it is in a print of the whole page), from the top
+/// left corner of the printable part (or centred, when the page says so), on as many sheets as it needs. Nothing outside it is drawn
+/// ([`Sheet::area`]). A part that shows none of the page, or is not a rectangle of numbers, is refused in words.
+pub fn plan_view(doc: &Document, page: PageId, area: Rect) -> Result<PagePlan, PrintError> {
+    // Only the part in view is cut into sheets: a page too large to print whole prints its part.
+    let mut plan = untiled(doc, page)?;
+    let (pw, ph) = plan.page_size;
+    let finite = [area.x0, area.y0, area.x1, area.y1].iter().all(|n| n.is_finite());
+    let cut = area.abs().intersect(Rect::new(0.0, 0.0, pw, ph));
+    if !(finite && cut.width() > 0.0 && cut.height() > 0.0) {
+        return Err(PrintError::NothingInView { name: plan.name.to_string() });
+    }
+    plan.area = Some(cut);
+    tile(&mut plan, cut)?;
+    Ok(plan)
 }
 
 /// The pages a print of the whole drawing covers, in file order: the foreground pages, and not a page whose `UIVisibility` is 1 (**ours**: a
@@ -475,18 +569,38 @@ pub fn plan_job(doc: &Document, pages: &[PageId]) -> Result<JobPlan, PrintError>
     let mut plans = Vec::with_capacity(pages.len());
     let mut total = 0usize;
     for page in pages {
-        let mut plan = plan_page(doc, *page)?;
+        let plan = plan_page(doc, *page)?;
         total = total.saturating_add(plan.sheets.len());
         if total > MAX_SHEETS_PER_JOB {
             return Err(PrintError::TooLarge(format!("it would take more than {MAX_SHEETS_PER_JOB} sheets of paper")));
         }
-        let first = total - plan.sheets.len();
-        for sheet in &mut plan.sheets {
-            sheet.number += first;
-        }
         plans.push(plan);
     }
-    Ok(JobPlan { pages: plans })
+    job_of(plans)
+}
+
+/// A print of the pages planned, in the order given (a page's plan from [`plan_page`] or [`plan_view`], its sheets cut or marked as a print
+/// needs): the sheets are numbered through the whole print, and a print past [`MAX_PAGES_PER_JOB`] pages or [`MAX_SHEETS_PER_JOB`] sheets is
+/// refused in words.
+pub fn job_of(mut pages: Vec<PagePlan>) -> Result<JobPlan, PrintError> {
+    if pages.is_empty() {
+        return Err(PrintError::NothingToPrint);
+    }
+    if pages.len() > MAX_PAGES_PER_JOB {
+        return Err(PrintError::TooLarge(format!("it has more than {MAX_PAGES_PER_JOB} pages")));
+    }
+    let mut total = 0usize;
+    for plan in &mut pages {
+        let first = total;
+        total = total.saturating_add(plan.sheets.len());
+        if total > MAX_SHEETS_PER_JOB {
+            return Err(PrintError::TooLarge(format!("it would take more than {MAX_SHEETS_PER_JOB} sheets of paper")));
+        }
+        for (i, sheet) in plan.sheets.iter_mut().enumerate() {
+            sheet.number = first + i;
+        }
+    }
+    Ok(JobPlan { pages })
 }
 
 /// A run of sheets that take the same paper: what one print job to a printer holds, since a printer takes one paper and a driver one
@@ -567,6 +681,7 @@ pub fn draw_sheet_within<T: Target>(
     renderer.set_limits(limits);
     renderer.set_paper(None);
     renderer.print = true;
+    let kept_only = std::mem::replace(&mut renderer.only, only_of(sheet));
     let mark = target.mark();
     target.push_clip(&sheet.clip_in_page());
     let skipped = match renderer.print_color {
@@ -577,6 +692,7 @@ pub fn draw_sheet_within<T: Target>(
     renderer.set_limits(kept_limits);
     renderer.set_paper(kept_paper);
     renderer.print = kept_print;
+    renderer.only = kept_only;
     if let Some(bug) = skipped.iter().find(|s| s.kind == SkipKind::Recovered) {
         return Err(ExportError::Bug(bug.first.clone()));
     }
@@ -584,6 +700,16 @@ pub fn draw_sheet_within<T: Target>(
         return Err(ExportError::NoSuchPage(sheet.page));
     }
     Ok(skipped)
+}
+
+/// The shapes a sheet of a print of a selection draws, sorted and once each, for the walk to look up ([`Sheet::shapes`]).
+fn only_of(sheet: &Sheet) -> Option<Arc<[u32]>> {
+    sheet.shapes.as_ref().map(|ids| {
+        let mut sorted = ids.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        Arc::from(sorted)
+    })
 }
 
 impl Renderer {
@@ -630,6 +756,7 @@ impl Renderer {
             return Rendered { rgba_premul: blank(), width, height, skipped: skips.into_list() };
         }
         let to_px = Affine::scale(px_per_inch) * sheet.to_sheet;
+        let kept_only = std::mem::replace(&mut self.only, only_of(sheet));
         let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let (kept_paper, kept_print) = (self.paper, self.print);
             self.paper = None;
@@ -645,6 +772,8 @@ impl Renderer {
                 (pixels, skips)
             })
         }));
+        // A print of a selection draws its own shapes; the next sheet is drawn as the caller set the renderer, after a panic too.
+        self.only = kept_only;
         let bug = match drawn {
             Ok(Ok((rgba_premul, skips))) => return Rendered { rgba_premul, width, height, skipped: skips.into_list() },
             Ok(Err(words)) => words,
@@ -675,6 +804,15 @@ mod tests {
         }
         assert_eq!(paper(DEFAULT_PAPER), Some(&LETTER), "the literal fallback is the table's Letter");
         assert!((paper(9).map(|p| p.width).unwrap_or(0.0) - 8.2677).abs() < 1.0e-3, "A4 is 210 mm");
+    }
+
+    #[test]
+    fn b4_jis_is_257_by_364_mm() {
+        let b4 = paper(12);
+        assert_eq!(b4.map(|p| p.name), Some("B4 (JIS)"));
+        let (width, height) = b4.map(|p| (p.width, p.height)).unwrap_or((0.0, 0.0));
+        assert!((width - 257.0 / 25.4).abs() < 1.0e-9, "B4 (JIS) is 257 mm across, not {width}");
+        assert!((height - 364.0 / 25.4).abs() < 1.0e-9, "B4 (JIS) is 364 mm high, not {height}");
     }
 
     #[test]

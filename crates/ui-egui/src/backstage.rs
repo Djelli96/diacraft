@@ -35,13 +35,13 @@ pub const BLANK_TILE: &str = "Blank drawing";
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {
     Nothing,
-    /// Shows the Open dialog (`file.open`), which is not a page: the File view closes when a file is chosen.
+    /// The Open page, which in the browser version is the page's chooser (`file.open`): there the File view closes when a file is chosen.
     Open,
     /// `file.save`, or the Save dialog for a drawing with no file yet.
     Save,
     /// The Save dialog and `file.save_as`.
     SaveAs,
-    /// The Export dialog and `file.export`: the page on view as a PNG, an SVG or a PDF.
+    /// The Export dialog and `file.export`: the page on view as a PNG, an SVG or a PDF, or the drawing as a diagram.
     Export,
     /// The Options dialog (`window.options`), where the Developer tab is turned on: the File view closes behind it.
     Options,
@@ -62,7 +62,7 @@ struct Entry {
 const TOP: [Entry; 7] = [
     Entry { label: "Home", icon: Icon::of(Base::Page), page: Some(BackstagePage::Home), act: Act::Nothing },
     Entry { label: "New", icon: Icon::of(Base::Page).with(Badge::Plus), page: Some(BackstagePage::New), act: Act::Nothing },
-    Entry { label: "Open", icon: Icon::of(Base::FolderOpen), page: None, act: Act::Open },
+    Entry { label: "Open", icon: Icon::of(Base::FolderOpen), page: Some(BackstagePage::Open), act: Act::Open },
     Entry { label: "Save", icon: Icon::of(Base::Save), page: None, act: Act::Save },
     Entry { label: "Save As", icon: Icon::of(Base::Save).with(Badge::Plus), page: None, act: Act::SaveAs },
     Entry { label: "Print", icon: Icon::of(Base::Printer), page: Some(BackstagePage::Print), act: Act::Nothing },
@@ -89,7 +89,16 @@ impl DiacraftApp {
             match open {
                 BackstagePage::Home => self.home_page(ui, &t, body),
                 BackstagePage::New => self.new_page(ui, &t, body),
+                BackstagePage::Open => self.open_page(ui, &t, body),
                 BackstagePage::Print => self.print_page(ui, &t, body),
+            }
+            // A save, an export or a print that did not work is told where the person is, over this view, and not only on the drawing behind it.
+            // The Print page says how its own print ended, so that message is not drawn twice there.
+            if let Some(message) = self.opening.banner.clone()
+                && !(open == BackstagePage::Print && self.ui.print.outcome.as_deref() == Some(message.as_str()))
+            {
+                let main = Rect::from_min_max(pos2(rail.right(), area.top()), area.max);
+                self.banner_overlay(&ui.ctx().clone(), t, main, &message);
             }
             if !box_open && ui.input(|i| i.key_pressed(Key::Escape)) {
                 // The detail of a template is the innermost thing on the New page: Escape closes it before it leaves the File view.
@@ -151,8 +160,12 @@ impl DiacraftApp {
 
     fn rail_entry(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, entry: Entry, open: BackstagePage) {
         // Open works when the app has a file dialog and nothing is being opened.
-        let enabled = entry.page.is_some_and(|page| page != BackstagePage::Print || self.can_open_print())
-            || match entry.act {
+        let enabled = match (entry.act, entry.page) {
+            // The browser version has no Open page: its Open is the chooser, which waits for any other file dialog.
+            (Act::Open, _) if self.browser_files() => self.can_pick_file(),
+            (Act::Open, _) => true,
+            (_, Some(page)) => page != BackstagePage::Print || self.can_open_print(),
+            (_, None) => match entry.act {
                 Act::Open => self.can_pick_file(),
                 Act::Save => self.can_save(),
                 Act::SaveAs => self.can_save_as(),
@@ -162,7 +175,8 @@ impl DiacraftApp {
                 // The panel needs nothing: no drawing, no dialog.
                 Act::About => true,
                 Act::Nothing => false,
-            };
+            },
+        };
         let active = entry.page == Some(open);
         let resp = ui.interact(r, ui.scope_id().with(("rail", entry.label)), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, entry.label);
@@ -189,7 +203,9 @@ impl DiacraftApp {
         self.note(format!("backstage.{}", entry.label), r, enabled);
         // An entry says its name, and that it is not available yet when it cannot be used.
         let clicked = resp.on_hover_text(tip(entry.label, enabled)).clicked();
-        if clicked && let Some(page) = entry.page {
+        if clicked && entry.act == Act::Open && self.browser_files() {
+            self.pick_and_open(ui.ctx());
+        } else if clicked && let Some(page) = entry.page {
             self.ui.new_page.detail = None;
             self.ui.backstage = Some(page);
         } else if clicked {
@@ -228,16 +244,14 @@ impl DiacraftApp {
                 self.blank_tile(ui, t, tile);
                 self.own_window_block(ui, t);
                 ui.add_space(20.0);
-                ui.label(egui::RichText::new("Recent").font(theme::font(size::TAB + 1.0)).color(t.text_dim));
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new("No recent drawings yet.").font(theme::font(size::LABEL + 1.0)).color(t.text_disabled));
-                self.illustration(ui, crate::Asset::EmptyStart, 96.0, t);
+                // The Open section: the Recent and Favorites tabs and More drawings (`recent.rs`).
+                self.home_recent(ui, t);
             });
         });
     }
 
     /// The tile that makes an empty drawing: it runs `file.new` and leaves the File view.
-    fn blank_tile(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
+    pub(crate) fn blank_tile(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
         let enabled = self.command_enabled("file.new").is_ok();
         let resp = ui.interact(r, ui.scope_id().with("blank_tile"), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, BLANK_TILE);

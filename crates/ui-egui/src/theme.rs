@@ -100,6 +100,9 @@ pub struct Tokens {
     // ---- the drawing area
     /// The workspace round the page: where the drawing will be.
     pub canvas_fill: Color32,
+    /// The dark surround of the page in Presentation Mode (`presentation.rs`): **the same near-black in both themes**, the darkest the window paints, so
+    /// that only the page draws the eye.
+    pub presentation_fill: Color32,
     /// The page's paper.
     pub page_fill: Color32,
     /// The page's edge.
@@ -160,6 +163,8 @@ pub struct Tokens {
     pub bend_handle: Color32,
     /// The yellow handle at the end of a callout's leader, which a drag drops on a shape to tie the callout to it ("a yellow handle").
     pub callout_handle: Color32,
+    /// A control handle of the shape selected, which a drag moves to reshape it ("a yellow handle").
+    pub control_handle: Color32,
     /// A guide: the thin line across the drawing area that shapes are laid out along.
     pub guide_line: Color32,
     /// A guide that is selected, being dragged, or being dragged out of a ruler.
@@ -262,6 +267,7 @@ impl Tokens {
             tile_border: Color32::from_gray(75),
 
             canvas_fill: Color32::from_gray(24),
+            presentation_fill: Color32::from_gray(8),
             page_fill: Color32::from_gray(255),
             page_border: Color32::from_gray(140),
             page_shadow: Color32::from_rgba_premultiplied(0, 0, 0, 90),
@@ -291,6 +297,7 @@ impl Tokens {
             glue_off: Color32::from_rgb(255, 255, 255),
             bend_handle: Color32::from_rgb(81, 154, 239),
             callout_handle: Color32::from_rgb(255, 214, 64),
+            control_handle: Color32::from_rgb(255, 214, 64),
             guide_line: Color32::from_rgb(104, 152, 236),
             guide_selected: Color32::from_rgb(64, 190, 206),
             guide_halo: Color32::from_rgba_premultiplied(14, 42, 46, 72),
@@ -365,6 +372,7 @@ impl Tokens {
             tile_border: Color32::from_gray(216),
 
             canvas_fill: Color32::from_gray(230),
+            presentation_fill: Color32::from_gray(8),
             page_fill: Color32::from_gray(255),
             page_border: Color32::from_gray(196),
             page_shadow: Color32::from_rgba_premultiplied(0, 0, 0, 22),
@@ -394,6 +402,7 @@ impl Tokens {
             glue_off: Color32::from_rgb(255, 255, 255),
             bend_handle: Color32::from_rgb(36, 118, 222),
             callout_handle: Color32::from_rgb(245, 190, 0),
+            control_handle: Color32::from_rgb(245, 190, 0),
             guide_line: Color32::from_rgb(52, 110, 214),
             guide_selected: Color32::from_rgb(0, 122, 140),
             guide_halo: Color32::from_rgba_premultiplied(0, 27, 31, 56),
@@ -557,6 +566,23 @@ pub fn document_colour(r: u8, g: u8, b: u8) -> Color32 {
 /// drawing's colour and not the window's.
 pub fn document_colour_alpha(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
+}
+
+/// The inks of the Quayside Folio template frame (`docs/design/decorative-sets/0.2.6/template-frame-implementation.md`). A template's picture is a picture of a
+/// drawing, the same in a light window and a dark one, so these are no token of a theme; they stand here, in the one file that spells a colour.
+pub mod folio {
+    use egui::Color32;
+
+    /// The sheet.
+    pub const PAPER: Color32 = Color32::from_rgb(0xEF, 0xE9, 0xDC);
+    /// Outlines, connectors and the frame's edge.
+    pub const INK: Color32 = Color32::from_rgb(0x0B, 0x0B, 0x0C);
+    /// The frame's own marks, and the filled shapes of a diagram.
+    pub const TEAL: Color32 = Color32::from_rgb(0x00, 0x7A, 0x8C);
+    /// The pale fill of a diagram's shapes.
+    pub const MIST: Color32 = Color32::from_rgb(0xC3, 0xDC, 0xD6);
+    /// The one warm shape of a diagram.
+    pub const RUST: Color32 = Color32::from_rgb(0xAE, 0x65, 0x49);
 }
 
 /// A proportional font of `size` points.

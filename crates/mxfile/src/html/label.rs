@@ -225,6 +225,8 @@ struct Builder<'r, 'l, 'o> {
     skip_lf: bool,
     /// The last character in a `pre` was a carriage return, so that a line feed after it is the same break.
     last_cr: bool,
+    /// A break at the very end is a line: a plain label's line feeds are all breaks (S-R26), where an HTML block's last `br` makes no line.
+    keeps_end_break: bool,
     /// The format of text with no element open.
     root: RunFmt,
     link: Option<Link>,
@@ -254,6 +256,7 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
             cells_in_row: false,
             skip_lf: false,
             last_cr: false,
+            keeps_end_break: false,
             root: RunFmt::default(),
             link: None,
             link_seen: false,
@@ -603,13 +606,14 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
         self.trailing_space = false;
     }
 
-    /// Ends the paragraph, if it holds anything. A break at its very end makes no line of its own, and the paragraph that is left with nothing is an empty line.
+    /// Ends the paragraph, if it holds anything. A break at the very end of an HTML block makes no line of its own, and the paragraph that is left with nothing is an empty line.
     fn finish_paragraph(&mut self) {
         if !self.started {
             return;
         }
         self.trim_trailing_space();
-        if let Some(run) = self.cur.runs.last_mut()
+        if !self.keeps_end_break
+            && let Some(run) = self.cur.runs.last_mut()
             && run.text.ends_with(LINE_BREAK)
         {
             run.text.pop();
@@ -755,6 +759,7 @@ pub fn read_html(text: &str, opts: &Options<'_>, reading: &mut Reading<'_>) -> R
 pub fn read_plain(text: &str, opts: &Options<'_>, reading: &mut Reading<'_>) -> Result<Label, DrawioError> {
     let text = bounded(text, opts, reading)?;
     let mut builder = Builder::new(reading, opts);
+    builder.keeps_end_break = true;
     builder.plain(text);
     builder.finish_paragraph();
     builder.flush()?;

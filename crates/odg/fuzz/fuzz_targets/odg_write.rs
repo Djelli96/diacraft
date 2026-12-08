@@ -4,7 +4,7 @@
 //! adds a line end on a shape (every number 1 to 45 is written, with a band class in the marker's name; 0, 46 to 49 and a size past 6 are refused in words),
 //! and a text edit across runs and paragraphs: a line feed, a run's or a paragraph's
 //! marker with a new row of cells, a line feed taken out; a new rectangle and a reorder in one save are ops 9 and 2 together; adds op 16, a style sheet
-//! added last and a shape linked to it, and op 17, the Snap and Glue words; a new shape that is turned or flipped (ops 9 with 10 and 11) is written now),
+//! added last and a shape linked to it, and op 17, the Snap and Glue words; a new shape that is turned or flipped (ops 9 with 10 and 11) is written now, and so is a turned or flipped group),
 //! after a byte of [`Flags`] (the version the parts declare, no `office:automatic-styles`, a page that is an empty element, the OpenOffice.org manifest), and the
 //! rest the page body of an otherwise honest
 //! package (with a `styles.xml` of a page layout and a master page), so the fuzzer explores the writer's scan, splice and numbering and not only the

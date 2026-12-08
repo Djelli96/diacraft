@@ -201,7 +201,7 @@ pub struct PageRouting {
     pub line_jumps: LineJumpSettings,
     /// `PlowCode`: shapes move aside for one that lands or moves close by (not acted on yet).
     pub plow: bool,
-    /// `PageShapeSplit`: a connector may be split by a shape dropped on it (not acted on yet).
+    /// `PageShapeSplit`: a connector may be split by a shape dropped or moved onto it (`connector_split.rs`).
     pub split: bool,
     /// `AvenueSizeX` and `AvenueSizeY`: the tab's Space between shapes.
     pub between_shapes: (f64, f64),

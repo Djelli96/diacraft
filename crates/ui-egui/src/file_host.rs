@@ -25,7 +25,7 @@ use diacraft_engine::file_access::ScopeHandle;
 use egui::{Context, Id, Key, Modifiers, vec2};
 
 use crate::app::DiacraftApp;
-use crate::save_kinds::{SaveKind, SaveRequest};
+use crate::save_kinds::{DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, SaveKind, SaveRequest, extension_of, kind_of, names_kind, stem_of};
 use crate::theme::{self, Tokens, size};
 
 /// What a file is chosen for: the kind decides what the host lets the person choose.
@@ -37,6 +37,8 @@ pub enum Want {
     Stencil,
     /// A picture to insert (`insert.picture`).
     Picture,
+    /// A delimited employee file or workbook for organization chart import.
+    EmployeeTable,
 }
 
 /// How a host handed a file over.
@@ -75,13 +77,27 @@ pub trait FileHost: Send + Sync {
     fn deliver(&self, ctx: &Context, path: &Path) -> Receiver<Result<Delivered, String>>;
 
     /// The files dropped on the page since the last call, each already put in the engine's memory ([`place`]), the first dropped first.
-    fn dropped(&self) -> Vec<PathBuf>;
+    fn dropped(&self) -> Vec<DroppedFile>;
 
     /// What the host has to say of a file it could not take (one dropped, or chosen), in words for the person; each is said once.
     fn refusals(&self) -> Vec<String>;
 
     /// Lets go of whatever the host keeps for `path`: the file in memory that was not opened, the handle to the file a save writes in place.
     fn release(&self, path: &Path);
+}
+
+/// A file dropped on the page: where it is in the engine's memory, and where the pointer let it go, in CSS pixels from the page's top left corner (the browser's `clientX` and `clientY`), when the browser says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DroppedFile {
+    pub path: PathBuf,
+    pub at: Option<(f32, f32)>,
+}
+
+impl From<PathBuf> for DroppedFile {
+    /// A drop with no point.
+    fn from(path: PathBuf) -> DroppedFile {
+        DroppedFile { path, at: None }
+    }
 }
 
 thread_local! {
@@ -141,7 +157,7 @@ impl Purpose {
     fn heading(self) -> &'static str {
         match self {
             Purpose::Save => "Save the drawing",
-            Purpose::Export => "Export the page as a picture",
+            Purpose::Export => "Export",
             Purpose::PrintPdf => "Save what would be printed as a PDF",
         }
     }
@@ -159,25 +175,24 @@ pub(crate) struct NameCard {
 
 impl NameCard {
     fn new(purpose: Purpose, request: SaveRequest) -> NameCard {
-        let kind = Path::new(&request.name)
-            .extension()
-            .and_then(|e| e.to_str())
-            .and_then(|e| request.kinds.iter().position(|k| k.extension.eq_ignore_ascii_case(e)))
-            .unwrap_or(0);
+        let kind = extension_of(&request.name).and_then(|e| request.kinds.iter().position(|k| names_kind(k.extension, e))).unwrap_or(0);
         NameCard { purpose, name: request.name.clone(), request, kind, fresh: true }
     }
 
     /// The offered kind the name's extension names, if it names one.
     fn kind_named(&self) -> Option<usize> {
-        let extension = Path::new(&self.name).extension()?.to_str()?;
-        self.request.kinds.iter().position(|k| k.extension.eq_ignore_ascii_case(extension))
+        let extension = extension_of(&self.name)?;
+        self.request.kinds.iter().position(|k| names_kind(k.extension, extension))
     }
 
     /// Chooses kind `n`: the name's extension becomes the kind's (added when the name has none of the offered kinds').
     fn choose_kind(&mut self, n: usize) {
         let Some(kind) = self.request.kinds.get(n) else { return };
         let stem = match self.kind_named() {
-            Some(_) => Path::new(&self.name).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
+            Some(_) => {
+                let file = Path::new(&self.name).file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+                stem_of(&file).to_owned()
+            }
             None => self.name.trim_end_matches('.').to_owned(),
         };
         self.name = format!("{stem}.{}", kind.extension);
@@ -218,14 +233,18 @@ struct Deferred {
 /// What the window keeps of files in a place with no file system.
 #[derive(Default)]
 pub(crate) struct Hosting {
-    host: Option<Arc<dyn FileHost>>,
+    pub(crate) host: Option<Arc<dyn FileHost>>,
     card: Option<NameCard>,
     deliveries: Vec<Delivery>,
     deferred: Vec<Deferred>,
+    /// Files dropped on the page that have not had their turn.
+    drops: std::collections::VecDeque<DroppedFile>,
+    /// The drawings a drop handed to the open, kept until the next drop: one the person cancelled is let go then.
+    handed: Vec<PathBuf>,
 }
 
-/// The height of the list of kinds in the name card: nine rows of a radio button, the most kinds a save is offered.
-const KINDS_HEIGHT: f32 = 232.0;
+/// The height of the list of kinds in the name card: thirteen rows of a radio button, the most kinds a save is offered.
+const KINDS_HEIGHT: f32 = 334.0;
 
 /// The frames that are drawn between work being asked for and being done: one at least, so the progress card is on the screen before the page is held.
 const FRAMES_BEFORE_WORK: u64 = 2;
@@ -317,8 +336,9 @@ impl DiacraftApp {
         }
         let dropped = host.dropped();
         if !dropped.is_empty() {
-            self.opened_by_drop(ctx, &host, dropped);
+            self.take_drops(&host, dropped);
         }
+        self.advance_drops(ctx, &host);
         let mut waiting = Vec::new();
         for delivery in std::mem::take(&mut self.hosting.deliveries) {
             match delivery.rx.try_recv() {
@@ -353,26 +373,41 @@ impl DiacraftApp {
         self.hosting.deliveries = waiting;
     }
 
-    /// A file dropped on the page opens, after the question about unsaved changes: the first one. The others are let go, and said.
-    fn opened_by_drop(&mut self, ctx: &Context, host: &Arc<dyn FileHost>, dropped: Vec<PathBuf>) {
-        let mut files = dropped.into_iter();
-        let Some(first) = files.next() else { return };
-        let rest: Vec<PathBuf> = files.collect();
-        for path in &rest {
-            host.release(path);
-        }
-        // Another file is being read, or a question is on the screen: the file is not opened under it, and is let go.
-        if self.is_modal_open() {
-            host.release(&first);
+    /// Queues the files of a drop. Under a question or a file being read nothing is taken: they are let go, and said.
+    fn take_drops(&mut self, host: &Arc<dyn FileHost>, dropped: Vec<DroppedFile>) {
+        if self.is_modal_open() || !self.hosting.drops.is_empty() {
+            for file in &dropped {
+                host.release(&file.path);
+            }
             self.set_notice(
                 "A file dropped on the page was not opened: answer the question on the screen, or wait for the file being read, and drop it again.",
             );
             return;
         }
-        if !rest.is_empty() {
-            self.set_notice("More than one file was dropped. The first was opened; drop the others one at a time.");
+        for path in std::mem::take(&mut self.hosting.handed) {
+            host.release(&path);
         }
-        self.ask_then(ctx, crate::save::Then::Open(first));
+        self.hosting.drops.extend(dropped);
+    }
+
+    /// Gives the next dropped file its turn: a picture is placed under where it was let go, a drawing opens (after the question about unsaved changes), and the ones after it wait for it.
+    fn advance_drops(&mut self, ctx: &Context, host: &Arc<dyn FileHost>) {
+        if self.hosting.drops.is_empty() || self.is_modal_open() {
+            if !self.hosting.drops.is_empty() {
+                ctx.request_repaint();
+            }
+            return;
+        }
+        let Some(file) = self.hosting.drops.pop_front() else { return };
+        // CSS pixels are the window's points but for its own zoom.
+        let zoom = ctx.zoom_factor().max(f32::MIN_POSITIVE);
+        let at = file.at.map(|(x, y)| egui::pos2(x / zoom, y / zoom));
+        match self.drop_for_person(ctx, &file.path, at) {
+            crate::drop_files::Dropped::Opened => self.hosting.handed.push(file.path),
+            // The drawing holds the picture's bytes, or it was refused: what the host kept of the file is not needed.
+            _ => host.release(&file.path),
+        }
+        ctx.request_repaint();
     }
 
     /// Hands over the file a command wrote at `path`: the host takes the bytes out of the engine's memory and downloads them or writes them to the file the person chose. `head` is the first sentence of
@@ -447,7 +482,7 @@ impl DiacraftApp {
             if card.request.kinds.len() > 1 {
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new("Type").font(theme::font(size::LABEL)).color(t.text_dim));
-                // As wide as the card, so the scroll bar is at the card's edge and not over the end of the longest label; tall enough for every kind there is (nine) without scrolling.
+                // As wide as the card, so the scroll bar is at the card's edge and not over the end of the longest label; tall enough for every kind there is (thirteen) without scrolling.
                 egui::ScrollArea::vertical().max_height(kinds_height).auto_shrink([false, true]).id_salt("name_card_kinds").show(ui, |ui| {
                     for (n, kind) in card.request.kinds.iter().enumerate() {
                         let chosen = card.kind_named().unwrap_or(card.kind) == n;
@@ -495,6 +530,13 @@ impl DiacraftApp {
         }
         if saved && let Some(name) = card.answer() {
             let path = place(&name);
+            // A save or an export named after the diagram the drawing was opened from is asked about first: a download may replace it.
+            if card.purpose != Purpose::PrintPdf && self.names_the_opened_diagram(&name) {
+                self.saving.replacing = Some(crate::ask::Replacing::Opened { path, export: card.purpose == Purpose::Export });
+                self.saving.replacing_scope = ScopeHandle::capture();
+                ctx.request_repaint();
+                return;
+            }
             match card.purpose {
                 Purpose::Save => self.save_to(ctx, path),
                 Purpose::Export => self.export_to(ctx, path),
@@ -505,13 +547,20 @@ impl DiacraftApp {
         self.hosting.card = Some(card);
     }
 
-    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them.
-    pub(crate) fn export_kinds() -> Vec<SaveKind> {
-        vec![
+    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them. A diagram of every page comes last, and only where the engine writes one for this drawing
+    /// (never for a stencil).
+    pub(crate) fn export_kinds(&self) -> Vec<SaveKind> {
+        let mut kinds = vec![
             SaveKind { label: "PNG image (.png)", extension: "png" },
             SaveKind { label: "SVG drawing (.svg)", extension: "svg" },
             SaveKind { label: "PDF document (.pdf)", extension: "pdf" },
-        ]
+        ];
+        for extension in [DRAWIO_EXTENSION, DRAWIO_SVG, DRAWIO_PNG] {
+            if self.session.save_as_allows(extension) {
+                kinds.extend(kind_of(extension));
+            }
+        }
+        kinds
     }
 
     /// The only kind a print to a file is offered as.

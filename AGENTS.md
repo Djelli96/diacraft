@@ -126,7 +126,10 @@ by behaviour, not by whether a menu item exists. Scores err low and each number 
 ## Tests, gates and commits
 
 - Write the failing test first, watch it fail, write the code, watch it pass. No test asserts elapsed time: count work, and put
-  real-time checks behind `#[ignore]`. A refusal test asserts the words, not only `is_err()`.
+  real-time checks behind `#[ignore]`. A refusal test asserts the words, not only `is_err()`. A deadline that only stops a test
+  that would otherwise hang is allowed; it must not be the thing the test checks.
+- The tests run under nextest, one process per test; `cargo xtask test` needs it
+  (`cargo install cargo-nextest --locked --version 0.9.152`).
 - **Before asking to merge,** run: the build, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and the
   tests of the changed crates and of the crates that depend on them (`cargo tree -i <crate> -e normal --workspace`).
   `cargo xtask ci` runs the whole gate; CI runs it on every pull request, and the maintainer runs it in full before anything is

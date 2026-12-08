@@ -55,11 +55,25 @@ pub fn is_site_page(path: &str) -> bool {
     path.starts_with("site/") && path.ends_with(".html")
 }
 
-/// The names of [`DENY`] that are hits in the file `path`: every one, but the [`SITE_PAGE_NAMES`] in a page of the website and the [`COMPARED_NAMES`] in a file of the comparison.
+/// The names of the cloud providers whose sets the generic cloud stencils stand for (each `-*.md`): no name,
+/// tooltip, search word, label, stencil title or help text of the program holds one. They are hits in the program's own text (its Rust string literals,
+/// manifests and help) and its data files ([`Kind::Data`]), and not in the docs, the site and the comparison's files, which may name a dependency or the
+/// services a comparison is about.
+pub const PROVIDER_NAMES: [&str; 3] = ["aws", "amazon", "azure"];
+
+/// **The one file that may hold the names of [`DENY`] and [`PROVIDER_NAMES`] as data**: the import keys of the generic cloud stencils, the reference app's
+/// names of the providers' masters, which DiaCraft matches only when it reads a drawing and never shows (the owner's
+/// ruling of 2026-11-29 on the import keys). One exact path and no pattern: no other file is let through, and this one is not scanned.
+pub const IMPORT_KEY_FILE: &str = "crates/engine/src/stencil/family_cloud/import_keys.tsv";
+
+/// The names of [`DENY`] that are hits in the file `path`: every one, but the [`SITE_PAGE_NAMES`] in a page of the website and the [`COMPARED_NAMES`] in a file of the comparison;
+/// and, in the program's own text and data, the [`PROVIDER_NAMES`].
 pub fn denied_in(path: &str) -> Vec<&'static str> {
     let page = is_site_page(path);
     let comparison = COMPARISON_FILES.contains(&path);
-    DENY.iter().copied().filter(|name| !((page && SITE_PAGE_NAMES.contains(name)) || (comparison && COMPARED_NAMES.contains(name)))).collect()
+    let program = !comparison && matches!(kind_of(path), Some(Kind::Rust | Kind::Manifest | Kind::Help | Kind::Data));
+    let vendors = DENY.iter().copied().filter(|name| !((page && SITE_PAGE_NAMES.contains(name)) || (comparison && COMPARED_NAMES.contains(name))));
+    vendors.chain(PROVIDER_NAMES.iter().copied().filter(|_| program)).collect()
 }
 
 /// Marks a line that keeps a name on purpose.
@@ -83,6 +97,14 @@ const SAVE_KINDS: &str = "crates/ui-egui/src/save_kinds.rs";
 const OPEN_DIALOG: &str = "apps/diacraft/src/dialogs.rs";
 /// The engine's file commands (the params doc of `file.open`).
 const FILE_COMMANDS: &str = "crates/engine/src/cmd/file.rs";
+/// The engine's entry of a draw.io save, whose refusal of a stencil is the commands'.
+const SAVE_DRAWIO: &str = "crates/engine/src/draw/diagram_copy/save.rs";
+/// The engine's clipboard commands (the label of `edit.copy_drawio`).
+const CLIPBOARD_COMMANDS: &str = "crates/engine/src/cmd/clipboard.rs";
+/// The help topic of copy and paste.
+const COPY_HELP: &str = "help/topics/shapes/copy-and-paste.md";
+/// The help's tips.
+const HELP_TIPS: &str = "help/tips.tsv";
 /// The command line's help.
 const CLI_HELP: &str = "apps/diacraft-cli/src/help/text.rs";
 /// The About box.
@@ -133,6 +155,24 @@ pub const PRODUCT_USES: &[(&str, &str)] = &[
     // (the terms of the name: text that says truthfully that DiaCraft works with draw.io's files).
     (OPEN_DIALOG, "draw.io diagrams (*.drawio, *.dio)"),
     (FILE_COMMANDS, "a draw.io diagram (.drawio or .dio"),
+    // The owner, 2026-12-03 (Save As draw.io in 0.2.6): the label of the type in the Save dialog's kinds (which the browser's chooser and the window's
+    // name card read) and in the desktop's Export dialog.
+    (SAVE_KINDS, "draw.io diagram (.drawio)"),
+    (OPEN_DIALOG, "draw.io diagram (.drawio)"),
+    // The same, 2026-12-05 ("Build it in 0.2.6"): the labels of the two types of a diagram inside a picture.
+    (SAVE_KINDS, "draw.io diagram in an SVG image (.drawio.svg)"),
+    (OPEN_DIALOG, "draw.io diagram in an SVG image (.drawio.svg)"),
+    (SAVE_KINDS, "draw.io diagram in a PNG image (.drawio.png)"),
+    (OPEN_DIALOG, "draw.io diagram in a PNG image (.drawio.png)"),
+    // The owner, 2026-12-03 (Save As draw.io in 0.2.6): the words that refuse a stencil, in the engine's save routes.
+    (FILE_COMMANDS, "a stencil is not saved as a draw.io diagram"),
+    (SAVE_DRAWIO, "a stencil is not saved as a draw.io diagram"),
+    // The owner, 2026-11-29 ((a)): the label of Copy as draw.io Diagram, in the one constant the engine's command, the window's command and its menus
+    // read, and the help that names it: text that says truthfully that DiaCraft works with draw.io's diagrams. The About box's notice stays as it is.
+    (CLIPBOARD_COMMANDS, "Copy as draw.io Diagram"),
+    (COPY_HELP, "Copy as draw.io Diagram"),
+    (COPY_HELP, "A diagram copied in draw.io pastes as shapes you can edit."),
+    (HELP_TIPS, "diagram text that draw.io pastes as shapes you can edit"),
     (CLI_HELP, "the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm"),
     // The lists of the formats DiaCraft opens and saves, in the docs. The site's pages need none since the owner's ruling of 2026-11-25
     // ([`SITE_PAGE_NAMES`]): a page may name the product anywhere, and the notice in its footer, which names the company too, is the one
@@ -355,7 +395,7 @@ pub fn scan(root: &Path, files: &[String]) -> Result<Vec<Hit>, String> {
         let text = match String::from_utf8(bytes) {
             Ok(text) => text,
             Err(e) if kind == Kind::Text => String::from_utf8_lossy(e.as_bytes()).into_owned(),
-            Err(_) => return Err(format!("{path}: is not valid UTF-8, which Rust sources and manifests must be")),
+            Err(_) => return Err(format!("{path}: is not valid UTF-8, which Rust sources, manifests and data files must be")),
         };
         hits.extend(scan_text(path, &text));
     }
@@ -375,13 +415,14 @@ pub fn scan_text_with(path: &str, text: &str, allowed: &[&str]) -> Vec<Hit> {
     let denied = denied_in(path);
     let found = match kind {
         Kind::Rust => scan_rust(text, allowed, &denied),
-        Kind::Manifest => scan_lines(text, |l| l.trim_start().starts_with("description"), false, allowed, &denied),
+        Kind::Manifest => scan_lines(text, |l| l.trim_start().starts_with("description"), false, false, allowed, &denied),
         Kind::Help => {
             let exempt = help_exempt_lines(path, text);
-            let found = scan_lines(text, |_| true, false, allowed, &denied);
+            let found = scan_lines(text, |_| true, false, false, allowed, &denied);
             found.into_iter().filter(|(line, term, _)| !exempt.contains(line) || !SITE_PAGE_NAMES.contains(term)).collect()
         }
-        Kind::Text => scan_lines(text, |_| true, MARK_ABOVE.contains(&path), allowed, &denied),
+        Kind::Text => scan_lines(text, |_| true, false, MARK_ABOVE.contains(&path), allowed, &denied),
+        Kind::Data => scan_lines(text, |_| true, true, false, allowed, &denied),
     };
     found.into_iter().map(|(line, term, context)| Hit { path: path.to_owned(), line, term, context }).collect()
 }
@@ -397,6 +438,8 @@ pub enum Kind {
     Help,
     /// Every line.
     Text,
+    /// Every line of a data file the program reads in (a `.tsv` under `crates/` or `apps/`, outside the tests), but [`IMPORT_KEY_FILE`].
+    Data,
 }
 
 /// The extensions of the website's text files (its pages, script, style, data, robots and sitemap); `_headers` is one too.
@@ -416,6 +459,10 @@ pub fn kind_of(path: &str) -> Option<Kind> {
         text.then_some(Kind::Text)
     } else if path == "Cargo.toml" || path.ends_with("/Cargo.toml") {
         Some(Kind::Manifest)
+    } else if path == IMPORT_KEY_FILE {
+        None
+    } else if path.ends_with(".tsv") && ["crates/", "apps/"].iter().any(|d| path.starts_with(d)) && !is_test_path(path) {
+        Some(Kind::Data)
     } else if path.ends_with(".rs") && ["crates/", "apps/", "xtask/"].iter().any(|d| path.starts_with(d)) && path != SELF && !is_test_path(path) {
         Some(Kind::Rust)
     } else {
@@ -474,17 +521,19 @@ pub fn is_test_path(path: &str) -> bool {
 fn scan_lines(
     text: &str,
     keep: impl Fn(&str) -> bool,
+    mark_in_comment: bool,
     mark_above: bool,
     allowed: &[&str],
     denied: &[&'static str],
 ) -> Vec<(usize, &'static str, String)> {
     let lines: Vec<&str> = text.lines().collect();
+    let marked = |l: &str| if mark_in_comment { l.split_once('#').is_some_and(|(_, comment)| comment.contains(ALLOW)) } else { l.contains(ALLOW) };
     let marked_above =
         |i: usize| mark_above && i.checked_sub(1).and_then(|j| lines.get(j)).is_some_and(|l| l.trim_start().starts_with('#') && l.contains(ALLOW));
     lines
         .iter()
         .enumerate()
-        .filter(|&(i, l)| keep(l) && !l.contains(ALLOW) && !marked_above(i))
+        .filter(|&(i, l)| keep(l) && !marked(l) && !marked_above(i))
         .flat_map(|(i, l)| terms_in(&without_allowed(l, allowed), denied).into_iter().map(move |t| (i + 1, t, l.trim().to_string())))
         .collect()
 }

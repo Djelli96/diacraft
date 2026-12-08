@@ -267,6 +267,15 @@ fn strip_slot<T: Default + Clone + PartialEq>(ext: &mut Ext<T>, root_key: &str, 
     count
 }
 
+/// The attributes and kept nodes of one element without their relationship attributes (the element's own declarations in scope, and what is declared nowhere judged closed), for a copy that
+/// leaves its drawing: `None` when there is none to take out. An element whose declarations are past the caps cannot be judged and gives up what it kept.
+pub(crate) fn without_relationships(raw: &RawAttrs, kept: &Passthrough) -> Option<(RawAttrs, Passthrough)> {
+    let held = Kept { raw: raw.clone(), kept: kept.clone() };
+    let (made, _) = stripped(&held, None)?;
+    let made = made.unwrap_or_default();
+    Some((made.raw, made.kept))
+}
+
 /// `kept` made again without its relationship attributes, and how many were taken out: `None` when it holds none (nothing to change), `Some((None, 1))` when its declarations are past
 /// the caps and it is left out whole.
 fn stripped(kept: &Kept, outer: Option<&RawAttrs>) -> Option<(Option<Kept>, usize)> {

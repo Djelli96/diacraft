@@ -98,6 +98,12 @@ fn custom_props(n: usize) -> Pkg {
     )
 }
 
+/// A page of `n` shapes that hold `cells` cells each (of the twelve the catalogue names that this list starts with), a value of its own in each.
+fn listed_cells(n: usize, cells: usize) -> Vec<u8> {
+    let names = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY", "LineWeight", "LinePattern", "FillPattern"];
+    page_of(&many(n, |i| shape(i as u32, &names.iter().take(cells).map(|c| cell(c, &i.to_string())).collect::<String>())))
+}
+
 /// The file of `n` units of `kind`. A kind and its count of nothing is the file the units are measured against.
 pub(crate) fn file_of(kind: &str, n: usize) -> Vec<u8> {
     match kind {
@@ -116,11 +122,12 @@ pub(crate) fn file_of(kind: &str, n: usize) -> Vec<u8> {
             VsdxBuilder::new().master(master).page(PageSpec::new(1, "P").shapes(&many(n, |i| shape_with(i as u32 + 100, " Master=\"1\"", "")))).build()
         }
         "cell" => one_shape(&many(n, |i| cell(&format!("C{i}"), &i.to_string()))),
-        "cell_listed" => {
-            // Cells the catalogue names, a value each: no allocation for the name. Several shapes, each its own (a value of its own).
-            let names = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX"];
-            page_of(&many(n, |i| shape(i as u32, &names.iter().map(|c| cell(c, &i.to_string())).collect::<String>())))
-        }
+        // Cells the catalogue names, a value each: no allocation for the name. Several shapes, each its own (a value of its own).
+        "cell_listed" => listed_cells(n, 8),
+        // A place of eleven cells (the first leaf of its map, full) and of twelve (the leaf has split): where the engine's count of the cells beside the nodes is
+        // nearest the charge.
+        "cell_listed_11" => listed_cells(n, 11),
+        "cell_listed_12" => listed_cells(n, 12),
         "cell_valued" => one_shape(&many(n, |i| format!("<Cell N=\"C{i}\" V=\"{i}\" U=\"IN\" F=\"Width*{i}\"/>"))),
         "cell_formula" => one_shape(&many(n, |i| format!("<Cell N=\"C{i}\" V=\"1\" F=\"(Width+Height)*(PinX-PinY)+{i}\"/>"))),
         "cell_attrs" => one_shape(&many(n, |i| format!("<Cell N=\"C{i}\" V=\"{i}\" a=\"aaaa\" b=\"bbbbbbbb\" c=\"c\"/>"))),
@@ -155,6 +162,8 @@ pub(crate) fn file_of(kind: &str, n: usize) -> Vec<u8> {
         )),
         "unknown" => one_shape(&many(n, |_| "<z/>".to_owned())),
         "unknown_tree" => one_shape(&many(n, |i| format!("<zz a=\"{i}\"><y>text</y></zz>"))),
+        // Elements in elements four deep, one child each, no attribute: the engine counts the list of children of each at the room a list made by pushes has.
+        "unknown_chain" => one_shape(&many(n, |_| "<zz><yy><xx><ww>t</ww></xx></yy></zz>".to_owned())),
         "document_unknown" => VsdxBuilder::new().document_extra(&many(n, |_| "<z/>".to_owned())).build(),
         "style" => VsdxBuilder::new()
             .more_styles(&many(n, |i| {
@@ -306,6 +315,8 @@ struct Counted {
     blocks: u64,
     /// What the read charged: the pool's charge when it was done, which holds the held parts' bytes.
     charged: u64,
+    /// What the engine counts the document at (`held_bytes_of`, the count its ledger and its edits are held to).
+    held: u64,
 }
 
 #[cfg(target_os = "linux")]
@@ -317,8 +328,8 @@ impl Counted {
     }
 }
 
-/// Reads `bytes` and counts what the document keeps.
-fn count_read(bytes: &[u8]) -> (bool, i128, i128, u64) {
+/// Reads `bytes` and counts what the document keeps, and what the engine counts it at (`held_bytes_of`, made once the allocator has been asked: its own sets are not the model's).
+fn count_read(bytes: &[u8]) -> (bool, i128, i128, u64, u64) {
     let signed = |n: usize| i128::try_from(n).unwrap_or(i128::MAX);
     let region = Region::new(crate::GLOBAL);
     let (result, report) = read_partial(bytes, &Limits::default());
@@ -329,8 +340,9 @@ fn count_read(bytes: &[u8]) -> (bool, i128, i128, u64) {
     let kept = signed(change.bytes_allocated) - signed(change.bytes_deallocated);
     let blocks = signed(change.allocations) - signed(change.deallocations);
     let ok = result.is_ok();
+    let held = diacraft_sheetxml::model::held_bytes_of(result.as_ref().ok(), u64::MAX);
     drop(result);
-    (ok, kept, blocks, charged)
+    (ok, kept, blocks, charged, held)
 }
 
 #[test]
@@ -346,8 +358,8 @@ fn counted_child() {
     let counting = probe.change().bytes_allocated >= 4096;
     for (label, units) in [("base", 0), ("full", n)] {
         let bytes = file_of(kind, units);
-        let (ok, kept, blocks, charged) = count_read(&bytes);
-        println!("COUNTED {label} ok={ok} counting={counting} n={units} kept={kept} blocks={blocks} charged={charged}");
+        let (ok, kept, blocks, charged, held) = count_read(&bytes);
+        println!("COUNTED {label} ok={ok} counting={counting} n={units} kept={kept} blocks={blocks} charged={charged} held={held}");
     }
 }
 
@@ -386,12 +398,15 @@ fn measure(kind: &str, n: usize) -> (Counted, Counted) {
             let value: i128 = line.split_whitespace().find_map(|w| w.strip_prefix(key)).and_then(|v| v.parse().ok()).expect("a number");
             u64::try_from(value).unwrap_or_else(|_| panic!("{kind}: {key} is not a count: {line}"))
         };
-        Counted { kept: field("kept="), blocks: field("blocks="), charged: field("charged=") }
+        Counted { kept: field("kept="), blocks: field("blocks="), charged: field("charged="), held: field("held=") }
     };
     (line("base"), line("full"))
 }
 
-/// The units of `kind` at `n`: **their charge covers what they keep**, and so does the charge of the whole file.
+/// The units of `kind` at `n`: **their charge covers what they keep**, and so does the charge of the whole file. And **the charge is at least what the engine
+/// counts the model at** (`held_bytes_of`), for the units and for the whole file, at `n` and at 129 where `n` is more: the ledger holds the charge for as long as the drawing is
+/// open and the engine's edits grow the count it is held to, so a charge under the count lets in a drawing the engine's own count refuses. (A page of shapes of eight cells was
+/// charged 6 to 7 percent under it at 129 shapes: the engine counts each cell beside the node of its map, and the read priced the node alone.)
 #[cfg(target_os = "linux")]
 fn check(kind: &str, n: usize) {
     let (base, full) = measure(kind, n);
@@ -399,6 +414,7 @@ fn check(kind: &str, n: usize) {
         kept: full.kept.saturating_sub(base.kept),
         blocks: full.blocks.saturating_sub(base.blocks),
         charged: full.charged.saturating_sub(base.charged),
+        held: full.held.saturating_sub(base.held),
     };
     let per = |x: u64| x as f64 / n as f64;
     eprintln!(
@@ -429,7 +445,40 @@ fn check(kind: &str, n: usize) {
             full.charged
         ));
     }
+    problems.extend(engine_count_problems(kind, n, base, full));
+    // The same at a few units, where what a read charges once for the page and the document matters less than the price of each unit.
+    if n > FEW {
+        let (base, few) = measure(kind, FEW);
+        problems.extend(engine_count_problems(kind, FEW, base, few));
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The units of the second count against the engine's: a hundred and twenty-nine, where the base the read charges once is a small part of it.
+#[cfg(target_os = "linux")]
+const FEW: usize = 129;
+
+/// What is wrong with the charge of `n` units of `kind` against the engine's count of the model, if anything (`ZV` lines are the figures, for the report): the units, and the whole file.
+#[cfg(target_os = "linux")]
+fn engine_count_problems(kind: &str, n: usize, base: Counted, full: Counted) -> Vec<String> {
+    let (charged, held) = (full.charged.saturating_sub(base.charged), full.held.saturating_sub(base.held));
+    eprintln!(
+        "ZV {kind:<20} {n:>6} units: charged {:>9.1} a unit, the engine counts {:>9.1}: {:.3}; the whole file charged {} and counted {}: {:.3}",
+        charged as f64 / n as f64,
+        held as f64 / n as f64,
+        charged as f64 / held.max(1) as f64,
+        full.charged,
+        full.held,
+        full.charged as f64 / full.held.max(1) as f64
+    );
+    let mut problems = Vec::new();
+    if charged < held {
+        problems.push(format!("{kind}: {n} units were charged {charged} and the engine counts them at {held}"));
+    }
+    if full.charged < full.held {
+        problems.push(format!("{kind}: the whole file of {n} units was charged {} and the engine counts it at {}", full.charged, full.held));
+    }
+    problems
 }
 
 /// The whole of `kind`'s file: its charge covers what its document keeps.
@@ -451,6 +500,7 @@ fn check_whole(kind: &str) {
         full.blocks,
         full.charged
     );
+    assert!(full.charged >= full.held, "{kind}: the whole file was charged {} and the engine counts it at {}", full.charged, full.held);
 }
 
 #[test]
@@ -487,6 +537,8 @@ kinds! {
     an_instance_of_a_master_is_charged_what_it_keeps: "instance", 16_385;
     a_cell_is_charged_what_it_keeps: "cell", 2_049;
     cells_the_catalogue_names_are_charged_what_they_keep: "cell_listed", 16_385;
+    eleven_cells_the_catalogue_names_are_charged_what_they_keep: "cell_listed_11", 16_385;
+    twelve_cells_the_catalogue_names_are_charged_what_they_keep: "cell_listed_12", 16_385;
     a_cell_with_a_value_a_unit_and_a_formula_is_charged_what_it_keeps: "cell_valued", 2_049;
     a_cell_with_a_long_formula_is_charged_what_it_keeps: "cell_formula", 2_049;
     a_cell_that_keeps_attributes_is_charged_what_it_keeps: "cell_attrs", 2_049;
@@ -502,6 +554,7 @@ kinds! {
     the_parts_of_a_text_are_charged_what_they_keep: "text_parts", 16_385;
     an_unknown_element_is_charged_what_it_keeps: "unknown", 16_385;
     an_unknown_tree_is_charged_what_it_keeps: "unknown_tree", 16_385;
+    a_chain_of_unknown_elements_is_charged_what_it_keeps: "unknown_chain", 16_385;
     an_unknown_element_of_the_document_is_charged_what_it_keeps: "document_unknown", 16_385;
     a_style_is_charged_what_it_keeps: "style", 16_385;
     a_master_row_is_charged_what_it_keeps: "master", 16_385;

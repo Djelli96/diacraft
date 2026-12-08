@@ -24,6 +24,7 @@ use std::time::SystemTime;
 
 use diacraft_doc::Document;
 use diacraft_doc::stamp::Stamp;
+use diacraft_mxfile::write_file::FileLimits;
 
 use crate::nativefile::NativeState;
 use crate::odgfile::OdgState;
@@ -102,6 +103,27 @@ pub fn read_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
     read_file_stamped(path, max_bytes).map(|(bytes, _)| bytes)
 }
 
+/// The first bytes, at most `most`, of the regular file at `path`: what a look at a file's kind reads ([`crate::drop_kind`]). A file in memory stays, whatever it is read as.
+pub(crate) fn read_head(path: &Path, most: usize) -> Result<Vec<u8>, FileError> {
+    if crate::memfs::active() {
+        return crate::memfs::head(path, most);
+    }
+    let real = readable(path)?;
+    let meta = std::fs::metadata(&real).map_err(|e| classify(&e))?;
+    if !meta.is_file() {
+        return Err(FileError::NotAFile);
+    }
+    let file = open_without_waiting(&real).map_err(|e| classify(&e))?;
+    crate::file_access::verify_opened(&file, &real, crate::file_access::Access::Read).map_err(FileError::Refused)?;
+    if !file.metadata().map_err(|e| classify(&e))?.is_file() {
+        return Err(FileError::NotAFile);
+    }
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(most).map_err(|_| FileError::OutOfMemory)?;
+    file.take(most as u64).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
+    Ok(bytes)
+}
+
 /// The size of the regular file at `path`, from a look at the path (a link is followed): the answer before any byte is read, so that a read that must hold the room for a file can refuse one that
 /// cannot fit from its size, and a path that names nothing, a folder or a device is refused at once.
 pub fn file_len(path: &Path) -> Result<u64, FileError> {
@@ -111,6 +133,17 @@ pub fn file_len(path: &Path) -> Result<u64, FileError> {
     let real = readable(path)?;
     let meta = std::fs::metadata(real).map_err(|e| classify(&e))?;
     if meta.is_file() { Ok(meta.len()) } else { Err(FileError::NotAFile) }
+}
+
+/// How the regular file at `path` looks now (its size and modified time), from a look at the path as [`file_len`] makes it: a link is followed, the automation roots are asked, and a path that
+/// names nothing, a folder or a device is refused, **without opening anything**. A stencil that was read from the file is taken again when this is what it looked like then.
+pub fn file_stamp(path: &Path) -> Result<FileStamp, FileError> {
+    if crate::memfs::active() {
+        return crate::memfs::stamp(path).ok_or(FileError::NotFound);
+    }
+    let real = readable(path)?;
+    let meta = std::fs::metadata(real).map_err(|e| classify(&e))?;
+    if meta.is_file() { Ok(FileStamp::of(&meta)) } else { Err(FileError::NotAFile) }
 }
 
 /// The path to read `path` by: as it is given when no automation roots are in force, and the real path inside a read root when they are (`file_access`), or why it may not be read.
@@ -328,6 +361,26 @@ pub(crate) fn note_save_made() {
     SAVES_MADE.with(|made| made.set(made.get().saturating_add(1)));
 }
 
+thread_local! {
+    /// The caps the draw.io writer is held to in this thread, when a test holds them small: `None` is the writer's own.
+    static DRAWIO_CAPS: std::cell::Cell<Option<FileLimits>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `work` with the draw.io writer held to `caps` in the calling thread, so that a test sees a save or an export refused by a cap (W-R12) without a drawing that passes
+/// the writer's own. Test support: `#[doc(hidden)]`, and nothing in the engine calls it.
+#[doc(hidden)]
+pub fn with_drawio_caps<T>(caps: FileLimits, work: impl FnOnce() -> T) -> T {
+    let before = DRAWIO_CAPS.with(|held| held.replace(Some(caps)));
+    let out = work();
+    DRAWIO_CAPS.with(|held| held.set(before));
+    out
+}
+
+/// The caps the draw.io writer is held to in the calling thread: its own, unless a test holds others ([`with_drawio_caps`]).
+pub(crate) fn drawio_caps() -> FileLimits {
+    DRAWIO_CAPS.with(std::cell::Cell::get).unwrap_or_default()
+}
+
 /// How many files a save, or `file.check_compatibility`, has made in memory in the calling thread. Test support, so that the work of a dry run is held to the save's by a count and not a time: the
 /// writer runs once for each, and the save does not make its file twice. `#[doc(hidden)]`: nothing in the engine reads it.
 #[doc(hidden)]
@@ -444,17 +497,82 @@ pub enum FileFormat {
     Vsdx,
     /// An OpenDocument drawing, `.odg` or `.fodg`.
     Odg,
+    /// A draw.io file, `.drawio` or `.dio`: one that a Save As made the drawing's own. The session keeps none of its bytes, and every save writes it whole from the model.
+    Drawio,
 }
 
 impl FileFormat {
-    /// The word `file.status` says: `diacraft`, `vsdx` or `odg`.
+    /// The word `file.status` says: `diacraft`, `vsdx`, `odg` or `drawio`.
     pub const fn word(self) -> &'static str {
         match self {
             FileFormat::Diacraft => "diacraft",
             FileFormat::Vsdx => "vsdx",
             FileFormat::Odg => "odg",
+            FileFormat::Drawio => "drawio",
         }
     }
+}
+
+/// The extensions of the draw.io files DiaCraft writes, as a list of types names them (the command line's; W-R1).
+pub const DRAWIO_SAVE_TYPES: [&str; 1] = ["drawio"];
+
+/// The other name of a `.drawio` file: taken where it is typed, and listed nowhere (W-R1).
+pub const DRAWIO_OTHER_TYPE: &str = "dio";
+
+/// A draw.io diagram inside a picture (W-R14): a `.drawio.svg` or a `.drawio.png`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawioImage {
+    /// An SVG whose root holds the whole file in `content`.
+    Svg,
+    /// A PNG that holds the whole file in a text chunk.
+    Png,
+}
+
+impl DrawioImage {
+    /// Both, in the order lists name them.
+    pub const ALL: [DrawioImage; 2] = [DrawioImage::Svg, DrawioImage::Png];
+
+    /// The extension of its files, without the first dot: `drawio.svg` or `drawio.png`.
+    pub const fn extension(self) -> &'static str {
+        match self {
+            DrawioImage::Svg => "drawio.svg",
+            DrawioImage::Png => "drawio.png",
+        }
+    }
+
+    /// The word `file.status` says as its variant: `drawio_svg` or `drawio_png`.
+    pub const fn variant(self) -> &'static str {
+        match self {
+            DrawioImage::Svg => "drawio_svg",
+            DrawioImage::Png => "drawio_png",
+        }
+    }
+
+    /// The image whose [`extension`](DrawioImage::extension) `extension` is, in any case.
+    pub fn of_extension(extension: &str) -> Option<DrawioImage> {
+        DrawioImage::ALL.into_iter().find(|image| image.extension().eq_ignore_ascii_case(extension))
+    }
+
+    /// The image a file at `path` is named for, in any case: its name ends in `.drawio.svg` or `.drawio.png` (W-R14). A plain `.svg` or `.png` is none.
+    pub fn of_path(path: &Path) -> Option<DrawioImage> {
+        let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+        DrawioImage::ALL.into_iter().find(|image| name.strip_suffix(image.extension()).is_some_and(|stem| stem.ends_with('.')))
+    }
+}
+
+/// The extension of a draw.io file that `extension` (without its dot) names, in any case: `drawio` or `dio`; `None` for any other.
+pub(crate) fn drawio_extension(extension: &str) -> Option<&'static str> {
+    DRAWIO_SAVE_TYPES.into_iter().chain([DRAWIO_OTHER_TYPE]).find(|name| name.eq_ignore_ascii_case(extension))
+}
+
+/// What a drawing whose own file is a draw.io file keeps beside the path: the form it was written in, which `file.save` writes again. **No byte of the file is kept** (NP10): each
+/// save writes it whole from the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawioState {
+    /// The compressed form (W-R4).
+    pub compressed: bool,
+    /// The picture the file is inside, when it is one (W-R14).
+    pub image: Option<DrawioImage>,
 }
 
 /// The file a document was opened from: its path as the client gave it, and its bytes as they were read, shared.
@@ -482,6 +600,8 @@ pub struct OpenFile {
     /// What a drawing that came from (or was last saved as) a `.diacraft` file keeps beside the bytes: its kind, and what the next save copies from the package as it was
     /// read or written (`nativefile`). `None` for any other file.
     native: Option<NativeState>,
+    /// What a drawing whose own file is a draw.io file keeps beside the path ([`DrawioState`]): `None` for any other file. Such a file keeps no bytes.
+    drawio: Option<DrawioState>,
     /// The stamp of the model's content as it was when the drawing was read from a foreign file (a VSDX one or an `.odg` package), or as a `.diacraft` file says it ([`ContentStamp`]): **pending**
     /// for a VSDX file or an `.odg` until something needs it (the pass that makes it is not made at the open), known for a `.diacraft` file, none for any other.
     content_stamp: ContentStamp,
@@ -519,6 +639,7 @@ impl OpenFile {
             named: true,
             odg: None,
             native: None,
+            drawio: None,
             content_stamp: ContentStamp::none(),
             extension: None,
             model_bytes: 0,
@@ -559,6 +680,7 @@ impl OpenFile {
             named: false,
             odg: None,
             native: None,
+            drawio: None,
             content_stamp: ContentStamp::none(),
             extension: None,
             model_bytes: 0,
@@ -663,13 +785,27 @@ impl OpenFile {
         self.content_stamp.value()
     }
 
-    /// The format of the file: `.diacraft` when it holds the state of one, `.odg` for an OpenDocument drawing and VSDX for a file of one that has a path
-    /// of its own. **`None` for bytes with no path** ([`OpenFile::from_template`]): the drawing has no file yet, whatever the bytes are.
+    /// This file, a draw.io file that a Save As wrote in the form `state` says. The file keeps no bytes.
+    #[must_use]
+    pub fn with_drawio(mut self, state: DrawioState) -> OpenFile {
+        self.drawio = Some(state);
+        self
+    }
+
+    /// What a drawing keeps of the draw.io file a Save As made its own, or `None` when it is not one.
+    pub fn drawio(&self) -> Option<DrawioState> {
+        self.drawio
+    }
+
+    /// The format of the file: `.diacraft` when it holds the state of one, `.odg` for an OpenDocument drawing, `.drawio` for a draw.io file and VSDX for a file of one that
+    /// has a path of its own. **`None` for bytes with no path** ([`OpenFile::from_template`]): the drawing has no file yet, whatever the bytes are.
     pub fn format(&self) -> Option<FileFormat> {
         if self.native.is_some() {
             Some(FileFormat::Diacraft)
         } else if self.odg.is_some() {
             Some(FileFormat::Odg)
+        } else if self.drawio.is_some() {
+            Some(FileFormat::Drawio)
         } else if self.named {
             Some(FileFormat::Vsdx)
         } else {
@@ -692,14 +828,20 @@ impl OpenFile {
         self
     }
 
-    /// The extension of the type the drawing was read as or last saved as: `odg` for a drawing that came from an `.odg`, else the VSDX type's. `None` when
-    /// the drawing has no file of a type (the window gives a new drawing `.diacraft`, its default).
+    /// The extension of the type the drawing was read as or last saved as: `odg` for a drawing that came from an `.odg`, `drawio` or `dio` for one saved as a draw.io file (`drawio.svg`
+    /// or `drawio.png` for one saved inside a picture), else the VSDX type's.
+    /// `None` when the drawing has no file of a type (the window gives a new drawing `.diacraft`, its default).
     pub fn extension(&self) -> Option<&'static str> {
         if let Some(native) = &self.native {
             Some(native.extension())
         } else if self.odg.is_some() {
             // An OpenDocument file is `odg` unless it was read as, or saved as, a drawing template (`otg`).
             self.extension.filter(|extension| *extension == "otg").or(Some("odg"))
+        } else if let Some(state) = self.drawio {
+            match state.image {
+                Some(image) => Some(image.extension()),
+                None => self.extension.filter(|extension| *extension == DRAWIO_OTHER_TYPE).or(Some("drawio")),
+            }
         } else {
             self.extension
         }

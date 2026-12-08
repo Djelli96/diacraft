@@ -56,7 +56,7 @@
 //! macro type; a type that cannot hold one is refused unless the caller chose to leave it out ([`WriteOptions::drop_macros`]), and then the
 //! warning names what was left out. A stencil written as a drawing or a template gets an empty page part for each page row that had none; a drawing
 //! or template written as a stencil keeps its pages and is told so. A copy made from a template is a new document ([`WriteOptions::new_copy`]):
-//! its `created` and `modified` are the save's.
+//! its `modified` is the save's, and its `created` is the drawing's own, or the save's when it has none.
 //!
 //! **What it refuses**, as an error that writes nothing: a change to something the model keeps and this does not write yet
 //! ([`WriteError::Unsupported`]), an original that is not the file the model was read from ([`WriteError::Mismatch`]), saving a package with a
@@ -146,8 +146,9 @@ pub struct WriteOptions {
     /// signature parts and their relationships and types are taken out, and a warning says so in words. It does nothing when the type written
     /// allows macros or the package has no project.
     pub drop_macros: bool,
-    /// The file is the source of a **new document**, a copy made from a template and not the template itself: `created` and `modified` of
-    /// `docProps/core.xml` are set to `now` (they are the template's otherwise), and every other property stays.
+    /// The file is the source of a **new document**, a copy made from a template and not the template itself: `modified` of
+    /// `docProps/core.xml` is set to `now` and `created` to the drawing's own creation date, or `now` when it has none (a splice takes the
+    /// file's own date for the template's; both times are the template's otherwise), and every other property stays.
     pub new_copy: bool,
     /// **The content of the drawing is as it was when it was read** (the content stamp of the native format, design section 4.4): a save from the model alone has no file to
     /// compare with, so the caller says whether the model is the one it read. With `true` the writer keeps the bookkeeping as the file had it: the thumbnail and its
@@ -188,6 +189,10 @@ pub struct Written {
     /// model without these parts: the writer judges what rides by comparing the model with the file, and would find a part riding that the file does not carry, and write the object a second time
     /// in DiaCraft's own part. Empty when no object was written as an embedding.
     pub natively: Vec<std::sync::Arc<str>>,
+    /// **The drawing a save into a file wrote, where the writer gave it forms of its own**: the caller's with the page names the program that opens the file keeps, the language cells as
+    /// the files hold them and the unit of a text cell. It is what a check of the file compares the file with. `None` when the writer wrote the drawing as it was given,
+    /// and for a file written from the model alone, whose caller asks for these forms before it writes.
+    pub as_written: Option<Document>,
 }
 
 /// What a save wrote into the file of the data of the other format that a VSDX file has no place for (`carry.rs`): how many items of DiaCraft's solution part and parts of DiaCraft's own, and whether a macro
@@ -437,7 +442,10 @@ fn run(doc: &Document, bytes: &[u8], baseline: Option<&Document>, options: &Writ
     plan.properties()?;
     // After every step that may have edited the file, so that it knows whether the save writes the file again (`diacraft.rs`).
     plan.drop_old_declaration()?;
-    plan.finish(&limits)
+    let mut written = plan.finish(&limits)?;
+    // The forms above are what a save into a file wrote; a file made from a skeleton is a drawing written from the model alone, which asked for them itself.
+    written.as_written = (!new_file && (kept.is_some() || plain.is_some() || strung.is_some())).then(|| doc.clone());
+    Ok(written)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ the plan
@@ -1154,6 +1162,15 @@ impl<'a> Plan<'a> {
             None => self.create_index("masters", "masters.xml", "Masters", CT_MASTERS)?,
         };
         self.rels_mut(&index)?;
+        // **The rows of the masters that get a part of their own**: a row for every picture their shapes name, found before any master is taken out, as for the pages
+        // (`page_rows.rs`). They are the masters the file has no row for, and those whose row names no part (`patch::patch_masters`).
+        let new_parts: Vec<&Master> = n
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| matched.get(*j).copied().flatten().and_then(|i| b.get(i)).is_none_or(|old| old.rel_id.is_none()))
+            .map(|(_, m)| *m)
+            .collect();
+        let carried = self.carry_new_masters(&new_parts)?;
         // The masters taken out go in one pass: their relationships, their parts, their types and what only they reached.
         let gone: Vec<(Option<String>, Option<String>)> = used
             .iter()
@@ -1201,8 +1218,13 @@ impl<'a> Plan<'a> {
         self.set_part(&index, out, None);
         for (id, part) in pending {
             let Some(m) = doc.master(id) else { continue };
-            let content = new_content("MasterContents", &m.shapes, &m.connects, &m.ext)?;
+            let made = carried.get(&id);
+            let shapes = made.and_then(|c| c.shapes.as_ref()).unwrap_or(&m.shapes);
+            let content = new_content("MasterContents", shapes, &m.connects, &m.ext)?;
             self.set_part(&part, content.bytes(&part)?, Some(CT_MASTER));
+            if let Some(made) = made {
+                self.write_carried(&part, made)?;
+            }
         }
         Ok(())
     }
@@ -1724,7 +1746,9 @@ impl<'a> Plan<'a> {
             // A copy made from a template is a new document: its times are its own (`WriteOptions::new_copy`).
             let fresh = self.opts.new_copy && !self.new_file;
             let modified = if (self.edited || fresh) && !self.new_file { time.as_deref() } else { None };
-            let created = if fresh { time.as_deref() } else { None };
+            // The creation date the drawing was given when it was made new is the copy's; the one the file holds is the template's, so the save's time stands for it.
+            let own = doc.props.created.as_deref().filter(|own| base.props.created.as_deref() != Some(*own));
+            let created = if fresh { own.or(time.as_deref()) } else { None };
             if (title.is_some() || untitled || modified.is_some() || created.is_some() || fields_changed)
                 && let Some(mut tree) = self.property_tree(&part, "coreProperties")?
             {
@@ -1968,6 +1992,7 @@ impl<'a> Plan<'a> {
             macros_dropped: self.macros_dropped,
             carried: self.carried_report,
             natively: self.natively_parts,
+            as_written: None,
         })
     }
 }
@@ -2022,6 +2047,8 @@ type Background = Option<(Option<u32>, Option<u32>)>;
 /// the `Shapes` and the `Connects`: the nodes beside the shapes and the rows, and the prefixes the root declared for them), as the model writer writes them (`model.rs`). A master brought from a
 /// stencil keeps those (`Master::leave_package`), and a part written without them would lose them; an item with none is the part it always was.
 fn new_content<T: Default + Clone + PartialEq>(root: &str, shapes: &ShapeList, connects: &Connects, ext: &Ext<T>) -> R<Tree> {
+    // A derived record is never written.
+    let connects = &connects.written();
     let _room = build::PartRoom::enter(0, 0);
     let (root_kept, shapes_kept, connects_kept) = (rest_of(ext, root), rest_of(ext, "Shapes"), rest_of(ext, "Connects"));
     let _r = build::ForeignR::enter(root_kept);

@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 
 use super::assemble::{Assembly, Build, Entry, Text};
 use super::classify::standard_text;
-use super::policy::RUST_HOLDERS;
+use super::policy::{RUST_HOLDERS, rewrite_addresses};
 
 const RULE: &str = "================================================================================";
 /// The columns prose is broken at, so that the window (which breaks lines at 100) shows the lines as they are.
@@ -199,7 +199,7 @@ fn write_text(s: &mut String, number: usize, text: &Text) -> std::fmt::Result {
     writeln!(s, "From: {}", files.join(", "))?;
     let users: Vec<&str> = text.users.iter().map(String::as_str).collect();
     writeln!(s, "Carried by: {}\n", wrap(&users.join(", "), 78, "    "))?;
-    writeln!(s, "{}\n", text.body)
+    writeln!(s, "{}\n", rewrite_addresses(&text.body))
 }
 
 /// Breaks `text` (words separated by single spaces) into lines of at most `width` characters, the continuation lines indented by `indent`.

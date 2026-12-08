@@ -58,6 +58,7 @@ pub(crate) fn steps_of_the_whole_page(s: &Session) -> u64 {
 
 /// Runs `command` and gives the commits the recalculation made for it and the steps they took: counted, not timed (`diacraft_calc::work`).
 pub(crate) fn recalculation_of(s: &mut Session, command: &str, params: &serde_json::Value) -> (u64, u64) {
+    let _legacy = crate::legacy_for(params);
     diacraft_calc::work::reset();
     s.execute(command, params).unwrap();
     (diacraft_calc::work::commits(), diacraft_calc::work::steps())

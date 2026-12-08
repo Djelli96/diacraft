@@ -70,9 +70,10 @@ fn a_control_edit_acknowledged_during_a_desktop_open_stays_in_the_window() {
 
 #[test]
 fn a_persisted_view_change_without_a_redraw_revision_is_kept_and_the_opener_gets_the_error() {
-    let (mut w, reply) = finish_after_controls(None, &[("window.settings.set", json!({"grid": false}))], 0);
+    // A blank drawing starts with the grid off so the change is to show it.
+    let (mut w, reply) = finish_after_controls(None, &[("window.settings.set", json!({"grid": true}))], 0);
     assert_eq!(page_names(&w), ["Page-1"]);
-    assert_eq!(w.state_mut().execute("window.settings", &json!({})).unwrap()["grid"], false);
+    assert_eq!(w.state_mut().execute("window.settings", &json!({})).unwrap()["grid"], true);
     assert!(w.state().is_dirty());
     assert_eq!(Some(reply.unwrap().unwrap_err().as_str()), w.state().open_error());
 }
@@ -81,7 +82,8 @@ fn a_persisted_view_change_without_a_redraw_revision_is_kept_and_the_opener_gets
 fn open_replaces_the_same_document_after_no_edit_a_no_op_or_an_edit_undone() {
     for (commands, revision_delta) in [
         (vec![], 0),
-        (vec![("window.settings.set", json!({"grid": true})), ("document.inspect", json!({}))], 0),
+        // The grid as a blank drawing has it (off): a no-op.
+        (vec![("window.settings.set", json!({"grid": false})), ("document.inspect", json!({}))], 0),
         (vec![("page.rename", json!({"id": 1, "name": "Temporary"})), ("edit.undo", json!({}))], 2),
     ] {
         let (w, reply) = finish_after_controls(None, &commands, revision_delta);

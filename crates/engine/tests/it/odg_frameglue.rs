@@ -21,7 +21,7 @@ use crate::run;
 const PAGE_H: f64 = 29.7 / 2.54;
 
 /// The words of the refusal of a turn of a shape of the file glued at a point LibreOffice places on the box the shape takes up (`odg` crate, `write/compare.rs`).
-const WORDS_TURNED_GLUE: &str =
+pub(crate) const WORDS_TURNED_GLUE: &str =
     "a turn of a shape of the file whose connectors are glued to a glue point that LibreOffice places on the box the shape takes up on the page";
 
 /// A length of the file (`cm`, `mm`, `in`) in inches.

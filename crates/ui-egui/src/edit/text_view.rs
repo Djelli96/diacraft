@@ -186,7 +186,7 @@ pub(super) struct Source<'a> {
 
 impl TextCanvas {
     /// The renderer, with the shared faces once they are read. It is made when first needed and never waits for the faces.
-    fn renderer(&mut self, fonts: Option<&SharedFonts>) -> &mut Renderer {
+    pub(super) fn renderer(&mut self, fonts: Option<&SharedFonts>) -> &mut Renderer {
         let shared = fonts.and_then(SharedFonts::try_get);
         let fresh = match &self.renderer {
             Some((has_shared, _)) => !*has_shared && shared.is_some(),

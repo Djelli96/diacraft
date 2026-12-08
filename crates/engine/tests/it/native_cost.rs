@@ -12,7 +12,7 @@ use crate::{blank_session, run};
 fn the_stamp_costs_one_encoding_per_foreign_open_and_is_made_when_it_is_needed() {
     let dir = Dir::new();
     let vsdx = dir.write("a.vsdx", &vsdx_drawing());
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     assert_eq!(s.stamp_work().passes, 0);
     // A foreign open makes no pass (it was a third of the open): the stamp is pending, and while the drawing is the very document the baseline holds, it is unchanged
     // without a pass, an edit and its undo included (the undo puts the same document back).
@@ -43,7 +43,7 @@ fn the_stamp_costs_one_encoding_per_foreign_open_and_is_made_when_it_is_needed()
     assert_eq!(after.passes, 2, "one more pass, and only one: {after:?}");
     assert_eq!(after.parts, parts + 1 + s.document().unwrap().pages.len() as u64 + s.document().unwrap().masters.len() as u64);
     // A `.diacraft` open reads its stamp from the file: no pass.
-    let mut t = diacraft_engine::Session::new();
+    let mut t = diacraft_engine::Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("x.diacraft") }));
     assert_eq!(t.stamp_work().passes, 0);
     assert!(t.content_stamp().is_some() && !t.content_stamp_pending());
@@ -54,7 +54,7 @@ fn the_stamp_costs_one_encoding_per_foreign_open_and_is_made_when_it_is_needed()
     assert_eq!(n.stamp_work().passes, 0);
     // A template, opened as a new drawing, is a new drawing: no stamp.
     run(&mut n, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
-    let mut tt = diacraft_engine::Session::new();
+    let mut tt = diacraft_engine::Session::isolated();
     run(&mut tt, "file.open", json!({ "path": dir.path("t.diacraft-template") }));
     assert_eq!((tt.stamp_work().passes, tt.content_stamp()), (0, None));
 }
@@ -64,7 +64,7 @@ fn the_stamp_is_armed_for_a_named_vsdx_file_or_odg_and_for_nothing_else() {
     // (a) A named VSDX file, an `.odg` package or a flat `.fodg` read by `file.open` arms it. A template file opened as a new drawing, a new drawing and its save as
     // VSDX, a built-in template and a `.diacraft` file do not.
     let dir = Dir::new();
-    let mut named = diacraft_engine::Session::new();
+    let mut named = diacraft_engine::Session::isolated();
     run(&mut named, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     assert!(named.content_stamp_pending());
     let mut new = blank_session();
@@ -74,30 +74,30 @@ fn the_stamp_is_armed_for_a_named_vsdx_file_or_odg_and_for_nothing_else() {
     run(&mut new, "file.save_as", json!({ "path": dir.path("t.vstx") }));
     assert!(!new.content_stamp_pending(), "a new drawing saved as VSDX is not read from a foreign file");
     assert_eq!((new.content_stamp(), new.content_unchanged()), (None, None));
-    let mut from_template = diacraft_engine::Session::new();
+    let mut from_template = diacraft_engine::Session::isolated();
     let opened = run(&mut from_template, "file.open", json!({ "path": dir.path("t.vstx") }));
     assert_eq!(opened["file"]["new_from_template"], true);
     assert!(!from_template.content_stamp_pending(), "a template opened as a new drawing is a new drawing");
     assert_eq!((from_template.content_stamp(), from_template.stamp_work().passes), (None, 0));
-    let mut edit_template = diacraft_engine::Session::new();
+    let mut edit_template = diacraft_engine::Session::isolated();
     run(&mut edit_template, "file.open", json!({ "path": dir.path("t.vstx"), "edit_template": true }));
     assert!(edit_template.content_stamp_pending(), "the template itself is a named VSDX file");
-    let mut builtin = diacraft_engine::Session::new();
-    run(&mut builtin, "file.new", json!({ "template": "basic_diagram" }));
+    let mut builtin = diacraft_engine::Session::isolated();
+    run(&mut builtin, "file.new", json!({ "template": "c4_diagram" }));
     assert!(!builtin.content_stamp_pending());
     // An `.odg` package is a foreign file, and its stamp is armed; the template that is opened as a new drawing is not.
     let odg = crate::odg_build::Drawing::new().page("");
-    let mut package = diacraft_engine::Session::new();
+    let mut package = diacraft_engine::Session::isolated();
     run(&mut package, "file.open", json!({ "path": dir.write("a.odg", &odg.bytes()) }));
     assert!(package.content_stamp_pending(), "an `.odg` read from a file arms the stamp");
     assert_eq!(package.stamp_work().passes, 0, "and makes no pass at the open");
-    let mut otg = diacraft_engine::Session::new();
+    let mut otg = diacraft_engine::Session::isolated();
     run(&mut otg, "file.open", json!({ "path": dir.write("t.otg", &odg.bytes_of_type(crate::odg_build::TEMPLATE)) }));
     assert!(!otg.content_stamp_pending(), "a template opened as a new drawing is a new drawing");
-    let mut otg_itself = diacraft_engine::Session::new();
+    let mut otg_itself = diacraft_engine::Session::isolated();
     run(&mut otg_itself, "file.open", json!({ "path": dir.path("t.otg"), "edit_template": true }));
     assert!(otg_itself.content_stamp_pending(), "the template file itself is a foreign file");
-    let mut flat = diacraft_engine::Session::new();
+    let mut flat = diacraft_engine::Session::isolated();
     run(&mut flat, "file.open", json!({ "path": dir.write("f.fodg", &odg.flat_bytes()) }));
     assert!(
         flat.content_stamp_pending(),
@@ -105,7 +105,7 @@ fn the_stamp_is_armed_for_a_named_vsdx_file_or_odg_and_for_nothing_else() {
     );
     assert_eq!(flat.stamp_work().passes, 0, "and makes no pass at the open");
     run(&mut new, "file.save_as", json!({ "path": dir.path("x.diacraft") }));
-    let mut native = diacraft_engine::Session::new();
+    let mut native = diacraft_engine::Session::isolated();
     run(&mut native, "file.open", json!({ "path": dir.path("x.diacraft") }));
     assert!(!native.content_stamp_pending());
 }
@@ -116,7 +116,7 @@ fn a_vsdx_save_makes_no_pass_and_a_drawing_edited_before_it_still_reads_as_edite
     // file makes no pass** (on a VSDX-only path nothing consumes the stamp: the first save was 30-50% slower than before it). The baseline the save replaces is no longer the thing
     // the stamp depends on, so a drawing that was edited and saved reads as edited all the same.
     let dir = Dir::new();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     assert_eq!(s.stamp_work().passes, 0);
     drop_shape(&mut s, "rectangle", 4.0, 4.0);
@@ -131,12 +131,12 @@ fn a_vsdx_save_makes_no_pass_and_a_drawing_edited_before_it_still_reads_as_edite
     assert_eq!(s.content_unchanged(), Some(false), "edited after it was read, and saved: still edited, as the file it was read from held it");
     assert_eq!((s.stamp_work().passes, s.content_stamp_pending()), (2, false), "the stamp, from the document it was read as, and the content now");
     // The content as edited is what the file holds now: a fresh session of the saved file is unedited against itself, and its stamp is not the first session's.
-    let mut again = diacraft_engine::Session::new();
+    let mut again = diacraft_engine::Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.vsdx") }));
     assert_eq!(again.content_unchanged(), Some(true));
     assert_ne!(again.content_stamp(), s.content_stamp(), "the edit is in the saved file, not in the stamp the first session carries");
     // A Save As to `.diacraft` after the splice saves carries the stamp of the original content, made then (one pass), and the file says edited.
-    let mut e = diacraft_engine::Session::new();
+    let mut e = diacraft_engine::Session::isolated();
     run(&mut e, "file.open", json!({ "path": dir.path("a.vsdx") }));
     drop_shape(&mut e, "rectangle", 4.0, 4.0);
     run(&mut e, "file.save", json!({}));
@@ -147,7 +147,7 @@ fn a_vsdx_save_makes_no_pass_and_a_drawing_edited_before_it_still_reads_as_edite
     assert_eq!(reopened.content_unchanged(), Some(false));
     assert_eq!(reopened.content_stamp(), e.content_stamp());
     // An unedited drawing saved by the splice writer keeps its stamp as it was read, and the save costs none (the stamp is made when it is asked for).
-    let mut u = diacraft_engine::Session::new();
+    let mut u = diacraft_engine::Session::isolated();
     run(&mut u, "file.open", json!({ "path": dir.path("a.vsdx") }));
     run(&mut u, "file.save", json!({}));
     assert_eq!(u.stamp_work().passes, 0, "the save of an unedited drawing makes no pass either");
@@ -162,7 +162,7 @@ fn open_save_as_diacraft_and_save_again_hold_the_model_once() {
     // The chain: a VSDX drawing opened, saved as `.diacraft`, edited, saved, opened again in a session of its own. **The save keeps no second model**: what the session holds after a
     // save is what it held before it (the baseline shares what the drawing holds), and the file's bytes and the model it was read as are what the process counts for it.
     let dir = Dir::new();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     for k in 0..300 {
         drop_shape(&mut s, "rectangle", 1.0 + f64::from(k % 20) * 0.4, 1.0 + f64::from(k / 20) * 0.4);
@@ -192,7 +192,7 @@ fn the_memory_a_session_holds_is_the_files_bytes_and_the_model_it_read_as_and_st
     let (doc, _) = diacraft_native::read(&bytes, &diacraft_native::Limits::default()).unwrap();
     let model = diacraft_sheetxml::model::held_bytes_of([&doc], u64::MAX);
     assert!(model > 10_000, "the model of a drawing is counted: {model}");
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     assert_eq!((s.held_memory().drawing, s.held_memory().stencils), (0, 0), "a session with no drawing holds nothing");
     run(&mut s, "file.open", json!({ "path": dir.path("a.diacraft") }));
     assert_eq!((s.held_memory().drawing, s.held_memory().stencils), (bytes.len() as u64 + model, 0), "the bytes and the model");
@@ -205,7 +205,7 @@ fn the_memory_a_session_holds_is_the_files_bytes_and_the_model_it_read_as_and_st
     assert_eq!(s.held_memory().drawing, written + model);
     // A template opened as a new drawing keeps no file: it holds no bytes and no file's model.
     run(&mut maker, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
-    let mut t = diacraft_engine::Session::new();
+    let mut t = diacraft_engine::Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("t.diacraft-template") }));
     assert_eq!(t.held_memory().drawing, 0);
     // A new drawing holds no file and no model.
@@ -327,7 +327,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
         .build();
     let dir = Dir::new();
     let (v, d) = (dir.write("a.vsdx", &vsdx), dir.path("a.diacraft"));
-    let mut first = diacraft_engine::Session::new();
+    let mut first = diacraft_engine::Session::isolated();
     run(&mut first, "file.open", json!({ "path": v }));
     run(&mut first, "file.save_as", json!({ "path": d }));
     drop(first);
@@ -345,7 +345,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
         .unwrap();
     let open_alone = (0..7)
         .map(|_| {
-            let mut s = diacraft_engine::Session::new();
+            let mut s = diacraft_engine::Session::isolated();
             let started = Instant::now();
             run(&mut s, "file.open", json!({ "path": v }));
             assert_eq!(s.stamp_work().passes, 0, "an open makes no pass");
@@ -363,7 +363,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
     // on the same model, which is what the save would have paid. The pass is a part of the cost, not of the save: the figures are printed, and the count asserts that no pass was made.
     let first_save = (0..7)
         .map(|_| {
-            let mut s = diacraft_engine::Session::new();
+            let mut s = diacraft_engine::Session::isolated();
             run(&mut s, "file.open", json!({ "path": v }));
             let id = s.document().unwrap().pages.iter().next().unwrap().shapes.get(0).unwrap().id;
             run(&mut s, "shape.move", json!({"ids": [id], "dx": 0.5, "dy": 0.0}));
@@ -376,7 +376,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
         .unwrap();
     let one_pass = (0..7)
         .map(|_| {
-            let mut s = diacraft_engine::Session::new();
+            let mut s = diacraft_engine::Session::isolated();
             run(&mut s, "file.open", json!({ "path": v }));
             let started = Instant::now();
             assert!(s.content_stamp().is_some());
@@ -393,7 +393,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
     assert_eq!(first_save.1, 0, "the first save of a VSDX file makes no pass");
     // One round of a session: the open, the move of the first shape and the save, each timed (and a second save, in which nothing changed).
     let round = |path: &str| {
-        let mut s = diacraft_engine::Session::new();
+        let mut s = diacraft_engine::Session::isolated();
         let started = Instant::now();
         run(&mut s, "file.open", json!({ "path": path }));
         let opened = started.elapsed();
@@ -438,7 +438,7 @@ fn a_diacraft_open_and_save_cost_no_more_than_two_and_a_half_times_a_vsdx_open_a
 #[test]
 fn a_diacraft_read_holds_no_more_than_the_budget_it_was_given_at_the_engines_budget_and_below_it() {
     let dir = Dir::new();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
     let bytes = dir.read("a.diacraft");

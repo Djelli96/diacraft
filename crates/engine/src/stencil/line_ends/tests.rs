@@ -110,10 +110,15 @@ fn the_filled_diamond_is_a_line_end_pattern_pointing_right_with_its_pin_on_its_t
 #[test]
 fn only_the_hidden_line_ends_hold_a_pattern_flag_and_every_other_master_holds_none() {
     // A master is a line end only when its flags say so; a drawing that holds a master of the catalogue must not find a stencil figure used as a line end.
+    // A master its family declares a pattern holds that pattern's flag (the garden tiles, the pattern stencils, held by its family's tests).
     for spec in all_masters() {
         let mut doc = Document::new_blank();
         let id = ensure_master(&mut doc, spec).unwrap();
-        assert_eq!(doc.master(id).unwrap().pattern_flags, Some(0), "{}: no flag", spec.id);
+        let flags = doc.master(id).unwrap().pattern_flags.unwrap_or(0);
+        assert_eq!(flags & 2, 0, "{}: no line-end bit", spec.id);
+        if spec.pattern().is_none() {
+            assert_eq!(flags, 0, "{}: no flag", spec.id);
+        }
     }
     for spec in line_ends::MASTERS.iter() {
         let mut doc = Document::new_blank();

@@ -53,8 +53,8 @@ fn double_small(d: &mut Document, id: u32) -> (usize, u64) {
 /// shapes and the last charge.
 fn ellipse_of_256() -> (Document, u32, u32, u64) {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 1.0, 1.0);
-    let other = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 1.0, 1.0);
+    let other = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     let mut d = doc(&s).clone();
     let mut charged = 0;
     for want in [8, 16, 32, 64, 128, 256] {
@@ -76,7 +76,7 @@ fn a_resize_of_an_ellipse_of_256_points_spends_under_the_charge_and_a_move_of_an
     assert!(steps < MAX_FOLLOW_COST / 20, "{steps}");
     // A move of the other shape works out what it works out on a page that has no ellipse (none of its cells, nor any of the 252 path cells).
     let mut alone = blank_session();
-    let lone = drop_shape(&mut alone, "rectangle", 6.0, 6.0);
+    let lone = drop_shape(&mut alone, "legacy.rectangle", 6.0, 6.0);
     assert_eq!(move_stats(&d, other).1, move_stats(doc(&alone), lone).1, "an edit of another shape works out none of the path cells");
     // Nor does a move of the ellipse itself: its path cells read its size and its curve, not where it is.
     assert_eq!(move_stats(&d, id).1, 0, "a move of the ellipse works out no cell");
@@ -144,7 +144,7 @@ fn the_arc_calls_of_a_doubling_are_the_reading_and_one_place_for_each_new_point(
     // The ellipse is `n` cubics. Reading costs a length for each, each of its four points is tried against every piece and placed by one more length (`n + 4 (n + 1)`, as the
     // query counts it); each of the four new points is placed by one more.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let n = run(&mut s, "shape.connection_edges", json!({"id": id}))["shapes"][0]["edges"][0]["steps"].as_u64().unwrap() as usize;
     let mut d: Document = doc(&s).clone();
     let answer = change_points(&mut d, 1, &request(&[id], Action::Double)).unwrap();
@@ -309,7 +309,7 @@ fn timed(what: &str, f: impl FnOnce()) {
     let started = std::time::Instant::now();
     for _ in 0..200 {
         let mut s = blank_session();
-        let id = drop_shape(&mut s, "rectangle", 2.0, 1.0);
+        let id = drop_shape(&mut s, "legacy.rectangle", 2.0, 1.0);
         act(&mut s, id, "double", json!({}));
     }
     let yardstick = started.elapsed();

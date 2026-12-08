@@ -125,7 +125,8 @@ fn table_mark<'r>(sh: &mut Shaping<'_, 'r>, mark: &TableMark, named: &'r str, fi
     if mark.stand_in == 'o' {
         return (sh.entry_for(mark.face), "o".to_owned());
     }
-    let face = if sh.entries.get(first.face).is_some_and(|e| e.face.covers(mark.stand_in)) {
+    // The paragraph's face if it draws the mark ([`Face::draws`](diacraft_fonts::Face::draws): not a picture with no ink), as the search does.
+    let face = if sh.entries.get(first.face).is_some_and(|e| e.face.draws(mark.stand_in)) {
         first.face
     } else if let Some(f) = sh.db.covering(&[mark.stand_in]) {
         sh.entry_for_face(f)

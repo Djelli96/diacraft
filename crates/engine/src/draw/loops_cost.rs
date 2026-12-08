@@ -249,6 +249,38 @@ fn a_change_of_shape_finds_the_shapes_it_names_in_one_walk_and_each_new_instance
 }
 
 #[test]
+fn a_change_of_shape_rewrites_what_names_the_changed_shapes_in_one_walk_of_the_page() {
+    // `draw/change_ids.rs::renumber`: every shape of the page names the next one by `Sheet.<id>!`, so each changed shape is named by another, and what names it is
+    // rewritten in one walk of the page with the rest, not a walk for each shape changed.
+    let (mut s, all) = page_of(Seed::Rectangle, false);
+    s.edit("names", |doc| {
+        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+        let mut shapes: Vec<Arc<Shape>> = page.shapes.iter().cloned().collect();
+        let ids: Vec<u32> = shapes.iter().map(|shape| shape.id).collect();
+        for (k, shape) in shapes.iter_mut().enumerate() {
+            let next = ids[(k + 1) % ids.len()];
+            let cell = diacraft_doc::Cell::with_formula(&format!("Sheet.{next}!Width"), Some(diacraft_doc::Value::from_text("1")));
+            Arc::make_mut(&mut Arc::make_mut(shape).sheet).set_cell(&diacraft_doc::CellAddr::direct("Comment"), cell).unwrap();
+        }
+        page.edit_shapes(|list| *list = ShapeList::from_vec(shapes));
+        Ok(())
+    })
+    .unwrap();
+    let few = spread(&all, super::MAX_CHANGED_SHAPES);
+    let before = all.iter().position(|id| *id == few[1]).unwrap() - 1;
+    reset();
+    let answer = run(&mut s, "shape.change", json!({"ids": few, "master": "ellipse"}));
+    let (finds, walked) = counts();
+    assert_eq!(answer["renumbered"].as_array().map(Vec::len), Some(few.len()), "{answer}");
+    assert_one_walk_each("shape.change with what names the shapes", finds, walked, WALKS);
+    // The shape before the second changed one names its new ID.
+    let now = answer["renumbered"].as_array().unwrap().iter().find(|r| r["was"] == few[1]).unwrap()["now"].as_u64().unwrap();
+    let d = s.document().unwrap();
+    let named = d.page(1).unwrap().shapes.get(before).unwrap().sheet.cell("Comment").and_then(|c| c.formula.text().map(str::to_owned));
+    assert_eq!(named.as_deref(), Some(format!("Sheet.{now}!Width").as_str()));
+}
+
+#[test]
 fn callouts_for_many_shapes_follow_the_theme_and_join_the_active_layers_in_one_pass() {
     // `cmd/callout.rs::insert`: each new callout followed the theme (a walk of the page to find it) and joined the active layers (another), one by one.
     let (mut s, all) = page_of(Seed::Rectangle, true);

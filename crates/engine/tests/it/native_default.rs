@@ -14,11 +14,11 @@ use crate::odg_build::Drawing;
 use crate::{check_session, run};
 
 /// The built-in templates a new drawing may start from, and the blank drawing (`None`).
-const STARTS: [Option<&str>; 3] = [None, Some("basic_diagram"), Some("basic_flowchart")];
+const STARTS: [Option<&str>; 3] = [None, Some("c4_diagram"), Some("basic_flowchart")];
 
 /// A new drawing as `file.new` makes it, with the clock pinned.
 fn new_drawing(template: Option<&str>) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     match template {
         None => run(&mut s, "file.new", json!({})),
@@ -72,11 +72,39 @@ fn entry_text(bytes: &[u8], name: &str) -> String {
 
 // ---- the model a new drawing starts with ------------------------------------------------------------------------------------------------
 
-/// **The trap fell into**: the model a new drawing starts with must stay exactly as it was (changing it moved page 1 to page 0, and 677 engine tests failed). For the blank drawing and
-/// each built-in template, the model after `file.new` is the model of the commit before this task (the pins were taken on main at 0bf05612, which holds what the commit the plan names,
-/// ae19066, did not: the held VSDX slots and the DiaCraft data, so the pins are of that model and not of the older one), with the property times cleared; and page 1's `ID` is 1 and the
-/// page's name is the one a new drawing has.
-///
+/// Build the earlier Basic Diagram and Basic Flowchart packages from their original page and
+/// stencil definitions. Opening those files must still reproduce the released model fingerprints
+/// even though the built-in catalogue now starts different drawings.
+fn legacy_start(template: Option<&str>) -> Session {
+    use diacraft_engine::{draw, theme};
+    let Some(template) = template else { return diacraft_testkit::fixtures::landscape_session() };
+    let mut doc = diacraft_engine::snap::blank_drawing();
+    let size = draw::paper::size_preset("letter").unwrap();
+    draw::set_size(&mut doc, 1, draw::SizeChoice::Preset(size)).unwrap();
+    let stencils = if template == "basic_flowchart" {
+        draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Portrait).unwrap();
+        theme::apply(&mut doc, &[1], theme::Choice::Theme(theme::find("fernwood").unwrap(), 0), theme::Base::Root).unwrap();
+        ["flowchart", "basic"]
+    } else {
+        draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Landscape).unwrap();
+        ["basic", "arrows"]
+    };
+    assert!(diacraft_engine::template::set_stencil_names(&mut doc, &stencils));
+    // The earlier files held their scale in decimal inches, as the build that made them wrote a new page (moved a new page to fractional inches).
+    let doc = diacraft_testkit::fixtures::with_decimal_inch_scale(doc);
+    let options = diacraft_vsdx::WriteOptions {
+        variant: Some(diacraft_vsdx::Variant { kind: diacraft_vsdx::Kind::Template, macro_enabled: false }),
+        ..Default::default()
+    };
+    let bytes = diacraft_vsdx::write_with(&doc, None, &options).unwrap().bytes;
+    let dir = Dir::new();
+    let path = dir.path("legacy.vstx");
+    std::fs::write(&path, bytes).unwrap();
+    let mut session = Session::isolated();
+    run(&mut session, "file.new", json!({"template":path}));
+    session
+}
+
 /// **The pins moved once since, on purpose** (the ruling on F40): the root style of a new drawing holds `DropOnPageScale` 1, as the root of every file of the corpus
 /// does. That is one cell in the root style and nothing else. **`pins` are the fingerprints of the model a new drawing starts with
 /// now; `before` are the old pins, which the model has once the cell is taken out of its root** (`without_root_factor`): so the test says that the one cell is all that moved, and
@@ -84,30 +112,43 @@ fn entry_text(bytes: &[u8], name: &str) -> String {
 ///
 /// **And once more**: the root style of a new drawing states the text cells the renderer assumes, a `Paragraph` row, the rest of the text block and the cells of the first run.
 /// `without_text` are the pins as left them, which the model has once those cells are taken out of its root (`without_root_text_cells`).
+///
+/// **And once more** (the owner's ruling of 2026-11-30): a new drawing's page holds its two scale cells in fractional inches (`IN_F`). `fractional` are the pins as
+/// left them, which a new drawing's model has once those units are put back to `IN` (`with_decimal_inch_scale`); the earlier template files, which held `IN`, keep their pins.
+///
+/// **And once more** (the owner's rulings Q-FLOWTEXT (a) and Q-FONTENTRY (1) of 2026-12-08): the font entry 3 of DiaCraft's own themes is the theme's dark colour, and five styles
+/// draw their words with it. The Basic Flowchart's four pins moved with its theme part; the pins of a blank drawing and of the Basic Diagram did not move.
 #[test]
-fn a_new_drawings_model_is_exactly_as_before() {
+fn earlier_template_files_still_start_their_exact_original_models() {
     let pins: [(Option<&str>, &str); 3] =
-        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "24713bd87dd982c6")];
+        [(None, "062d13255b3de75e"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "df5f3809465818a3")];
+    let fractional: [(Option<&str>, &str); 3] =
+        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "df5f3809465818a3")];
     let without_text: [(Option<&str>, &str); 3] =
-        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "dae6fe1d68a7dd39"), (Some("basic_flowchart"), "6f360fbbad8dbead")];
+        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "dae6fe1d68a7dd39"), (Some("basic_flowchart"), "8fd37012c944e6bc")];
     let before: [(Option<&str>, &str); 3] =
-        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "86c97b0377bff463"), (Some("basic_flowchart"), "f97d0c44d5e76a27")];
+        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "86c97b0377bff463"), (Some("basic_flowchart"), "a8627be919e87d56")];
     let mut seen: Vec<(Option<&str>, String)> = Vec::new();
     let mut earlier: Vec<(Option<&str>, String)> = Vec::new();
     let mut dropscale: Vec<(Option<&str>, String)> = Vec::new();
+    let mut usfrac: Vec<(Option<&str>, String)> = Vec::new();
     for (template, _) in pins {
-        let s = new_drawing(template);
+        let s = legacy_start(template);
         let doc = s.document().unwrap();
         let ids: Vec<u32> = doc.pages.iter().map(|p| p.id).collect();
         assert_eq!(ids, [1], "{template:?}: page 1 is still page 1");
         assert_eq!(doc.pages.get(0).map(|p| p.name.to_string()).as_deref(), Some("Page-1"), "{template:?}");
         assert!(!s.is_dirty(), "{template:?}: a new drawing is not unsaved until it is edited");
         seen.push((template, fingerprint(doc)));
-        earlier.push((template, fingerprint(&diacraft_testkit::fixtures::without_root_factor(doc.clone()))));
-        dropscale.push((template, fingerprint(&diacraft_testkit::fixtures::without_root_text_cells(doc.clone()))));
+        let decimal = diacraft_testkit::fixtures::with_decimal_inch_scale(doc.clone());
+        usfrac.push((template, fingerprint(&decimal)));
+        earlier.push((template, fingerprint(&diacraft_testkit::fixtures::without_root_factor(decimal.clone()))));
+        dropscale.push((template, fingerprint(&diacraft_testkit::fixtures::without_root_text_cells(decimal))));
     }
     let want: Vec<(Option<&str>, String)> = pins.iter().map(|(template, pin)| (*template, (*pin).to_owned())).collect();
     assert_eq!(seen, want, "the model a new drawing starts with moved");
+    let decimal: Vec<(Option<&str>, String)> = fractional.iter().map(|(template, pin)| (*template, (*pin).to_owned())).collect();
+    assert_eq!(usfrac, decimal, "the model a new drawing starts with is the one of but for the fractional inches of its scale");
     let was: Vec<(Option<&str>, String)> = before.iter().map(|(template, pin)| (*template, (*pin).to_owned())).collect();
     assert_eq!(earlier, was, "the model a new drawing starts with is the old one but for the factor and the text cells in the root style");
     let kept: Vec<(Option<&str>, String)> = without_text.iter().map(|(template, pin)| (*template, (*pin).to_owned())).collect();
@@ -135,25 +176,25 @@ fn a_new_drawing_keeps_no_template_bytes() {
     }
     // The template files, started from by `file.new {template: path}` and opened by `file.open`, which makes a new drawing of one.
     for path in [vstx.as_str(), native.as_str()] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({ "template": path }));
         assert!(s.source().is_none(), "{path}: file.new of a template file keeps no bytes");
         assert_eq!(s.held_memory().drawing, 0, "{path}");
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         let opened = run(&mut t, "file.open", json!({ "path": path }));
         assert_eq!(opened["file"]["new_from_template"], true, "{opened}");
         assert!(t.source().is_none(), "{path}: file.open of a template makes a new drawing that keeps no bytes");
         assert_eq!(t.held_memory().drawing, 0, "{path}");
         assert_eq!(status(&mut t), json!({"dirty": false, "has_file": false, "format": null, "variant": null, "kind": null}));
         // The same template opened to be changed is the file itself: it keeps its bytes and its name.
-        let mut e = Session::new();
+        let mut e = Session::isolated();
         run(&mut e, "file.open", json!({ "path": path, "edit_template": true }));
         assert!(e.source().is_some_and(|f| f.is_named() && !f.bytes().is_empty()), "{path}: the template itself keeps its file");
     }
     // The drawing is as it was: the template's page, theme and stencils are the model's.
     let s = new_drawing(Some("basic_flowchart"));
     assert_eq!(s.document().unwrap().pages.len(), 1);
-    assert_eq!(s.stencils().open_builtins(), ["flowchart", "basic"]);
+    assert_eq!(s.stencils().open_builtins(), ["flowchart", "cross-functional"]);
     check_session(&s).unwrap();
 }
 
@@ -184,7 +225,7 @@ fn a_new_drawing_saves_as_diacraft_first() {
             "{template:?}"
         );
         // It reads back as the same model, and the same again.
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         t.pin_clock(Some(PINNED));
         run(&mut t, "file.open", json!({ "path": dir.path("a.diacraft") }));
         assert!(s.document() == t.document(), "{template:?}: the model read back is the model saved");
@@ -220,7 +261,7 @@ fn a_new_drawing_save_as_vsdx_uses_the_model_writer_and_reads_back_equal() {
         assert_eq!(status(&mut s)["format"], "vsdx", "{template:?}: the working file is the VSDX file now");
         let bytes = dir.read("a.vsdx");
         assert!(diacraft_native::sniff(&bytes).is_none());
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         t.pin_clock(Some(PINNED));
         run(&mut t, "file.open", json!({ "path": dir.path("a.vsdx") }));
         assert_eq!(content_of(t.document().unwrap()), drawn, "{template:?}: the file holds the drawing");
@@ -228,7 +269,7 @@ fn a_new_drawing_save_as_vsdx_uses_the_model_writer_and_reads_back_equal() {
         check_session(&t).unwrap();
         // The second generation, by way of `.diacraft`, has the content of the first.
         run(&mut t, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
-        let mut u = Session::new();
+        let mut u = Session::isolated();
         u.pin_clock(Some(PINNED));
         run(&mut u, "file.open", json!({ "path": dir.path("b.diacraft") }));
         run(&mut u, "file.save_as", json!({ "path": dir.path("c.vsdx") }));
@@ -237,7 +278,7 @@ fn a_new_drawing_save_as_vsdx_uses_the_model_writer_and_reads_back_equal() {
     }
     // A template file's parts and the times of a copy made from it, for each of the three VSDX template types.
     for ext in ["vsdx", "vstx"] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         s.pin_clock(Some(PINNED));
         run(&mut s, "file.open", json!({ "path": dir.write("t.vstx", &crate::template::template_with_list(Some("basic"))) }));
         assert!(s.source().is_none());
@@ -247,7 +288,7 @@ fn a_new_drawing_save_as_vsdx_uses_the_model_writer_and_reads_back_equal() {
         assert_eq!(saved["warning_count"], 0, "{ext}: {saved}");
         let core = entry_text(&dir.read(&format!("copy.{ext}")), "/docProps/core.xml");
         assert_eq!(core.matches("2030-03-17T17:46:40Z").count(), 2, "{ext}: created and modified are the save's: {core}");
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({ "path": out, "edit_template": true }));
         assert_eq!(content_of(t.document().unwrap()), content_of(s.document().unwrap()), "{ext}");
     }
@@ -279,7 +320,7 @@ fn an_opened_vsdx_save_keeps_vsdx_silently() {
     assert!(again["parts"]["kept"].as_u64().is_some_and(|kept| kept > 0), "{again}");
     assert_eq!(status(&mut s)["format"], "vsdx");
     // It opens as the drawing it was.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("b.vsdx") }));
     assert_eq!(content_of(t.document().unwrap()), content_of(s.document().unwrap()));
 }
@@ -314,7 +355,7 @@ fn save_as_odg_from_diacraft_is_no_longer_refused() {
 #[test]
 fn save_as_diacraft_of_an_odg_opened_drawing_is_saved_and_reopens_the_same() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     let rect = r#"<draw:rect draw:name="R" draw:style-name="gr1" svg:x="2cm" svg:y="3cm" svg:width="4cm" svg:height="2cm"><text:p>hello</text:p></draw:rect>"#;
     run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &Drawing::new().page(rect).bytes()) }));

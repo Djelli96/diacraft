@@ -256,7 +256,9 @@ fn page_size(s: &Session) -> (f64, f64) {
 }
 
 /// [`run_sequence`], with Auto Size on from the first command when `auto_size`: the page grows as shapes are dropped, moved and pasted past its
-/// edge, and carries what is on it when it grows on the left or the bottom, so every glued end must still be on its connection point.
+/// edge, and carries what is on it when it grows on the left or the bottom, so every glued end must still be on its connection point. With the shape
+/// operations among them (`shape_ops`), the shapes dropped are the legacy ones (`synthetic::legacy`), the known boxes and polygons its seeds were chosen
+/// over: how often an operation finds shapes that overlap follows their outlines, and the observed ones' operations are `stencil::family_general`'s.
 fn run_sequence_with(
     seed: u64,
     steps: usize,
@@ -266,6 +268,7 @@ fn run_sequence_with(
     shape_ops: bool,
 ) -> std::collections::BTreeMap<&'static str, usize> {
     let mut r = Rng(seed);
+    let _legacy = shape_ops.then(diacraft_engine::stencil::synthetic::legacy::install);
     let mut s: Session = blank_session();
     let blank = s.document().unwrap().clone();
     if auto_size {
@@ -281,7 +284,11 @@ fn run_sequence_with(
         } else {
             s.document().unwrap().page(1).unwrap().shapes.iter().map(|shape| shape.id).collect()
         };
-        let (id, params) = command(&mut r, &live, arrange, clipboard, shape_ops);
+        let (id, mut params) = command(&mut r, &live, arrange, clipboard, shape_ops);
+        if shape_ops && id == "shape.drop" {
+            let legacy = params["master"].as_str().map(|master| format!("legacy.{}", master.replace(' ', "_")));
+            params["master"] = json!(legacy);
+        }
         // A connector of ours has legs along the axes of the page, which holds until a group it is in is turned: its legs are then turned with the
         // group, and stay so when it is ungrouped (it draws where it did). So no group is turned or flipped here; the tests of `group.rs` turn them.
         if clipboard && matches!(id, "shape.rotate" | "shape.flip") && names_a_group(s.document().unwrap(), &params) {

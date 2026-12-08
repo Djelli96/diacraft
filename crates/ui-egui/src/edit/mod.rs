@@ -19,6 +19,7 @@ mod bidi_text;
 mod block;
 mod callout;
 mod conn_edges;
+mod controls;
 mod draw;
 pub mod geom;
 mod gesture;
@@ -26,10 +27,12 @@ mod group_text;
 mod guides;
 mod keys;
 mod legs;
+pub mod list_place;
 mod paint;
 mod region;
 pub mod scene;
 mod select_look;
+mod set_stretch;
 pub mod snapping;
 mod text;
 mod text_view;
@@ -37,6 +40,8 @@ pub(crate) mod tiles;
 
 use egui::{Pos2, Rect, Ui};
 use serde_json::{Value, json};
+
+use diacraft_units::Unit;
 
 use self::geom::P;
 use self::scene::{Item, Scene};
@@ -151,6 +156,17 @@ struct After {
     since: std::time::Duration,
 }
 
+/// A click of the Pointer Tool on empty paper: where a Paste with nothing selected goes (census).
+#[derive(Clone, Copy)]
+pub(crate) struct ClickPlace {
+    /// The page the click was on.
+    pub page: u32,
+    /// The drawing it was in (`Session::document_serial`): another drawing's pages have the same ids.
+    pub document: u64,
+    /// Where, in paper inches from the page's lower left.
+    pub at: P,
+}
+
 /// What the window remembers of drawing: the tool, the selection, the gesture in progress, the text being edited.
 #[derive(Default)]
 pub struct EditState {
@@ -173,6 +189,8 @@ pub struct EditState {
     hover: Option<P>,
     /// Where the last right click on the page was, in inches: what Paste in the context menu pastes at.
     context: Option<P>,
+    /// The click on empty paper a Paste with nothing selected goes to (`clipboard.rs`).
+    pub(crate) click: Option<ClickPlace>,
     /// The shape under the last right click on the page, by `ID`, if one was (Show ShapeSheet in the context menu opens its sheet).
     context_hit: Option<u32>,
     told_unread: bool,
@@ -187,12 +205,14 @@ pub struct EditState {
     pub(crate) auto: autoconnect::AutoState,
     /// The places the pointer went through in this frame, as egui gave them (a stroke of the Pencil or the Freeform tool is made of them, `draw.rs`).
     trail: Vec<Pos2>,
-    /// The drawing tool last used: the Drawing Tools button shows it (Home, Tools).
+    /// The drawing tool last used: the own part of the Drawing Tools split button shows and runs it (Home, Tools).
     pub(crate) last_pen: Option<diacraft_engine::draw::pen::Tool>,
     /// The route of the one connector selected, for the handles on its legs (`legs.rs`).
     legs: Option<legs::Legs>,
     /// The end of the leader of the one callout selected, for its yellow handle (`callout.rs`).
     tip: Option<callout::Tip>,
+    /// The control handles of the one shape selected (`controls.rs`).
+    controls: Option<controls::Handles>,
     /// The drawing, page and shape the end of a leader was last asked for (`callout.rs`), found or not, so that a shape that is no callout is not asked about again until something changes.
     tip_asked: Option<(u64, u64, u32, u32)>,
     /// The page as the engine's snap reads it (its guides, its grid, its settings), kept while the document and the page stay as they are.
@@ -259,9 +279,26 @@ impl EditState {
         self.context
     }
 
-    /// The shape under the right click that opened the context menu, if one was (the menu's Show ShapeSheet opens its sheet, or the page's when none was).
+    /// The shape under the right click that opened the context menu, if one was (the menu's Show ShapeSheet opens its sheet, or the page's when none was): what a click there
+    /// selects, or the shape selected under it, a member a second click selected included. Its own items head the menu (`shape_actions.rs`).
     pub(crate) fn context_hit(&self) -> Option<u32> {
         self.context_hit
+    }
+
+    /// Takes the shapes `gone` of page `page`, which are no longer there, out of the selection.
+    pub(crate) fn drop_from_selection(&mut self, page: u32, gone: &std::collections::HashSet<u32>) {
+        if self.selection_page != Some(page) || !self.selection.iter().any(|id| gone.contains(id)) {
+            return;
+        }
+        self.selection.retain(|id| !gone.contains(id));
+        if self.selection.is_empty() {
+            self.clear_selection_after_cut();
+        }
+    }
+
+    /// Whether anything is selected: a shape, or a guide.
+    pub(crate) fn anything_selected(&self) -> bool {
+        !self.selection.is_empty() || self.guide.is_some()
     }
 
     /// Forgets the selection and the drag: the shapes were cut.
@@ -286,6 +323,13 @@ impl EditState {
         self.guide
     }
 
+    /// Lets go of a gesture, a tile or a guide being dragged: the drawing area is not drawn any more (Presentation Mode).
+    pub(crate) fn forget_drags(&mut self) {
+        self.gesture = None;
+        self.tile = None;
+        self.forget_ruler_drag();
+    }
+
     /// Drops a guide being dragged out of a ruler: the rulers are hidden.
     pub(crate) fn forget_ruler_drag(&mut self) {
         self.ruler = None;
@@ -301,8 +345,10 @@ impl EditState {
 /// Where the drag in progress would land, for `ui.inspect` and the tests: what the preview shows and the release sends.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DragPreview {
-    /// A move: how far the shapes go, in paper inches.
+    /// A move: how far the pointer takes the shapes, in paper inches: the distance the release sends (`shape.move` holds each shape by its own move locks, and says why).
     pub delta: Option<(f64, f64)>,
+    /// A move: the shapes a move lock holds, each with how far it goes (paper inches), in the order of their `ID`s: where its ghost is. A shape no lock holds goes `delta`.
+    pub locked: Vec<(u32, (f64, f64))>,
     /// A resize: where the shape's box goes (lower left, then width and height, paper inches).
     pub sized: Option<diacraft_engine::snap::BoxAt>,
     /// A turn by the rotation handle: the angle the shape comes to, in degrees from just over -180 up to 180.
@@ -316,6 +362,9 @@ pub struct DragPreview {
     /// A join or a reshape: where the end dragged goes, and the shape and connection point it is glued to there, if one is.
     pub end: Option<(f64, f64)>,
     pub end_glued: Option<(u32, u32)>,
+    /// A join or a reshape: the connector or line whose path the end would be glued to at `end`, a connection point added there, when it is let go on one with no
+    /// connection point within reach.
+    pub end_on: Option<u32>,
     /// A leg dragged by hand (`legs.rs`): the line it lands on, in paper inches (its height for a level leg, its place along x for an upright one).
     pub leg_to: Option<f64>,
     /// What the snap pulled the drag to, and what lies where it lands: the engine's marks, which the preview draws.
@@ -371,6 +420,12 @@ impl DiacraftApp {
         if kinds == (false, false) { (true, true) } else { kinds }
     }
 
+    /// Whether any shape selected is a picture of an SVG (what `shape.convert_to_group` converts). With no scene to ask it says yes and leaves the command to refuse.
+    pub(crate) fn selection_has_svg_picture(&self) -> bool {
+        let Some(scene) = &self.ui.edit.scene else { return true };
+        self.ui.edit.selection.iter().filter_map(|id| scene.get(*id)).any(|item| item.svg_picture)
+    }
+
     /// Whether any shape selected is a group (what `shape.ungroup` takes apart). With no scene to ask it says yes and leaves the command to refuse.
     pub(crate) fn selection_has_group(&self) -> bool {
         let Some(scene) = &self.ui.edit.scene else { return true };
@@ -405,6 +460,7 @@ impl DiacraftApp {
         let edit = &self.ui.edit;
         let none = DragPreview {
             delta: None,
+            locked: Vec::new(),
             sized: None,
             turned: None,
             corners: None,
@@ -412,6 +468,7 @@ impl DiacraftApp {
             held: Vec::new(),
             end: None,
             end_glued: None,
+            end_on: None,
             leg_to: None,
             marks: Vec::new(),
             snap: false,
@@ -426,13 +483,16 @@ impl DiacraftApp {
             gesture::Mode::Guide { held, .. } => held.clone(),
             _ => Vec::new(),
         };
-        let (end, end_glued) = match l.end {
-            Some(gesture::Target::Free(p)) => (Some(p), None),
-            Some(gesture::Target::Point { id, index, at }) => (Some(at), Some((id, index))),
-            _ => (None, None),
+        let (end, end_glued, end_on) = match l.end {
+            Some(gesture::Target::Free(p)) => (Some(p), None, None),
+            Some(gesture::Target::Point { id, index, at }) => (Some(at), Some((id, index)), None),
+            // A place on a connector or a line: the end is drawn where it would be glued, with no connection point of its own yet.
+            Some(gesture::Target::Along { id, at }) => (Some(at), None, Some(id)),
+            _ => (None, None, None),
         };
         Some(DragPreview {
             delta,
+            locked: g.locked_moves(l.delta),
             sized: l.sized,
             turned: l.turn.map(|t| t.to),
             corners: l.corners,
@@ -440,6 +500,7 @@ impl DiacraftApp {
             held,
             end,
             end_glued,
+            end_on,
             leg_to: l.leg.map(|leg| leg.to),
             marks: l.marks.clone(),
             snap: l.snap,
@@ -474,7 +535,22 @@ impl DiacraftApp {
             _ => item.degrees,
         };
         let degrees = if angle.abs() < 0.05 { 0.0 } else { angle.rem_euclid(360.0) };
-        Some(format!("Width: {:.2} in   Height: {:.2} in   Angle: {degrees:.0}\u{b0}", hi.0 - lo.0, hi.1 - lo.1))
+        // The lengths are in the page's measurement units, feet and inches in decimal feet as the snap labels count them, at the
+        // drawing's scale as Size & Position counts them, with up to three decimals and no trailing zeros, inches written "in.".
+        let settings = self.ui.page.and_then(|page| self.page_settings_now(page)).unwrap_or_default();
+        let unit = match settings.ruler_unit {
+            Unit::FeetInches => Unit::Foot,
+            unit => unit,
+        };
+        let name = match unit {
+            Unit::Inch | Unit::InchFine => "in.".to_owned(),
+            _ => diacraft_engine::lengths::short_name(unit),
+        };
+        let length = |paper: f64| {
+            let value = three_decimal(unit.from_internal(paper / settings.drawing_scale));
+            if name.is_empty() { value } else { format!("{value} {name}") }
+        };
+        Some(format!("Width: {}   Height: {}   Angle: {degrees:.0}\u{b0}", length(hi.0 - lo.0), length(hi.1 - lo.1)))
     }
 
     /// Whether a drag with the pointer is on (a move, a resize, a join, a rubber band, or a tile from the Shapes window).
@@ -533,7 +609,9 @@ impl DiacraftApp {
         let revision = self.session.revision();
         let fresh = self.ui.edit.scene.as_ref().is_some_and(|s| s.page == page && s.revision == revision);
         if !fresh {
-            self.ui.edit.scene = self.session.document().and_then(|doc| Scene::build(doc, page, revision));
+            // The scene held is the last one built of the drawing: the shapes the change did not write are copied from it, and not read again.
+            let before = self.ui.edit.scene.take();
+            self.ui.edit.scene = self.session.document().and_then(|doc| Scene::build_after(before.as_ref(), doc, page, revision));
             self.prune_selection(page);
         }
         self.ui.edit.scene.is_some()
@@ -647,6 +725,8 @@ impl DiacraftApp {
         self.legs_update(cx);
         // The yellow handle at the end of the leader of the callout selected (`callout.rs`).
         self.tip_update(cx);
+        // The control handles of the shape selected (`controls.rs`).
+        self.controls_update(cx);
         if let Some(unread) = self.ui.edit.scene.as_ref().map(|s| s.unread).filter(|n| *n > 0)
             && !self.ui.edit.told_unread
         {
@@ -655,7 +735,8 @@ impl DiacraftApp {
                 "This page has more shapes than the mouse can select yet; {unread} are left out. The commands still reach them."
             ));
         }
-        // A right click on the page: the shape under it is selected if it is not, and the point is kept for Paste in the context menu.
+        // A right click on the page: the shape under it is selected if it is not, and the point is kept for Paste in the context menu. The shape is what a click would
+        // select, and a shape selected under the pointer keeps the selection: a member a second click selected, or the group selected (`gesture.rs`).
         if response.secondary_clicked()
             && let Some(at) = ui.input(|i| i.pointer.latest_pos()).filter(|p| cx.area.contains(*p))
         {
@@ -663,7 +744,7 @@ impl DiacraftApp {
             self.ui.edit.context = Some(p);
             self.ui.edit.context_hit = None;
             if self.ui.edit.text.is_none() && self.ensure_scene(cx.page) {
-                let hit = self.ui.edit.scene.as_ref().and_then(|s| s.hit(p, cx.reach(HIT_REACH))).map(|item| item.id);
+                let hit = self.context_pick(p, cx.reach(HIT_REACH));
                 self.ui.edit.context_hit = hit;
                 if let Some(id) = hit.filter(|id| !self.ui.edit.selection.contains(id)) {
                     self.set_selection(cx.page, vec![id]);
@@ -689,6 +770,10 @@ impl DiacraftApp {
             }
         }
         self.canvas_cursor(&ctx, cx, over);
+        // Hovering a control handle shows what it does: its row's tip.
+        if let Some(tip) = over.and_then(|at| self.control_tip(cx, cx.page_at(at))) {
+            response.clone().on_hover_text_at_pointer(tip);
+        }
     }
 
     fn canvas_pointer(&mut self, ctx: &egui::Context, response: &egui::Response, cx: &Cx, pointer: &Pointer) {
@@ -790,8 +875,11 @@ impl DiacraftApp {
         let s = &cx.settings;
         let (origin, which) =
             if line.axis == diacraft_engine::snap::Axis::X { (s.ruler_origin.0, "Vertical") } else { (s.ruler_origin.1, "Horizontal") };
-        let value = (line.at / s.drawing_scale - origin) / s.ruler_unit.base_per_unit();
-        value.is_finite().then(|| format!("{which} guide at {} {}", crate::canvas::grid::ruler_label(value), s.ruler_unit.code().to_lowercase()))
+        let unit = diacraft_engine::lengths::ruler_unit(s.ruler_unit);
+        let value = (line.at / s.drawing_scale - origin) / diacraft_engine::lengths::inches_per_unit(unit);
+        value
+            .is_finite()
+            .then(|| format!("{which} guide at {} {}", crate::canvas::grid::ruler_label(value), diacraft_engine::lengths::short_name(unit)))
     }
 }
 
@@ -816,9 +904,46 @@ fn dedup(ids: Vec<u32>) -> Vec<u32> {
     seen
 }
 
+/// A length as the status bar shows it: up to three decimal places, rounded half away from zero, with
+/// the trailing zeros dropped. The pane rounds its numbers to four places, so the value is taken from that rounding before the three
+/// places (0.875 in is 22.225 mm, which reads as 22.225 mm and not as 22.224 from the binary value below it).
+fn three_decimal(value: f64) -> String {
+    if !value.is_finite() {
+        return "0".to_owned();
+    }
+    let ten_thousandths = (value * 10_000.0).round();
+    let negative = ten_thousandths < 0.0;
+    let magnitude = ten_thousandths.abs();
+    // A number too big for `i64` is shown as its largest rather than wrapping (a hostile file's coordinate).
+    let scaled = if magnitude >= 9.0e15 { i64::MAX - 5 } else { magnitude as i64 };
+    let thousandths = scaled.saturating_add(5) / 10;
+    let mut fraction = String::new();
+    let rest = thousandths % 1000;
+    if rest != 0 {
+        fraction = format!(".{rest:03}");
+        while fraction.ends_with('0') {
+            fraction.pop();
+        }
+    }
+    let text = format!("{}{fraction}", thousandths / 1000);
+    if negative && thousandths > 0 { format!("-{text}") } else { text }
+}
+
 /// A JSON number for a length in inches, rounded to a millionth of an inch: arithmetic noise does not reach the document.
 pub(crate) fn inch(v: f64) -> Value {
     json!((v * 1.0e6).round() / 1.0e6)
+}
+
+/// The shapes among `named` that a delete or a cut removed: every one its answer does not list under `locked`, the shapes its locks kept. A delete or a cut that
+/// removed nothing therefore drops nothing from the selection (a locked shape selected on its own stays selected, and after a container goes and its
+/// locked member stays nothing is selected, the member not being named).
+pub(crate) fn removed_by(answer: &Value, named: &[u32]) -> std::collections::HashSet<u32> {
+    let kept: std::collections::HashSet<u32> = answer
+        .get("locked")
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
+        .unwrap_or_default();
+    named.iter().copied().filter(|id| !kept.contains(id)).collect()
 }
 
 #[cfg(test)]
@@ -834,5 +959,23 @@ mod tests {
     #[test]
     fn dedup_keeps_the_first_of_each() {
         assert_eq!(dedup(vec![3, 1, 3, 2, 1]), vec![3, 1, 2]);
+    }
+
+    #[test]
+    fn a_length_has_three_places_and_no_trailing_zeros() {
+        assert_eq!(three_decimal(0.0), "0");
+        assert_eq!(three_decimal(-0.0), "0");
+        assert_eq!(three_decimal(-0.0004), "0");
+        assert_eq!(three_decimal(1.625), "1.625");
+        assert_eq!(three_decimal(-1.625), "-1.625");
+        assert_eq!(three_decimal(1.5), "1.5");
+        assert_eq!(three_decimal(1.0), "1");
+        assert_eq!(three_decimal(2.0005), "2.001");
+        assert_eq!(three_decimal(-2.0005), "-2.001");
+        // A huge value never wraps or panics, and neither do the non-finite ones.
+        assert!(!three_decimal(1e300).is_empty());
+        assert_eq!(three_decimal(f64::NAN), "0");
+        assert_eq!(three_decimal(f64::INFINITY), "0");
+        assert_eq!(three_decimal(f64::NEG_INFINITY), "0");
     }
 }

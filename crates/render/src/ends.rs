@@ -24,7 +24,8 @@
 //!   an end (a `LineTo` onto the point the pen is on) is still the end: the mark sits on it, turned along the nearest segment that has a
 //!   direction. A path with no such segment has none to turn by, gets no marks, and the frame says so.
 
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Vec2};
+use diacraft_color::Rgba;
+use kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Vec2};
 
 /// Base of each size class in paper inches: 1.44, 1.8, 2.52, 3.24, 3.96 and 9 points.
 const SIZE_BASE: [f64; 6] = [0.020, 0.025, 0.035, 0.045, 0.055, 0.125];
@@ -234,10 +235,33 @@ pub(crate) fn box_share(size: i64, weight: f64) -> f64 {
 pub(crate) struct CustomEnd {
     pub fill: BezPath,
     pub strokes: BezPath,
+    /// The shapes of a DiaCraft line end (`custom_end.rs`), each with its own width and colours; empty for any other master.
+    pub parts: Vec<EndPart>,
     /// The end keeps the page's orientation (`PatternFlags` 256) and does not trim the line.
     pub upright: bool,
     /// How far behind the pin the shaft is cut, in paper inches: where the drawing's back is for an end that turns with the line, and 0 for an upright one.
     pub trim: f64,
+}
+
+/// One shape of a DiaCraft line end, drawn and sized as [`CustomEnd`] is: its fill and outline, the colours it keeps (`None`: the line's), and the width and cap of its outline.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EndPart {
+    pub fill: BezPath,
+    pub stroke: BezPath,
+    pub fill_color: Option<Rgba>,
+    pub stroke_color: Option<Rgba>,
+    /// The width of the outline, in the same units as the paths.
+    pub width: f64,
+    /// `LineCap`.
+    pub cap: u8,
+}
+
+impl EndPart {
+    /// The part sized by `factor`.
+    pub(crate) fn scaled(&self, factor: f64) -> EndPart {
+        let scale = Affine::scale(factor);
+        EndPart { fill: scale * self.fill.clone(), stroke: scale * self.stroke.clone(), width: factor * self.width, ..self.clone() }
+    }
 }
 
 /// What the line ends add to a stroke.
@@ -253,6 +277,8 @@ pub(crate) struct Ends {
     pub hollow: Vec<BezPath>,
     /// The sections of a custom end that are filled, to be filled by the odd-crossings rule as a shape's fill is (a hole in a section stays a hole).
     pub fill_even_odd: BezPath,
+    /// The shapes of DiaCraft line ends, placed, to be drawn one after the other after the rest.
+    pub parts: Vec<EndPart>,
 }
 
 /// What [`plan`] made of a stroke's path.
@@ -286,7 +312,14 @@ pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
     if end_art.is_none() && begin_art.is_none() && end_custom.is_none() && begin_custom.is_none() {
         return Plan { ends: None, directionless: 0 };
     }
-    let mut out = Ends { shaft: BezPath::new(), fill: BezPath::new(), strokes: BezPath::new(), hollow: Vec::new(), fill_even_odd: BezPath::new() };
+    let mut out = Ends {
+        shaft: BezPath::new(),
+        fill: BezPath::new(),
+        strokes: BezPath::new(),
+        hollow: Vec::new(),
+        fill_even_odd: BezPath::new(),
+        parts: Vec::new(),
+    };
     let (mut any, mut directionless) = (false, 0usize);
     for sub in subpaths(path) {
         let open = match classify(&sub) {
@@ -510,6 +543,7 @@ fn place_custom(custom: &CustomEnd, tip: Point, back: Vec2, out: &mut Ends) {
     let place = kurbo::Affine::new([ex.x, ex.y, ey.x, ey.y, tip.x, tip.y]);
     out.fill_even_odd.extend((place * custom.fill.clone()).elements().iter().copied());
     out.strokes.extend((place * custom.strokes.clone()).elements().iter().copied());
+    out.parts.extend(custom.parts.iter().map(|p| EndPart { fill: place * p.fill.clone(), stroke: place * p.stroke.clone(), ..p.clone() }));
 }
 
 /// Draws `art` at `tip`, scaled by `s`, with its x axis along `back` (the unit direction pointing back along the path).

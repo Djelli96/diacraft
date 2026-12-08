@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, Links, Section, Shape, ShapeType, Sheet, Text, TextPart};
 
-use super::{MASTERS, MasterSpec, More, Outline, flagged_section, geometry, length, length_formula, plain, put};
+use super::{MasterSpec, More, Outline, SIDES, flagged_section, geometry, length, length_formula, plain, put};
 
 /// The width of a text box made without a size, in inches.
 pub const TEXT_BOX_WIDTH: f64 = 1.0;
@@ -62,9 +62,8 @@ pub(super) fn rectangle(width: f64, height: f64) -> Section {
     geometry(&spec).into_iter().next().unwrap_or_else(|| flagged_section(0, true))
 }
 
-/// The `Connection` section of a text box: the Rectangle master's four, the middles of the sides.
+/// The `Connection` section of a text box: the four middles of the sides.
 pub(super) fn sides(width: f64, height: f64) -> Section {
-    let points = MASTERS.iter().find(|m| m.id == "rectangle").map_or(&[][..], |m| m.points);
     super::connections(&MasterSpec {
         identity: (0, 0),
         id: "text_box",
@@ -72,7 +71,7 @@ pub(super) fn sides(width: f64, height: f64) -> Section {
         width,
         height,
         outline: Outline::Polygon(&[]),
-        points,
+        points: &SIDES,
         more: &More::NONE,
     })
 }

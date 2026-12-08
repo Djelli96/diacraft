@@ -96,13 +96,15 @@ impl DiacraftApp {
     fn quick_access(&mut self, ui: &mut Ui, t: &Tokens, mut x: f32, bar: Rect) -> f32 {
         for (label, base, command) in QAT {
             let enabled = command.is_some_and(|c| self.command_enabled(c).is_ok()) && (label != "Save" || self.can_save());
+            // Undo and Redo name the step they would take; the element's id stays the button's own word.
+            let name = self.step_name(label);
             let r = Rect::from_min_size(pos2(x, bar.center().y - QAT_BUTTON / 2.0), Vec2::splat(QAT_BUTTON));
             let resp = ui.interact(r, ui.scope_id().with(("qat", label)), if enabled { Sense::click() } else { Sense::hover() });
-            widgets::name_button(&resp, enabled, label);
+            widgets::name_button(&resp, enabled, &name);
             widgets::paint_button_bg(ui, r, &resp, enabled, false, t, 4);
             icons::paint(ui.painter(), r.shrink(5.0), Icon::of(base), t, enabled);
             self.note(format!("qat.{label}"), r, enabled);
-            if resp.on_hover_text(tip(label, enabled)).clicked()
+            if resp.on_hover_text(tip(&name, enabled)).clicked()
                 && let Some(c) = command
             {
                 if c == "file.save" {
@@ -122,6 +124,18 @@ impl DiacraftApp {
         self.note("qat.customize", r, false);
         resp.on_hover_text(tip("Customize Quick Access Toolbar", false));
         r.right() + 4.0
+    }
+
+    /// What the Quick Access Toolbar's button `button` is called: "Undo <label>" and "Redo <label>" with the name of the step the history would take back or put again (`History::next_undo_label`,
+    /// `next_redo_label`), and the button's own word with no step, or for a button that names none.
+    fn step_name(&self, button: &str) -> String {
+        let history = self.session().history();
+        let step = match button {
+            "Undo" => history.and_then(|h| h.next_undo_label()),
+            "Redo" => history.and_then(|h| h.next_redo_label()),
+            _ => None,
+        };
+        step.map_or_else(|| button.to_owned(), |step| format!("{button} {step}"))
     }
 
     fn account(&mut self, ui: &mut Ui, t: &Tokens, right: f32, bar: Rect) -> f32 {

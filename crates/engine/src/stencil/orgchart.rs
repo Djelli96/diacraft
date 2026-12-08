@@ -1,31 +1,26 @@
-//! The Organization Chart Shapes stencil: six position masters (ours).
+//! The Outline - Organization Chart Shapes stencil (`orgchart`, ours; extended): the first of the eleven org chart families, its fifteen masters
+//! built by the family's one builder (`family_business_org.rs`). It keeps its id, its series and the identities of its six 0.2.5 positions, and its 0.2.5 title
+//! "Organization Chart Shapes" is a title alias and a search word.
 //!
-//! The specifications give the stencil in a sentence: it "opens a stencil of position shapes, such as executive, manager, position, assistant, consultant and vacancy", and
-//! "each shape has name and title text" (Organization Chart template), with the default Department, Telephone, Name, Title and E-mail as the
-//! fields of a block (Org chart wizard field choices). The drawings are ours: plain rectangles, told apart by size, tint and line.
-//!
-//! * **The text** is two lines, the name over the title, each a **field** that shows a Shape Data field of the shape (`Prop.Name`, `Prop.Title`): a person types them in the Shape
-//!   Data window or by `orgchart.set`, and the text follows. The master holds the text and the field rows; a shape dropped from it has a text of its own to
-//!   keep the shown form in (`own_text`), as a field's shown form lives in the text that holds it.
-//! * **The Shape Data** is the five default fields: Name, Title, Department, Telephone and E-mail (the rows `Name`, `Title`, `Department`, `Telephone` and `E_mail`, whose label is
-//!   `E-mail`), in that order, each a string; Name and Title start as placeholders (`Name`, and the position's kind as the title) so that a new shape shows what it is.
-//! * **The marker** is the user cell `User.DiaCraftOrgPosition` (ours: no cell is specified for it), whose value is the kind of position (`Executive`, `Manager`, `Position`,
-//!   `Assistant`, `Consultant`, `Vacancy`). It is what makes a shape a position of an org chart (`draw::orgchart`), on the master and on every shape dropped from it (a copy of the row
-//!   on the shape, so that a format that keeps no masters still knows the shape).
-//! * **The connection points** are the four middles of the sides, as the Rectangle master has them, so the chart's connectors glue at the bottom and the top, or at the side.
+//! * **A position is a group** (owner ruling, 2026-11-29; the position group contract): the group holds the marker, the Shape Data, the menu, the points and the
+//!   words; each member holds its part (`User.DiaCraftOrgPart`). A drop gives the group its own text and marker and each member its part row ([`dress_drop`]), so a format that keeps no
+//!   masters still knows them. A drawing of the 0.2.5 single shapes keeps its own masters and shapes.
+//! * **The text** of a position shows fields of its Shape Data (the name over the title, `Prop.Name` and `Prop.Title`): a person types them in the Shape Data window or by `orgchart.set`, and the
+//!   text follows. The master holds the text and the field rows; a shape dropped from it has a text of its own to keep the shown form in, as a field's shown form lives in the
+//!   text that holds it.
+//! * **The Shape Data** is the five fields of M10, in the spec's order: Department, Telephone, Name, Title and Email (label E-Mail).
+//! * **The marker** is the user cell `User.DiaCraftOrgPosition` (ours: no cell is specified for it), whose value is the kind of position (`Executive`, `Manager`, `Position`, `Assistant`,
+//!   `Consultant`, `Vacancy`, `Staff`). It is what makes a shape a position of an org chart (`draw::orgchart`), on the master and on every shape dropped from it (a copy of the row on the shape, so
+//!   that a format that keeps no masters still knows the shape). A position of any of the eleven families holds it.
+//! * **The twelve style families** ([`families`]) are the position's own cells over these masters, which keep their look: `draw/relayout/org_style.rs` puts them on and takes them off.
+
+pub mod families;
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Row, Section, Sheet, Text, TextPart, Value};
+use diacraft_doc::{Cell, Document, Row, Section, Sheet, Text, Value};
 
-use super::dress::TEXT_FORMAT;
-use super::{MasterSpec, More, Outline, SIDES, length, plain, put};
-use crate::formatting::Rgb;
-
-/// The series number of the stencil's masters in their GUIDs (`MasterSpec::guid`): Basic Shapes 1, Basic Flowchart 2, 3 the GUID a copied master is given when its own is taken
-/// (`bring.rs`), the other built-in libraries 4 to 6, and the Cross-Functional Flowchart Shapes 7 (`xfunc.rs`). A position is told by its series
-/// ([`is_position`]), so no other library may share it.
-pub(super) const SERIES: u8 = 8;
+use super::MasterSpec;
 
 /// The id of the stencil.
 pub const ID: &str = "orgchart";
@@ -36,177 +31,94 @@ pub const NAME: &str = super::names::stencil("orgchart");
 /// The user row that makes a shape a position of an org chart, and the value it holds: the kind of position.
 pub const MARKER_ROW: &str = "DiaCraftOrgPosition";
 
-/// The Shape Data fields of a position, in order: (row name, label, prompt).
-pub const FIELDS: [(&str, &str, &str); 5] = [
-    ("Name", "Name", "The person's name"),
-    ("Title", "Title", "The position's title"),
-    ("Department", "Department", "The department"),
-    ("Telephone", "Telephone", "The telephone number"),
-    ("E_mail", "E-mail", "The e-mail address"),
-];
+/// The sizes the name and the title of a 0.2.5 position dropped with, in inches (1/72 to the point): 10 and 8 points. The styles tell a size a family set from a person's by them.
+pub const NAME_SIZE: f64 = 10.0 / 72.0;
+pub const TITLE_SIZE: f64 = 8.0 / 72.0;
 
-/// How a master looks: its line weight and pattern, and its fill, apart from the size.
-struct Look {
-    kind: &'static str,
-    fill: Rgb,
-    /// The line weight, in points.
-    weight: f64,
-    /// `LinePattern`: 1 solid.
-    pattern: f64,
-    name: &'static str,
-}
+/// The masters, in the spec's order: the seven positions by rank, the team frame, the two masters that drop several positions, the two titles and the three reporting lines.
+pub(super) use super::family_business_org::OUTLINE as MASTERS;
 
-const fn master(at: u16, id: &'static str, name: &'static str, width: f64, height: f64) -> MasterSpec {
-    MasterSpec {
-        identity: (SERIES, at),
-        more: &More::NONE,
-        id,
-        name,
-        width,
-        height,
-        outline: Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
-        points: &SIDES,
-    }
-}
-
-pub(super) static MASTERS: [MasterSpec; 6] = [
-    master(1, "orgchart.executive", super::names::master("orgchart.executive"), 2.2, 1.0),
-    master(2, "orgchart.manager", super::names::master("orgchart.manager"), 2.0, 0.9),
-    master(3, "orgchart.position", super::names::master("orgchart.position"), 1.8, 0.8),
-    master(4, "orgchart.assistant", super::names::master("orgchart.assistant"), 1.6, 0.7),
-    master(5, "orgchart.consultant", super::names::master("orgchart.consultant"), 1.8, 0.8),
-    master(6, "orgchart.vacancy", super::names::master("orgchart.vacancy"), 1.8, 0.8),
-];
-
-/// The look of the master `at` (its number in the series). **Every line is solid**: a dashed outline can leave a gap at the middle of a side, where a connector meets the shape, and the
-/// kinds are told apart by size, tint and the weight of the line.
-fn look_of(at: u16) -> Look {
-    match at {
-        1 => Look { kind: "Executive", fill: Rgb(214, 228, 244), weight: 2.25, pattern: 1.0, name: "Name" },
-        2 => Look { kind: "Manager", fill: Rgb(232, 238, 247), weight: 1.25, pattern: 1.0, name: "Name" },
-        3 => Look { kind: "Position", fill: Rgb(255, 255, 255), weight: 1.0, pattern: 1.0, name: "Name" },
-        4 => Look { kind: "Assistant", fill: Rgb(236, 245, 236), weight: 1.0, pattern: 1.0, name: "Name" },
-        5 => Look { kind: "Consultant", fill: Rgb(252, 244, 226), weight: 1.0, pattern: 1.0, name: "Name" },
-        _ => Look { kind: "Vacancy", fill: Rgb(243, 243, 243), weight: 0.75, pattern: 1.0, name: "Vacant" },
-    }
-}
-
-/// A cell that holds a number as text (`0`, `0001`): no unit.
-fn text_cell(text: &str) -> Cell {
-    Cell::constant(Value::from_text(text))
-}
-
-/// A cell that holds a string (the label, the prompt, the format, a field's text): `STR`.
+/// A cell that holds a string: `STR`.
 fn string_cell(text: &str) -> Cell {
-    text_cell(text).with_unit("STR")
-}
-
-fn named_row(name: &str, cells: Vec<(&str, Cell)>) -> Arc<Row> {
-    let mut row = Row { name: Some(Arc::from(name)), ..Row::default() };
-    for (cell, value) in cells {
-        row.cells.insert(CellName::new(cell), value);
-    }
-    Arc::new(row)
+    Cell::constant(Value::from_text(text)).with_unit("STR")
 }
 
 /// The user section holding the marker `kind`.
 pub(crate) fn marker_section(kind: &str) -> Section {
+    let mut row = Row { name: Some(Arc::from(MARKER_ROW)), ..Row::default() };
+    super::put(&mut row.cells, "Value", string_cell(kind));
     let mut user = Section::new("User", None);
-    user.rows.push(named_row(MARKER_ROW, vec![("Value", string_cell(kind))]));
+    user.append_row(Arc::new(row));
     user
 }
 
-/// The Shape Data section of a position: the five fields, with `name` and `title` as the values of the first two.
-fn property_section(name: &str, title: &str) -> Section {
-    let mut section = Section::new("Property", None);
-    for (i, (row, label, prompt)) in FIELDS.iter().enumerate() {
-        let value = match *row {
-            "Name" => name,
-            "Title" => title,
-            _ => "",
-        };
-        section.rows.push(named_row(
-            row,
-            vec![
-                ("Value", string_cell(value)),
-                ("Label", string_cell(label)),
-                ("Prompt", string_cell(prompt)),
-                ("Type", text_cell("0")),
-                ("Format", string_cell("")),
-                ("SortKey", string_cell(&format!("{:04}", i + 1))),
-                ("Invisible", text_cell("0")),
-                ("Verify", text_cell("0")),
-                ("Calendar", text_cell("0")),
-            ],
-        ));
-    }
-    section
-}
-
-/// The `Field` section: two fields, the name and the title, each the value of its Shape Data field.
-fn field_section(name: &str, title: &str) -> Section {
-    let mut section = Section::new("Field", None);
-    for (ix, (formula, shown)) in [("Prop.Name", name), ("Prop.Title", title)].into_iter().enumerate() {
-        let mut row = Row { ix: Some(u32::try_from(ix).unwrap_or(0)), ..Row::default() };
-        row.cells.insert(CellName::new("Value"), Cell::with_formula(formula, Some(Value::from_text(shown))).with_unit("STR"));
-        // The picture of a text: the text as it is (`FIELDPICTURE(37)`); an empty one shows nothing.
-        row.cells.insert(CellName::new("Format"), string_cell(TEXT_FORMAT));
-        row.cells.insert(CellName::new("Type"), text_cell("0"));
-        section.rows.push(Arc::new(row));
-    }
-    section
-}
-
-/// The `Character` section: the name bold at 10 points, the title at 8 (a size is in inches, 1/72 to the point). The title's row is whole (`super::text_row`): a
-/// reader of the file takes none of its cells from the styles, which hold row 0 alone.
-fn character_section() -> Section {
-    let mut section = Section::new("Character", None);
-    section.rows.push(super::text_row("Character", 0, vec![("Size", length(10.0 / 72.0)), ("Style", plain(1.0))]));
-    section.rows.push(super::text_row("Character", 1, vec![("Size", length(8.0 / 72.0)), ("Style", plain(0.0))]));
-    section
-}
-
-/// The text of a position: the name field, a line break and the title field, each run in its own character format.
-pub(crate) fn own_text(name: &str, title: &str) -> Text {
-    Text {
-        parts: vec![
-            TextPart::Cp(0),
-            TextPart::Fld { ix: 0, text: Arc::from(name) },
-            TextPart::Chars(Arc::from("\n")),
-            TextPart::Cp(1),
-            TextPart::Fld { ix: 1, text: Arc::from(title) },
-        ],
-        ..Text::default()
-    }
-}
-
-/// What a master of this stencil adds to the shape the generic builder made: the look (fill, line), the Shape Data, the fields, the character formats and the marker; and its text.
+/// What a position's master of any of the eleven families adds to the shape the generic build made: its Shape Data, its fields, its character formats and its marker; and its text.
 pub(super) fn decorate(spec: &MasterSpec, sheet: &mut Sheet) -> Text {
-    let look = look_of(spec.identity.1);
-    let (name, title) = (look.name, look.kind);
-    put(&mut sheet.cells, "FillPattern", plain(1.0));
-    put(&mut sheet.cells, "FillForegnd", Cell::with_formula(&look.fill.formula(), Some(Value::from_text(&look.fill.hex()))));
-    put(&mut sheet.cells, "LinePattern", plain(look.pattern));
-    put(&mut sheet.cells, "LineWeight", length(look.weight / 72.0));
-    // Owner 2026-11-25: a position is a shape people join, so a route goes round one dropped on it; the same cell as a `Dress` with `obj_type` writes.
-    put(&mut sheet.cells, "ObjType", plain(1.0));
-    sheet.sections.push(Arc::new(property_section(name, title)));
-    sheet.sections.push(Arc::new(field_section(name, title)));
-    sheet.sections.push(Arc::new(character_section()));
-    sheet.sections.push(Arc::new(marker_section(look.kind)));
-    own_text(name, title)
+    super::family_business_org::position_sheet(spec, sheet).unwrap_or_default()
 }
 
-/// The text a shape dropped from `spec` holds, and the marker row it keeps: `None` for a master of another stencil.
+/// The text a shape dropped from `spec` holds, and the marker row it keeps: `None` for a master that is no position.
 pub(crate) fn dressing(spec: &MasterSpec) -> Option<(Text, Section)> {
-    if spec.identity.0 != SERIES {
-        return None;
-    }
-    let look = look_of(spec.identity.1);
-    Some((own_text(look.name, look.kind), marker_section(look.kind)))
+    super::family_business_org::position_dressing(spec)
 }
 
-/// Whether `spec` is a master of this stencil.
+/// Whether `spec` is a position of one of the org chart families.
 pub fn is_position(spec: &MasterSpec) -> bool {
-    spec.identity.0 == SERIES
+    super::family_business_org::family_of(spec).is_some_and(|(_, kind)| kind.is_position())
+}
+
+/// How deep the parts of a position are read and copied: the group's members and 3 levels below them (revised 2026-11-30: Belt's Name sits 3 levels down).
+const PART_DEPTH: usize = 4;
+
+/// The part row of each shape of a master's tree, by the shape's `ID`, to [`PART_DEPTH`] levels.
+fn part_rows(list: &diacraft_doc::ShapeList, depth: usize, out: &mut Vec<(u32, Section)>) {
+    if depth > PART_DEPTH {
+        return;
+    }
+    for member in list.iter() {
+        let section = member
+            .sheet
+            .sections
+            .iter()
+            .find(|s| s.name.as_str() == "User" && s.rows.iter().any(|r| r.name.as_deref() == Some(super::family_business_org::PART_ROW)));
+        if let Some(section) = section {
+            out.push((member.id, Section::clone(section)));
+        }
+        part_rows(&member.children, depth + 1, out);
+    }
+}
+
+/// Copies onto each shape of an instance's tree the part row of the master shape it names, to [`PART_DEPTH`] levels. The shapes keep their places in the lists: only their sheets
+/// change.
+fn put_parts(list: &mut diacraft_doc::ShapeList, parts: &[(u32, Section)], depth: usize) {
+    if depth > PART_DEPTH {
+        return;
+    }
+    for at in 0..list.len() {
+        let Some(member) = list.get_mut(at) else { continue };
+        let member = std::sync::Arc::make_mut(member);
+        if let Some((_, part)) = parts.iter().find(|(of, _)| Some(*of) == member.master_shape) {
+            let mut counted = member.counted_sheet();
+            counted.insert_section(usize::MAX, std::sync::Arc::new(part.clone()));
+        }
+        put_parts(&mut member.children, parts, depth + 1);
+    }
+}
+
+/// After a drop of the position master `spec` as the group `id` of `page` (`stencil/instance.rs`): the group's own text and marker, and the part row of each member, at every depth to
+/// [`PART_DEPTH`], copied from its master shape ("the drop copies each member's part row, at every depth, onto the instance member's own sheet, as it copies the marker
+/// onto the group"). The `name` member's own text, a field, is the drop's (a member whose master shape's text holds fields keeps it). Nothing for any other master.
+pub(crate) fn dress_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec) -> Result<(), crate::draw::Problem> {
+    let Some((text, marker)) = dressing(spec) else { return Ok(()) };
+    let at = crate::draw::page_index::find_shape(doc, page, id).ok_or_else(|| crate::draw::Problem::failed("the new position went away"))?;
+    let master = doc.shape(&at).and_then(|s| s.master).and_then(|m| doc.master(m)).and_then(|m| m.shapes.iter().find(|s| !s.del).cloned());
+    let mut parts: Vec<(u32, Section)> = Vec::new();
+    if let Some(master) = &master {
+        part_rows(&master.children, 1, &mut parts);
+    }
+    let shape = crate::draw::shape_mut(doc, page, &at.path).ok_or_else(|| crate::draw::Problem::failed("the new position went away"))?;
+    shape.counted_sheet().insert_section(usize::MAX, std::sync::Arc::new(marker));
+    shape.text = Some(std::sync::Arc::new(text));
+    put_parts(&mut shape.children, &parts, 1);
+    Ok(())
 }

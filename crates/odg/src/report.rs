@@ -78,6 +78,8 @@ pub struct ReadWork {
     pub formula_nodes: u64,
     /// Bytes of pictures the model holds: each part once, however many frames name it, and each inline picture as decoded.
     pub media_bytes: u64,
+    /// Connection records worked out from DiaCraft's glue formulas, each page's charged to [`crate::Limits::max_items`] before the next page's are made.
+    pub glue_records: u64,
     /// The items of [`ReadWork::items`] that DiaCraft's document file cost: its bytes, the entries it holds for groups (read ahead of the pages) and the rest of it, read over the
     /// document. A save asks for it: what the rest of the file costs is `items` less this, and what is left of the reader's items for a document file the save writes.
     pub docfile_items: u64,
@@ -167,7 +169,7 @@ pub struct ReadReport {
     pub macros: bool,
     /// **What the drawing does not hold, by class**: markup the read neither keeps in the model nor carries in DiaCraft's data, so that a copy saved from the
     /// drawing (a `.diacraft` file, or a file of another format) is without it, while a save into this file keeps its bytes. Counted as the read meets each, never by a walk of its own:
-    /// `element_kind` (a shape of a kind the model keeps only as a placeholder, which a copy writes as another element), `font_declaration` (a font declaration the one font table of the
+    /// `element_kind` (a form control, which the model keeps only as a placeholder and a copy writes as a plain shape: a callout, a dimension line and a 3-D scene are written again as their own elements), `font_declaration` (a font declaration the one font table of the
     /// model cannot hold apart: a repeat within one part, or a name the two parts declare differently), `shape_order` (a shape element kept unmodelled, a hyperlink wrapper, with a
     /// modelled shape after it: a copy writes it after them), `style_property` (a property a cell reads and no copy writes: a default tab
     /// distance) and `container_markup` (what the containers of a flat drawing hold that no field reads). [`ReadReport::not_kept_note`] says each in a line, which the read puts first
@@ -184,6 +186,8 @@ pub struct ReadReport {
     /// What the document's native markup alone gives, before DiaCraft's document file was put over it: what a save compares the model with to
     /// say what the file holds. Bookkeeping: two reports are equal whatever it holds.
     pub(crate) native: crate::ext::docfile::Native,
+    /// The master pages of `styles.xml`, in its order: what a save plans the background pages' master pages from. Bookkeeping as `native` is.
+    pub(crate) masters: crate::read::FileMasters,
 }
 
 impl ReadReport {
@@ -220,8 +224,8 @@ pub const NOT_KEPT_HEAD: &str = "What DiaCraft does not hold of this file: a sav
 const NOT_KEPT_CLASSES: [(&str, &str, &str); 5] = [
     (
         "element_kind",
-        "shape of a kind DiaCraft keeps only as a placeholder (a dimension line, a callout, a form control or a 3-D scene), which a copy writes as a plain shape",
-        "shapes of kinds DiaCraft keeps only as placeholders (dimension lines, callouts, form controls or 3-D scenes), which a copy writes as plain shapes",
+        "form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape",
+        "form controls, which DiaCraft keeps only as placeholders and a copy writes as plain shapes",
     ),
     (
         "font_declaration",
@@ -286,7 +290,7 @@ mod tests {
             not_kept_lines(&counts),
             [
                 NOT_KEPT_HEAD,
-                "1 shape of a kind DiaCraft keeps only as a placeholder (a dimension line, a callout, a form control or a 3-D scene), which a copy writes as a plain shape",
+                "1 form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape",
                 "100000 font declarations that repeat a name, which DiaCraft's one table of fonts holds once",
             ]
         );

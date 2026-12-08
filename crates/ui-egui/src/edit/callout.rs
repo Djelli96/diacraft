@@ -36,7 +36,10 @@ impl DiacraftApp {
     /// revision, and tells the frame's elements where the handle is.
     pub(crate) fn tip_update(&mut self, cx: &Cx) {
         let id = match self.single() {
-            Some(item) if item.kind == Kind::Shape && self.ui.edit.tool == Tool::Pointer && self.ui.edit.text.is_none() => Some(item.id),
+            // A callout of a design of several paints is a group; a group that is no callout answers nothing below.
+            Some(item) if matches!(item.kind, Kind::Shape | Kind::Group) && self.ui.edit.tool == Tool::Pointer && self.ui.edit.text.is_none() => {
+                Some(item.id)
+            }
             _ => None,
         };
         let Some(id) = id.filter(|_| self.ui.edit.scene.as_ref().is_some_and(|s| s.page == cx.page)) else {
@@ -102,7 +105,9 @@ impl DiacraftApp {
             return;
         }
         let params = match gesture.target {
-            Target::Shape(target) | Target::Point { id: target, .. } => serde_json::json!({"id": id, "target": target, "page": cx.page}),
+            Target::Shape(target) | Target::Point { id: target, .. } | Target::Along { id: target, .. } => {
+                serde_json::json!({"id": id, "target": target, "page": cx.page})
+            }
             Target::Free(_) => serde_json::json!({"id": id, "x": inch(gesture.now.0), "y": inch(gesture.now.1), "page": cx.page}),
         };
         let command = if params.get("target").is_some() { "callout.attach" } else { "callout.detach" };

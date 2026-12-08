@@ -10,15 +10,21 @@
 //!   lone `Ellipse` in the form of V50) as `M`, `L`, `Z` and `U`, in the 21600 view box, as give them. Any other row is refused in words:
 //!   its form is tier 2, which the tier-2 writer writes.
 //! * **`draw:enhanced-path` of a new custom shape** ([`new_outline`]): the sets of R30 (a section that is not filled, not stroked or not shown goes in a set with
-//!   `F`, `S` or both) and the arcs and ellipses of the table (`A` and `W` on the ellipse's box, `U`), for a shape the save adds. [`enhanced_path`] stays the writer of the
+//!   `F`, `S` or both), the polylines of the table (an `L` for each vertex of a `PolylineTo` row's `A` cell and one for its end) and its arcs and ellipses (`A` and `W` on the
+//!   ellipse's box, `U`; a turned arc or ellipse as curves), splines, and a line with no end as what of it is on the page, for a shape the save adds. [`enhanced_path`] stays the writer of the
 //!   outline of a shape of the file whose geometry was edited, which writes only what the reader gives back as the same rows.
 //! * **`draw:modifiers`**: the values a handle drag changed, in their places.
 //!
 //! Every function gives the text or the words of why not; none guesses.
 
+use std::sync::Arc;
+
 use diacraft_doc::{Cell, FormulaSlot, Row, Section, Sheet};
 use diacraft_formula::Expr;
+use diacraft_geom::kurbo::{Point, Rect, Size as CurveSize};
+use diacraft_geom::{Bound, DrawStep, GeomRow, InfiniteLine, Nurbs, Polyline, build_row_draws, elliptical_arc};
 
+use crate::read::Affine;
 use crate::read::geometry::ViewBox;
 use crate::read::names::Ns;
 
@@ -259,7 +265,12 @@ const MOST_SUBPATHS: usize = diacraft_doc::MAX_SECTIONS_PER_SHEET - 8;
 /// The most rows an outline is written from (the second form of R30 writes each twice, and the reader spends a command on each).
 const MOST_ROWS: usize = 100_000;
 
+/// The multiplications the splines of an outline may spend for each row it may hold, and what is counted as a row of them.
+const CURVE_WORK_A_ROW: u64 = 64;
+
 const WORDS_TOO_MANY: &str = "an outline of more subpaths or rows than a file's reader reads in one shape";
+
+const WORDS_POLYLINE: &str = "a polyline row whose A cell holds no POLYLINE of two types and finite pairs, of at most 50000 points";
 
 /// What [`new_outline`] makes of the `Geometry` sections of a new custom shape.
 #[derive(Debug)]
@@ -272,6 +283,9 @@ pub(crate) struct NewOutline {
     pub reader_form: bool,
     /// The rows looked at, for the work count of the save.
     pub rows: usize,
+    /// Whether the sections a read makes of the path stand one for each of the model's, in order and by the model's numbers: a section a save does not carry is then read from the path as the
+    /// model has it. Not so for a section written as more subpaths than one, or none, or for sets that change the sections' order.
+    pub aligned: bool,
 }
 
 /// A point of the path in the view box, y down.
@@ -281,6 +295,17 @@ type Pt = (f64, f64);
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Piece {
     Line(Pt),
+    /// A cubic Bézier curve, by its two control points and its end (`C`).
+    Cubic {
+        c1: Pt,
+        c2: Pt,
+        to: Pt,
+    },
+    /// A quadratic Bézier curve, by its control point and its end (`Q`).
+    Quad {
+        c: Pt,
+        to: Pt,
+    },
     /// `A` (counterclockwise as seen) or `W` (clockwise): the ellipse in the box `bx` (left, top, right, bottom), from the ray through `from` to the ray through `to`.
     Arc {
         ccw: bool,
@@ -300,7 +325,7 @@ struct Run {
 impl Run {
     fn end(&self) -> Pt {
         match self.pieces.last() {
-            Some(Piece::Line(p)) | Some(Piece::Arc { to: p, .. }) => *p,
+            Some(Piece::Line(p) | Piece::Arc { to: p, .. } | Piece::Cubic { to: p, .. } | Piece::Quad { to: p, .. }) => *p,
             None => self.start,
         }
     }
@@ -377,12 +402,32 @@ impl Sec {
 struct Size {
     w: Option<f64>,
     h: Option<f64>,
+    /// **A coordinate that has no share of its own is the share its saved value is** (the figure a group draws itself, [`drawn_outline`]): a path that draws what the rows draw now, for
+    /// an element whose rows another carrier gives back. A coordinate has its share from its own formula first, whether or not a value is saved ([`coordinate`]): zero, the axis, or the axis times a
+    /// number (`Width*0.5`, `Width*(0.5)`). A saved value that disagrees with such a formula is not used: taking the value first would lose a cell that has no saved value (CodeRabbit s3-05 #5).
+    by_value: bool,
+    /// Where the shape stands, for a line that has no end (an `InfiniteLine` row): no such row is written without it.
+    page: Option<PageWindow>,
+}
+
+/// The page a shape stands on: the map of the shape's own frame to the page (inches, y up), and the page's size.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageWindow {
+    pub to_page: Affine,
+    pub size: (f64, f64),
+}
+
+impl PageWindow {
+    /// The window of the shape of the sheet `sheet` in a frame whose map to the page is `outer`, on a page of `size`; `None` for a sheet with no frame of numbers.
+    pub(crate) fn of(sheet: &Sheet, outer: &Affine, size: (f64, f64)) -> Option<PageWindow> {
+        Some(PageWindow { to_page: super::own::compose(outer, &super::own::local_to_parent(sheet)?), size })
+    }
 }
 
 impl Size {
     fn of(sheet: &Sheet) -> Size {
         let get = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).filter(|v| v.is_finite() && *v > 0.0);
-        Size { w: get("Width"), h: get("Height") }
+        Size { w: get("Width"), h: get("Height"), by_value: false, page: None }
     }
 
     fn along(&self, axis: &str) -> Option<f64> {
@@ -416,17 +461,27 @@ fn names_another(cell: &Cell, axis: &str) -> bool {
     false
 }
 
-/// A coordinate cell as a share of the frame along `axis`, and whether the reader gives back this very cell. A share in the forms DiaCraft's basic shapes use (the constant 0,
-/// `Width`, `Width*k`) is itself, and plain when its formula is the text the reader writes for it; a formula that names another cell or calls a function is the share its value
-/// is at the size written (any other formula is written as its current value, and its cell is tier 2); any other cell is refused (R33 writes a length beside the size as an
-/// equation, which a later version does).
+/// A coordinate as a share of the frame, and whether the reader reproduces its formula.
+/// Zero, the axis and the axis times a numeric factor give their shares directly. A reference to another cell
+/// or a function uses the cached value at the written size. A length offset needs an equation and is refused.
 fn coordinate(cell: Option<&Cell>, axis: &str, size: &Size) -> Result<(f64, bool), &'static str> {
     if let Some(k) = share_of(cell, axis) {
         let plain = cell.and_then(|c| c.formula.text()) == crate::read::cells::share_text(axis, k).as_deref();
         return Ok((k, plain));
     }
     let cell = cell.ok_or(WORDS_FORM)?;
-    if !names_another(cell, axis) {
+    // These spell the same shares, but the reader rebuilds different formula text.
+    // Keep the original rows beside the displayed path.
+    let formula = cell.formula.text().unwrap_or_default();
+    if formula == "0" {
+        return Ok((0.0, false));
+    }
+    if let Some(factor) = formula.strip_prefix(axis).and_then(|f| f.strip_prefix("*(")).and_then(|f| f.strip_suffix(')'))
+        && let Ok(k) = factor.parse::<f64>()
+    {
+        return k.is_finite().then_some((k, false)).ok_or(WORDS_RANGE);
+    }
+    if !size.by_value && !names_another(cell, axis) {
         return Err(WORDS_FORM);
     }
     let extent = size.along(axis).ok_or(WORDS_FORM)?;
@@ -438,6 +493,125 @@ fn coordinate(cell: Option<&Cell>, axis: &str, size: &Size) -> Result<(f64, bool
 fn view((x, y): (f64, f64)) -> Result<Pt, &'static str> {
     let p = (x * VIEW, (1.0 - y) * VIEW);
     if within(p.0) && within(p.1) { Ok(p) } else { Err(WORDS_RANGE) }
+}
+
+/// The first `draw:text-areas` rectangle (odg-shapes R32, reader-defaults R12) of a new shape with an explicitly sized,
+/// turned text block. Its coordinates describe the block *before* the text turn. Horizontal lines may therefore extend
+/// beyond the view box. The shape's mirrors also mirror its text area, so these coordinates stay in the shape's axes.
+/// The original cells and formulas travel beside this rectangle at the saved size.
+pub(crate) fn rotated_text_area(sheet: &Sheet) -> Option<String> {
+    let length = |name: &str| sheet.cell(name)?.value.as_ref()?.number().filter(|v| v.is_finite());
+    if length("TxtAngle")? == 0.0 {
+        return None;
+    }
+    text_area(sheet)
+}
+
+/// **The text block of a group's face as its `draw:text-areas`** (ORG.GROUPS.ODG): [`text_area`]'s rectangle, for a block of a size and a place of its own, and none for one
+/// that is the whole frame (the block of a sheet that holds none of the four cells, or whose cells give the frame), which a custom shape has with no attribute. A face holds no DiaCraft data of
+/// its block: the group's entry and its master carry the cells, and the attribute is how another program sets the words where DiaCraft does.
+pub(crate) fn face_text_area(sheet: &Sheet) -> Option<String> {
+    let length = |name: &str| sheet.cell(name)?.value.as_ref()?.number().filter(|v| v.is_finite());
+    let (w, h) = (length("Width")?, length("Height")?);
+    let whole = [("TxtWidth", w), ("TxtHeight", h), ("TxtPinX", w * 0.5), ("TxtPinY", h * 0.5)];
+    if whole.iter().all(|(name, at)| length(name).is_none_or(|v| (v - at).abs() <= 1e-9)) {
+        return None;
+    }
+    text_area(sheet)
+}
+
+/// **The path a save writes for a custom shape of the file whose outline changed, and whether the reader gives the model's sections back from it** (ORG.GROUPS.ODG): the plain path of DiaCraft's
+/// basic shapes ([`enhanced_path`]) while the rows are its forms; else the path with the sets of R30 and the arcs of R33 ([`new_outline`]: a section not filled, not stroked or not shown, as an org
+/// chart family hides a member's outline); else the path drawn by the rows' values ([`drawn_outline`]: a coordinate or a flag a formula gives). A path the reader does not give the rows back from
+/// leaves them to DiaCraft's data on the shape's style (`compare.rs`, the shape's tier 2). The words of the plain path's refusal when none can be made.
+pub(crate) fn file_outline(sheet: &Sheet) -> Result<(String, bool), &'static str> {
+    file_outline_on(sheet, None)
+}
+
+/// [`file_outline`] of a shape that stands as `window` says, so that a line with no end is written as what of it is on the page.
+pub(crate) fn file_outline_on(sheet: &Sheet, window: Option<PageWindow>) -> Result<(String, bool), &'static str> {
+    written_outline(sheet, window).map(|outline| (outline.path, outline.reader_form))
+}
+
+/// [`file_outline_on`] with what is known of the path: its subpaths and whether they stand for the model's sections. (The plain path's do, and are not counted.)
+pub(crate) fn written_outline(sheet: &Sheet, window: Option<PageWindow>) -> Result<NewOutline, &'static str> {
+    match enhanced_path(sheet) {
+        Ok(path) => Ok(NewOutline { path, subpaths: 0, reader_form: true, rows: 0, aligned: true }),
+        Err(plain) => outline_on(sheet, window).map_err(|_| plain),
+    }
+}
+
+/// **A path of the 21600 box as the same path in the view box `vb`** (an outline edited in a custom shape whose element keeps its own `svg:viewBox`; CodeRabbit s3-05 #11): each point of `M`, `L`, `C`,
+/// `Q`, `A` and `W` is mapped, and of `U` its centre (a point) and its radii (lengths); its two angles stay. `Z`, `N`, `F` and `S` hold no numbers. `None` for a path of any other command or of numbers
+/// that do not fit one, which the writer makes none of.
+pub(crate) fn in_view_box(path: &str, vb: &ViewBox) -> Option<String> {
+    let (kx, ky) = (vb.width / VIEW, vb.height / VIEW);
+    let mut out = String::with_capacity(path.len());
+    let mut command = "";
+    // The place of the number in the command's group: x and y alternate for points, and `U` has six numbers a group.
+    let mut at = 0usize;
+    for token in path.split_ascii_whitespace() {
+        let text = match token {
+            "M" | "L" | "C" | "Q" | "A" | "W" | "U" | "Z" | "N" | "F" | "S" => {
+                command = token;
+                at = 0;
+                token.to_owned()
+            }
+            _ => {
+                let v: f64 = token.parse().ok().filter(|v: &f64| v.is_finite())?;
+                let mapped = match command {
+                    "M" | "L" | "C" | "Q" | "A" | "W" => {
+                        if at.is_multiple_of(2) {
+                            vb.left + v * kx
+                        } else {
+                            vb.top + v * ky
+                        }
+                    }
+                    "U" => match at % 6 {
+                        0 => vb.left + v * kx,
+                        1 => vb.top + v * ky,
+                        2 => v * kx,
+                        3 => v * ky,
+                        _ => v,
+                    },
+                    _ => return None,
+                };
+                at = at.checked_add(1)?;
+                num(mapped)
+            }
+        };
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&text);
+    }
+    Some(out)
+}
+
+/// The rectangle of a sheet's text block in its view box (`0 0 21600 21600`), as `draw:text-areas` holds it: the block's size and pin, its local pin at its middle. `None` for a
+/// block whose cells are not numbers above 0, whose local pin is elsewhere, or that falls outside what view coordinates hold.
+fn text_area(sheet: &Sheet) -> Option<String> {
+    let length = |name: &str| sheet.cell(name)?.value.as_ref()?.number().filter(|v| v.is_finite());
+    let (w, h) = (length("Width")?, length("Height")?);
+    let (tw, th) = (length("TxtWidth")?, length("TxtHeight")?);
+    let (cx, cy) = (length("TxtPinX")?, length("TxtPinY")?);
+    if w <= 0.0 || h <= 0.0 || tw <= 0.0 || th <= 0.0 {
+        return None;
+    }
+    // ODF rotates the rectangle about its centre. Other local pins keep their existing extension representation.
+    // Defaults each missing local pin to half its extent. Cached lengths may be rounded to nine decimal places.
+    for (name, centre) in [("TxtLocPinX", tw * 0.5), ("TxtLocPinY", th * 0.5)] {
+        if sheet.cell(name).is_some() && (length(name)? - centre).abs() > 1e-9 {
+            return None;
+        }
+    }
+    // Leave a block outside the view-coordinate budget in its original cells, as for an unrepresentable glue point.
+    let (left, top) = view(((cx - tw * 0.5) / w, (cy + th * 0.5) / h)).ok()?;
+    let (right, bottom) = view(((cx + tw * 0.5) / w, (cy - th * 0.5) / h)).ok()?;
+    if right - left < 1e-6 || bottom - top < 1e-6 {
+        return None;
+    }
+    Some(format!("{} {} {} {}", num(left), num(top), num(right), num(bottom)))
 }
 
 /// `NoFill`, `NoLine` and `NoShow` of a section, and whether the reader gives the section's cells back as they are: no cell beside the flags and the two the reader never makes
@@ -528,19 +702,28 @@ fn arc_piece(row: &Row, by_bow: bool, pen: (f64, f64), size: &Size) -> Result<(P
     Ok((Piece::Arc { ccw, bx, from: from_v, to: to_v }, end))
 }
 
-/// An `Ellipse` row with its axes along the frame's as the whole ellipse in the view box; whether it is DiaCraft's own form, which the reader gives back as the same row. A row
-/// whose axes are turned (the point on one axis is off the other's line), or that has no size, is refused.
+/// An `Ellipse` row as the whole ellipse in the view box: `U` where its axes are along the frame's, whichever of its two points is on the level one, and else the cubic curves of the
+/// table ([`ellipse_run`]); a row of no size along an axis is written as the curves too (the formula of is followed). Whether it is DiaCraft's own form,
+/// which the reader gives back as the same row.
 fn ellipse_body(row: &Row, size: &Size) -> Result<(Body, bool), &'static str> {
     let forms = [("X", "Width*0.5"), ("Y", "Height*0.5"), ("A", "Width"), ("B", "Height*0.5"), ("C", "Width*0.5"), ("D", "Height")];
     let own = forms.iter().all(|(name, f)| row.cells.get(*name).and_then(|c| c.formula.text()) == Some(*f));
     let get = |name: &str, axis: &str| coordinate(row.cells.get(name), axis, size).map(|(k, _)| k);
     let (x, y) = (get("X", "Width")?, get("Y", "Height")?);
     let (a, b, c, d) = (get("A", "Width")?, get("B", "Height")?, get("C", "Width")?, get("D", "Height")?);
-    let (rx, ry) = ((a - x).abs(), (d - y).abs());
-    if (b - y).abs() > 1e-9 || (c - x).abs() > 1e-9 || rx <= 1e-9 || ry <= 1e-9 {
-        return Err(WORDS_FORM);
-    }
+    let same = |p: f64, q: f64| (p - q).abs() <= 1e-9;
+    // The first point on the level axis and the second on the upright one, or the other way round.
+    let along = if same(b, y) && same(c, x) {
+        Some(((a - x).abs(), (d - y).abs()))
+    } else if same(a, x) && same(d, y) {
+        Some(((c - x).abs(), (b - y).abs()))
+    } else {
+        None
+    };
     let centre = view((x, y))?;
+    let Some((rx, ry)) = along.filter(|(rx, ry)| *rx > 1e-9 && *ry > 1e-9) else {
+        return Ok((Body::Runs(vec![ellipse_run(centre, view((a, b))?, view((c, d))?)?]), false));
+    };
     let radii = (rx * VIEW, ry * VIEW);
     if !within(radii.0) || !within(radii.1) {
         return Err(WORDS_RANGE);
@@ -548,12 +731,370 @@ fn ellipse_body(row: &Row, size: &Size) -> Result<(Body, bool), &'static str> {
     Ok((Body::Ellipse([centre.0, centre.1, radii.0, radii.1]), own))
 }
 
-/// The runs of a section's rows (a move starts one, a line, an arc go on), and whether every row is in the plain form the reader gives back as it is.
-fn runs_of(section: &Section, size: &Size, rows_seen: &mut usize) -> Result<(Vec<Run>, bool), &'static str> {
+/// The pieces of an ellipse written as curves: four a quarter turn (the table).
+const ELLIPSE_PIECES: u32 = 16;
+
+/// The ellipse of centre `centre` through `first` and `second`, the ends of two conjugate half-diameters (a map of the frame keeps them so), all points of the view box:
+/// cubic curves from `first` towards `second` and back to it, with arms of 4/3 tan(step/4) of the ellipse's own derivative.
+fn ellipse_run(centre: Pt, first: Pt, second: Pt) -> Result<Run, &'static str> {
+    let (u, v) = ((first.0 - centre.0, first.1 - centre.1), (second.0 - centre.0, second.1 - centre.1));
+    let step = std::f64::consts::TAU / f64::from(ELLIPSE_PIECES);
+    let arm = 4.0 / 3.0 * (step / 4.0).tan();
+    let at = |t: f64| (centre.0 + u.0 * t.cos() + v.0 * t.sin(), centre.1 + u.1 * t.cos() + v.1 * t.sin());
+    let way = |t: f64| (v.0 * t.cos() - u.0 * t.sin(), v.1 * t.cos() - u.1 * t.sin());
+    let held = |p: Pt| if within(p.0) && within(p.1) { Ok(p) } else { Err(WORDS_RANGE) };
+    let mut pieces = Vec::new();
+    let mut from = first;
+    for k in 1..=ELLIPSE_PIECES {
+        let (t0, t1) = (step * (f64::from(k) - 1.0), step * f64::from(k));
+        let to = if k == ELLIPSE_PIECES { first } else { held(at(t1))? };
+        let (d0, d1) = (way(t0), way(t1));
+        pieces.push(Piece::Cubic { c1: held((from.0 + arm * d0.0, from.1 + arm * d0.1))?, c2: held((to.0 - arm * d1.0, to.1 - arm * d1.1))?, to });
+        from = to;
+    }
+    Ok(Run { start: first, pieces })
+}
+
+/// The share of the frame an end cell (`X`, `Y`) of a `PolylineTo` row is at: its formula as [`coordinate`] reads it, and a cell with no formula of its own as the length in the shape's frame it
+/// holds, over the shape's size (a vertex of a constructor that says lengths is written the same way, so that a row of lengths is written whole).
+fn polyline_end(cell: Option<&Cell>, axis: &str, size: &Size) -> Result<f64, &'static str> {
+    coordinate(cell, axis, size).map(|(share, _)| share).or_else(|words| {
+        let length = cell.filter(|c| !matches!(c.formula, FormulaSlot::Local(_))).and_then(|c| c.value.as_ref()?.number()).filter(|v| v.is_finite());
+        length.zip(size.along(axis)).map(|(v, extent)| v / extent).ok_or(words)
+    })
+}
+
+/// The lines of a `PolylineTo` row, added to `run`: one to each vertex of the `POLYLINE` of its `A` cell in turn, a share of the frame along an axis whose type is 0
+/// and else a length in the shape's frame, and one to the row's end (`X`, `Y`). Gives the shares the end is at. Each vertex counts as a row of the outline (`rows_seen`).
+fn polyline_to(row: &Row, size: &Size, rows_seen: &mut usize, run: &mut Run) -> Result<(f64, f64), &'static str> {
+    let text = row.cells.get("A").and_then(|c| c.value.as_ref()).map_or("", |v| v.text());
+    let polyline = Polyline::from_text(text).map_err(|_| WORDS_POLYLINE)?;
+    *rows_seen = rows_seen.saturating_add(polyline.points.len());
+    if *rows_seen > MOST_ROWS {
+        return Err(WORDS_TOO_MANY);
+    }
+    let share = |v: f64, is_share: bool, axis: &str| if is_share { Some(v) } else { size.along(axis).map(|extent| v / extent) };
+    run.pieces.reserve(polyline.points.len().saturating_add(1));
+    for &(x, y) in &polyline.points {
+        let (x, y) = (share(x, polyline.x_is_share, "Width"), share(y, polyline.y_is_share, "Height"));
+        let (Some(x), Some(y)) = (x, y) else { return Err(WORDS_FORM) };
+        run.pieces.push(Piece::Line(view((x, y))?));
+    }
+    let end = (polyline_end(row.cells.get("X"), "Width", size)?, polyline_end(row.cells.get("Y"), "Height", size)?);
+    let at = view(end)?;
+    // An end that goes back to where the run began closes it: the share of a length is a rounding away from the share the run starts at, which `Z` would not be written for.
+    let at = if (at.0 - run.start.0).abs() <= 1e-6 && (at.1 - run.start.1).abs() <= 1e-6 { run.start } else { at };
+    run.pieces.push(Piece::Line(at));
+    Ok(end)
+}
+
+/// A curve row in shares of the frame added to `run` from the pen at the shares `pen`, and the shares its end is at: `RelCubBezTo` (`X`, `Y` the end, `A`, `B` and `C`, `D` the control points) and
+/// `RelQuadBezTo` (`A`, `B` the control point) as they are, and `RelEllipticalArcTo` (`A`, `B` a point on the arc, `C` the turn of its axes, `D` their ratio) as an `A` or `W` arc where `C`
+/// is 0 and else as cubic curves, four for each quarter turn (the table).
+fn rel_curve(row: &Row, kind: &str, pen: (f64, f64), size: &Size, rows_seen: &mut usize, run: &mut Run) -> Result<(f64, f64), &'static str> {
+    let get = |name: &str| number(row, name).ok_or(WORDS_FORM);
+    let end = (get("X")?, get("Y")?);
+    let to = view(end)?;
+    match kind {
+        "RelCubBezTo" => {
+            run.pieces.push(Piece::Cubic { c1: view((get("A")?, get("B")?))?, c2: view((get("C")?, get("D")?))?, to });
+        }
+        "RelQuadBezTo" => run.pieces.push(Piece::Quad { c: view((get("A")?, get("B")?))?, to }),
+        _ => {
+            let (w, h) = (size.along("Width").ok_or(WORDS_FORM)?, size.along("Height").ok_or(WORDS_FORM)?);
+            let via = (get("A")?, get("B")?);
+            let (turn, ratio) = (get("C")?, get("D")?);
+            if ratio <= 0.0 {
+                return Err(WORDS_FORM);
+            }
+            let inches = |p: (f64, f64)| (p.0 * w, p.1 * h);
+            if turn.abs() <= 1e-9 {
+                let piece = ellipse_piece(inches(pen), inches(via), inches(end), ratio, (w, h), (view(pen)?, to))?;
+                run.pieces.push(piece);
+            } else {
+                let at = |p: (f64, f64)| Point::new(p.0, p.1);
+                match elliptical_arc(at(inches(pen)), at(inches(via)), at(inches(end)), turn, ratio) {
+                    Ok(arc) => {
+                        let pieces = turned_arc_pieces(&arc, (w, h), to)?;
+                        *rows_seen = rows_seen.saturating_add(pieces.len());
+                        if *rows_seen > MOST_ROWS {
+                            return Err(WORDS_TOO_MANY);
+                        }
+                        run.pieces.extend(pieces);
+                    }
+                    // The renderer draws such an arc as its chord.
+                    Err(_) => run.pieces.push(Piece::Line(to)),
+                }
+            }
+        }
+    }
+    Ok(end)
+}
+
+/// The cubic curves of an arc of a turned ellipse (frame inches, y up) in the view box, ending at `end`: pieces of at most an eighth of a turn, each with arms of 4/3 tan(step/4) of the
+/// ellipse's own derivative.
+fn turned_arc_pieces(arc: &diacraft_geom::EllipseArc, (w, h): (f64, f64), end: Pt) -> Result<Vec<Piece>, &'static str> {
+    use std::f64::consts::FRAC_PI_4;
+    let (sin, cos) = arc.rotation.sin_cos();
+    let (rx, ry) = (arc.radii.x, arc.radii.y);
+    let turned = |x: f64, y: f64| (cos * x - sin * y, sin * x + cos * y);
+    let point = |t: f64| {
+        let (dx, dy) = turned(rx * t.cos(), ry * t.sin());
+        (arc.center.x + dx, arc.center.y + dy)
+    };
+    let derivative = |t: f64| turned(-rx * t.sin(), ry * t.cos());
+    let count = (arc.sweep.abs() / (FRAC_PI_4 / 2.0) - 1e-9).ceil().clamp(1.0, 64.0) as usize;
+    let step = arc.sweep / count as f64;
+    let arm = 4.0 / 3.0 * (step / 4.0).tan();
+    let mut out = Vec::with_capacity(count);
+    for k in 0..count {
+        let (t0, t1) = (arc.start_angle + step * k as f64, arc.start_angle + step * (k + 1) as f64);
+        let (p0, p1, d0, d1) = (point(t0), point(t1), derivative(t0), derivative(t1));
+        let share = |p: (f64, f64)| view((p.0 / w, p.1 / h));
+        let c1 = share((p0.0 + arm * d0.0, p0.1 + arm * d0.1))?;
+        let c2 = share((p1.0 - arm * d1.0, p1.1 - arm * d1.1))?;
+        let to = if k + 1 == count { end } else { share(p1)? };
+        out.push(Piece::Cubic { c1, c2, to });
+    }
+    Ok(out)
+}
+
+/// The upright ellipse (its x axis `ratio` times its y axis) through three points of the frame in inches, as an `A` or `W` arc in the view box from `from` to `to`; the chord for points on a line.
+fn ellipse_piece(p0: Pt, p1: Pt, p2: Pt, ratio: f64, (w, h): (f64, f64), (from, to): (Pt, Pt)) -> Result<Piece, &'static str> {
+    let Some((centre, (rx, ry), ccw)) = ellipse_through(p0, p1, p2, ratio) else { return Ok(Piece::Line(to)) };
+    let bx = [(centre.0 - rx) / w * VIEW, (1.0 - (centre.1 + ry) / h) * VIEW, (centre.0 + rx) / w * VIEW, (1.0 - (centre.1 - ry) / h) * VIEW];
+    if !bx.iter().all(|v| within(*v)) {
+        return Err(WORDS_RANGE);
+    }
+    Ok(Piece::Arc { ccw, bx, from, to })
+}
+
+/// **A corner of straight lines rounded** (the bullet on flips, item 2): the quarter ellipse tangent to the two sides at `radius` (inches, held to half the shorter side) from the corner,
+/// as an `A` or `W` arc where the sides are the frame's own axes and else a cubic curve, with the point it starts at. `None` for a corner with no turn. The points are in the view box
+/// (y down), `(w, h)` the frame's size in inches.
+fn rounded_corner(before: Pt, corner: Pt, after: Pt, radius: f64, (w, h): (f64, f64)) -> Option<(Pt, Piece)> {
+    let inches = |p: Pt| (p.0 * w / VIEW, p.1 * h / VIEW);
+    let (a, b, c) = (inches(before), inches(corner), inches(after));
+    let (into, out) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+    let (l1, l2) = (into.0.hypot(into.1), out.0.hypot(out.1));
+    let (u1, u2) = ((into.0 / l1, into.1 / l1), (out.0 / l2, out.1 / l2));
+    let turn = u1.0 * u2.1 - u1.1 * u2.0;
+    let r = radius.min(l1 / 2.0).min(l2 / 2.0);
+    if r.is_nan() || r <= 0.0 || !turn.is_finite() || turn.abs() <= 1e-9 {
+        return None;
+    }
+    let to_view = |p: (f64, f64)| (p.0 / w * VIEW, p.1 / h * VIEW);
+    let from = to_view((b.0 - u1.0 * r, b.1 - u1.1 * r));
+    let to = to_view((b.0 + u2.0 * r, b.1 + u2.1 * r));
+    let axis = |u: (f64, f64)| u.0.abs() <= 1e-9 || u.1.abs() <= 1e-9;
+    let piece = if axis(u1) && axis(u2) {
+        let centre = (from.0 + to.0 - corner.0, from.1 + to.1 - corner.1);
+        let (rx, ry) = (r / w * VIEW, r / h * VIEW);
+        // With y down the page, a turn of positive cross product is clockwise as seen.
+        Piece::Arc { ccw: turn < 0.0, bx: [centre.0 - rx, centre.1 - ry, centre.0 + rx, centre.1 + ry], from, to }
+    } else {
+        // The quarter of a circle by its usual cubic, carried by the affine map of the two sides.
+        const ARM: f64 = 0.552_284_749_830_793_4;
+        let toward = |p: Pt| (p.0 + (corner.0 - p.0) * ARM, p.1 + (corner.1 - p.1) * ARM);
+        Piece::Cubic { c1: toward(from), c2: toward(to), to }
+    };
+    Some((from, piece))
+}
+
+/// The run of straight lines `run` with each corner rounded by `radius` (inches), or `None` for a run with no corner to round, or with a curve or an arc.
+fn rounded_run(run: &Run, radius: f64, size: (f64, f64)) -> Option<Run> {
+    let mut points = vec![run.start];
+    for piece in &run.pieces {
+        let Piece::Line(to) = piece else { return None };
+        // A side of no length is no side.
+        if points.last().is_none_or(|last| (last.0 - to.0).abs() > 1e-9 || (last.1 - to.1).abs() > 1e-9) {
+            points.push(*to);
+        }
+    }
+    let closed = run.closed() && points.len() > 3;
+    if closed {
+        points.pop();
+    }
+    let n = points.len();
+    let corner = |i: usize| -> Option<(Pt, Piece)> {
+        if !closed && (i == 0 || i + 1 >= n) {
+            return None;
+        }
+        rounded_corner(*points.get((i + n - 1) % n)?, *points.get(i)?, *points.get((i + 1) % n)?, radius, size)
+    };
+    let corners: Vec<Option<(Pt, Piece)>> = (0..n).map(corner).collect();
+    if corners.iter().all(Option::is_none) {
+        return None;
+    }
+    // The run starts where the first point's own corner ends (a closed run) or at the first point.
+    let after = |piece: &Piece| match piece {
+        Piece::Line(p) | Piece::Arc { to: p, .. } | Piece::Cubic { to: p, .. } | Piece::Quad { to: p, .. } => *p,
+    };
+    let first = corners.first().and_then(Option::as_ref);
+    let start = first.map_or(*points.first()?, |(_, piece)| after(piece));
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut pen = start;
+    let line_to = |pieces: &mut Vec<Piece>, pen: &mut Pt, to: Pt| {
+        if (pen.0 - to.0).abs() > 1e-9 || (pen.1 - to.1).abs() > 1e-9 {
+            pieces.push(Piece::Line(to));
+            *pen = to;
+        }
+    };
+    let round = |pieces: &mut Vec<Piece>, pen: &mut Pt, i: usize| match corners.get(i).and_then(Option::as_ref) {
+        Some((from, piece)) => {
+            line_to(pieces, pen, *from);
+            pieces.push(*piece);
+            *pen = after(piece);
+        }
+        None => {
+            if let Some(p) = points.get(i) {
+                line_to(pieces, pen, *p);
+            }
+        }
+    };
+    for i in 1..n {
+        round(&mut pieces, &mut pen, i);
+    }
+    if closed {
+        round(&mut pieces, &mut pen, 0);
+    }
+    Some(Run { start, pieces })
+}
+
+/// The runs of `sec` with the corners of its straight lines rounded by `radius` (inches), when it has only straight lines.
+fn round_section(sec: &mut Sec, radius: f64, size: (f64, f64)) {
+    let Body::Runs(runs) = &mut sec.body else { return };
+    if runs.iter().any(|r| r.pieces.iter().any(|p| !matches!(p, Piece::Line(_)))) {
+        return;
+    }
+    for run in runs {
+        if let Some(rounded) = rounded_run(run, radius, size) {
+            *run = rounded;
+            sec.reproduced = false;
+        }
+    }
+}
+
+/// **The curve of a `NURBSTo` row, or of a `SplineStart` row and its `SplineKnot` rows**, from the pen at the shares `pen`, as the renderer draws it (the table):
+/// a spline of degree 1 to 3 with equal weights cut into its Bézier pieces by knot insertion (a straight line, a quadratic or a cubic), any other as the
+/// cubics the renderer fits to it. A new run starts where the curve does not start on the pen. Gives the shares the pen is at after it.
+fn curve_rows(rows: &[Arc<Row>], pen: (f64, f64), size: &Size, rows_seen: &mut usize, runs: &mut Vec<Run>) -> Result<(f64, f64), &'static str> {
+    let (w, h) = (size.along("Width").ok_or(WORDS_FORM)?, size.along("Height").ok_or(WORDS_FORM)?);
+    let mut list = Vec::with_capacity(rows.len() + 1);
+    list.push(GeomRow::MoveTo { x: pen.0 * w, y: pen.1 * h });
+    // A quadratic spline, which the renderer gives as the cubics that draw it: written as the quadratics it is.
+    let mut quadratic = false;
+    for row in rows {
+        if row.del {
+            return Err(WORDS_FORM);
+        }
+        let get = |name: &str| number(row, name).unwrap_or(0.0);
+        let (x, y) = (number(row, "X").ok_or(WORDS_FORM)?, number(row, "Y").ok_or(WORDS_FORM)?);
+        list.push(match row.row_type.as_deref() {
+            Some("NURBSTo") => {
+                let text = row.cells.get("E").and_then(|c| c.value.as_ref()).map_or("", |v| v.text());
+                let nurbs = Nurbs::from_text(text).map_err(|_| WORDS_FORM)?;
+                let (last, first) = (get("B"), get("D"));
+                quadratic = nurbs.degree == 2.0 && nurbs.points.iter().all(|p| p.weight == first) && last == first;
+                GeomRow::NurbsTo {
+                    x,
+                    y,
+                    second_last_knot: get("A"),
+                    last_weight: last,
+                    first_knot: get("C"),
+                    first_weight: first,
+                    nurbs: Some(nurbs),
+                }
+            }
+            Some("SplineStart") => {
+                quadratic = get("D") == 2.0;
+                GeomRow::SplineStart { x, y, second_knot: get("A"), first_knot: get("B"), last_knot: get("C"), degree: get("D") }
+            }
+            _ => GeomRow::SplineKnot { x, y, knot: get("A") },
+        });
+    }
+    let bound = Bound { curve_work: CURVE_WORK_A_ROW * MOST_ROWS as u64, path_elements: MOST_ROWS };
+    let drawn = build_row_draws(&list, CurveSize::new(w, h), bound).map_err(|_| WORDS_TOO_MANY)?;
+    *rows_seen = rows_seen.saturating_add(usize::try_from(drawn.curve_work / CURVE_WORK_A_ROW).unwrap_or(usize::MAX));
+    let share = |p: Point| (p.x / w, p.y / h);
+    let mut at = Point::new(pen.0 * w, pen.1 * h);
+    for step in drawn.rows.iter().filter(|r| r.first > 0).flat_map(|r| r.steps.iter()) {
+        *rows_seen = rows_seen.saturating_add(1);
+        if *rows_seen > MOST_ROWS {
+            return Err(WORDS_TOO_MANY);
+        }
+        let piece = match *step {
+            DrawStep::Jump(to) => {
+                runs.push(Run { start: view(share(to))?, pieces: Vec::new() });
+                at = to;
+                continue;
+            }
+            DrawStep::Line(to) => (Piece::Line(view(share(to))?), to),
+            DrawStep::Quad(c, to) => (Piece::Quad { c: view(share(c))?, to: view(share(to))? }, to),
+            // The cubic that draws a quadratic has its first control two thirds of the way to the quadratic's own.
+            DrawStep::Cubic(c1, _, to) if quadratic => (Piece::Quad { c: view(share(at + (c1 - at) * 1.5))?, to: view(share(to))? }, to),
+            DrawStep::Cubic(c1, c2, to) => (Piece::Cubic { c1: view(share(c1))?, c2: view(share(c2))?, to: view(share(to))? }, to),
+        };
+        runs.last_mut().ok_or(WORDS_FORM)?.pieces.push(piece.0);
+        at = piece.1;
+    }
+    Ok(share(at))
+}
+
+/// An `EllipticalArcTo` row whose ellipse is turned (`C` is not 0), as cubic curves, or the straight line of one whose ratio `D` is no length above 0, added to `run`. Gives the shares its end is at.
+fn turned_arc_to(row: &Row, pen: (f64, f64), size: &Size, rows_seen: &mut usize, run: &mut Run) -> Result<(f64, f64), &'static str> {
+    let (w, h) = (size.along("Width").ok_or(WORDS_FORM)?, size.along("Height").ok_or(WORDS_FORM)?);
+    let end = (coordinate(row.cells.get("X"), "Width", size)?.0, coordinate(row.cells.get("Y"), "Height", size)?.0);
+    let via = (coordinate(row.cells.get("A"), "Width", size)?.0, coordinate(row.cells.get("B"), "Height", size)?.0);
+    let (turn, ratio) = (number(row, "C").ok_or(WORDS_FORM)?, number(row, "D").ok_or(WORDS_FORM)?);
+    let to = view(end)?;
+    let inches = |p: (f64, f64)| Point::new(p.0 * w, p.1 * h);
+    match elliptical_arc(inches(pen), inches(via), inches(end), turn, ratio) {
+        Ok(arc) if ratio > 0.0 => {
+            let pieces = turned_arc_pieces(&arc, (w, h), to)?;
+            *rows_seen = rows_seen.saturating_add(pieces.len());
+            if *rows_seen > MOST_ROWS {
+                return Err(WORDS_TOO_MANY);
+            }
+            run.pieces.extend(pieces);
+        }
+        // The renderer draws such an arc as its chord.
+        _ => run.pieces.push(Piece::Line(to)),
+    }
+    Ok(end)
+}
+
+/// The part of the line of an `InfiniteLine` row that is on the page, as a run: none when the line misses the page, and an error where the page is not known.
+fn infinite_run(row: &Row, size: &Size) -> Result<Option<Run>, &'static str> {
+    let window = size.page.ok_or(WORDS_FORM)?;
+    let (w, h) = (size.along("Width").ok_or(WORDS_FORM)?, size.along("Height").ok_or(WORDS_FORM)?);
+    let get = |name: &str| number(row, name).ok_or(WORDS_FORM);
+    let on_page = |(x, y): (f64, f64)| {
+        let (x, y) = window.to_page.apply(x, y);
+        Point::new(x, y)
+    };
+    let line = InfiniteLine { p0: on_page((get("X")?, get("Y")?)), p1: on_page((get("A")?, get("B")?)) };
+    let Some(part) = line.clip(Rect::new(0.0, 0.0, window.size.0, window.size.1)) else { return Ok(None) };
+    let m = window.to_page;
+    let det = m.a * m.d - m.b * m.c;
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return Err(WORDS_FORM);
+    }
+    let in_view = |p: Point| {
+        let (x, y) = (p.x - m.e, p.y - m.f);
+        view(((m.d * x - m.c * y) / det / w, (m.a * y - m.b * x) / det / h))
+    };
+    Ok(Some(Run { start: in_view(part.p0)?, pieces: vec![Piece::Line(in_view(part.p1)?)] }))
+}
+
+/// The runs of the rows `rows` (a move starts one, a line, an arc go on), and whether every row is in the plain form the reader gives back as it is.
+fn runs_of(rows: &[Arc<Row>], size: &Size, rows_seen: &mut usize) -> Result<(Vec<Run>, bool), &'static str> {
     let mut runs: Vec<Run> = Vec::new();
     let mut plain = true;
     let mut pen: Option<(f64, f64)> = None;
-    for (i, row) in section.rows.iter().enumerate() {
+    // The `SplineKnot` rows a `SplineStart` before them took.
+    let mut taken = 0usize;
+    for (i, row) in rows.iter().enumerate() {
         *rows_seen = rows_seen.saturating_add(1);
         if *rows_seen > MOST_ROWS {
             return Err(WORDS_TOO_MANY);
@@ -562,7 +1103,28 @@ fn runs_of(section: &Section, size: &Size, rows_seen: &mut usize) -> Result<(Vec
         if row.del || (i == 0 && !matches!(kind, "MoveTo" | "RelMoveTo")) {
             return Err(WORDS_FORM);
         }
+        if taken > 0 {
+            taken -= 1;
+            continue;
+        }
         match kind {
+            "NURBSTo" => {
+                plain = false;
+                pen = Some(curve_rows(std::slice::from_ref(row), pen.ok_or(WORDS_FORM)?, size, rows_seen, &mut runs)?);
+            }
+            "SplineStart" => {
+                plain = false;
+                let rest = rows.get(i..).unwrap_or_default();
+                let knots = rest.iter().skip(1).take_while(|r| r.row_type.as_deref() == Some("SplineKnot")).count();
+                let run = rest.get(..=knots).ok_or(WORDS_FORM)?;
+                pen = Some(curve_rows(run, pen.ok_or(WORDS_FORM)?, size, rows_seen, &mut runs)?);
+                taken = knots;
+            }
+            "EllipticalArcTo" if number(row, "C").is_some_and(|c| c.abs() > 1e-9) || number(row, "D").is_some_and(|d| d <= 0.0) => {
+                plain = false;
+                let run = runs.last_mut().ok_or(WORDS_FORM)?;
+                pen = Some(turned_arc_to(row, pen.ok_or(WORDS_FORM)?, size, rows_seen, run)?);
+            }
             "MoveTo" | "LineTo" | "RelMoveTo" | "RelLineTo" => {
                 // A row of shares (what the reader makes of a polygon's or a rectangle's outline) is its values. The path is read back as `MoveTo` and `LineTo`, so it is not the reader's form.
                 let (x, y) = if kind.starts_with("Rel") {
@@ -581,11 +1143,23 @@ fn runs_of(section: &Section, size: &Size, rows_seen: &mut usize) -> Result<(Vec
                 }
                 pen = Some((x, y));
             }
+            "PolylineTo" => {
+                // The reader gives the row back as `LineTo` rows, so it is not the reader's form.
+                plain = false;
+                let run = runs.last_mut().ok_or(WORDS_FORM)?;
+                pen = Some(polyline_to(row, size, rows_seen, run)?);
+            }
             "ArcTo" | "EllipticalArcTo" => {
                 plain = false;
                 let (piece, end) = arc_piece(row, kind == "ArcTo", pen.ok_or(WORDS_FORM)?, size)?;
                 runs.last_mut().ok_or(WORDS_FORM)?.pieces.push(piece);
                 pen = Some(end);
+            }
+            // Curves in shares (what the reader makes of a path's, an arc's and a section's outline): drawn as they are, and carried beside the path.
+            "RelCubBezTo" | "RelQuadBezTo" | "RelEllipticalArcTo" => {
+                plain = false;
+                let run = runs.last_mut().ok_or(WORDS_FORM)?;
+                pen = Some(rel_curve(row, kind, pen.ok_or(WORDS_FORM)?, size, rows_seen, run)?);
             }
             _ => return Err(WORDS_FORM),
         }
@@ -593,12 +1167,15 @@ fn runs_of(section: &Section, size: &Size, rows_seen: &mut usize) -> Result<(Vec
     Ok((runs, plain))
 }
 
-/// One `Geometry` section, the `at`th by `IX`.
-fn parse_section(section: &Section, at: usize, size: &Size, rows_seen: &mut usize) -> Result<Sec, &'static str> {
+/// One `Geometry` section, the `at`th by `IX`, added to `secs` as what it draws: one part, but for a section that holds a line with no end ([`lined_section`]).
+fn parse_section(section: &Section, at: usize, size: &Size, rows_seen: &mut usize, secs: &mut Vec<Sec>) -> Result<(), &'static str> {
     if section.del || section.rows.is_empty() {
         return Err(if section.del { WORDS_FORM } else { "a section with no row" });
     }
     let (flags, flags_exact) = flags_of(section);
+    if section.rows.iter().any(is_endless) {
+        return lined_section(section, flags, size, rows_seen, secs);
+    }
     let numbered = section.ix.is_some_and(|ix| usize::try_from(ix).ok() == Some(at));
     let ellipse = match section.rows.as_slice() {
         [row] if row.row_type.as_deref() == Some("Ellipse") => Some(row),
@@ -606,17 +1183,78 @@ fn parse_section(section: &Section, at: usize, size: &Size, rows_seen: &mut usiz
     };
     let (body, plain, single) = match ellipse {
         Some(row) => {
-            *rows_seen = rows_seen.saturating_add(1);
             let (body, own) = ellipse_body(row, size)?;
+            let written = match &body {
+                Body::Runs(runs) => runs.iter().map(|r| r.pieces.len()).sum(),
+                Body::Ellipse(_) => 1,
+            };
+            *rows_seen = rows_seen.saturating_add(written);
+            if *rows_seen > MOST_ROWS {
+                return Err(WORDS_TOO_MANY);
+            }
             (body, own, true)
         }
         None => {
-            let (runs, plain) = runs_of(section, size, rows_seen)?;
+            let (runs, plain) = runs_of(&section.rows, size, rows_seen)?;
             let single = runs.len() == 1;
             (Body::Runs(runs), plain, single)
         }
     };
-    Ok(Sec { body, no_fill: flags[0], no_line: flags[1], no_show: flags[2], reproduced: numbered && flags_exact && plain && single })
+    secs.push(Sec { body, no_fill: flags[0], no_line: flags[1], no_show: flags[2], reproduced: numbered && flags_exact && plain && single });
+    Ok(())
+}
+
+fn is_endless(row: &Arc<Row>) -> bool {
+    row.row_type.as_deref() == Some("InfiniteLine")
+}
+
+/// Whether the canvas draws nothing for the row where there is no pen: it draws from the pen.
+fn draws_from_pen(row: &Arc<Row>) -> bool {
+    matches!(
+        row.row_type.as_deref().unwrap_or_default(),
+        "LineTo"
+            | "RelLineTo"
+            | "PolylineTo"
+            | "ArcTo"
+            | "EllipticalArcTo"
+            | "RelEllipticalArcTo"
+            | "RelCubBezTo"
+            | "RelQuadBezTo"
+            | "NURBSTo"
+            | "SplineStart"
+            | "SplineKnot"
+    )
+}
+
+/// **A section that holds a line with no end**, alone or beside other rows: each such line is what of it is on the page, stroked and not filled (the table), and the rows between two of
+/// them are a part of their own with the section's flags. Such a line leaves no pen, so the rows after it that draw from the pen, up to the next move, draw nothing, as on the canvas.
+fn lined_section(section: &Section, flags: [bool; 3], size: &Size, rows_seen: &mut usize, secs: &mut Vec<Sec>) -> Result<(), &'static str> {
+    let mut rest: &[Arc<Row>] = &section.rows;
+    let mut after_line = false;
+    loop {
+        let (between, tail) = rest.split_at(rest.iter().position(is_endless).unwrap_or(rest.len()));
+        let lost = if after_line { between.iter().position(|row| !draws_from_pen(row)).unwrap_or(between.len()) } else { 0 };
+        let (lost, drawn) = between.split_at(lost);
+        if lost.iter().any(|row| row.del) {
+            return Err(WORDS_FORM);
+        }
+        *rows_seen = rows_seen.saturating_add(lost.len());
+        if !drawn.is_empty() {
+            let (runs, _) = runs_of(drawn, size, rows_seen)?;
+            secs.push(Sec { body: Body::Runs(runs), no_fill: flags[0], no_line: flags[1], no_show: flags[2], reproduced: false });
+        }
+        let Some((line, tail)) = tail.split_first() else { return Ok(()) };
+        *rows_seen = rows_seen.saturating_add(1);
+        if *rows_seen > MOST_ROWS {
+            return Err(WORDS_TOO_MANY);
+        }
+        if line.del {
+            return Err(WORDS_FORM);
+        }
+        let runs = infinite_run(line, size)?.into_iter().collect();
+        secs.push(Sec { body: Body::Runs(runs), no_fill: true, no_line: flags[1], no_show: flags[2], reproduced: false });
+        (rest, after_line) = (tail, true);
+    }
 }
 
 /// A run as the text of a subpath: its move, its lines and arcs, and `Z` when it ends where it began and `close` says so.
@@ -640,6 +1278,14 @@ fn put_pieces(text: &mut String, pieces: &[Piece]) {
                     lines = true;
                 }
                 text.push_str(&format!(" {} {}", num(*x), num(*y)));
+            }
+            Piece::Cubic { c1, c2, to } => {
+                lines = false;
+                text.push_str(&format!(" C {} {} {} {} {} {}", num(c1.0), num(c1.1), num(c2.0), num(c2.1), num(to.0), num(to.1)));
+            }
+            Piece::Quad { c, to } => {
+                lines = false;
+                text.push_str(&format!(" Q {} {} {} {}", num(c.0), num(c.1), num(to.0), num(to.1)));
             }
             Piece::Arc { ccw, bx, from, to } => {
                 lines = false;
@@ -738,26 +1384,62 @@ fn in_set_order(secs: &[Sec]) -> bool {
 ///   (with `S` when none of them strokes), the ones that only stroke in a set with `F`, and the ones not shown in a set with `F` and `S`; a section of runs is a subpath for each run.
 ///   Where a fill-only and a fill-and-stroke section are both there, or a section that fills is several runs not all closed, the fill would no longer match with separate sets: one
 ///   set holds every section that fills as one ring (`S`) and the next the runs of every section that strokes (`F`).
-/// * **Rows.** `MoveTo` and `LineTo`, as `Geometry` rows have been written, and `RelMoveTo` and `RelLineTo`, whose values are shares of the frame; `ArcTo` and
-///   `EllipticalArcTo` with `C` 0 as `A` or `W` on the ellipse's box, drawn exactly at the size written; a section of one `Ellipse` row with its axes along the frame's as `U`. Any
-///   other row is refused, curves in shares (`RelCubBezTo`, `RelQuadBezTo`, `RelEllipticalArcTo`) among them.
+/// * **Rows.** `MoveTo` and `LineTo`, as `Geometry` rows have been written, and `RelMoveTo` and `RelLineTo`, whose values are shares of the frame; `PolylineTo` as an `L` for each vertex of
+///   its `A` cell's `POLYLINE` and one for its end, drawn exactly at the size written (a vertex is a share of the frame or a length by the constructor's two types, and each counts as a row;
+///   a row whose `A` cell holds no such constructor is refused); `ArcTo` and `EllipticalArcTo` with `C` 0 as `A` or `W` on the ellipse's box, drawn exactly at the size written; a section of one
+///   `Ellipse` row as `U` where its axes are along the frame's and else as curves; curves in shares, turned arcs and splines as curves; an `InfiniteLine`, alone or beside other rows, as what of
+///   its line is on the page, where the page is known. Any other row is refused.
 /// * **Coordinates.** A share of the frame (`Width*k`) as that share, and the value of a row of shares; a formula that names another cell or calls a function as its value at the
-///   size written; any other cell is refused, as the equation is not written yet.
+///   size written; any other cell is refused, as the equation is not written yet. The end (`X`, `Y`) of a `PolylineTo` row that holds a length with no formula of its own is that length at the
+///   size written, as its vertices that are lengths are.
 ///
 /// The reader makes a section of each subpath; whether it gives back the model's own sections is [`NewOutline::reader_form`].
 pub(crate) fn new_outline(sheet: &Sheet) -> Result<NewOutline, &'static str> {
+    outline_at(sheet, Size::of(sheet))
+}
+
+/// [`new_outline`] of a shape that stands as `window` says: an `InfiniteLine` row is written as what of its line is on the page (the table).
+pub(crate) fn new_outline_on(sheet: &Sheet, window: Option<PageWindow>) -> Result<NewOutline, &'static str> {
+    outline_at(sheet, Size { page: window, ..Size::of(sheet) })
+}
+
+/// **The path that draws what a sheet's `Geometry` rows draw now** (the figure a group draws itself, `groups::Face`): [`new_outline`]'s, but each coordinate the share of the frame
+/// its value is, whatever its formula (a constant, or a formula of the size that is no share, as `Height-(Height)`): the element is drawn by other programs, and the rows themselves ride in the
+/// group's entry of DiaCraft's document file, so nothing reads them back from this path. Its `reader_form` is false.
+pub(crate) fn drawn_outline(sheet: &Sheet) -> Result<NewOutline, &'static str> {
+    let mut outline = outline_at(sheet, Size { by_value: true, ..Size::of(sheet) })?;
+    outline.reader_form = false;
+    Ok(outline)
+}
+
+/// **The outline a plain element written anew as a custom shape takes** (the bullet on flips, item 2): [`new_outline`]'s, or [`drawn_outline`]'s where it has none, of a shape that stands as
+/// `window` says, so that a line with no end is written as what of it is on the page (`None`: no such line is written).
+pub(crate) fn outline_on(sheet: &Sheet, window: Option<PageWindow>) -> Result<NewOutline, &'static str> {
+    let size = Size { page: window, ..Size::of(sheet) };
+    outline_at(sheet, size)
+        .or_else(|_| outline_at(sheet, Size { by_value: true, ..size }).map(|outline| NewOutline { reader_form: false, ..outline }))
+}
+
+/// [`new_outline`] at `size`.
+fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
     let sections = geometry_sections(sheet);
     if sections.is_empty() {
         return Err("a custom shape with no geometry");
     }
-    let size = Size::of(sheet);
     let mut rows = 0usize;
     let mut secs: Vec<Sec> = Vec::new();
     for (at, section) in sections.iter().enumerate() {
         if at >= MOST_SUBPATHS {
             return Err(WORDS_TOO_MANY);
         }
-        secs.push(parse_section(section, at, &size, &mut rows)?);
+        parse_section(section, at, &size, &mut rows, &mut secs)?;
+    }
+    // A rounded shape's corners are drawn in the path (the bullet on flips, item 2), by the radius its `Rounding` cell holds.
+    let rounding = sheet.cell("Rounding").and_then(|c| c.value.as_ref()?.number()).filter(|r| r.is_finite() && *r > 0.0);
+    if let (Some(radius), Some(w), Some(h)) = (rounding, size.w, size.h) {
+        for sec in &mut secs {
+            round_section(sec, radius, (w, h));
+        }
     }
     let (sets, plain) = sets_of(&secs);
     let subpaths: usize = sets.iter().map(|(s, _)| s.len()).sum();
@@ -779,8 +1461,21 @@ pub(crate) fn new_outline(sheet: &Sheet) -> Result<NewOutline, &'static str> {
     if path.is_empty() {
         return Err("an outline with no row");
     }
+    // A reader takes an attribute of at most this many bytes. A longer path of polylines is not written, and its shape keeps the rectangle; an outline of other rows is written as before.
+    let polylines = || sections.iter().any(|s| s.rows.iter().any(|r| r.row_type.as_deref() == Some("PolylineTo")));
+    if path.len() > diacraft_container::limits::MAX_XML_ATTR_BYTES && polylines() {
+        return Err(WORDS_TOO_MANY);
+    }
     let reader_form = plain && in_set_order(&secs) && secs.iter().all(|s| s.reproduced);
-    Ok(NewOutline { path, subpaths, reader_form, rows })
+    let numbered = sections.iter().enumerate().all(|(at, s)| s.ix.is_some_and(|ix| usize::try_from(ix).ok() == Some(at)));
+    // (As many subpaths as sections, none of a section more than one: each is one.)
+    let aligned = plain
+        && numbered
+        && in_set_order(&secs)
+        && secs.len() == sections.len()
+        && subpaths == secs.len()
+        && secs.iter().all(|s| s.runs().len() <= 1);
+    Ok(NewOutline { path, subpaths, reader_form, rows, aligned })
 }
 
 /// A glue point's coordinate as a share of the frame: the share its formula says (`0`, `Width`, `Width*k`), or, for any other cell, **its value** over the shape's size along the axis (CPDOUBLE.ODG:
@@ -857,7 +1552,9 @@ pub(crate) fn glue_points_of(sheet: &Sheet) -> Option<Vec<GluePoint>> {
             return None;
         }
         let x = glue_share(row.cells.get("X"), "Width", size.w)?;
-        let y = glue_share(row.cells.get("Y"), "Height", size.h)?;
+        // A line has a length and no height: a place on it is at the middle of its height, which has no length to say it in.
+        let on_the_line = size.w.is_some() && size.h.is_none() && number(row, "Y") == Some(0.0);
+        let y = if on_the_line { 0.5 } else { glue_share(row.cells.get("Y"), "Height", size.h)? };
         let (dx, dy) = (number(row, "DirX").unwrap_or(0.0), number(row, "DirY").unwrap_or(0.0));
         out.push(GluePoint { x, y, way: (dx != 0.0 || dy != 0.0).then_some((dx, dy)) });
     }
@@ -892,6 +1589,26 @@ impl GlueFrame {
         let place =
             crate::read::Place { angle: number("Angle").unwrap_or(0.0), flip: (number("FlipX") == Some(1.0), number("FlipY") == Some(1.0)), boxed };
         Some(GlueFrame { place, size: (size.w?, size.h?) })
+    }
+
+    /// The frame of a line (`draw:line`), whose points LibreOffice measures in its own frame: the length of the line and a height that may be 0. `None` for a line of no length.
+    pub(crate) fn of_line(sheet: &Sheet) -> Option<GlueFrame> {
+        let number = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).filter(|v| v.is_finite());
+        let place = crate::read::Place {
+            angle: number("Angle").unwrap_or(0.0),
+            flip: (number("FlipX") == Some(1.0), number("FlipY") == Some(1.0)),
+            boxed: crate::read::Boxed::Own,
+        };
+        Some(GlueFrame { place, size: (Size::of(sheet).w?, number("Height").filter(|h| *h > 0.0).unwrap_or(0.0)) })
+    }
+
+    /// [`GlueFrame::of`] for a shape whose page pose is `turn` (the elements are in the page's axes, so a member of a turned or flipped group is placed by its turn and
+    /// flips on the page and not by its own cells).
+    pub(crate) fn on_page(sheet: &Sheet, turn: super::own::PageTurn, boxed: crate::read::Boxed) -> Option<GlueFrame> {
+        let mut frame = GlueFrame::of(sheet, boxed)?;
+        frame.place.angle = turn.angle;
+        frame.place.flip = turn.mirrors();
+        Some(frame)
     }
 
     /// Whether the shape is turned or mirrored in the model, or its box is not its frame's: the points are then written in the page's axes.
@@ -980,6 +1697,30 @@ mod tests {
     }
 
     const VB: ViewBox = ViewBox { left: 0.0, top: 0.0, width: 1000.0, height: 1000.0 };
+
+    #[test]
+    fn text_area_maps_the_pin_and_both_extents_and_leaves_unsupported_blocks_in_their_cells() {
+        let mut sheet = Sheet::default();
+        let put = |s: &mut Sheet, name: &str, value: &str| {
+            s.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)));
+        };
+        for (name, value) in
+            [("TxtAngle", "0.5"), ("Width", "1"), ("Height", "4"), ("TxtPinX", "0.25"), ("TxtPinY", "2"), ("TxtWidth", "3"), ("TxtHeight", "1")]
+        {
+            put(&mut sheet, name, value);
+        }
+        assert_eq!(rotated_text_area(&sheet).as_deref(), Some("-27000 8100 37800 13500"));
+        put(&mut sheet, "Width", "0");
+        assert_eq!(rotated_text_area(&sheet), None);
+        put(&mut sheet, "Width", "1e-30");
+        assert_eq!(rotated_text_area(&sheet), None);
+        put(&mut sheet, "Width", "1");
+        put(&mut sheet, "TxtLocPinX", "1");
+        assert_eq!(rotated_text_area(&sheet), None);
+        put(&mut sheet, "TxtLocPinX", "1.5");
+        put(&mut sheet, "TxtHeight", "-1");
+        assert_eq!(rotated_text_area(&sheet), None);
+    }
 
     #[test]
     fn a_polygon_gives_integer_points_in_its_view_box_and_leaves_its_closing_row_out() {
@@ -1365,6 +2106,25 @@ mod tests {
     }
 
     #[test]
+    fn new_outlines_keep_literal_zero_and_parenthesized_shares_as_formulas_beside_the_path() {
+        let at = |f: &str| {
+            let mut s = eighths(0, &[], &[("MoveTo", 0, 0), ("LineTo", 8, 0)]);
+            let row = Arc::make_mut(s.rows.get_mut(1).unwrap());
+            row.cells.insert(CellName::new("X"), Cell::read(Some(f), Some("1"), Some("IN"), None, &mut 1_000));
+            new_outline(&framed(vec![s]))
+        };
+        for (f, x) in [("0", 0), ("Width*(0)", 0), ("Width*(0.25)", 5400), ("Width*(-0.5)", -10800)] {
+            let outline = at(f).unwrap();
+            assert!(outline.path.contains(&format!(" L {x} 21600")), "{}", outline.path);
+            assert!(!outline.reader_form, "{f} must travel alongside the path");
+        }
+        assert_eq!(at("Width*(1e300)").unwrap_err(), WORDS_RANGE);
+        for f in ["Width*(1e999)", "Width*(NaN)", "Width*(inf)", "Width*(0.25 in)", "Width*(0.25)+0.5", "Width*(0.25"] {
+            assert!(at(f).is_err(), "{f}");
+        }
+    }
+
+    #[test]
     fn a_coordinate_that_is_a_value_is_written_at_the_size_and_a_length_beside_the_size_is_refused() {
         let at = |x: &str, f: Option<&str>| {
             let mut s = eighths(0, &[], &[("MoveTo", 0, 0), ("LineTo", 8, 0)]);
@@ -1402,7 +2162,7 @@ mod tests {
         let mut gone = eighths(0, &[], &SQUARE);
         gone.del = true;
         assert_eq!(new_outline(&framed(vec![gone])).unwrap_err(), WORDS_FORM);
-        // An arc row whose axis is turned, whose ratio is not above 0 or that has no pen.
+        // An arc row whose axis is turned or whose ratio is not above 0.
         let arc = |c: &str, d: &str| {
             let mut s = eighths(0, &[], &[("MoveTo", 0, 0)]);
             let mut r = Row { row_type: Some(Arc::from("EllipticalArcTo")), ix: Some(2), ..Row::default() };
@@ -1415,9 +2175,12 @@ mod tests {
             new_outline(&framed(vec![s]))
         };
         assert!(arc("0", "1").is_ok());
-        assert_eq!(arc("0.5", "1").unwrap_err(), WORDS_FORM);
-        assert_eq!(arc("0", "0").unwrap_err(), WORDS_FORM);
-        assert_eq!(arc("0", "-2").unwrap_err(), WORDS_FORM);
+        // A turned ellipse is cubic curves the reader does not give the row back from, and an arc of no ratio above 0 the straight line the renderer draws (the table).
+        let turned = arc("0.5", "1").unwrap();
+        assert!(turned.path.contains(" C ") && !turned.reader_form, "{}", turned.path);
+        for ratio in ["0", "-2"] {
+            assert_eq!(arc("0", ratio).unwrap().path, "M 0 21600 L 21600 21600 N");
+        }
         // Past what the reader reads in one shape: more sections than subpaths it makes, and more rows than a path is written from.
         let many: Vec<Section> = (0..MOST_SUBPATHS + 1).map(|i| eighths(u32::try_from(i).unwrap(), &[], &[("MoveTo", 0, 0)])).collect();
         assert_eq!(new_outline(&framed(many)).unwrap_err(), WORDS_TOO_MANY);
@@ -1434,7 +2197,7 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_ellipse_is_u_from_0_to_360_whatever_its_size_and_a_turned_one_is_refused() {
+    fn a_whole_ellipse_is_u_from_0_to_360_whatever_its_size_and_a_turned_one_is_curves() {
         // The cells of an `Ellipse` row: (name, value, formula).
         let ellipse = |cells: [(&str, &str, &str); 6]| {
             let mut s = Section::new("Geometry", Some(0));
@@ -1452,11 +2215,13 @@ mod tests {
         let small = ellipse([x, y, ("A", "1.5", "Width*0.75"), b, ("C", "1", "Width*0.5"), ("D", "0.75", "Height*0.75")]).unwrap();
         assert_eq!(small.path, "U 10800 10800 5400 5400 0 360 N");
         assert!(!small.reader_form);
-        // The point on the other axis is off its line, and there is no half-axis.
-        let turned = ellipse([x, y, ("A", "2", "Width"), b, ("C", "1.5", "Width*0.75"), ("D", "1", "Height")]);
-        assert_eq!(turned.unwrap_err(), WORDS_FORM);
-        let flat = ellipse([x, y, ("A", "1", "Width*0.5"), b, ("C", "1", "Width*0.5"), ("D", "1", "Height")]);
-        assert_eq!(flat.unwrap_err(), WORDS_FORM);
+        // The point on the other axis is off its line: cubic curves from the first point, four a quarter turn. So for an axis of no length, from the centre.
+        let turned = ellipse([x, y, ("A", "2", "Width"), b, ("C", "1.5", "Width*0.75"), ("D", "1", "Height")]).unwrap();
+        assert!(turned.path.starts_with("M 21600 10800 C ") && !turned.reader_form, "{}", turned.path);
+        assert_eq!(turned.path.matches(" C ").count(), 16, "{}", turned.path);
+        let flat = ellipse([x, y, ("A", "1", "Width*0.5"), b, ("C", "1", "Width*0.5"), ("D", "1", "Height")]).unwrap();
+        assert!(flat.path.starts_with("M 10800 10800 C "), "{}", flat.path);
+        assert_eq!(flat.path.matches(" C ").count(), 16, "{}", flat.path);
     }
 
     /// A coordinate of a connection row in a test: its value and its formula.
@@ -1611,5 +2376,171 @@ mod tests {
         assert!(!GlueFrame::of(&plain, crate::read::Boxed::Frame).unwrap().turned());
         sheet.cells.insert(CellName::new("Width"), Cell::constant(Value::from_text("0")));
         assert!(GlueFrame::of(&sheet, crate::read::Boxed::Frame).is_none(), "no width, no box");
+    }
+
+    // ---- PolylineTo (odg-shapes R33, sections-geometry) -------------------------------------------------------------------------------
+
+    /// A `Geometry` section `ix` of a `RelMoveTo` to the share `start` and one `PolylineTo` to the end cells `end` (value, formula) through the constructor `a`.
+    fn polyline_section(ix: u32, start: (&str, &str), end: [(&str, Option<&str>); 2], a: Option<&str>) -> Section {
+        let mut section = Section::new("Geometry", Some(ix));
+        section.rows.push(rel("RelMoveTo", start.0, start.1));
+        let mut r = Row { row_type: Some(Arc::from("PolylineTo")), ix: Some(2), ..Row::default() };
+        for (name, (value, formula)) in ["X", "Y"].into_iter().zip(end) {
+            r.cells.insert(CellName::new(name), Cell::read(formula, Some(value), Some("IN"), None, &mut 1_000));
+        }
+        if let Some(a) = a {
+            r.cells.insert(CellName::new("A"), Cell::constant(Value::from_text(a)).with_unit("POLYLINE"));
+        }
+        section.rows.push(Arc::new(r));
+        section
+    }
+
+    /// The end cells at the right end of the bottom edge of a frame of 2 by 1, as formulas of the size.
+    const BOTTOM_RIGHT: [(&str, Option<&str>); 2] = [("2", Some("Width")), ("0", None)];
+
+    /// One path for a `PolylineTo` row of the points (0.25, 0.5) and (0.5, 0.25) of the frame to its bottom right corner, however its constructor says them: shares, lengths of the frame
+    /// of 2 by 1 and one of each, with the end as a formula of the size, a formula of another cell, and a length.
+    #[test]
+    fn a_polyline_row_is_written_as_the_lines_it_draws() {
+        let path = "M 0 21600 L 5400 10800 10800 16200 21600 21600 N";
+        let ends: [[(&str, Option<&str>); 2]; 4] = [
+            BOTTOM_RIGHT,
+            [("2", None), ("0", None)],
+            [("2", Some("Width*1")), ("0", Some("Height*0"))],
+            [("2", Some("MIN(Width,Height)*2")), ("0", None)],
+        ];
+        for a in [
+            "POLYLINE(0,0,0.25,0.5,0.5,0.25)",
+            "POLYLINE(1,1,0.5,0.5,1,0.25)",
+            "POLYLINE(0,1,0.25,0.5,0.5,0.25)",
+            "POLYLINE(1,0,0.5,0.5,1,0.25)",
+            "POLYLINE(7,-1,0.5,0.5,1,0.25)",
+            "polyline ( 0 , 0 , 0.25 , 0.5 , 0.5 , 0.25 )",
+        ] {
+            for end in ends {
+                let o = new_outline(&framed(vec![polyline_section(0, ("0", "0"), end, Some(a))])).unwrap();
+                assert_eq!(o.path, path, "{a} to {end:?}");
+                assert!(!o.reader_form, "the reader gives the row back as `LineTo` rows: {a}");
+                assert_eq!((o.subpaths, o.rows), (1, 4), "{a}: the move, the polyline and its two points");
+            }
+        }
+        // No point before the end: one line.
+        let o = new_outline(&framed(vec![polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some("POLYLINE(0,0)"))])).unwrap();
+        assert_eq!(o.path, "M 0 21600 L 21600 21600 N");
+        // An end that is a length beside the size is no end the writer writes, as it is none of a `LineTo` (an equation, which is not written yet).
+        let beside = [("2", Some("Width*0.5+1 in")), ("0", None)];
+        assert_eq!(new_outline(&framed(vec![polyline_section(0, ("0", "0"), beside, Some("POLYLINE(0,0,1,1)"))])).unwrap_err(), WORDS_FORM);
+        // A polyline that begins a section has no pen.
+        let mut first = Section::new("Geometry", Some(0));
+        first.rows.push(Arc::clone(polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some("POLYLINE(0,0,1,1)")).rows.get(1).unwrap()));
+        assert_eq!(new_outline(&framed(vec![first])).unwrap_err(), WORDS_FORM);
+    }
+
+    /// A polyline that goes back to where its section began closes with `Z`, whether its end says so as a share of the size or as a length whose share differs from the start's by a rounding.
+    #[test]
+    fn a_polyline_that_comes_back_to_its_start_closes() {
+        let square = polyline_section(0, ("0", "0"), [("0", None), ("0", None)], Some("POLYLINE(0,0,1,0,1,1,0,1)"));
+        let o = new_outline(&framed(vec![square])).unwrap();
+        assert_eq!(o.path, "M 0 21600 L 21600 21600 21600 0 0 0 0 21600 Z N");
+        // 0.3 in of a frame 3 in wide is 0.09999999999999999 of it, a rounding away from the share 0.1 the section starts at.
+        let mut sheet = framed(vec![polyline_section(0, ("0.1", "0.1"), [("0.3", None), ("0.1", None)], Some("POLYLINE(0,0,0.9,0.1)"))]);
+        sheet.cells.insert(CellName::new("Width"), Cell::read(None, Some("3"), Some("IN"), None, &mut 1_000));
+        let o = new_outline(&sheet).unwrap();
+        assert_eq!(o.path, "M 2160 19440 L 19440 19440 2160 19440 Z N");
+    }
+
+    /// Three sections of closed polygons with `NoLine` 1, one inside another: one set of three closed subpaths that is not stroked, which fills by even-odd.
+    #[test]
+    fn a_filled_area_of_several_sections_of_polylines_is_one_set() {
+        let square = |ix: u32, a: f64, b: f64| {
+            let mut s = polyline_section(
+                ix,
+                (&a.to_string(), &a.to_string()),
+                [(&format!("{}", a * 2.0), None), (&a.to_string(), None)],
+                Some(&format!("POLYLINE(0,0,{b},{a},{b},{b},{a},{b})")),
+            );
+            s.cells.insert(CellName::new("NoLine"), Cell::constant(Value::from_text("1")));
+            s
+        };
+        let o = new_outline(&framed(vec![square(0, 0.0, 1.0), square(1, 0.25, 0.75), square(2, 0.375, 0.625)])).unwrap();
+        assert_eq!(
+            o.path,
+            "M 0 21600 L 21600 21600 21600 0 0 0 0 21600 Z M 5400 16200 L 16200 16200 16200 5400 5400 5400 5400 16200 Z M 8100 13500 L 13500 13500 13500 8100 8100 8100 8100 13500 Z S N"
+        );
+        assert_eq!(o.subpaths, 3);
+    }
+
+    /// The text of `n` points, alternately the left bottom and the right top, as shares.
+    fn corners(n: usize) -> String {
+        let mut a = String::from("POLYLINE(0,0");
+        for i in 0..n {
+            a.push_str(if i % 2 == 0 { ",0,0" } else { ",1,1" });
+        }
+        a.push(')');
+        a
+    }
+
+    /// The constructor's own cap of points and the writer's cap of rows, which counts each point as a row: past either, the outline is refused as any outline too long is today.
+    #[test]
+    fn the_point_caps_hold() {
+        let one = |points: usize| new_outline(&framed(vec![polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some(&corners(points)))]));
+        assert!(one(diacraft_geom::MAX_CONSTRUCTOR_POINTS).is_ok(), "as many points as a constructor holds");
+        assert_eq!(one(diacraft_geom::MAX_CONSTRUCTOR_POINTS + 1).unwrap_err(), WORDS_POLYLINE);
+        // Two sections: the move, the polyline and its points of each come to the writer's most rows exactly, and one point more.
+        let two = |second: usize| {
+            new_outline(&framed(vec![
+                polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some(&corners(diacraft_geom::MAX_CONSTRUCTOR_POINTS))),
+                polyline_section(1, ("0", "0"), BOTTOM_RIGHT, Some(&corners(second))),
+            ]))
+        };
+        let room = MOST_ROWS - (2 + diacraft_geom::MAX_CONSTRUCTOR_POINTS) - 2;
+        assert_eq!(two(room).map(|o| o.rows).unwrap(), MOST_ROWS);
+        assert_eq!(two(room + 1).unwrap_err(), WORDS_TOO_MANY);
+        // Many rows of many points are refused at the row that passes the cap, however many follow.
+        let many: Vec<Section> = (0..50).map(|i| polyline_section(i, ("0", "0"), BOTTOM_RIGHT, Some(&corners(10_000)))).collect();
+        assert_eq!(new_outline(&framed(many)).unwrap_err(), WORDS_TOO_MANY);
+    }
+
+    /// A path longer than one attribute of a file may be is not written: a file with it could not be read back. Only an outline of polylines is held to it (an outline of `LineTo` rows is as
+    /// it was).
+    #[test]
+    fn a_polyline_path_longer_than_one_attribute_is_refused() {
+        // 45,000 points of six decimals each: over a mebibyte of path.
+        let mut a = String::from("POLYLINE(0,0");
+        for i in 0..45_000u32 {
+            let v = f64::from(i % 997) / 1013.0 + 1.0e-4;
+            a.push_str(&format!(",{v},{v}"));
+        }
+        a.push(')');
+        let long = new_outline(&framed(vec![polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some(&a))]));
+        assert_eq!(long.unwrap_err(), WORDS_TOO_MANY);
+    }
+
+    /// A constructor that cannot be read is refused in words: an odd number of values, a number that is not finite or is out of range, an empty cell, a cell that is not there, a call of
+    /// another name, and lengths on a shape with no size.
+    #[test]
+    fn an_unreadable_polyline_is_refused_in_words() {
+        let at = |a: Option<&str>| new_outline(&framed(vec![polyline_section(0, ("0", "0"), BOTTOM_RIGHT, a)]));
+        for a in [
+            "POLYLINE(0,0,0.25)",
+            "POLYLINE(0)",
+            "POLYLINE(0,0,1e999,0)",
+            "POLYLINE(0,0,NaN,0)",
+            "POLYLINE(0,0,0,inf)",
+            "POLYLINE(0,0,0,x)",
+            "POLYLINE",
+            "POLYLINE(0,0,1,1",
+            "LINE(0,0,1,1)",
+            "",
+            "   ",
+        ] {
+            assert_eq!(at(Some(a)).unwrap_err(), WORDS_POLYLINE, "{a:?}");
+        }
+        assert_eq!(at(None).unwrap_err(), WORDS_POLYLINE, "no `A` cell");
+        assert_eq!(at(Some("POLYLINE(0,0,1e300,0)")).unwrap_err(), WORDS_RANGE);
+        assert_eq!(at(Some("POLYLINE(1,1,1e300,0)")).unwrap_err(), WORDS_RANGE);
+        // Lengths on a shape with no size: nothing to work a share out in.
+        let sheet = sheet(polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some("POLYLINE(1,1,1,1)")).rows.to_vec());
+        assert_eq!(new_outline(&sheet).unwrap_err(), WORDS_FORM);
     }
 }

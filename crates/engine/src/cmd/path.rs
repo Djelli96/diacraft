@@ -14,6 +14,7 @@ use crate::Session;
 use crate::draw::{self, JumpChange, PathStyle, Reroute, RouteStyle, StyleChoice};
 use crate::error::{Result, bad, failed, shown};
 use crate::snap::{Subject, Use};
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -79,7 +80,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Line Jumps",
             ["Design", "Layout", "Connectors"],
             None,
-            "show: true or false, optional, the Show Line Jumps toggle (page only, on makes the page's code 1 when it is 0 and off makes it 0); \
+            "show: true or false, optional, the Show Line Jumps toggle (page only, on gives a page whose code is 0 the drawing's own code, the one its root style holds \
+             when that is 1 to 5 and else 1, and off makes it 0); \
              code: whole number 0 to 5, optional, which of two crossing connectors jumps (0 none, 1 horizontal lines, 2 vertical lines, 3 last routed, \
              4 top of the drawing order, 5 bottom); \
              style: whole number 0 to 9, optional, 0 and 1 arc, 2 gap, 3 square, 4 to 9 two to seven sides; \
@@ -230,7 +232,7 @@ fn edit_path(s: &mut Session, p: &Value) -> Result<Value> {
     // to is the one the leg goes to. A leg the path does not have, or a connector that has no legs to move, is left to the edit to refuse in words.
     let snapped = ask.and_then(|ask| snapped_leg(s, page, id, leg, (asked, k), ask));
     let to = snapped.as_ref().map_or(asked, |(to, _)| *to);
-    let mut out = s.edit_if("Edit connector path", |doc| {
+    let mut out = s.edit_if(undo_label::MANUAL_EDIT, |doc| {
         let changed = draw::edit_leg(doc, page, id, leg, to * k).map_err(|e| e.into_engine(ID))?;
         Ok((json!({ "page": page, "id": id, "changed": changed }), changed))
     })?;
@@ -274,7 +276,7 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "connector.reset";
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
-    s.edit_if("Reset connector", |doc| {
+    s.edit_if(undo_label::RESET_CONNECTOR, |doc| {
         let reset = draw::reset_connectors(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
         Ok((json!({ "page": page, "reset": reset }), reset > 0))
     })

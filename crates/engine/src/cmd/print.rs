@@ -3,6 +3,10 @@
 //! The engine has no printer to send a job to: a window does that, with the PDF that `file.print` writes (`crate::print::pdf`). A program that
 //! runs `file.print` gets the file the printer would be given, a page for each sheet of paper at the paper's size, with the page's part for that
 //! sheet drawn on it. Nothing in the drawing changes.
+//!
+//! Both take **what to print** as `scope`: `all`, `current` (with `page`), `view` (with
+//! `page` and `view`), `selection` (with `page` and `shapes`) or `custom` (with `from` and `to`), read by `print::Pages::from_params`. Neither
+//! opens the Print view.
 
 use std::path::Path;
 
@@ -11,7 +15,6 @@ use diacraft_render::Renderer;
 use serde_json::{Value, json};
 
 use super::file::is_the_open_drawing;
-use super::params::optional_whole;
 use super::{CommandSpec, has_document, optional_text, required_text};
 use crate::error::{bad, failed, shown};
 use crate::file::{save_target, write_target};
@@ -25,7 +28,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Print Preview",
             ["File"],
             None,
-            "page: the ID of one page to look at (every page that prints, when left out)",
+            "page: the ID of one page to look at (every page that prints, when left out, or the page of a scope that names one); \
+             scope: what to print, `all` (every page that prints, in file order), `current` (the page `page` names), `view` (the part `view` of the page `page`), `selection` (the shapes `shapes` of the page `page` and nothing else) or `custom` (the pages `from` to `to`), and when it is left out `page` prints that page and no `page` every page; \
+             view: the part of the page in view, {left, bottom, right, top}, in inches from the page's lower left corner, cut to the page; \
+             shapes: the IDs of the shapes to print, a member of a group printing with its group; \
+             from: the first page to print, counted from 1 among the pages that print; \
+             to: the last, at most their count",
             has_document,
             preview
         ),
@@ -35,22 +43,24 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["File"],
             Some("Cmd+P"),
             "path: where to write what would be printed, a PDF with a page for each sheet of paper (.pdf, in any case); \
-             page: the ID of one page to print (every page that prints, when left out); \
+             page: the ID of one page to print (every page that prints, when left out, or the page of a scope that names one); \
              text: `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths); \
              color: `color` (the default: the drawing's colours) or `grayscale` (black and white: every colour as its grey, \
-             0.299 red + 0.587 green + 0.114 blue)",
+             0.299 red + 0.587 green + 0.114 blue); \
+             scope: what to print, `all` (every page that prints, in file order), `current` (the page `page` names), `view` (the part `view` of the page `page`), `selection` (the shapes `shapes` of the page `page` and nothing else) or `custom` (the pages `from` to `to`), and when it is left out `page` prints that page and no `page` every page; \
+             view: the part of the page in view, {left, bottom, right, top}, in inches from the page's lower left corner, cut to the page; \
+             shapes: the IDs of the shapes to print, a member of a group printing with its group; \
+             from: the first page to print, counted from 1 among the pages that print; \
+             to: the last, at most their count",
             has_document,
             print
         ),
     ]
 }
 
-/// The pages the params choose.
+/// The pages the params choose: `scope` and its own params.
 fn pages_of(p: &Value, cmd: &str) -> Result<Pages> {
-    Ok(match optional_whole(p, "page", cmd)? {
-        Some(id) => Pages::One(id),
-        None => Pages::All,
-    })
+    Pages::from_params(p, cmd)
 }
 
 /// What a print of the drawing would put on paper → `{sheet_count, pages: [{page: {id, name}, paper: {kind, name, known, width, height},

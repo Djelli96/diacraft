@@ -117,7 +117,7 @@ fn the_connectors_menu_sets_the_pages_default_style_and_marks_it() {
     for row in STYLE_ROWS.into_iter().chain(["ConnectorShowLineJumps"]) {
         assert!(is_enabled(&w, &format!("menu.{row}")), "{row} works on a page with nothing selected");
     }
-    assert_eq!(toggled(&w, "Right-Angle"), Some(Toggled::True), "the style the page has is marked");
+    assert_eq!(toggled(&w, "Right Angle"), Some(Toggled::True), "the style the page has is marked");
     assert_ne!(toggled(&w, "Curved Lines"), Some(Toggled::True));
     let before = revision(&w);
     click_on(&mut w, "menu.ConnectorCurvedLines");
@@ -125,7 +125,7 @@ fn the_connectors_menu_sets_the_pages_default_style_and_marks_it() {
     assert_eq!(revision(&w), before + 1, "one command, one step");
     press(&mut w, "ribbon.Design.ConnectorsGallery");
     assert_eq!(toggled(&w, "Curved Lines"), Some(Toggled::True), "and the mark follows");
-    assert_ne!(toggled(&w, "Right-Angle"), Some(Toggled::True));
+    assert_ne!(toggled(&w, "Right Angle"), Some(Toggled::True));
     click_on(&mut w, "menu.ConnectorStraightLines");
     assert_eq!(default_style(&w), StyleChoice::Straight);
     undo(&mut w);
@@ -142,7 +142,7 @@ fn the_connectors_menu_styles_the_selected_connectors() {
     w.state_mut().select(&[first]);
     w.rest();
     press(&mut w, "ribbon.Design.ConnectorsGallery");
-    assert_ne!(toggled(&w, "Right-Angle"), Some(Toggled::True), "the marks are the page's default, which a connector selected is not about");
+    assert_ne!(toggled(&w, "Right Angle"), Some(Toggled::True), "the marks are the page's default, which a connector selected is not about");
     let before = revision(&w);
     click_on(&mut w, "menu.ConnectorStraightLines");
     assert_eq!(drawn_style(&w, first), Some(PathStyle::Straight), "the selected connector is straight");
@@ -173,7 +173,7 @@ fn shapes_selected_and_no_connector_leave_the_menu_on_the_page() {
     w.state_mut().select(&[a]);
     w.rest();
     press(&mut w, "ribbon.Design.ConnectorsGallery");
-    assert_eq!(toggled(&w, "Right-Angle"), Some(Toggled::True), "no connector is selected: the page's default is shown");
+    assert_eq!(toggled(&w, "Right Angle"), Some(Toggled::True), "no connector is selected: the page's default is shown");
     click_on(&mut w, "menu.ConnectorStraightLines");
     assert_eq!(default_style(&w), StyleChoice::Straight);
 }
@@ -210,6 +210,79 @@ fn show_line_jumps_with_a_connector_selected_is_the_pages() {
     click_on(&mut w, "menu.ConnectorShowLineJumps");
     let doc = w.state().session().document().unwrap();
     assert_eq!(line_jump_settings(doc, page_id(&w)).code, 0, "the page's code is off");
+}
+
+/// What Page Setup's Add line jumps to shows: the dialog is opened on its Layout and Routing tab, read, and closed.
+fn add_line_jumps_to(w: &mut Window) -> Value {
+    run_command(w, "window.pageSetup", json!({"tab": "Layout and Routing"}));
+    let to = w.state().window_state()["pageSetupRouting"]["jumps"]["to"].clone();
+    run_command(w, "window.pageSetup", json!({"close": true}));
+    to
+}
+
+/// Show Line Jumps and Page Setup's Add line jumps to read and write one cell, the page's `LineJumpCode`:
+/// a new drawing shows the box ticked and Horizontal Lines; clearing the box is one undo step and shows None in the dialog;
+/// ticking it shows jumps again; and a code the dialog's command writes ticks or clears the box.
+#[test]
+fn show_line_jumps_and_page_setups_add_line_jumps_to_agree() {
+    let mut w = design_window();
+    let jumps = |w: &Window| line_jump_settings(w.state().session().document().unwrap(), page_id(w)).code;
+    assert_eq!(add_line_jumps_to(&mut w), json!(1), "a new drawing: Horizontal Lines");
+    press(&mut w, "ribbon.Design.ConnectorsGallery");
+    assert_eq!(toggled(&w, "Show Line Jumps"), Some(Toggled::True), "and the box ticked");
+    let before = revision(&w);
+    click_on(&mut w, "menu.ConnectorShowLineJumps");
+    assert_eq!(revision(&w), before + 1, "one undo step");
+    assert_eq!(jumps(&w), 0, "the page's no-jumps code");
+    assert_eq!(add_line_jumps_to(&mut w), json!(0), "the dialog shows None");
+    press(&mut w, "ribbon.Design.ConnectorsGallery");
+    click_on(&mut w, "menu.ConnectorShowLineJumps");
+    assert_ne!(jumps(&w), 0, "jumps again");
+    assert_eq!(add_line_jumps_to(&mut w), json!(jumps(&w)), "the dialog shows the page's code");
+    // What the dialog's OK sends for Add line jumps to: Last Routed Line ticks the box, None clears it.
+    let page = page_id(&w);
+    for (code, ticked) in [(3, Toggled::True), (0, Toggled::False), (5, Toggled::True)] {
+        run_command(&mut w, "connector.line_jumps", json!({"code": code, "page": page}));
+        assert_eq!(add_line_jumps_to(&mut w), json!(code));
+        press(&mut w, "ribbon.Design.ConnectorsGallery");
+        assert_eq!(toggled(&w, "Show Line Jumps"), Some(ticked), "code {code}");
+        crate::editing::key(&mut w, egui::Key::Escape, Modifiers::NONE);
+    }
+}
+
+/// Ticking Show Line Jumps gives back the drawing's own code: with the root style holding Vertical Lines, clearing the box and ticking it
+/// again shows Vertical Lines in Page Setup, and not Horizontal Lines.
+#[test]
+fn ticking_show_line_jumps_gives_back_the_drawings_own_code() {
+    // A drawing whose root style holds Vertical Lines, as a file's root may (DiaCraft's ShapeSheet window cannot write a page cell on a style).
+    let mut session = diacraft_testkit::fixtures::landscape_session();
+    session
+        .edit("test: the root's line jump code", |d| {
+            d.write_cell(
+                &diacraft_doc::SheetRef::Style(0),
+                &diacraft_doc::CellAddr::direct("LineJumpCode"),
+                diacraft_doc::CellEdit::Value(diacraft_doc::Value::from_text("2")),
+                diacraft_doc::WriteOrigin::Automation,
+            )
+            .map(|_| ())
+            .map_err(|e| diacraft_engine::EngineError::Failed { cmd: "test".into(), msg: e.to_string() })
+        })
+        .unwrap();
+    let app = diacraft_ui_egui::DiacraftApp::new(session, None).with_inline_pictures(diacraft_ui_egui::render_worker::bundled_drawer());
+    let mut w = crate::support::fast_window(app, [1600.0, 900.0]);
+    w.rest();
+    run_command(&mut w, "view.zoom", json!({"percent": 100}));
+    run_command(&mut w, "window.tab", json!({"tab": "Design"}));
+    assert_eq!(add_line_jumps_to(&mut w), json!(2), "the page inherits the root's Vertical Lines");
+    press(&mut w, "ribbon.Design.ConnectorsGallery");
+    click_on(&mut w, "menu.ConnectorShowLineJumps");
+    assert_eq!(add_line_jumps_to(&mut w), json!(0), "cleared: None");
+    press(&mut w, "ribbon.Design.ConnectorsGallery");
+    assert_eq!(toggled(&w, "Show Line Jumps"), Some(Toggled::False));
+    click_on(&mut w, "menu.ConnectorShowLineJumps");
+    assert_eq!(add_line_jumps_to(&mut w), json!(2), "ticked: the drawing's own Vertical Lines");
+    press(&mut w, "ribbon.Design.ConnectorsGallery");
+    assert_eq!(toggled(&w, "Show Line Jumps"), Some(Toggled::True));
 }
 
 // ---- Themes ----------------------------------------------------------------------------------------------------------------------------------
@@ -323,12 +396,16 @@ fn a_right_click_in_the_themes_menu_offers_the_current_page_and_all_pages() {
 #[test]
 fn the_variants_strip_needs_a_theme_and_picks_a_variant() {
     let mut w = design_window();
+    // The Variants gallery waits with its variants: a variant is a variant of a theme.
+    assert!(!is_enabled(&w, "ribbon.Design.ThemeVariantsGallery"), "the Variants gallery needs a theme");
+    assert!(!is_enabled(&w, "ribbon.Design.ThemeVariantsGallery.more"), "the Variants menu needs a theme too");
     for n in 0..4 {
         assert!(!is_enabled(&w, &format!("ribbon.Design.variant.{n}")), "variant {n} needs a theme");
     }
     let ids = theme_ids(&mut w);
     press(&mut w, &format!("ribbon.Design.theme.{}", ids[0]));
     w.rest();
+    assert!(is_enabled(&w, "ribbon.Design.ThemeVariantsGallery"), "the gallery works once the page has a theme");
     for n in 0..4 {
         assert!(is_enabled(&w, &format!("ribbon.Design.variant.{n}")), "variant {n}");
     }
@@ -349,10 +426,15 @@ fn the_variants_strip_needs_a_theme_and_picks_a_variant() {
 #[test]
 fn the_colors_menu_sets_the_colours_variant_alone() {
     let mut w = design_window();
-    assert!(!is_enabled(&w, "ribbon.Design.ThemeVariantsGallery"), "Variants needs a theme");
+    // The gallery waits for a theme, as its variants do; with one, the Colors menu opens.
+    assert!(!is_enabled(&w, "ribbon.Design.ThemeVariantsGallery"));
+    for n in 0..4 {
+        assert!(!is_enabled(&w, &format!("ribbon.Design.variant.{n}")), "variant {n} needs a theme");
+    }
     let ids = theme_ids(&mut w);
     press(&mut w, &format!("ribbon.Design.theme.{}", ids[0]));
     w.rest();
+    assert!(is_enabled(&w, "ribbon.Design.ThemeVariantsGallery"), "the gallery works once the page has a theme");
     press(&mut w, "ribbon.Design.variant.3");
     w.rest();
     open_gallery(&mut w, "ThemeVariantsGallery");

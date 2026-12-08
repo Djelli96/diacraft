@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use diacraft_engine::stencil::synthetic::{self, NEEDLE_ID, NEEDLE_NAME};
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape, shape_with};
 use diacraft_ui_egui::theme::Tokens;
 use diacraft_ui_egui::tile_ends::UNIT;
@@ -14,7 +15,7 @@ use egui::epaint::{ClippedPrimitive, Primitive};
 use egui::{Pos2, Rect, pos2, vec2};
 use serde_json::{Value, json};
 
-use crate::editing::edit_window_with;
+use crate::editing::{edit_window, edit_window_with};
 use crate::stencil_files::{open_from_the_flyout, window as stencil_window};
 use crate::support::{Rest, TempDir, Window, elements_named, run_command};
 
@@ -37,7 +38,7 @@ const PPP: f32 = 2.0;
 
 /// What the window's last frame drew inside a rectangle of points. The card the figure is on is `fill`, and the pen is `ink`: a pixel's
 /// *coverage* is how far its colour has gone from the first to the second.
-struct Pixels {
+pub(crate) struct Pixels {
     origin: Pos2,
     width: usize,
     height: usize,
@@ -53,7 +54,7 @@ fn rgb(c: egui::Color32) -> [f32; 3] {
 }
 
 /// The frame inside `region`, in software.
-fn pixels(w: &Window, region: Rect) -> Pixels {
+pub(crate) fn pixels(w: &Window, region: Rect) -> Pixels {
     let output = w.output();
     let ppp = output.pixels_per_point;
     let tokens = Tokens::get(&w.ctx);
@@ -217,7 +218,7 @@ impl Pixels {
     }
 
     /// The pixels as a PNG, for a person: the card's colours as drawn.
-    fn write_png(&self, path: &std::path::Path) {
+    pub(crate) fn write_png(&self, path: &std::path::Path) {
         let mut data = Vec::with_capacity(self.px.len() * 3);
         for px in &self.px {
             data.extend(px[..3].iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8));
@@ -290,7 +291,7 @@ fn at_two_pixels(w: Window) -> Window {
 /// A window whose Shapes window lists one stencil with one connector master, **the engine's Data Flow line** with the ends and the pattern the list gives it.
 fn flow_window(ends: Value) -> Window {
     let list = json!({"stencils": [{"id": "flows", "name": "Flows", "masters": [
-        {"id": "gane-sarson.data-flow", "name": "Flow", "width": 1.5, "height": 0.0, "one_d": true, "ends": ends}
+        {"id": "legacy.gane-sarson.data-flow", "name": "Flow", "width": 1.5, "height": 0.0, "one_d": true, "ends": ends}
     ]}]});
     at_two_pixels(edit_window_with([1280.0, 900.0], |app| app.with_stencil_list(&list)))
 }
@@ -309,6 +310,53 @@ fn card(w: &Window, name: &str) -> (Pixels, Rect) {
 }
 
 // ---- sharp masters ------------------------------------------------------------------------------------------------------------------------
+
+/// A master whose outline turns very sharply (the synthetic catalogue's late match, made by code as a 192-row zigzag) is drawn inside its card, in a
+/// search result and in a listing, and no stroke reaches the gallery's padding, its gutter or the card beside it. The card's own artwork still draws.
+#[test]
+fn a_sharp_synthetic_master_tile_keeps_its_artwork_inside_its_card() {
+    let _installed = synthetic::install();
+    let mut w = at_two_pixels(edit_window([1280.0, 900.0]));
+    if let Some(dir) = std::env::var_os("STENCIL_TILES_DUMP") {
+        std::fs::create_dir_all(PathBuf::from(dir)).expect("the dump folder");
+    }
+
+    // The search's late match is the sharp master, and nothing of it leaves its card.
+    run_command(&mut w, "shapes.search", json!({"text": "zephyr"}));
+    assert_eq!(w.state().tile_art(None, NEEDLE_ID), Some("outline"));
+    let gallery = w.state().element("shapes.gallery").expect("the gallery").rect;
+    let (inside, tile) = card(&w, NEEDLE_NAME);
+    assert!(inside.inked_pixels() > 50, "the artwork inside the card is drawn: {}", inside.inked_pixels());
+    let below = Rect::from_min_max(pos2(tile.left(), tile.bottom() + 1.0), pos2(tile.right(), gallery.bottom().max(tile.bottom() + 1.0)));
+    assert_eq!(pixels(&w, below).touched_pixels(), 0, "no stroke of the sharp master reaches below its card");
+    if let Some(dir) = std::env::var_os("STENCIL_TILES_DUMP") {
+        let dir = PathBuf::from(dir);
+        pixels(&w, Rect::from_min_max(pos2(gallery.left(), tile.top() - 30.0), pos2(gallery.right(), gallery.bottom())))
+            .write_png(&dir.join("tile-art-clip-search.png"));
+    }
+
+    // A listing's first row holds it too, beside a trapezoid master whose tile is as before.
+    run_command(&mut w, "shapes.search", json!({"text": ""}));
+    run_command(&mut w, "window.stencil", json!({"stencil": "syn-00"}));
+    assert_eq!(w.state().tile_art(None, "syn-00.m0000"), Some("outline"));
+    let gallery = w.state().element("shapes.gallery").expect("the gallery").rect;
+    let (sharp_inside, sharp) = card(&w, "Synthetic F00 Master 0000");
+    assert!(sharp_inside.inked_pixels() > 50, "the sharp master's artwork is drawn inside its card");
+    let above = Rect::from_min_max(pos2(sharp.left(), gallery.top() + 0.5), pos2(sharp.right(), sharp.top() - 0.5));
+    assert_eq!(pixels(&w, above).touched_pixels(), 0, "no stroke of the sharp master reaches above its card");
+    let gutter = Rect::from_min_max(pos2(sharp.left(), sharp.bottom() + 1.0), pos2(sharp.right(), sharp.bottom() + 5.0));
+    assert_eq!(pixels(&w, gutter).touched_pixels(), 0, "no stroke of the sharp master reaches the row below it");
+    let (neighbour_inside, neighbour) = card(&w, "Synthetic F00 Master 0001");
+    assert!(neighbour_inside.inked_pixels() > 50, "the next card still draws its own trapezoid");
+    let between = Rect::from_min_max(pos2(sharp.right() + 1.0, sharp.top() + 2.0), pos2(neighbour.left() - 1.0, sharp.bottom() - 2.0));
+    assert_eq!(pixels(&w, between).touched_pixels(), 0, "no stroke reaches the space between the cards");
+    if let Some(dir) = std::env::var_os("STENCIL_TILES_DUMP") {
+        let dir = PathBuf::from(dir);
+        pixels(&w, Rect::from_min_max(pos2(gallery.left(), gallery.top()), pos2(gallery.right(), sharp.bottom() + 90.0)))
+            .write_png(&dir.join("tile-art-clip-listing.png"));
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
 
 /// A shape `w` by `h` whose one geometry section is the closed polygon `points` (local coordinates, the first point repeated at the end), with a fill
 /// and a line so that the page paints it.
@@ -407,6 +455,7 @@ fn a_sharp_master_tile_keeps_its_artwork_inside_its_card() {
 /// gives its number, sits with its tip on its vertex, and the line stops short of the hollow one and runs into the solid one.
 #[test]
 fn a_connector_tile_draws_its_begin_and_end_marks() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let w = flow_window(json!({"begin": 22, "end": 4, "pattern": 1}));
     let (pixels, tile) = card(&w, "Flow");
     let at = |x: f64, y: f64| on_tile(tile, (1.0, 0.0), (x, y));
@@ -428,6 +477,7 @@ fn a_connector_tile_draws_its_begin_and_end_marks() {
 /// A line with no ends has only its line, and a line end that the list does not know (a number past 254, a kind of mark of none) draws nothing.
 #[test]
 fn a_connector_with_no_ends_is_its_line_and_a_number_that_is_no_mark_draws_none() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     for ends in
         [json!({"begin": 0, "end": 0, "pattern": 1}), json!({"begin": 200, "end": 99, "pattern": 1}), json!({"begin": "x", "end": -3, "pattern": 1})]
     {
@@ -445,6 +495,7 @@ fn a_connector_with_no_ends_is_its_line_and_a_number_that_is_no_mark_draws_none(
 /// what the tile follows, in marks and gaps. A solid line is one run.
 #[test]
 fn a_dashed_connector_tile_is_dashed_and_a_dotted_one_dotted() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let runs = |pattern: u32| {
         let w = flow_window(json!({"begin": 0, "end": 0, "pattern": pattern}));
         let (pixels, tile) = card(&w, "Flow");
@@ -463,6 +514,7 @@ fn a_dashed_connector_tile_is_dashed_and_a_dotted_one_dotted() {
 /// The marks keep the line's pattern out of them: a dashed line has a whole triangle at its end.
 #[test]
 fn the_marks_of_a_dashed_connector_are_whole() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let w = flow_window(json!({"begin": 0, "end": 16, "pattern": 2}));
     let (pixels, tile) = card(&w, "Flow");
     let at = |x: f64, y: f64| on_tile(tile, (1.0, 0.0), (x, y));
@@ -476,18 +528,15 @@ fn the_marks_of_a_dashed_connector_are_whole() {
     assert!(pixels.bare_pixel(at(1.0 - UNIT, 0.0)), "and nothing inside it, where the dashes would run on");
 }
 
-/// The master `id` as the engine's own `stencil.list` gives it.
-fn engine_master(id: &str) -> Value {
-    let list = diacraft_engine::Session::new().execute("stencil.list", &json!({})).unwrap();
-    list["stencils"].as_array().unwrap().iter().flat_map(|s| s["masters"].as_array().unwrap().iter()).find(|m| m["id"] == id).cloned().unwrap()
-}
-
 /// The Data Flow keeps the tile it had: a line with a head at its end and nothing at its begin, in the same place and of the size the head had. The master is the
 /// engine's own, as its list gives it (its `ends` are 0, 4 and 1), and the ink is the one of both themes.
 #[test]
 fn the_data_flow_tile_is_as_before() {
-    let flow = engine_master("gane-sarson.data-flow");
-    assert_eq!(flow["ends"], json!({"begin": 0, "end": 4, "pattern": 1}), "what the engine says of the Data Flow");
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+    // The first batch's level Data Flow, a test-only legacy master slants the shipped one: the tile it had.
+    let flow = json!({"id": "legacy.gane-sarson.data-flow", "name": "Data Flow", "width": 1.5, "height": 0.0, "one_d": true, "ends": {"begin": 0, "end": 4, "pattern": 1}});
+    let legacy = diacraft_engine::stencil::synthetic::legacy::master("legacy.gane-sarson.data-flow").unwrap();
+    assert_eq!((legacy.width, legacy.height), (1.5, 0.0), "what the engine says of the Data Flow");
     for dark in [false, true] {
         let list = json!({"stencils": [{"id": "gane-sarson", "name": "Gane-Sarson", "masters": [flow.clone()]}]});
         let mut w = at_two_pixels(edit_window_with([1280.0, 900.0], |app| app.with_stencil_list(&list)));
@@ -666,6 +715,7 @@ fn a_group_set_to_group_only_is_drawn_to_its_members_too() {
 #[test]
 #[ignore = "writes the sheets of marks and patterns to STENCIL_TILES_DUMP, for a person to look at"]
 fn a_look_at_every_mark_and_every_pattern() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let dir = PathBuf::from(std::env::var_os("STENCIL_TILES_DUMP").expect("STENCIL_TILES_DUMP names the folder to write to"));
     for dark in [false, true] {
         let theme = if dark { "dark" } else { "light" };

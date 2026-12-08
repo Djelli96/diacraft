@@ -8,7 +8,7 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, SectionKey, Shape, S
 
 use super::counts;
 use super::quick::{QuickStyle, format_quick_style};
-use super::{Mixed, RangeLook, TextFormat, format_text, look_of_range, targets, targets_reached};
+use super::{Mixed, RangeLook, TextFormat, format_text, look_of_range, tab_targets, targets, targets_reached};
 use crate::draw::{NODES_WALKED, page_mut};
 use crate::theme::{Base, Choice, follow_work, reset_follow_work};
 
@@ -389,6 +389,44 @@ fn a_shape_is_reached_through_a_group_unless_it_is_named_itself() {
     // `targets` is the same shapes in the same order.
     let plain: Vec<u32> = targets(&doc, 1, &[1, 3]).unwrap().iter().map(|at| doc.shape(at).unwrap().id).collect();
     assert_eq!(plain, [2, 3]);
+}
+
+/// A page with a group, 1, of a group, 2, with members 3 and 4, and a shape, 5, with no members; and a shape, 6, beside it.
+fn nested_page() -> Document {
+    let mut inner = Shape::new(2);
+    inner.children = ShapeList::from_vec(vec![Arc::new(Shape::new(3)), Arc::new(Shape::new(4))]);
+    let mut outer = Shape::new(1);
+    outer.children = ShapeList::from_vec(vec![Arc::new(inner), Arc::new(Shape::new(5))]);
+    let mut doc = Document::new_blank();
+    page_mut(&mut doc, 1).unwrap().shapes = ShapeList::from_vec(vec![Arc::new(outer), Arc::new(Shape::new(6))]);
+    doc
+}
+
+/// A list of tab stops goes to the shapes named and to **every shape inside them, groups included**, each group before its members, each shape once, for the
+/// first named that reached it; and the walk is one walk of the page.
+#[test]
+fn the_walk_for_tab_stops_takes_every_shape_inside_the_shapes_named_and_each_group_before_its_members() {
+    let doc = nested_page();
+    // (the `ID`, the `ID` named that reached it, whether it is that one, whether it was reached through a group)
+    let reached = |ids: &[u32]| -> Vec<(u32, u32, bool, bool)> {
+        tab_targets(&doc, 1, ids).unwrap().iter().map(|t| (doc.shape(&t.at).unwrap().id, t.named, t.top, t.through_group)).collect()
+    };
+    assert_eq!(reached(&[1]), [(1, 1, true, false), (2, 1, false, true), (3, 1, false, true), (4, 1, false, true), (5, 1, false, true)]);
+    assert_eq!(reached(&[6]), [(6, 6, true, false)], "a shape with no members is the one named");
+    assert_eq!(reached(&[]), [], "nothing named, nothing taken");
+    assert_eq!(
+        reached(&[2, 1]),
+        [(2, 2, true, false), (3, 2, false, true), (4, 2, false, true), (1, 1, true, false), (5, 1, false, true)],
+        "a group named inside a group named is taken once, for the first"
+    );
+    // The leaves and the groups with words are what `targets` gives, and a group with none is not among them.
+    let plain: Vec<u32> = targets(&doc, 1, &[1]).unwrap().iter().map(|at| doc.shape(at).unwrap().id).collect();
+    assert_eq!(plain, [3, 4, 5]);
+    reset_walks();
+    tab_targets(&doc, 1, &[1, 6]).unwrap();
+    let (nodes, finds) = walks();
+    assert_eq!(finds, 0, "no shape is looked for from the top of the page");
+    assert!(nodes <= 6, "one walk of the page, at most the six shapes of it: {nodes} visits");
 }
 
 /// A page of `n` shapes that follow the `Theme` style of Tidepool, `n - 1` of them copies of the first.

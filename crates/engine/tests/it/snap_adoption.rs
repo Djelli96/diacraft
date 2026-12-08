@@ -11,6 +11,7 @@ use diacraft_engine::snap::{
     Axis, DEFAULT_ZOOM, Extras, Glue, Nudge, Query, Rect, SnapMark, SnapPage, SnapSettings, Snapped, Subject, Target, Turn as TurnOf, Use, bounds_of,
     box_of, rotation_step, snap, snap_ext, snap_resize, snap_resize_ext, snap_turn,
 };
+use diacraft_engine::stencil::MasterSpec;
 use diacraft_engine::stencil::find_master;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 use serde_json::json;
@@ -727,18 +728,19 @@ fn a_press_goes_as_far_as_the_next_like_line_of_another_shape_and_a_press_with_n
     run(&mut s, "snap.set", json!({"dynamic_grid": false, "alignment_box": false}));
     press(&mut s, 1.0, 0.0, Some(0.125));
     assert!((box_in(&s, 1).x0 - 1.125).abs() < 1e-9, "{:?}", box_in(&s, 1));
-    // Without a tick the engine works out the ruler's at the zoom: an eighth of an inch at 96 points to the inch.
+    // Without a tick the engine works out the ruler's at the zoom: a tenth of an inch at 96 points to the inch, on a page whose `DrawingScale` names no unit, which reads decimal
+    // inches.
     press(&mut s, 1.0, 0.0, None);
-    assert!((box_in(&s, 1).x0 - 1.25).abs() < 1e-9, "{:?}", box_in(&s, 1));
+    assert!((box_in(&s, 1).x0 - 1.225).abs() < 1e-9, "{:?}", box_in(&s, 1));
 }
 
 #[test]
 fn the_ruler_option_makes_every_tick_a_stop_and_a_press_goes_back_as_it_goes_forward() {
-    // The ruler on, ticks 0.125 apart at the zoom, the box at (1.03, 1) to (2.03, 2): each of its three lines onto the next tick, 0.095.
+    // The ruler on, ticks a tenth apart at the zoom (a page in decimal inches), the box at (1.03, 1) to (2.03, 2): each of its three lines onto the next tick, 0.07.
     let mut s = session_of(page_with_a_quarter_grid(&[(1, 1.03, 1.0, 2.03, 2.0)]));
     run(&mut s, "snap.set", json!({"grid": false, "ruler": true, "dynamic_grid": false}));
     press(&mut s, 1.0, 0.0, Some(0.125));
-    assert!((box_in(&s, 1).x0 - 1.125).abs() < 1e-9, "{:?}", box_in(&s, 1));
+    assert!((box_in(&s, 1).x0 - 1.1).abs() < 1e-9, "{:?}", box_in(&s, 1));
     // Backwards: from a box on a grid line, the next one behind.
     let mut s = session_of(page_with_a_quarter_grid(&[(1, 1.0, 1.0, 2.0, 2.0)]));
     run(&mut s, "snap.set", json!({"grid": true, "ruler": false, "dynamic_grid": false}));
@@ -1231,14 +1233,16 @@ fn turned_stock_place(i: usize) -> (f64, f64, f64) {
     ((i % 100) as f64 * 1.5 + 1.0, (i / 100) as f64 * 1.5 + 1.0, (10.0 + (i % 7) as f64 * 11.0).to_radians())
 }
 
-/// `n` stock shapes (the built-in masters in turn), each turned, on one page: what the page budget is measured against. **Built in one pass** (of the
-/// re-review): dropping and then turning each shape in a document that holds the others copies the page's list and walks its shapes every time, which is quadratic, and took 72
-/// to 94 seconds for 10,000 against the runner's 120. One of each master is dropped, so that the document holds the masters as a drop brings them, and the page is then made
-/// of instances by a builder, linear in `n` (a second or two for 10,000). [`turned_stock_page_one_at_a_time`] is the slow way, which a test holds this to.
+/// `n` stock shapes (the masters of [`historical_masters`] in turn), each turned, on one page: what the page budget is measured against ([`turned_page`]).
 pub fn turned_stock_page(n: usize) -> Document {
-    // The stock shapes: the masters of the seven stencils of the first batches (a page of the second batch's figures holds many more rows each).
-    let masters: Vec<_> =
-        diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open).flat_map(|st| st.masters()).filter(|m| !m.is_connector()).collect();
+    turned_page(&historical_masters(), n)
+}
+
+/// `n` shapes (`masters` in turn), each turned, on one page. **Built in one pass** (of the re-review): dropping and then turning each shape in a document that
+/// holds the others copies the page's list and walks its shapes every time, which is quadratic, and took 72 to 94 seconds for 10,000 against the runner's 120. One of each master is
+/// dropped, so that the document holds the masters as a drop brings them, and the page is then made of instances by a builder, linear in `n` (a second or two for 10,000).
+/// [`turned_stock_page_one_at_a_time`] is the slow way, which a test holds this to.
+fn turned_page(masters: &[&'static MasterSpec], n: usize) -> Document {
     let mut doc = page_of(&[]);
     let held: Vec<u32> = masters.iter().map(|m| drop_shape(&mut doc, 1, m, 0.0, 0.0).unwrap().master).collect();
     let mut page = PageBuilder::new().cell("PageWidth", "20").cell("PageHeight", "20");
@@ -1256,11 +1260,70 @@ pub fn turned_stock_page(n: usize) -> Document {
     doc
 }
 
+/// The historical stock shapes the page budget was set and is checked by: the first batches' masters but connectors in their stencils' order, with Basic Shapes' and Decorative Shapes' as
+/// found them (`synthetic::legacy`, test only), whose figures it drew again.
+fn historical_masters() -> Vec<&'static MasterSpec> {
+    const BASIC: [&str; 12] = [
+        "legacy.rectangle",
+        "legacy.square",
+        "legacy.ellipse",
+        "legacy.circle",
+        "legacy.triangle",
+        "legacy.right_triangle",
+        "legacy.diamond",
+        "legacy.pentagon",
+        "legacy.hexagon",
+        "legacy.octagon",
+        "legacy.parallelogram",
+        "legacy.trapezoid",
+    ];
+    const DECORATIVE: [&str; 8] =
+        ["legacy.star-5", "legacy.star-6", "legacy.star-8", "legacy.burst", "legacy.heart", "legacy.lightning-bolt", "legacy.cross", "legacy.ribbon"];
+    let legacy = diacraft_engine::stencil::synthetic::legacy::master;
+    diacraft_engine::stencil::stencils()
+        .iter()
+        .filter(|st| st.default_open)
+        .flat_map(|st| match st.id {
+            "basic" => BASIC.into_iter().map(|id| legacy(id).unwrap()).collect::<Vec<_>>(),
+            "decorative" => DECORATIVE.into_iter().map(|id| legacy(id).unwrap()).collect(),
+            // The 0.2.5 positions are no longer shipped: the Organization Chart Shapes' positions are groups which a page built in one pass does not make.
+            "orgchart" => Vec::new(),
+            // The appended Arrow Shapes and the Cross-Functional masters are no part of that page.
+            _ => st.masters().iter().filter(|m| !m.is_connector() && !appended_arrow(m) && !m.id.starts_with("xfunc.")).collect(),
+        })
+        .collect()
+}
+
+/// The stock shapes shipped now: the one-shape masters of every stencil of the first batches, a group's left out (the one-pass page makes each instance alone, with no members).
+fn shipped_stock_masters() -> Vec<&'static MasterSpec> {
+    diacraft_engine::stencil::stencils()
+        .iter()
+        .filter(|st| st.default_open)
+        .flat_map(|st| st.masters())
+        // The appended Arrow Shapes and the Cross-Functional masters are left out, as they are of the historical page (`appended_arrow`): they hold many more rows each and are
+        // no part of the page the budget is set by (release lead, merge 16).
+        // The org chart masters built are left out too: the positions are groups, and the team frame and the groups hold more rows each.
+        .filter(|m| !m.is_connector() && !appended_arrow(m) && !m.id.starts_with("xfunc.") && !m.id.starts_with("orgchart."))
+        .filter(|m| {
+            let mut doc = page_of(&[]);
+            let id = drop_shape(&mut doc, 1, m, 5.0, 5.0).unwrap().id;
+            doc.find_shape(diacraft_doc::Owner::Page(1), id).and_then(|at| doc.shape(&at).map(|s| s.children.is_empty())) == Some(true)
+        })
+        .collect()
+}
+
+/// (The Cross-Functional masters, whose drop makes a structure, are left out too.)
+///
+/// The Arrow Shapes appended after the eight the budget was measured with, which hold many more rows each and are no part of that page.
+fn appended_arrow(m: &diacraft_engine::stencil::MasterSpec) -> bool {
+    const FIRST: [&str; 8] =
+        ["arrows.right", "arrows.left", "arrows.up", "arrows.down", "arrows.left-right", "arrows.up-down", "arrows.four-way", "arrows.bent"];
+    m.id.starts_with("arrows.") && !FIRST.contains(&m.id)
+}
+
 /// [`turned_stock_page`] as the commands make it: each shape dropped and then turned in the document, quadratic in `n`. Small pages only.
 fn turned_stock_page_one_at_a_time(n: usize) -> Document {
-    // The stock shapes: the masters of the seven stencils of the first batches (a page of the second batch's figures holds many more rows each).
-    let masters: Vec<_> =
-        diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open).flat_map(|st| st.masters()).filter(|m| !m.is_connector()).collect();
+    let masters = historical_masters();
     let mut doc = page_of(&[]);
     for i in 0..n {
         let (x, y, angle) = turned_stock_place(i);
@@ -1307,9 +1370,9 @@ fn a_page_of_five_thousand_stock_shapes_turned_is_paid_for_in_full_with_room_to_
 
 #[test]
 fn a_page_of_the_most_shapes_the_index_reads_all_turned_stock_shapes_is_paid_for_in_full() {
-    // The page budget is 32 times a query's, taken with the index's 10,000 shapes: a page of 10,000 stock shapes, every one turned, spends about 86,100 points and
-    // 121,000 elements of the 131,072 and 524,288, and no text or spline work, and every one has the box round its paths (16 times paid for 7,617 of them, and the 2,383 after
-    // them kept their corners and said `truncated`).
+    // The page budget is 32 times a query's, taken with the index's 10,000 shapes: a page of 10,000 stock shapes, every one turned, spends about 79,500 points and
+    // 113,000 elements of the 131,072 and 524,288 (measured with the sixty-three masters of the first batches), and no text or spline work, and every one has the box round its
+    // paths (16 times paid for 7,617 of them, and the 2,383 after them kept their corners and said `truncated`).
     let all = diacraft_engine::snap::index::MAX_INDEXED;
     assert_eq!(all, 10_000);
     let doc = turned_stock_page(all);
@@ -1317,7 +1380,7 @@ fn a_page_of_the_most_shapes_the_index_reads_all_turned_stock_shapes_is_paid_for
     let index = page.shapes(&doc);
     let c = index.box_cost;
     assert_eq!((index.bounds_by_paths, index.bounds_by_corners, index.bounds_cut), (all, 0, 0), "paid in full: {c:?}");
-    assert!((80_000..=92_000).contains(&c.points) && (110_000..=135_000).contains(&c.elements), "{c:?}");
+    assert!((74_000..=86_000).contains(&c.points) && (105_000..=125_000).contains(&c.elements), "{c:?}");
     assert_eq!((c.bytes, c.curve_work, c.left_out), (0, 0, 0), "{c:?}");
     assert!(
         c.points * 3 / 2 <= diacraft_engine::snap::PAGE_BUILD_POINTS && c.elements * 4 <= diacraft_engine::snap::PAGE_BUILD_ELEMENTS,
@@ -1327,6 +1390,25 @@ fn a_page_of_the_most_shapes_the_index_reads_all_turned_stock_shapes_is_paid_for
     let b = bounds_of(&doc, 1, &[1]).unwrap().rect;
     let q = Query { subject: Subject::Box(b), using: Use::Place, moving: &[1], zoom: 96.0, own_points: &[] };
     assert!(!snap_ext(&doc, &page, &SnapSettings::of(&doc), &q, Extras::default()).truncated);
+}
+
+/// The stock shapes shipped now, as many as the index reads and each turned, are paid for in full, every box round its paths. The observed Basic and Decorative Shapes hold more points
+/// and rows than the historical stock, so the room the budget leaves them is its own: 1.4 times the points and 3.5 times the elements they spend (measured: about 90,800 points and 143,700
+/// elements).
+#[test]
+fn a_page_of_the_most_shipped_stock_shapes_turned_is_paid_for_in_full() {
+    let all = diacraft_engine::snap::index::MAX_INDEXED;
+    let doc = turned_page(&shipped_stock_masters(), all);
+    let page = SnapPage::read(&doc, 1).unwrap();
+    let index = page.shapes(&doc);
+    let c = index.box_cost;
+    assert_eq!((index.bounds_by_paths, index.bounds_by_corners, index.bounds_cut), (all, 0, 0), "paid in full: {c:?}");
+    assert!((86_000..=96_000).contains(&c.points) && (137_000..=150_000).contains(&c.elements), "{c:?}");
+    assert_eq!((c.bytes, c.curve_work, c.left_out), (0, 0, 0), "{c:?}");
+    assert!(
+        c.points * 7 / 5 <= diacraft_engine::snap::PAGE_BUILD_POINTS && c.elements * 7 / 2 <= diacraft_engine::snap::PAGE_BUILD_ELEMENTS,
+        "room to spare: {c:?}"
+    );
 }
 
 #[test]
@@ -2178,9 +2260,11 @@ fn measure_what_the_page_budget_pays_for() {
 
 #[test]
 fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_not_by_its_box() {
-    // V16 with the stock masters: the Off-Page Reference (0.6 by 0.8 inch) has connection points on its sides 0.7 of its height up, 0.56 inch above its bottom: not the box's
-    // side middles (0.4 up) and so not one of its nine places. T is a stock rectangle at (5, 5) with a point at the middle of its left side; the master is dropped to the left
-    // of it with its right point 0.03 inch short of T's and 0.02 inch above it, and its box's own right middle 0.14 inch under T's point, out of the 0.0625 inch reach.
+    // V16 with the stock masters: the Database (25 by 15 mm) has a connection point 0.075 of its width outside its right side, at half its height: not one of the box's
+    // nine places. T is a stock rectangle at (5, 5) with a point at the middle of its left side; the master is dropped to the left of it with that point 0.03 inch short of T's and
+    // 0.02 inch above it, and its box's own right middle 0.104 inch short of T's point, out of the 0.0625 inch reach.
+    // The point is this far right of the pin.
+    let out = 0.575 * (25.0 / 25.4);
     let mut doc = page_of(&[]);
     let t = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 5.0, 5.0).unwrap();
     let t_left = connection_points(&doc, 1, t.id)
@@ -2193,8 +2277,8 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
         "snap.set",
         json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
     );
-    let (cx, cy) = (t_left.x - 0.03 - 0.3, t_left.y + 0.02 - 0.16);
-    let r = run(&mut s, "shape.drop", json!({"master": "off_page_reference", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
+    let (cx, cy) = (t_left.x - 0.03 - out, t_left.y + 0.02);
+    let r = run(&mut s, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let right = connection_points(s.document().unwrap(), 1, id).into_iter().find(|p| p.index == 3).expect("the master's right point");
     assert!((right.x - t_left.x).abs() < 1e-9 && (right.y - t_left.y).abs() < 1e-9, "the point is on T's: {right:?} against {t_left:?} ({r})");
@@ -2219,10 +2303,10 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
         "snap.set",
         json!({"snap_connection_points": false, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
     );
-    let r = run(&mut plain, "shape.drop", json!({"master": "off_page_reference", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
+    let r = run(&mut plain, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let stays = connection_points(plain.document().unwrap(), 1, id).into_iter().find(|p| p.index == 3).unwrap();
-    assert!((stays.x - (cx + 0.3)).abs() < 1e-9 && (stays.y - (cy + 0.16)).abs() < 1e-9, "with the option off it stays: {stays:?}");
+    assert!((stays.x - (cx + out)).abs() < 1e-9 && (stays.y - cy).abs() < 1e-9, "with the option off it stays: {stays:?}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------- what hand mutants found nothing watching

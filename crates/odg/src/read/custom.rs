@@ -801,11 +801,11 @@ impl Default for Custom {
     }
 }
 
-/// The mirrors a custom shape's `draw:enhanced-geometry` (its attributes `attrs`) gives the model as `FlipX` and `FlipY`: none for an object the
-/// reader does not draw (an extrusion or a fontwork), which keeps no mirror. What [`read`] and the shape's caller do, for the first pass of a page to ask first.
+/// The mirrors a custom shape's `draw:enhanced-geometry` (its attributes `attrs`) gives the model as `FlipX` and `FlipY`, an object the reader does not
+/// draw (an extrusion or a fontwork) among them (the bullet on flips, item 1). What [`read`] and the shape's caller do, for the first pass of a page to ask first.
 pub(crate) fn mirrors(attrs: &Attrs<'_>) -> (bool, bool) {
     let flag = |local: &str| attrs.peek(Ns::Draw, local).and_then(units::boolean).unwrap_or(false);
-    if flag("extrusion") || flag("text-path") { (false, false) } else { (flag("mirror-horizontal"), flag("mirror-vertical")) }
+    (flag("mirror-horizontal"), flag("mirror-vertical"))
 }
 
 /// Whether the geometry whose attributes `draw:extrusion`, `draw:text-path` and `svg:viewBox` have these values makes [`read`] stop **before it reads a glue point**: an object the reader does not

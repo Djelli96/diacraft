@@ -1,12 +1,14 @@
 //! Text edited in place: the shape's characters, edited where the shape shows them, in the shape's own formatting (`text_view.rs`), and sent with
 //! `shape.set_text` when the edit ends.
 //!
-//! Double-click or F2 selects the whole label and shows the caret after the next editing key or click. Typing on a selected shape replaces the label and shows the caret
-//! after the typed character. A new text box starts with the caret on its empty line. **The characters are the ones the shape shows**: its own, and when it holds no text of its
+//! Double-click or F2 selects the whole label and shows the caret after the next editing key or click, and so does the Edit Text row of a shape's or a connector's menu
+//! (`window.editText`), **unless the text is locked** (`LockTextEdit`): then no editor opens and the status bar says why. Typing on a selected shape replaces the label and
+//! shows the caret after the typed character. A new text box starts with the caret on its empty line. **The characters are the ones the shape shows**: its own, and when it holds no text of its
 //! own its master's, so a UML compartment that shows `+ attribute : Type` opens on those characters, where they can be seen, selected and deleted. Typing edits them as
 //! if they were the shape's own; **an edit that changes nothing sends nothing**, and the shape goes on inheriting; the first change sends a range of those characters, and the
 //! engine gives the shape a text of its own made of the master's, with the change made (`docs/editing-commands.md`, "Text"). **On a group whose `IsTextEditTarget` is FALSE the
-//! editor opens on the member on top of its stack** (`group_text.rs`), and the group stays selected. **Escape, Ctrl+Enter, or a click away ends the edit and
+//! editor opens on the member on top of its stack** (`group_text.rs`), and the group stays selected. **A connector's or a line's editor opens on its text block**
+//! (`TxtPinX` and `TxtPinY`), on the line where its text is drawn. **Escape, Ctrl+Enter, or a click away ends the edit and
 //! keeps what was typed** ("Esc or a click away ends it"); Enter is a line break. Nothing is sent if the text did not change, so an edit that changes
 //! nothing is no undo step.
 //!
@@ -31,7 +33,7 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, Owner, TextPart};
 use diacraft_engine::draw::double_click::{DoubleClick, NO_GROUP_WINDOWS, on_double_click};
-use diacraft_engine::draw::{MAX_TEXT_CHARS, TextField, shown_text_view};
+use diacraft_engine::draw::{MAX_TEXT_CHARS, TextField, shown_text_view, text_edit_refusal};
 use diacraft_engine::formatting::editor_paragraphs;
 use diacraft_engine::shown;
 use egui::text::{CCursor, CCursorRange, LayoutJob};
@@ -45,6 +47,7 @@ use super::bidi_text::{self, EditorLook};
 use super::geom::{self, P};
 use super::gesture::Gesture;
 use super::group_text;
+use super::scene::Kind;
 use super::text_view::{self, Board, Marks, Source, Target};
 use super::{Cx, LEAST_SIZE, Tool, inch};
 use crate::app::DiacraftApp;
@@ -106,6 +109,10 @@ pub(super) struct TextEditing {
     /// text, or the drawing, has changed since `look_of`.
     look: Option<EditorLook>,
     look_of: Option<(u64, String)>,
+    /// For a one-dimensional shape (a connector or a line), where its text block is on the page in inches, the box round the block's corners, and the revision of the
+    /// drawing it was read at: **the box opens on the text's place on the line** (`TxtPinX` and `TxtPinY`, which a connector DiaCraft routes keeps on its middle leg),
+    /// and not at the middle of the box round the route, which is off the line where the route turns a corner. `None` until it is read.
+    block: Option<(u64, Option<(P, P)>)>,
 }
 
 /// What the text edit of the box gave back in the last frame.
@@ -281,6 +288,7 @@ impl DiacraftApp {
             shown: None,
             look: None,
             look_of: None,
+            block: None,
         });
     }
 
@@ -357,10 +365,52 @@ impl DiacraftApp {
         }
     }
 
+    /// Whose text Edit Text opens (`window.editText`, the shape menu's row): shape `id` of the page on view, or when it is left out the one shape selected there;
+    /// and why it cannot be opened if it cannot: no drawing, nothing or several shapes selected, or what [`text_edit_refusal`] says of the shape the text goes to (a
+    /// group whose `IsTextEditTarget` is FALSE sends it to a member, `group_text.rs`). → the page and the shape.
+    pub(crate) fn edit_text_verdict(&self, id: Option<u32>) -> Result<(u32, u32), String> {
+        let (Some(doc), Some(page)) = (self.session.document(), self.page_on_view()) else { return Err("no document open".to_owned()) };
+        let id = match id {
+            Some(id) => id,
+            None => {
+                let selected: &[u32] = if self.ui.edit.selection_page() == Some(page) { self.ui.edit.selection.as_slice() } else { &[] };
+                match selected {
+                    [] => return Err("nothing is selected".to_owned()),
+                    [one] => *one,
+                    _ => return Err("several shapes are selected: the text of one shape is edited at a time".to_owned()),
+                }
+            }
+        };
+        if doc.find_shape(Owner::Page(page), id).is_none() {
+            return Err(format!("shape {id} is not on the page on view"));
+        }
+        match text_edit_refusal(doc, page, group_text::text_target(doc, page, id)) {
+            Some(why) => Err(why),
+            None => Ok((page, id)),
+        }
+    }
+
+    /// `window.editText`: opens the text of shape `id` of the page on view, which it selects, or of the one shape selected, as F2 and a double click do (`start_text`).
+    pub(crate) fn edit_text_command(&mut self, id: Option<u32>) -> diacraft_engine::Result<()> {
+        let (page, id) =
+            self.edit_text_verdict(id).map_err(|reason| diacraft_engine::EngineError::Disabled { cmd: "window.editText".to_owned(), reason })?;
+        if self.ui.edit.selection.as_slice() != [id] {
+            self.select(&[id]);
+        }
+        self.start_text(page, id);
+        Ok(())
+    }
+
     /// Opens the box where text typed on shape `id` goes: the shape itself, or for a group whose `IsTextEditTarget` is FALSE the member on top of its stack,
-    /// the last in document order (`group_text.rs`). The selection stays as it is.
-    pub(super) fn start_text(&mut self, page: u32, id: u32) {
+    /// the last in document order (`group_text.rs`). The selection stays as it is. **A text that is locked opens no box**, and the status bar
+    /// says why (typing and a double click leave the text;
+    /// "refused in words"): F2, a double click, typing, the Text tool's click and Edit Text all come here.
+    pub(crate) fn start_text(&mut self, page: u32, id: u32) {
         let target = self.session.document().map_or(id, |doc| group_text::text_target(doc, page, id));
+        if let Some(why) = self.session.document().and_then(|doc| text_edit_refusal(doc, page, target)) {
+            self.set_notice(&why);
+            return;
+        }
         self.open_text_box(page, target, None);
     }
 
@@ -388,6 +438,7 @@ impl DiacraftApp {
             shown: None,
             look: None,
             look_of: None,
+            block: None,
         });
     }
 
@@ -518,16 +569,18 @@ impl DiacraftApp {
     /// One frame of the open editor: ends the edit on Escape, Ctrl+Enter or a press away from it, and draws it.
     pub(super) fn text_box_input(&mut self, ctx: &Context, cx: &Cx, pressed: bool, _over: Option<Pos2>) {
         let Some(editing) = &self.ui.edit.text else { return };
-        let (id, unread, previous, new) = (editing.id, editing.unread, editing.rect, editing.new);
+        let (id, page, unread, previous, new) = (editing.id, editing.page, editing.unread, editing.rect, editing.new);
         let bounds = match new {
             Some(new) => new_box_bounds(new),
             None => {
-                let Some(bounds) = self.ui.edit.scene.as_ref().and_then(|s| s.get(id)).map(|item| item.bounds).or(unread) else {
+                let read = self.ui.edit.scene.as_ref().and_then(|s| s.get(id)).map(|item| (item.bounds, item.kind == Kind::Connector));
+                let Some((bounds, one_d)) = read.or(unread.map(|bounds| (bounds, false))) else {
                     self.ui.edit.text = None;
                     self.ui.edit.text_canvas.forget_open();
                     return;
                 };
-                bounds
+                // A connector's or a line's editor goes where its text goes, on the line (the fallback of a block that cannot be laid out); a shape that has two dimensions has it over the shape.
+                if one_d { self.text_block_bounds(page, id).unwrap_or(bounds) } else { bounds }
             }
         };
         let escape = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -543,6 +596,30 @@ impl DiacraftApp {
             return;
         }
         self.draw_text_box(ctx, cx, bounds);
+    }
+
+    /// Where the text block of shape `id` is on the page, in inches: the box round its four corners (`draw::text_block_place`), read again only when the drawing has
+    /// changed since ([`TextEditing::block`]). `None` for a block the engine cannot place, or one that is not finite.
+    fn text_block_bounds(&mut self, page: u32, id: u32) -> Option<(P, P)> {
+        let revision = self.session.revision();
+        if let Some((of, place)) = self.ui.edit.text.as_ref().and_then(|editing| editing.block)
+            && of == revision
+        {
+            return place;
+        }
+        let place = self.session.document().and_then(|doc| {
+            let block = diacraft_engine::draw::text_block_place(doc, page, id)?;
+            let per_inch = diacraft_engine::draw::units_per_inch(doc, page);
+            if !(per_inch.is_finite() && per_inch > 0.0) {
+                return None;
+            }
+            let corners = block.corners.map(|c| (c.0 / per_inch, c.1 / per_inch));
+            geom::bounds_of(&corners).filter(|(lo, hi)| [lo.0, lo.1, hi.0, hi.1].iter().all(|n| n.is_finite()))
+        });
+        if let Some(editing) = self.ui.edit.text.as_mut() {
+            editing.block = Some((revision, place));
+        }
+        place
     }
 
     /// Works out how the rows of the text are read (`bidi_text.rs`), when the text in it or the drawing has changed since it was last worked out: the paragraphs of the

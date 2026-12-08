@@ -93,6 +93,11 @@ impl<'a> Lexer<'a> {
         Lexer { s, pos: 0, tag: Tag::empty() }
     }
 
+    /// What has not been read yet.
+    pub(super) fn rest(&self) -> &'a str {
+        self.s.get(self.pos..).unwrap_or("")
+    }
+
     /// The start tag that the last [`Tok::Start`] was.
     pub(super) fn tag(&self) -> &Tag<'a> {
         &self.tag

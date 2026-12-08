@@ -332,7 +332,7 @@ fn a_drawing_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
         assert_eq!(snapshot(&s), before, "{needle}: nothing changed");
     }
     // A session with no document.
-    let mut empty = Session::new();
+    let mut empty = Session::isolated();
     assert!(matches!(
         empty.execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[0, 0], [1, 1]]})),
         Err(EngineError::Disabled { .. })
@@ -716,7 +716,7 @@ fn shapes_drawn_on_a_drawing_that_was_read_are_spliced_into_the_vsdx_and_the_odg
     let want: Vec<_> = ids.iter().map(|id| fingerprint(doc(&s), *id)).collect();
     let saved = run(&mut s, "file.save", json!({}));
     assert_eq!((saved["variant"].as_str(), saved["edited"].as_bool()), (Some("odg"), Some(true)), "{saved}");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": odg_dir.path("a.odg")}));
     // The reader numbers the shapes of a file by their place on the page, so the shapes are found by their place from the end of the list.
     let count = doc(&again).pages.get(0).unwrap().shapes.len();

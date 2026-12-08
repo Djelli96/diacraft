@@ -87,7 +87,7 @@ fn twenty_thousand_alike_named_styles_against_forty_five_thousand_that_differ_on
         .master(MasterSpec::new(1, "Deep").attrs(&ids(61, 62)).shapes(&group))
         .build();
     let target = VsdxBuilder::new().more_styles(&others).page(PageSpec::new(1, "Page-1")).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("same.vssx", &stencil));
     let r = timed("drop 20,000 styles into a drawing of 45,000 alike-named", || {
@@ -180,7 +180,7 @@ fn a_connector_glued_to_a_member_of_a_dropped_group_follows_the_group_when_it_mo
     let dropped = run(&mut s, "shape.drop", json!({"master": "Twin", "stencil": "file-1", "page": 1, "x": 4.0, "y": 4.0}));
     let (group, left, right) = (dropped["id"].as_u64().unwrap() as u32, 2_u32, 3_u32);
     assert_eq!(s.document().unwrap().page(1).unwrap().shapes.get(0).unwrap().children.iter().map(|m| m.id).collect::<Vec<_>>(), [left, right]);
-    let rect = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9.0, "y": 2.0}))["id"].as_u64().unwrap() as u32;
+    let rect = run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 9.0, "y": 2.0}))["id"].as_u64().unwrap() as u32;
     // The right-hand member's right-hand point (index 3) to the rectangle's left-hand one (index 1).
     let added = run(&mut s, "connector.add", json!({"from": {"id": right, "point": 3}, "to": {"id": rect, "point": 1}}));
     assert_eq!(added["begin"], json!({"id": right, "point": 3}), "glued to the member");

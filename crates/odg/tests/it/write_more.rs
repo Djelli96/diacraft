@@ -495,7 +495,9 @@ fn what_the_writer_does_not_write_yet_is_refused_and_nothing_is_written() {
         let s = shape_mut(&mut doc, 0, 1);
         Arc::make_mut(&mut s.sheet).cells.insert(CellName::new("FlipY"), Cell::constant(Value::from_text("1")));
     }
-    refused(&doc, "flip");
+    // A flip of a shape of the file is written: the mirror of its geometry.
+    let saved = real(&doc, &base.bytes, &base.index).unwrap_or_else(|e| panic!("a flip was refused: {e}"));
+    assert!(open_bytes(saved.bytes).doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.cell("FlipY").is_some());
     let mut doc = base.doc.clone();
     Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes.push(Arc::new(diacraft_doc::Shape::new(99)));
     // A new shape with an empty sheet is written: what the reader would rebuild of it that the model lacks is said gone, and it reads back empty.

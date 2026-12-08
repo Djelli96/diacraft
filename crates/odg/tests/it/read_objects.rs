@@ -99,16 +99,19 @@ fn odg_shapes_extrusion_and_fontwork_are_objects_and_a_measure_is_a_1_d_object()
 
 #[test]
 fn odg_shapes_an_object_frame_whose_image_is_not_one_diacraft_draws_still_shows_it() {
-    // An SVG replacement: the shape holds its bytes as the picture (the renderer judges the format), and the format is counted.
-    let mut d = Drawing::a4().page(
-        r#"<draw:frame svg:width="2cm" svg:height="2cm"><draw:object-ole xlink:href="./Object 2"/><draw:image xlink:href="Pictures/o.svg"/></draw:frame>"#,
-    );
-    d.files.push(("Pictures/o.svg".to_owned(), b"<svg/>".to_vec()));
-    let (doc, report) = d.read();
-    let s = only(&doc);
-    assert_eq!(s.kind, ShapeType::Foreign);
-    assert!(s.foreign.as_ref().is_some_and(|f| f.picture.is_some() && f.attr("ForeignType").is_none()));
-    assert_eq!(report.kept("picture_format"), 1);
+    // A WMF replacement: the shape holds its bytes as the picture (the renderer judges the format), and the format is counted. An SVG one is a
+    // picture DiaCraft holds (E5 as amended).
+    for (name, bytes, kind, counted) in [("o.wmf", &b"\xD7\xCD\xC6\x9A\0\0\0\0"[..], None, 1), ("o.svg", &b"<svg/>"[..], Some("Bitmap"), 0)] {
+        let mut d = Drawing::a4().page(&format!(
+            r#"<draw:frame svg:width="2cm" svg:height="2cm"><draw:object-ole xlink:href="./Object 2"/><draw:image xlink:href="Pictures/{name}"/></draw:frame>"#
+        ));
+        d.files.push((format!("Pictures/{name}"), bytes.to_vec()));
+        let (doc, report) = d.read();
+        let s = only(&doc);
+        assert_eq!(s.kind, ShapeType::Foreign, "{name}");
+        assert!(s.foreign.as_ref().is_some_and(|f| f.picture.is_some() && f.attr("ForeignType") == kind), "{name}");
+        assert_eq!(report.kept("picture_format"), counted, "{name}");
+    }
     // And one whose image is missing from the package is a placeholder.
     let (doc, report) = Drawing::a4()
         .page(r#"<draw:frame svg:width="2cm" svg:height="2cm"><draw:object xlink:href="./O"/><draw:image xlink:href="Pictures/gone.png"/></draw:frame>"#)

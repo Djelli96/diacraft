@@ -73,6 +73,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             scale
         ),
         cmd!(
+            "page.units",
+            "Measurement Units",
+            ["Design", "Page Setup"],
+            None,
+            "units: text, the units the page measures in, one of the twenty of page.presets' units by its code or its name, in any case \
+             (IN_F Inches, F_I Feet and Inches, YD, MI_F Miles, IN Inches (decimal), FT, MI, MM, CM, M, KM, P Picas, PT Points, C Ciceros, D Didots, EW Weeks, ED Days, EH Hours, EM Minutes, ES Seconds): \
+             the rulers, Size & Position and the labels show lengths in them, and the drawing scale and every length are unchanged (DrawingScale keeps its number and takes the unit); \
+             page: whole number, optional, the id of the page (default: the first page that is not a background)",
+            has_document,
+            units
+        ),
+        cmd!(
             "page.paper",
             "Printer Paper",
             ["Design", "Page Setup"],
@@ -93,6 +105,17 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              page: whole number, optional, the id of the page (default: the first page that is not a background)",
             has_document,
             auto_size
+        ),
+        cmd!(
+            "page.fit_to_drawing",
+            "Fit to Drawing",
+            ["Design", "Page Setup"],
+            None,
+            "page: whole number, optional, the id of the page (default: the first page that is not a background): the page takes the size of the box round the shapes it \
+             shows (not its guides, nor the shapes of hidden layers, their lines' widths in) with its print margins round it, its shapes are carried so that the box sits \
+             inside the margins, and Auto Size goes off (a page that shows no shape is left as it is, and the answer says so)",
+            has_document,
+            fit_to_drawing
         ),
         cmd!(
             "page.type",
@@ -167,9 +190,10 @@ fn round(v: f64) -> f64 {
     if rounded.is_finite() { rounded } else { 0.0 }
 }
 
-/// A length cell's number as the unit it shows in has it: `V` is in inches. A unit that is empty or not one is the inch.
+/// A length cell's number as the unit it shows in has it: `V` is in inches (and a day is an inch). A unit that is empty, or neither a length nor a unit of
+/// time, is the inch.
 fn shown_in(inches: f64, unit: &str) -> (f64, String) {
-    let unit = diacraft_units::parse_unit(unit).filter(|u| u.measure() == diacraft_units::Measure::Length).unwrap_or(Unit::Inch);
+    let unit = crate::lengths::page_unit(unit);
     (round(unit.from_internal(inches)), unit.code().to_owned())
 }
 
@@ -219,6 +243,7 @@ fn setup_json(s: &PageSetup) -> Value {
             "drawing": drawing_value,
             "drawing_unit": drawing_unit,
         },
+        "units": { "code": s.units.code(), "name": crate::lengths::measure_unit(s.units).map(|m| m.name) },
         "auto_size": s.auto_size,
         "sheets": { "across": s.sheets.0, "down": s.sheets.1 },
     })
@@ -229,9 +254,10 @@ fn answer(doc: &diacraft_doc::Document, page: u32, cmd: &str) -> Result<Value> {
     draw::read_setup(doc, page).map(|s| setup_json(&s)).map_err(|p| p.into_engine(cmd))
 }
 
-/// → `{sizes, papers, scales}`: the named page sizes (`id`, `name`, `group`, `width` and `height` on paper in inches held portrait, `paper_kind` the
+/// → `{sizes, papers, scales, units}`: the named page sizes (`id`, `name`, `group`, `width` and `height` on paper in inches held portrait, `paper_kind` the
 /// paper that size is, or null), the papers whose size is known (`kind`, `name`, `width`, `height`), and the drawing scales (`id`, `name`, `kind`,
-/// `family`, `paper` and `drawing` in the units `paper_unit` and `drawing_unit` name, `units_per_inch`). The lists do not depend on the document.
+/// `family`, `paper` and `drawing` in the units `paper_unit` and `drawing_unit` name, `units_per_inch`), and the twenty measurement units of Page Properties' list, in its order
+/// (`code`, the `U` the page's `DrawingScale` takes, and `name`). The lists do not depend on the document.
 fn presets(_: &mut Session, _: &Value) -> Result<Value> {
     let sizes: Vec<Value> = paper::SIZES
         .iter()
@@ -249,14 +275,16 @@ fn presets(_: &mut Session, _: &Value) -> Result<Value> {
     let papers: Vec<Value> =
         paper::PAPERS.iter().map(|p| json!({ "kind": p.kind, "name": p.name, "width": round(p.width), "height": round(p.height) })).collect();
     let scales: Vec<Value> = paper::SCALES.iter().map(scale_json).collect();
-    Ok(json!({ "sizes": sizes, "papers": papers, "scales": scales }))
+    let units: Vec<Value> = crate::lengths::MEASURE_UNITS.iter().map(|m| json!({ "code": m.unit.code(), "name": m.name })).collect();
+    Ok(json!({ "sizes": sizes, "papers": papers, "scales": scales, "units": units }))
 }
 
-/// → `{page, name, background, width, height, orientation, size, drawing, paper, scale, auto_size, sheets}`: a page's setup. `width` and `height`
+/// → `{page, name, background, width, height, orientation, size, drawing, paper, scale, units, auto_size, sheets}`: a page's setup. `width` and `height`
 /// are the page on paper in inches, `orientation` the page's (`portrait` or `landscape`), `size` the named size it is in either orientation or null;
 /// `drawing` has `PageWidth` and `PageHeight` in drawing units and `units_per_inch`; `paper` the printer paper (`kind`, `name`, `assumed` when the
 /// size is a stand-in, `width`, `height` and `orientation` of one sheet as held, `orientation_set`); `scale` the drawing scale (`preset` or null,
-/// `kind`, `family`, `paper` and `drawing` with their units); `auto_size`; and `sheets` how many sheets of the paper the page covers across and down.
+/// `kind`, `family`, `paper` and `drawing` with their units); `units` the units its measurements show in (`code`, and `name`, the list's words, or null for a unit the list does
+/// not hold); `auto_size`; and `sheets` how many sheets of the paper the page covers across and down.
 fn setup(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.setup";
     let page = target_page(s, p, ID)?;
@@ -343,6 +371,33 @@ fn scale(s: &mut Session, p: &Value) -> Result<Value> {
     let choice = scale_choice(p, ID)?;
     s.edit_if("Drawing scale", |doc| {
         let changed = draw::set_scale(doc, page, choice).map_err(|e| e.into_engine(ID))?;
+        // The fields of the page's dimensions and title blocks follow its new scale and units.
+        if changed {
+            crate::stencil::family_drawing_aids::refresh_page(doc, page);
+        }
+        Ok((answer(doc, page, ID)?, changed))
+    })
+}
+
+/// Gives a page the units its measurements show in, keeping its scale → the page's setup. Units the page has already are no undo step.
+fn units(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "page.units";
+    let page = target_page(s, p, ID)?;
+    let word = required_text(p, "units", ID)?;
+    let unit = crate::lengths::measure_unit_named(word)
+        .ok_or_else(|| {
+            bad(
+                ID,
+                format!("no measurement units `{}`: give a code or a name of page.presets' units, such as IN_F, MM or Feet and Inches", shown(word)),
+            )
+        })?
+        .unit;
+    s.edit_if("Measurement units", |doc| {
+        let changed = draw::set_units(doc, page, unit).map_err(|e| e.into_engine(ID))?;
+        if changed {
+            // A field that prints a page length in the page's unit (a dimension's label) is worked out again.
+            crate::draw::fields::refresh_all_after_edit(doc, &crate::draw::fields::Env::none());
+        }
         Ok((answer(doc, page, ID)?, changed))
     })
 }
@@ -387,6 +442,37 @@ fn auto_size(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit_if(if on { "Auto Size on" } else { "Auto Size off" }, |doc| {
         let changed = draw::set_auto_size(doc, page, on).map_err(|e| e.into_engine(ID))?;
         Ok((answer(doc, page, ID)?, changed))
+    })
+}
+
+/// Fits a page to its drawing (`draw/fit_drawing.rs`) → the page's setup, with `fitted` (whether the page shows a shape to fit to), `moved` (how
+/// far the shapes were carried, `x` and `y` in paper inches) and `margins` (the white space kept round them, in paper inches), or, for a page that shows no shape,
+/// `fitted` false and `says`, the words for it. A page that fits its drawing already, and a page with nothing to fit to, are no undo step.
+fn fit_to_drawing(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "page.fit_to_drawing";
+    let page = target_page(s, p, ID)?;
+    s.edit_if("Fit to Drawing", |doc| {
+        let fitted = draw::fit_to_drawing(doc, page).map_err(|e| e.into_engine(ID))?;
+        let mut said = answer(doc, page, ID)?;
+        if let Value::Object(map) = &mut said {
+            match fitted.plan {
+                Some(plan) => {
+                    map.insert("fitted".to_owned(), json!(true));
+                    map.insert("moved".to_owned(), json!({ "x": round(plan.moved.0), "y": round(plan.moved.1) }));
+                    let m = plan.margins;
+                    map.insert(
+                        "margins".to_owned(),
+                        json!({ "left": round(m.left), "right": round(m.right), "top": round(m.top), "bottom": round(m.bottom) }),
+                    );
+                }
+                None => {
+                    let name = doc.page(page).map(|p| p.name.to_string()).unwrap_or_default();
+                    map.insert("fitted".to_owned(), json!(false));
+                    map.insert("says".to_owned(), json!(format!("{} shows no shapes to fit the page to.", shown(&name))));
+                }
+            }
+        }
+        Ok((said, fitted.changed))
     })
 }
 

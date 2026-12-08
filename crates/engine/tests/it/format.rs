@@ -82,6 +82,13 @@ fn session_with_rectangle() -> (Session, u32) {
     (s, id)
 }
 
+/// [`session_with_rectangle`] with the legacy box, whose size the places of a label's ink are read in.
+fn session_with_legacy_rectangle() -> (Session, u32) {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    (s, id)
+}
+
 // ---- fill and line -------------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -346,7 +353,7 @@ fn bad_params_msg_or_failed(e: &diacraft_engine::EngineError) -> String {
 
 #[test]
 fn the_commands_are_in_the_registry_with_their_parameters_and_need_a_document() {
-    let info = Session::new().commands();
+    let info = Session::isolated().commands();
     let find = |id: &str| info.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} is not registered"));
     let keys = |id: &str| diacraft_engine::param_keys(diacraft_engine::find_command(id).unwrap().params).unwrap();
     assert_eq!(
@@ -362,11 +369,16 @@ fn the_commands_are_in_the_registry_with_their_parameters_and_need_a_document() 
             "end_arrow",
             "begin_arrow_size",
             "end_arrow_size",
+            "begin_marker",
+            "end_marker",
+            "dash_style",
             "rounding",
             "fill_transparency",
             "line_transparency",
             "fill_pattern",
             "fill_background",
+            "fill_pattern_master",
+            "line_pattern_master",
             "line_cap",
             "compound"
         ]
@@ -391,7 +403,33 @@ fn the_commands_are_in_the_registry_with_their_parameters_and_need_a_document() 
             "indent",
             "case",
             "direction",
-            "vertical"
+            "vertical",
+            // The Text dialog's boxes.
+            "position",
+            "language",
+            "transparency",
+            "scale",
+            "spacing",
+            "ind_left",
+            "ind_right",
+            "ind_first",
+            "space_before",
+            "space_after",
+            "line_spacing",
+            "line_height",
+            "bullet_chars",
+            "bullet_size",
+            "bullet_points",
+            "text_position",
+            "tabs",
+            "tabs_add",
+            "tabs_slots",
+            "default_tab",
+            "margin_left",
+            "margin_right",
+            "margin_top",
+            "margin_bottom",
+            "label"
         ]
     );
     assert_eq!(keys("shape.formatting"), ["ids", "page", "start", "end"]);
@@ -468,7 +506,9 @@ fn text_size_alignment_and_colour_change_the_picture() {
 
 #[test]
 fn bold_draws_more_ink_and_underline_and_strike_add_lines() {
-    let (mut s, id) = labelled();
+    // The 12-point text of a box that follows its style: a smaller size's underline is too faint for the ink threshold.
+    let (mut s, id) = session_with_legacy_rectangle();
+    run(&mut s, "shape.set_text", json!({"id": id, "text": "Hello world"}));
     let dark = |s: &Session| count(&render(s), BOX, (0, 0, 0), 120);
     let plain = dark(&s);
     run(&mut s, "text.format", json!({"ids": [id], "bold": true}));
@@ -601,7 +641,7 @@ fn a_guarded_cell_in_a_row_that_a_split_writes_over_is_a_refusal_and_changes_not
         .text_parts(text)
         .row_cell("Character", None, diacraft_doc::RowKey::Ix(0), "Size", "0.1666666666666667")
         .row_formula("Character", None, diacraft_doc::RowKey::Ix(1), "Size", "GUARD(0.1111111111111111)", "0.1111111111111111");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
@@ -634,7 +674,7 @@ fn a_cell_that_reads_a_formatted_cell_is_worked_out_and_one_that_does_not_keeps_
         .formula("FillForegnd", "RGB(1,2,3)", "#010203")
         .formula("LineColor", "FillForegnd", "#010203")
         .formula("LineWeight", "Width*0", "9");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();

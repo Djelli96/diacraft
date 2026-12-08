@@ -7,16 +7,19 @@
 //!
 //! The words are not written into a drawing: a master that is dropped brings the cells it is made of, and the search reads the stencils, not the drawing.
 //!
-//! **The second batch's masters have a table each**: the id of a master of the thirteen new stencils is `<stencil id>.<name>`, and [`of`] asks the table of the family whose id is
-//! the part before the dot, so that each family task edits its own file only. An id with another prefix is looked up in the table below.
+//! **The second batch's masters and the Embellishments have a table each**: the id of a master of those stencils is `<stencil id>.<name>`, and [`of`] asks the table of
+//! the family whose id is the part before the dot, so that each family task edits its own file only. An id with another prefix is looked up in the table below.
 
-use super::{bpmn, c4, chen, cloud, computers, crows_foot, network, uml_activity, uml_class, uml_component, uml_sequence, uml_state, uml_usecase};
+use super::{
+    bpmn, c4, chen, cloud, computers, crows_foot, embellishments, network, uml_activity, uml_class, uml_component, uml_sequence, uml_state,
+    uml_usecase,
+};
 
 /// A family's table: the master's id → its search words.
 type Table = fn(&str) -> &'static str;
 
-/// The families of the second batch, by the stencil id their masters' ids begin with.
-const FAMILIES: [(&str, Table); 13] = [
+/// The families after the first seven stencils, by the stencil id their masters' ids begin with: the second batch's and the Embellishments.
+const FAMILIES: [(&str, Table); 14] = [
     ("uml-class", uml_class::keywords),
     ("uml-usecase", uml_usecase::keywords),
     ("uml-sequence", uml_sequence::keywords),
@@ -30,6 +33,7 @@ const FAMILIES: [(&str, Table); 13] = [
     ("cloud", cloud::keywords),
     ("crows-foot", crows_foot::keywords),
     ("chen", chen::keywords),
+    ("embellishments", embellishments::keywords),
 ];
 
 /// The search words of the built-in master with this id, space separated, or `""`.
@@ -113,14 +117,14 @@ fn first_seven(master_id: &str) -> &'static str {
 mod tests {
     use super::*;
 
-    /// Every master of the five stencils this table was written for has words of its own (a stencil another task adds has its own table or none), and the table holds no
-    /// entry for a master that does not exist.
+    /// Every master of the five stencils this table was written for has words of its own, here or in a family's table (a family adds masters to them and says their words), and the table
+    /// holds no entry for a master that does not exist.
     #[test]
     fn the_masters_of_the_five_first_stencils_have_search_words_and_no_entry_is_dead() {
         for id in ["basic", "flowchart", "decorative", "arrows", "gane-sarson"] {
             let stencil = crate::stencil::builtin_stencil(id).expect("a built-in stencil");
             for master in stencil.masters() {
-                assert!(!of(master.id).is_empty(), "{} has no search words", master.id);
+                assert!(!crate::stencil::catalogue::current().keywords(master.id).is_empty(), "{} has no search words", master.id);
             }
         }
         let table = include_str!("keywords.rs");
@@ -156,10 +160,12 @@ mod tests {
 
     #[test]
     fn every_family_of_the_second_batch_is_a_stencil_of_the_catalogue() {
-        let registered: Vec<&str> = crate::stencil::registered().iter().map(|s| s.id).collect();
+        // The stencils of the families say their words in their own tables (`family::Family::keywords`).
+        let added = |id: &str| crate::stencil::family::FAMILIES.iter().any(|f| f.stencils.iter().any(|s| s.id == id));
+        let registered: Vec<&str> = crate::stencil::registered().iter().map(|s| s.id).filter(|id| !added(id)).collect();
         for (id, _) in FAMILIES {
             assert!(registered.contains(&id), "{id} is no registered stencil");
         }
-        assert_eq!(FAMILIES.len(), registered.len() - 7, "the thirteen new stencils each have a table");
+        assert_eq!(FAMILIES.len(), registered.len() - 7, "every stencil after the first seven has a table");
     }
 }

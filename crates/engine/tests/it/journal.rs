@@ -2,9 +2,10 @@
 
 use diacraft_engine::journal::entry_bytes;
 use diacraft_engine::{JOURNAL_LIMIT, JOURNAL_MAX_BYTES, JOURNAL_SLACK, Journal};
+use diacraft_testkit::fixtures::blank_session;
 use serde_json::{Value, json};
 
-use crate::{blank_session, check_session, run};
+use crate::{check_session, run};
 
 fn ids(journal: &Journal) -> Vec<&str> {
     journal.entries().iter().map(|(id, _)| id.as_str()).collect()

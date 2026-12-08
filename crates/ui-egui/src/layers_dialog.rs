@@ -372,7 +372,7 @@ impl DiacraftApp {
                 AssignRow { ix: Some(l.ix), name: l.name.clone(), locked: l.lock, start, now: start }
             })
             .collect();
-        self.ui.layers.assign = Some(AssignDialog { page, ids, rows, adding: None, preserve: true, error: None });
+        self.ui.layers.assign = Some(AssignDialog { page, ids, rows, adding: None, preserve: false, error: None });
         Ok(())
     }
 

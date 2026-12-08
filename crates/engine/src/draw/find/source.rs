@@ -155,8 +155,9 @@ pub struct Source<'a> {
     pub row: Option<String>,
     pub text: Cow<'a, str>,
     pub how: How,
-    /// The parts of a text, which a replacement rewrites: the shape's own, or its master shape's when it is [`Source::inherited`]. Empty for the other places.
-    pub parts: &'a [TextPart],
+    /// The parts of a text, which a replacement rewrites: the shape's own, or its master shape's when it is [`Source::inherited`], each field showing the shape's own row.
+    /// Empty for the other places.
+    pub parts: Cow<'a, [TextPart]>,
     /// The shape holds no `Text` of its own and shows its master shape's: a replacement gives the shape a text of its own, made of these parts with the change in them.
     pub inherited: bool,
 }
@@ -270,16 +271,30 @@ pub fn sources<'a>(worked: &Worked<'a>, visit: &Visit<'a, '_>, within: Within, w
     if within.name
         && let Some(name) = shape.name.as_deref().filter(|n| !n.is_empty()).or_else(|| shape.name_u.as_deref().filter(|n| !n.is_empty()))
     {
-        out.push(Source { kind: Kind::Name, row: None, text: Cow::Borrowed(name), how: How::Name, parts: &[], inherited: false });
+        out.push(Source { kind: Kind::Name, row: None, text: Cow::Borrowed(name), how: How::Name, parts: Cow::Borrowed(&[]), inherited: false });
     }
     if within.text {
-        // The text the shape shows: its own `Text`, even an empty one, and with none its master shape's.
-        let (parts, inherited): (&'a [TextPart], bool) = match &shape.text {
-            Some(own) => (own.parts.as_slice(), false),
-            None => (master_text_of(worked, visit, work)?.map_or(&[][..], |master| master.parts.as_slice()), true),
+        // The text the shape shows: its own `Text`, even an empty one, and with none its master shape's, whose fields show the shape's own rows.
+        let (parts, inherited): (Cow<'a, [TextPart]>, bool) = match &shape.text {
+            Some(own) => (Cow::Borrowed(own.parts.as_slice()), false),
+            None => match master_text_of(worked, visit, work)? {
+                Some(master) => {
+                    let at = ShapeRef { owner: Owner::Page(visit.page), path: visit.path.to_vec() };
+                    (diacraft_calc::inherited_parts(worked.resolver(), &at, &master.parts), true)
+                }
+                None => (Cow::Borrowed(&[][..]), true),
+            },
         };
-        work.charge(u64::try_from(text_bytes(parts) / 8).unwrap_or(u64::MAX))?;
-        if let Some((text, fields)) = shown_text(parts)
+        work.charge(u64::try_from(text_bytes(&parts) / 8).unwrap_or(u64::MAX))?;
+        // A text borrowed from the drawing is read where it is; one made for the shape is copied out of the parts it is made of.
+        let shown = match &parts {
+            Cow::Borrowed(held) => {
+                let held: &'a [TextPart] = held;
+                shown_text(held)
+            }
+            Cow::Owned(made) => shown_text(made).map(|(text, fields)| (Cow::Owned(text.into_owned()), fields)),
+        };
+        if let Some((text, fields)) = shown
             && !text.is_empty()
         {
             out.push(Source { kind: Kind::Text, row: None, text, how: How::Text { fields }, parts, inherited });
@@ -340,7 +355,7 @@ fn rows_of<'a>(worked: &Worked<'a>, at: &SheetRef, kind: Kind, section: &str, ou
             RowKey::Name(n) => n.to_string(),
             RowKey::Ix(ix) => ix.to_string(),
         };
-        out.push(Source { kind, row: Some(name), text, how: How::Cell { key: row.key.clone(), how }, parts: &[], inherited: false });
+        out.push(Source { kind, row: Some(name), text, how: How::Cell { key: row.key.clone(), how }, parts: Cow::Borrowed(&[]), inherited: false });
     }
     Ok(())
 }

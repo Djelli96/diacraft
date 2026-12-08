@@ -59,7 +59,7 @@ pub(crate) fn state(s: &mut Session) -> Json {
 }
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -116,33 +116,64 @@ fn a_structure_read_from_a_file_is_laid_out_again_and_saved_in_its_own_format() 
     }
 }
 
+/// The lanes' formulas name shapes that are in the file, and the names the formulas give must be the shapes they named in the session: the structure state holds every formula, and each is told by the
+/// `ID` of the shape it names, which the reopened drawing must give the same shape.
 #[test]
-fn a_lane_added_to_a_structure_read_from_a_file_is_saved_in_place_where_the_format_can_and_refused_in_words_where_it_cannot() {
+fn a_lane_added_to_a_structure_read_from_a_file_is_saved_in_place_in_each_format() {
     for ext in ["diacraft", "vsdx", "odg"] {
         let mut first = made();
         let dir = Dir::new();
         let path = dir.path(&format!("add.{ext}"));
         run(&mut first, "file.save_as", json!({ "path": path }));
+        let before = std::fs::read(&path).unwrap();
         let mut s = reopened(&path);
         let new = u32::try_from(run(&mut s, "swimlane.insert", json!({}))["id"].as_u64().unwrap()).unwrap();
         assert_eq!(structure(&mut s)["lanes"].as_array().unwrap().len(), 4);
         let want = state(&mut s);
+        run(&mut s, "file.save", json!({}));
+        let mut back = reopened(&path);
+        assert_eq!(state(&mut back), want, "{ext}: the new lane {new} after an edit in place");
+        // A second lane into the drawing read again, saved and read once more: the numbers the first save gave still hold.
+        run(&mut back, "swimlane.insert", json!({}));
+        assert_eq!(structure(&mut back)["lanes"].as_array().unwrap().len(), 5);
+        let want = state(&mut back);
+        run(&mut back, "file.save", json!({}));
+        let mut again = reopened(&path);
+        assert_eq!(state(&mut again), want, "{ext}: a lane added after a reopen of the drawing with the added lane");
+        // The undo of the insert, saved, writes the file's bytes (the insert was not saved).
+        std::fs::write(&path, &before).unwrap();
+        let mut undone = reopened(&path);
+        run(&mut undone, "swimlane.insert", json!({}));
+        run(&mut undone, "edit.undo", json!({}));
+        run(&mut undone, "file.save", json!({}));
+        // (A `.diacraft` or a VSDX save is written from the model, with a clock; an `.odg` splice of no edit is the file's own bytes.)
         if ext == "odg" {
-            // An `.odg` keeps no number for a shape of the file, so a new lane's formula cannot name the list: the save says so, and Save As keeps everything.
-            let e = s.execute("file.save", &json!({})).unwrap_err();
-            assert!(e.to_string().contains("a formula of a new shape that names a shape of the file"), "{e} (lane {new})");
-            let other = dir.path("add-as.diacraft");
-            run(&mut s, "file.save_as", json!({ "path": other }));
-            let mut back = reopened(&other);
-            assert_eq!(state(&mut back), want, "odg: saved as a .diacraft drawing");
-            // And undo makes the drawing saveable again.
-            run(&mut s, "edit.undo", json!({}));
-            run(&mut s, "file.save", json!({}));
-        } else {
+            assert!(std::fs::read(&path).unwrap() == before, "{ext}: the undo saves the file's bytes");
+        }
+    }
+}
+
+/// The same right after a Save As: the drawing keeps the number of each shape it holds, and a lane inserted into the same session is saved into the file it made, twice over.
+#[test]
+fn a_lane_added_right_after_a_save_as_is_saved_into_the_file_in_each_format() {
+    for ext in ["diacraft", "vsdx", "odg"] {
+        let mut s = made();
+        let dir = Dir::new();
+        let path = dir.path(&format!("after.{ext}"));
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        for turn in 0..2 {
+            run(&mut s, "swimlane.insert", json!({}));
+            let want = state(&mut s);
             run(&mut s, "file.save", json!({}));
             let mut back = reopened(&path);
-            assert_eq!(state(&mut back), want, "{ext}: the new lane after an edit in place");
+            assert_eq!(state(&mut back), want, "{ext}: insert {turn} after the save as");
         }
+        // An undo after the save, saved again, is a drawing of three lanes more that is read as the session has it.
+        run(&mut s, "edit.undo", json!({}));
+        let want = state(&mut s);
+        run(&mut s, "file.save", json!({}));
+        let mut back = reopened(&path);
+        assert_eq!(state(&mut back), want, "{ext}: an insert undone and saved");
     }
 }
 
@@ -163,7 +194,7 @@ fn an_odg_save_of_a_drawing_with_lanes_says_what_a_libreoffice_save_would_drop()
 #[test]
 fn a_template_drawing_saved_and_opened_again_in_each_format_keeps_its_lanes() {
     for ext in ["diacraft", "vsdx", "odg"] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({ "template": "cross_functional_flowchart" }));
         let want = state(&mut s);
         let dir = Dir::new();
@@ -171,5 +202,105 @@ fn a_template_drawing_saved_and_opened_again_in_each_format_keeps_its_lanes() {
         run(&mut s, "file.save_as", json!({ "path": path }));
         let mut back = reopened(&path);
         assert_eq!(state(&mut back), want, "{ext}");
+    }
+}
+
+/// What a style writes on the parts of the structure, as one value to compare: each part's fill, its colour, the frame's heading side and each lane's label colour, in the
+/// page's order (back to front), which says that the list of lanes lies behind the phases.
+fn looks(s: &mut Session) -> Json {
+    let st = structure(s);
+    let mut parts: Vec<u64> = ["frame", "lane_list", "phase_list"].iter().filter_map(|k| st[*k].as_u64()).collect();
+    for list in ["lanes", "phases"] {
+        parts.extend(st[list].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()));
+    }
+    let d = doc(s);
+    let page = d.pages.iter().find(|p| !p.background).unwrap();
+    let res = diacraft_doc::Resolver::new(d);
+    let text = |id: u32, addr: diacraft_doc::CellAddr| {
+        let at = d.find_shape(diacraft_doc::Owner::Page(page.id), id).unwrap();
+        res.resolve(&diacraft_doc::SheetRef::Shape(at), &addr)
+            .and_then(|f| f.value.cell.and_then(|c| c.value.as_ref().map(|v| v.text().to_ascii_uppercase())))
+            .unwrap_or_default()
+    };
+    let rows: Vec<Json> = page
+        .shapes
+        .iter()
+        .filter(|sh| parts.contains(&u64::from(sh.id)))
+        .map(|sh| {
+            let id = sh.id;
+            json!([
+                id,
+                text(id, diacraft_doc::CellAddr::direct("FillPattern")),
+                text(id, diacraft_doc::CellAddr::direct("FillForegnd")),
+                text(id, diacraft_doc::CellAddr::in_row("User", None, diacraft_doc::RowKey::name("DiaCraftContainerHeading"), "Value")),
+                text(id, diacraft_doc::CellAddr::in_row("Character", None, diacraft_doc::RowKey::Ix(0), "Color")),
+            ])
+        })
+        .collect();
+    json!(rows)
+}
+
+#[test]
+fn a_styled_structure_comes_back_from_each_format_with_its_style_its_fills_and_its_bars() {
+    // A structure with a style is saved and opened again in `.diacraft`, VSDX and `.odg` with the style, the fills, the frame's bars and the order of its parts; and a style put on a
+    // structure read from a file is saved in place.
+    for style in ["side-fill-1", "fill-2"] {
+        for ext in ["diacraft", "vsdx", "odg"] {
+            let mut s = made();
+            run(&mut s, "swimlane.style", json!({"style": style}));
+            let (want, want_looks) = (state(&mut s), looks(&mut s));
+            assert_eq!(want["structure"]["style"], style);
+            let dir = Dir::new();
+            let path = dir.path(&format!("styled.{ext}"));
+            run(&mut s, "file.save_as", json!({ "path": path }));
+            let mut back = reopened(&path);
+            assert_eq!(state(&mut back), want, "{ext} {style}: the structure, its boxes with the bars, and its style");
+            assert_eq!(looks(&mut back), want_looks, "{ext} {style}: the fills, the title bar's side and the labels' colour");
+            // In place: another style on the structure read from the file.
+            run(&mut back, "swimlane.style", json!({"style": "no-fill-2"}));
+            let (again, again_looks) = (state(&mut back), looks(&mut back));
+            run(&mut back, "file.save", json!({}));
+            let mut third = reopened(&path);
+            assert_eq!(state(&mut third), again, "{ext} {style}: a style put on in place");
+            assert_eq!(looks(&mut third), again_looks, "{ext} {style}: its fills in place");
+        }
+    }
+}
+
+/// The colour of the first `Character` row of shape `id` on the first page that is not a background (`#RRGGBB`, upper case), or nothing.
+fn words_colour(s: &Session, id: u32) -> String {
+    let d = doc(s);
+    let page = d.pages.iter().find(|p| !p.background).unwrap();
+    let at = d.find_shape(diacraft_doc::Owner::Page(page.id), id).unwrap();
+    diacraft_doc::Resolver::new(d)
+        .resolve(&diacraft_doc::SheetRef::Shape(at), &diacraft_doc::CellAddr::in_row("Character", None, diacraft_doc::RowKey::Ix(0), "Color"))
+        .and_then(|f| f.value.cell.and_then(|c| c.value.as_ref().map(|v| v.text().to_ascii_uppercase())))
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_title_typed_on_a_new_frame_comes_back_white_from_each_format_and_a_title_typed_in_place_too() {
+    // The white of a title typed on a new frame is a cell, kept by `.diacraft`, VSDX and `.odg`; and a title typed on a frame read from a file, which held no words and so no
+    // colour, is saved in place with its white.
+    for ext in ["diacraft", "vsdx", "odg"] {
+        let dir = Dir::new();
+        let mut s = made();
+        let frame = u32::try_from(structure(&mut s)["frame"].as_u64().unwrap()).unwrap();
+        run(&mut s, "shape.set_text", json!({"id": frame, "text": "Hiring process"}));
+        assert_eq!(words_colour(&s, frame), "#FFFFFF", "{ext}");
+        let path = dir.path(&format!("titled.{ext}"));
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        let back = reopened(&path);
+        assert_eq!(words_colour(&back, frame), "#FFFFFF", "{ext}: the title comes back white");
+        // A frame saved with no words, its title typed on the drawing read from the file and saved in place.
+        let mut empty = made();
+        let path = dir.path(&format!("untitled.{ext}"));
+        run(&mut empty, "file.save_as", json!({ "path": path }));
+        let mut opened = reopened(&path);
+        let frame = u32::try_from(structure(&mut opened)["frame"].as_u64().unwrap()).unwrap();
+        run(&mut opened, "shape.set_text", json!({"id": frame, "text": "Hiring process"}));
+        run(&mut opened, "file.save", json!({}));
+        let again = reopened(&path);
+        assert_eq!(words_colour(&again, frame), "#FFFFFF", "{ext}: a title typed in place comes back white");
     }
 }

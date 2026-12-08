@@ -6,11 +6,14 @@
 //! HSL**; the grid of the Standard tab, 12 hues in six lightnesses and a row of greys, is made in code and is ours too, as the Custom tab's field is: its
 //! horizontal is the hue, its vertical the saturation, and the bar at its right the lightness.
 //!
-//! **What OK does**: one `format.shape` (`fill` or `line`), `format.text` (`color`), or `format.gradient`, `format.shadow` for the pane's other colour buttons, with the colour as `#rrggbb`: **a fixed colour**,
+//! **What OK does**: one `format.shape` (`fill` or `line`), `format.text` (`color`), or `format.gradient`, `format.shadow` for the pane's other colour buttons, or `format.backgroundColor` for Design ›
+//! Backgrounds › Background Color, with the colour as `#rrggbb`: **a fixed colour**,
 //! which no theme changes, and it enters the Recent Colors. Cancel and Escape change nothing; Enter is OK while no box has the keyboard. A hex text that is no colour is refused in words and
 //! the dialog stays. The dialog opens on the colour the selection has (the **Current** swatch), and on **New**, the same, until something is picked.
 //!
-//! The window command is `window.colorsDialog {target, close?}`; `target` is the palette's key (`fill`, `line`, `color`, `stop_color`, `line_stop_color`, `fill_background`, `shadow_color`).
+//! The window command is `window.colorsDialog {target, close?}`; `target` is the palette's key (`fill`, `line`, `color`, `stop_color`, `line_stop_color`, `fill_background`, `shadow_color`,
+//! `background_color`). It opens only when the command its target sends can run now (a selection for a shape's colours, a ground on the page on view for Background Color), and is refused
+//! with that command's reason otherwise.
 
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::{EngineError, Result};
@@ -71,6 +74,7 @@ fn command_for(target: &str) -> Option<(&'static str, &'static str)> {
         "stop_color" => ("format.gradient", "stop_color"),
         "line_stop_color" => ("format.gradient", "line_stop_color"),
         "shadow_color" => ("format.shadow", "shadow_color"),
+        "background_color" => ("format.backgroundColor", "background_color"),
         _ => return None,
     })
 }
@@ -166,11 +170,13 @@ impl DiacraftApp {
             bad(
                 ID,
                 format!(
-                    "`target` must be fill, line, color, stop_color, line_stop_color, fill_background or shadow_color; not `{}`",
+                    "`target` must be fill, line, color, stop_color, line_stop_color, fill_background, shadow_color or background_color; not `{}`",
                     diacraft_engine::shown(target, 32)
                 ),
             )
         })?;
+        // What the target sends must be able to run now: the dialog is no way round a quiet control.
+        self.command_enabled(command).map_err(|reason| EngineError::Disabled { cmd: ID.to_owned(), reason })?;
         let current = match crate::ribbon::pickers::colour_of(self, key) {
             Mix::One(rgb) => rgb,
             _ => None,

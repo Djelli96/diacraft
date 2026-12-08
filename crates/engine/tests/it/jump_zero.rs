@@ -72,13 +72,13 @@ struct Page {
 
 fn page(readers: bool) -> Page {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let line = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 4.0, "y": 1.0}, "to": {"x": 4.0, "y": 8.0}})));
     run(&mut s, "connector.line_jumps", json!({"code": 4}));
     for (connector, row) in [(c, 2), (c, 3), (line, 3)] {
-        let tag = drop_shape(&mut s, "rectangle", 1.0, 1.0);
+        let tag = drop_shape(&mut s, "legacy.rectangle", 1.0, 1.0);
         for (cell, axis) in [("PinX", "X"), ("PinY", "Y")] {
             let formula = if readers { format!("Sheet.{connector}!Geometry1.{axis}{row}") } else { "1".to_owned() };
             run(&mut s, "sheet.set_cell", json!({"id": tag, "page": 1, "cell": cell, "formula": formula}));
@@ -106,7 +106,7 @@ fn the_page_holds_a_hop_where_the_connectors_cross_and_no_negative_zero_to_start
 #[test]
 fn the_edits_of_a_page_of_crossing_connectors_write_no_negative_zero_into_a_cell() {
     let mut p = page(true);
-    let other = drop_shape(&mut p.s, "rectangle", 2.0, 9.0);
+    let other = drop_shape(&mut p.s, "legacy.rectangle", 2.0, 9.0);
     let edits = [
         ("a move", "shape.move", json!({"ids": [p.b], "dx": 1.5, "dy": 3.0})),
         ("a move by nothing", "shape.move", json!({"ids": [p.b], "dx": 0.0, "dy": 0.0})),

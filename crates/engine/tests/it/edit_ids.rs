@@ -52,7 +52,7 @@ fn ids_of_page_1(s: &Session) -> Vec<u32> {
 #[test]
 fn deleting_the_top_picture_shape_and_dropping_another_does_not_reuse_its_id_and_the_file_saves() {
     let file = Scratch::new(&drawing_with_a_picture());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     assert_eq!(ids_of_page_1(&s), [6, 7]);
     run(&mut s, "shape.delete", json!({"ids": [7]}));
@@ -62,7 +62,7 @@ fn deleting_the_top_picture_shape_and_dropping_another_does_not_reuse_its_id_and
     let saved = run(&mut s, "file.save", json!({}));
     assert_eq!(saved["dirty"], false);
     assert_eq!(check_session(&s), Ok(()));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": file.text()}));
     assert_eq!(ids_of_page_1(&reopened), [6, 8]);
     assert!(doc(&reopened).find_shape(Owner::Page(1), 7).is_none());
@@ -71,7 +71,7 @@ fn deleting_the_top_picture_shape_and_dropping_another_does_not_reuse_its_id_and
 #[test]
 fn a_connector_takes_an_id_above_a_deleted_shape_too() {
     let file = Scratch::new(&drawing_with_a_picture());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
     assert_eq!(a, 8);
@@ -106,7 +106,7 @@ fn the_id_of_a_shape_of_the_file_deleted_before_a_save_is_not_given_again_after_
     // highest `ID` of the baseline it replaced goes into the session's high-water mark first. Open, copy the page's highest shape (7, the picture),
     // delete it, save, paste: the copy is not 7, which a `Sheet.7!` left dangling by the delete would name.
     let file = Scratch::new(&drawing_with_a_picture());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     run(&mut s, "edit.copy", json!({"ids": [7]}));
     run(&mut s, "shape.delete", json!({"ids": [7]}));
@@ -121,7 +121,7 @@ fn the_id_of_a_shape_of_the_file_deleted_before_a_save_is_not_given_again_after_
     assert_eq!(again["ids"], json!([10]));
     assert_eq!(check_session(&s), Ok(()));
     run(&mut s, "file.save", json!({}));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": file.text()}));
     assert_eq!(ids_of_page_1(&reopened), [6, 8, 9, 10]);
 }

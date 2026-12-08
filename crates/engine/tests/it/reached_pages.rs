@@ -188,7 +188,7 @@ fn the_end_of_a_glued_connector_is_placed_through_the_page_the_vsdx_save_renamed
     let (dir_odg, dir_file) = (Dir::new(), Dir::new());
     let mut odg = odg_session(&dir_odg, true);
     run(&mut odg.s, "file.save_as", json!({"path": dir_file.path("renamed.vsdx")}));
-    let mut file = Session::new();
+    let mut file = Session::isolated();
     run(&mut file, "file.open", json!({"path": dir_file.path("renamed.vsdx")}));
     let (p1, p2, b, c, d) = {
         let doc = file.document().unwrap();

@@ -1,36 +1,29 @@
-//! UML Class (`uml-class`, GUID series 9): fifteen masters of the class diagram, based on UML 2.5.1.
-//! The figures are the project's own, drawn in code from the notation's generic shapes: a classifier is a rectangle in compartments, a package a tab over a body, a note a dog-eared
-//! box, and a relationship a line with the end its kind has. Nothing of the standard's figures, of the reference app's or of another application's is traced or copied.
+//! UML Class (`uml-class`, GUID series 9): the sixteen masters of the class diagram the reference stencil holds, whose descriptors,
+//! facts and figures are the family's (`family_software_notation`), and DiaCraft's three extras beside them, drawn here: Data Type, Object and Note Link. The extras are the
+//! first batch's: a classifier is a group master of compartments, each as tall as its text (`group_master`), and the
+//! note link a dashed straight line. Nothing of the standard's figures, of the reference app's or of another application's is traced or copied.
 //!
-//! **The class and its kin are group masters** (`group_master`): the compartments are members, each with its own text and look, stacked from the top by rank and each as tall as its text (the group is as
-//! tall as they are together and holds `LockHeight`, so a resize changes the width only and typing a line makes the class taller). **The name is the member last in the table**, so typing on the selected
-//! class goes to it, though it is the compartment at the top (rank 0 is the top and the order of the table is not the stack's). A keyword (`«interface»`) is a compartment of its
-//! own above the name, in plain type and centred, and the name is bold and centred; a list (attributes, operations, literals, slots) is plain and starts at the top left of its compartment.
-//! The compartments draw each a rectangle, or only the edges that are the classifier's own: the keyword and the name that follows it share a compartment, so no line stands between them.
-//!
-//! **Abstract** is a Shape Data field of the class (`Abstract`, a boolean): the name's `Style` is a formula of it, `IF(Sheet.5!Prop.Abstract,3,1)`, bold and italic when it is true.
-//! **A package is a container** (its master has the container role): a class dropped inside it joins it, and a move of the package takes its members. Its tab is a quarter inch tall over the left
-//! 0.4 of the box and its name is typed at the top left, which is in the tab whatever the size of the package (DD1 keeps the tab always). **The lines** carry the ends and pattern of the design's
-//! section 6.1 as their master's look: association (none), directed association (an open head, 3), aggregation (a hollow diamond, 22, at the whole's end, the begin), composition (the
-//! filled diamond of `line_ends`, brought in by the connector, at the begin), generalization (a hollow triangle, 16), realization (dashed, 16), dependency (dashed, 3) and the note link (dashed). A relationship is
-//! routed at right angles, as the class diagram's are (ours); the note link is straight. **A line's label** is its own text, typed.
-//!
-//! **Ours** (nothing in the notation says): the sizes, the default names (`Class`, `+ attribute : Type`, `+ operation()`), the 0.4 inch of the compartments' least height, the 0.25 inch tab, the
-//! search words, and the order of the masters, which puts the Quick Shapes (Class, Interface, Enumeration, Package) first. Only the class has `Abstract`. **Not built:** the compartment of receptions
-//! Members as rows of a list (the compartments follow their text, and a member is a line of it), a stereotype that is a separate property (a stereotype is text), and multiplicity and
-//! role names at the ends of a line (type them in the label).
+//! **The masters the spec lists keep their ids**: Package (now Package (expanded)), Note and the seven lines (Generalization is now Inheritance, Realization Interface Realization) keep their GUIDs,
+//! ordinals 4 and 7 to 14; Member, Separator, Package (collapsed) and Composite are 16 to 19. **Class, Interface and Enumeration are lists**: groups of four locked parts
+//! ([`CLASS_PARTS`]) whose drop makes their items ([`lists`]), under the new ordinals 20 to 22, with the old ones kept among their identities.
 
-use super::container::Side;
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Sheet, Value};
+
 use super::dress::{CellSet, RowCell};
-use super::group_master::{MemberFrame, MemberSpec};
-use super::kit::{self, GRID3, SIDES};
+use super::family_software_notation::masters;
+use super::group_master::{Factor, MemberFrame, MemberSpec};
+use super::kit::{self, GRID3};
 use super::{
-    CharRow, Co, ConnectorLook, Dress, FieldDef, FieldKind, Flag, LineEnd, MasterSpec, More, Outline, OwnedPath, PathSpec, Point, Role, Route, Seg,
-    TextBox, TextSpec, fh, fr, fw, pc, pt,
+    CharRow, Co, ConnectorLook, Dress, Flag, LineEnd, MasterSpec, More, Outline, PathSpec, Route, Seg, TextBox, TextSpec, drop_factor, fh, fw,
+    number_text,
 };
 
+pub(crate) mod lists;
+
 /// The GUID series of this stencil's masters (design section 4.1).
-const SERIES: u8 = 9;
+const SERIES: u16 = 9;
 
 const Z: Co = fw(0.0);
 const W: Co = fw(1.0);
@@ -44,9 +37,6 @@ const RECT_SEGS: [Seg; 5] = [Seg::Move(Z, Z), Seg::Line(W, Z), Seg::Line(W, H), 
 
 /// The text of a list is left aligned: `HorzAlign` 0 of the first paragraph.
 const LEFT: RowCell = RowCell { section: "Paragraph", ix: 0, cell: "HorzAlign", set: CellSet::Number(0.0) };
-
-/// A name is bold, and bold and italic when the class holds `Abstract` (bit 1 of `Style` is bold, bit 2 italic).
-const ABSTRACT_ITALIC: RowCell = RowCell { section: "Character", ix: 0, cell: "Style", set: CellSet::Formula("IF(Sheet.5!Prop.Abstract,3,1)") };
 
 /// 10 point plain type: a list or a keyword's neighbour.
 const LIST_CHARS: [CharRow; 1] = [CharRow { size_pt: 10.0, style: 0, color: None }];
@@ -68,20 +58,11 @@ const fn list(text: &'static str) -> Dress {
 }
 
 static ATTRIBUTES: Dress = list("+ attribute : Type");
-static OPERATIONS: Dress = list("+ operation()");
-static LITERALS: Dress = list("LITERAL");
 static SLOTS: Dress = list("attribute = value");
 
-static CLASS_NAME: Dress = Dress { text: TextSpec::Plain("Class"), chars: &NAME_CHARS, rows: &[ABSTRACT_ITALIC], ..Dress::NONE };
-static INTERFACE_NAME: Dress = Dress { text: TextSpec::Plain("Interface"), chars: &NAME_CHARS, locks: &NO_MARGIN_ABOVE, ..Dress::NONE };
-static ENUMERATION_NAME: Dress = Dress { text: TextSpec::Plain("Enumeration"), chars: &NAME_CHARS, locks: &NO_MARGIN_ABOVE, ..Dress::NONE };
 static DATA_TYPE_NAME: Dress = Dress { text: TextSpec::Plain("DataType"), chars: &NAME_CHARS, locks: &NO_MARGIN_ABOVE, ..Dress::NONE };
 static OBJECT_NAME: Dress = Dress { text: TextSpec::Plain("object : Class"), chars: &OBJECT_NAME_CHARS, ..Dress::NONE };
 
-static INTERFACE_KEYWORD: Dress =
-    Dress { text: TextSpec::Plain("\u{ab}interface\u{bb}"), chars: &KEYWORD_CHARS, locks: &NO_MARGIN_BELOW, ..Dress::NONE };
-static ENUMERATION_KEYWORD: Dress =
-    Dress { text: TextSpec::Plain("\u{ab}enumeration\u{bb}"), chars: &KEYWORD_CHARS, locks: &NO_MARGIN_BELOW, ..Dress::NONE };
 static DATA_TYPE_KEYWORD: Dress =
     Dress { text: TextSpec::Plain("\u{ab}dataType\u{bb}"), chars: &KEYWORD_CHARS, locks: &NO_MARGIN_BELOW, ..Dress::NONE };
 
@@ -113,29 +94,10 @@ const fn name_under(name: &'static str, frame: MemberFrame, dress: &'static Dres
 // ---- the classifiers ------------------------------------------------------------------------------------------------------------------
 
 /// The frames of the compartments of each classifier, from the top, with the least height of each in inches.
-const CLASS_FRAMES: [MemberFrame; 3] = kit::compartments([0.4, 0.4, 0.4]);
-const INTERFACE_FRAMES: [MemberFrame; 4] = kit::compartments([0.26, 0.3, 0.34, 0.34]);
-const ENUMERATION_FRAMES: [MemberFrame; 3] = kit::compartments([0.26, 0.3, 0.4]);
 const DATA_TYPE_FRAMES: [MemberFrame; 3] = kit::compartments([0.26, 0.3, 0.4]);
 const OBJECT_FRAMES: [MemberFrame; 2] = kit::compartments([0.4, 0.4]);
 
 // A table lists the name last (the member typing on the selected classifier goes to), and the rank in its frame puts it where it stands.
-static CLASS_MEMBERS: [MemberSpec; 3] = [
-    boxed("Operations", CLASS_FRAMES[2], &OPERATIONS),
-    boxed("Attributes", CLASS_FRAMES[1], &ATTRIBUTES),
-    boxed("Name", CLASS_FRAMES[0], &CLASS_NAME),
-];
-static INTERFACE_MEMBERS: [MemberSpec; 4] = [
-    boxed("Operations", INTERFACE_FRAMES[3], &OPERATIONS),
-    boxed("Attributes", INTERFACE_FRAMES[2], &ATTRIBUTES),
-    keyword("Keyword", INTERFACE_FRAMES[0], &INTERFACE_KEYWORD),
-    name_under("Name", INTERFACE_FRAMES[1], &INTERFACE_NAME),
-];
-static ENUMERATION_MEMBERS: [MemberSpec; 3] = [
-    boxed("Literals", ENUMERATION_FRAMES[2], &LITERALS),
-    keyword("Keyword", ENUMERATION_FRAMES[0], &ENUMERATION_KEYWORD),
-    name_under("Name", ENUMERATION_FRAMES[1], &ENUMERATION_NAME),
-];
 static DATA_TYPE_MEMBERS: [MemberSpec; 3] = [
     boxed("Attributes", DATA_TYPE_FRAMES[2], &ATTRIBUTES),
     keyword("Keyword", DATA_TYPE_FRAMES[0], &DATA_TYPE_KEYWORD),
@@ -143,82 +105,246 @@ static DATA_TYPE_MEMBERS: [MemberSpec; 3] = [
 ];
 static OBJECT_MEMBERS: [MemberSpec; 2] = [boxed("Slots", OBJECT_FRAMES[1], &SLOTS), boxed("Name", OBJECT_FRAMES[0], &OBJECT_NAME)];
 
-/// What the group of a classifier wears: the group is selected first, typing goes to its members, and a person joins it. A class has the field `Abstract`.
-static CLASS_DRESS: Dress = Dress {
-    data: &[FieldDef {
-        row: "Abstract",
-        label: "Abstract",
-        kind: FieldKind::Boolean,
-        value: "0",
-        prompt: "Shows the name in italics when it is true",
-    }],
-    select_mode: Some(1),
-    text_edit_target: Some(false),
-    obj_type: Some(1),
-    ..Dress::NONE
-};
 static CLASSIFIER_DRESS: Dress = Dress { select_mode: Some(1), text_edit_target: Some(false), obj_type: Some(1), ..Dress::NONE };
-static CLASS_MORE: More = More { dress: Some(&CLASS_DRESS), hidden: false, brings: &[] };
 static CLASSIFIER_MORE: More = More { dress: Some(&CLASSIFIER_DRESS), hidden: false, brings: &[] };
 
-// ---- the package ----------------------------------------------------------------------------------------------------------------------
+// ---- the classifiers that are lists -------------------------------------------------------------------
 
-/// How tall the package's tab is, in inches.
-const TAB_HEIGHT: f64 = 0.25;
+// The four parts of Class, Interface and Enumeration, as Sheet.2 to Sheet.5 of a fresh drop: the outline, the header band, the keyword line and the template parameter box. Each follows the
+// group (`Sheet.5`) by guarded formulas and holds `LockDelete` 1 while the group holds 0. The group holds the name, the points, the handle, the locks, the menu rows and the `User` rows.
 
-fn owned(segs: Vec<Seg>) -> OwnedPath {
-    OwnedPath { fill: true, segs, no_show: Flag::Off, no_line: Flag::Off }
+/// The whole box.
+const OUTLINE_FRAME: MemberFrame =
+    MemberFrame::Formulas { pin_x: "Sheet.5!Width*0.5", pin_y: "Sheet.5!Height*0.5", width: "Sheet.5!Width", height: "Sheet.5!Height" };
+/// The header band, `User.HdrHgt` tall, hanging from the top edge by its own local pin at its top middle: [`finish_classifier`] writes that local pin, so its pin is the group's top edge.
+const HEADER_FRAME: MemberFrame =
+    MemberFrame::Formulas { pin_x: "Sheet.5!Width*0.5", pin_y: "Sheet.5!Height", width: "Sheet.5!Width", height: "Sheet.5!User.HdrHgt" };
+/// The keyword line, `User.StereoTypeHgt` tall, at the top of the header: it keeps that size while it is hidden.
+const KEYWORD_FRAME: MemberFrame = MemberFrame::Formulas {
+    pin_x: "Sheet.5!Width*0.5",
+    pin_y: "Sheet.5!Height-Height*0.5",
+    width: "Sheet.5!Width",
+    height: "Sheet.5!User.StereoTypeHgt",
+};
+/// The template parameter box (census answer). While `User.TemplateParm` is on, it is as wide and as tall as its words need, and at least 12 x 3 mm (the frame writes the lengths in
+/// inches, times the drop factor); while it is off, it is 0 x 0. Its local pin is its middle (the group master's own), its middle is on the classifier's top edge, and its right edge is 3 mm in from the
+/// classifier's right edge, so a longer text widens it leftwards. This template's 0.5 share of the width and 3 mm step are written as constants: the theme property that picks them in the reference's formula
+/// is not read. Nothing reads back into the box's size, so the header, which reads its height, makes no loop.
+const PARAMETER_FRAME: MemberFrame = MemberFrame::Formulas {
+    pin_x: concat!("Sheet.5!Width-Width*0.5-", scaled!("0.118110236")),
+    pin_y: "Sheet.5!Height",
+    width: concat!("IF(Sheet.5!User.TemplateParm,MAX(", scaled!("0.472440945"), ",TEXTWIDTH(TheText)),0)"),
+    height: concat!("IF(Sheet.5!User.TemplateParm,MAX(", scaled!("0.118110236"), ",TEXTHEIGHT(TheText,Width)),0)"),
+};
+
+// The locks of the parts: every part holds `LockDelete`; the outline, the keyword line and the box also their place and their angle; the header band also its size and its words.
+const OUTLINE_LOCKS: [(&str, f64); 4] = [("LockDelete", 1.0), ("LockMoveX", 1.0), ("LockMoveY", 1.0), ("LockRotate", 1.0)];
+const HEADER_LOCKS: [(&str, f64); 7] = [
+    ("LockDelete", 1.0),
+    ("LockWidth", 1.0),
+    ("LockHeight", 1.0),
+    ("LockMoveX", 1.0),
+    ("LockMoveY", 1.0),
+    ("LockRotate", 1.0),
+    ("LockTextEdit", 1.0),
+];
+/// The keyword line holds a line of words in a box no taller than its own, so no margin above or below.
+const WORDS_CELLS: [(&str, f64); 6] =
+    [("LockDelete", 1.0), ("LockMoveX", 1.0), ("LockMoveY", 1.0), ("LockRotate", 1.0), ("TopMargin", 0.0), ("BottomMargin", 0.0)];
+/// The box's locks. Its margins at top and bottom are written by [`finish_classifier`], in points.
+const PARAMETER_LOCKS: [(&str, f64); 4] = OUTLINE_LOCKS;
+/// The box's top and bottom margins, in points: our reading. With them, `TEXTHEIGHT` of one 10 point line is the reference's box height, 5.6457 mm. The side margins stay the style's 4 points.
+const PARAMETER_MARGIN_PT: f64 = 2.0;
+
+// The look of the parts as measured (census answer), each depending on the theme's Embellishment. The parts hold no line weight of their own, so each reads the theme's, as the keyword line
+// does (`THEMEVAL()`, from its style).
+
+/// The body (the outline's fill): near white whatever the theme's colours are, white where the Embellishment is 1.
+const BODY_FILL: &str = r#"MSOTINT(RGB(255,255,255),IF(THEMEPROP("Embellishment")=1,0,-5))"#;
+/// The header band's fill: the theme's, 25 % darker where the Embellishment is 3.
+const HEADER_FILL: &str = r#"MSOTINT(THEMEVAL(),IF(THEMEPROP("Embellishment")=3,-25,0))"#;
+/// The template parameter box's fill: the theme's 10 % lighter, white where the Embellishment is 1.
+const PARAMETER_FILL: &str = r#"MSOTINT(IF(THEMEPROP("Embellishment")=1,RGB(255,255,255),THEMEVAL()),IF(THEMEPROP("Embellishment")=1,0,10))"#;
+/// The template parameter box's line pattern: dashed where the Embellishment is 1, else the theme's.
+const PARAMETER_PATTERN: &str = r#"IF(THEMEPROP("Embellishment")=1,2,THEMEVAL())"#;
+
+static OUTLINE_DRESS: Dress = Dress { fill: Some(BODY_FILL), line_pattern: Some(Flag::On), locks: &OUTLINE_LOCKS, no_rounding: true, ..Dress::NONE };
+static HEADER_DRESS: Dress = Dress { fill: Some(HEADER_FILL), line_pattern: Some(Flag::On), locks: &HEADER_LOCKS, no_rounding: true, ..Dress::NONE };
+
+const fn keyword_line(words: &'static str) -> Dress {
+    Dress { text: TextSpec::Plain(words), chars: &LIST_CHARS, locks: &WORDS_CELLS, ..Dress::NONE }
 }
 
-/// The package: a body whose top edge is a tab's height under the box's top, and over the left 0.4 of it a tab, a rectangle that stands on the body's top edge.
-fn package_figure() -> Vec<OwnedPath> {
-    let body_top = body_top();
-    let tab_right = fw(0.4);
-    vec![
-        owned(vec![Seg::Move(Z, Z), Seg::Line(W, Z), Seg::Line(W, body_top), Seg::Line(Z, body_top), Seg::Line(Z, Z)]),
-        owned(vec![Seg::Move(Z, body_top), Seg::Line(tab_right, body_top), Seg::Line(tab_right, H), Seg::Line(Z, H), Seg::Line(Z, body_top)]),
+static CLASS_KEYWORD_DRESS: Dress = keyword_line("\u{ab}Stereotype\u{bb}");
+static INTERFACE_KEYWORD_DRESS: Dress = keyword_line("\u{ab}Interface\u{bb}");
+static ENUMERATION_KEYWORD_DRESS: Dress = keyword_line("\u{ab}Enumeration\u{bb}");
+/// The box's corners are square: it holds a `Rounding` of 0 of its own, and keeps `User.Rounding` as a row nothing reads.
+static PARAMETER_DRESS: Dress = Dress {
+    text: TextSpec::Plain("parameter"),
+    chars: &LIST_CHARS,
+    fill: Some(PARAMETER_FILL),
+    line_pattern: Some(Flag::Formula(PARAMETER_PATTERN)),
+    locks: &PARAMETER_LOCKS,
+    no_rounding: true,
+    ..Dress::NONE
+};
+
+/// The keyword line draws nothing of its own, and hides with its words.
+const KEYWORD_PATHS: [PathSpec; 1] =
+    [PathSpec { fill: false, segs: &RECT_SEGS, no_show: Flag::Formula("NOT(Sheet.5!User.StereoType)"), no_line: Flag::On }];
+const PARAMETER_PATHS: [PathSpec; 1] =
+    [PathSpec { fill: true, segs: &RECT_SEGS, no_show: Flag::Formula("NOT(Sheet.5!User.TemplateParm)"), no_line: Flag::Off }];
+
+const fn part(name: &'static str, frame: MemberFrame, outline: Outline, dress: &'static Dress) -> MemberSpec {
+    MemberSpec { name, frame, outline, points: &[], dress: Some(dress) }
+}
+
+const fn parts(keyword: &'static Dress) -> [MemberSpec; 4] {
+    [
+        part("Outline", OUTLINE_FRAME, Outline::Polygon(RECT), &OUTLINE_DRESS),
+        part("Header", HEADER_FRAME, Outline::Polygon(RECT), &HEADER_DRESS),
+        part("Keyword", KEYWORD_FRAME, Outline::Paths { paths: &KEYWORD_PATHS, text: TextBox::FULL }, keyword),
+        part("Parameter", PARAMETER_FRAME, Outline::Paths { paths: &PARAMETER_PATHS, text: TextBox::FULL }, &PARAMETER_DRESS),
     ]
 }
 
-/// The body's top edge: the box's top less the tab's height. **The tab is a corner-radius term** (`MIN(0.25,MIN(Width,Height)*0.25)`: a quarter inch, less in a box smaller than an inch), and
-/// not a fixed length: an `.odg` has no place for `Height - 0.25` and so wrote the outline as a rectangle for other programs, where it writes a term that calls a function as its value at the size written.
-const fn body_top() -> Co {
-    H.plus(fr(TAB_HEIGHT, -1.0))
-}
+pub(in crate::stencil) static CLASS_PARTS: [MemberSpec; 4] = parts(&CLASS_KEYWORD_DRESS);
+pub(in crate::stencil) static INTERFACE_PARTS: [MemberSpec; 4] = parts(&INTERFACE_KEYWORD_DRESS);
+pub(in crate::stencil) static ENUMERATION_PARTS: [MemberSpec; 4] = parts(&ENUMERATION_KEYWORD_DRESS);
 
-/// A share `f` of the body's height, which is the box's less the tab's: `f * (Height - tab)`.
-const fn body_share(f: f64) -> Co {
-    Co { w: 0.0, h: f, min: 0.0, k: 0.0, rad: TAB_HEIGHT, rs: -f }
-}
-
-/// Twelve points on the package's outline, facing out: one on the tab's top, two on the body's top beside the tab, three on each of the other sides.
-static PACKAGE_POINTS: [Point; 12] = [
-    pt(0.2, 1.0, 0.0, 1.0),
-    pc(fw(0.7), body_top(), 0.0, 1.0),
-    pc(fw(0.9), body_top(), 0.0, 1.0),
-    pt(0.0, 0.75, -1.0, 0.0),
-    pt(0.0, 0.5, -1.0, 0.0),
-    pt(0.0, 0.25, -1.0, 0.0),
-    pt(0.25, 0.0, 0.0, -1.0),
-    pt(0.5, 0.0, 0.0, -1.0),
-    pt(0.75, 0.0, 0.0, -1.0),
-    pc(W, body_share(0.25), 1.0, 0.0),
-    pc(W, body_share(0.5), 1.0, 0.0),
-    pc(W, body_share(0.75), 1.0, 0.0),
+/// The `User` rows each part holds of its own, as (name, value, unit): a value that names a sheet is a formula (the group's row of the same name, its header's height, or the box's rounding of 3 mm),
+/// and the others are constants. Their formulas in the reference were not read. `UmlRole` and the band's `msvStructureType` were not read at all, so no part holds them.
+const PART_ROWS: [&[(&str, &str, &str)]; 4] = [
+    &[("HdrHgt", "Sheet.5!User.HdrHgt", "MM"), ("DOPS", "1", "PER"), ("EmblOffset", "0", ""), ("Spacer", "0", "")],
+    &[
+        ("StereoType", "Sheet.5!User.StereoType", "BOOL"),
+        ("StereoTypeHgt", "Sheet.5!User.StereoTypeHgt", "MM"),
+        ("TemplateParm", "Sheet.5!User.TemplateParm", "BOOL"),
+        ("TemplateParmHgt", "Sheet.5!User.TemplateParmHgt", "MM"),
+        ("UsableHgt", "Sheet.5!User.HdrHgt", "MM"),
+        ("EmblOffset", "0", ""),
+        ("Spacer", "0", ""),
+    ],
+    &[("TemplateParm", "Sheet.5!User.TemplateParm", "BOOL"), ("TemplateParmHgt", "Sheet.5!User.TemplateParmHgt", "MM")],
+    &[("DOPS", "1", "PER"), ("Rounding", scaled!("0.118110236"), "MM"), ("TemplateParm", "Sheet.5!User.TemplateParm", "BOOL")],
 ];
 
-/// The package's name is typed at the top left of its box, which is in the tab: the text block is the whole box, flush left and starting at the top.
-static PACKAGE_DRESS: Dress = Dress {
-    text: TextSpec::Plain("Package"),
-    chars: &NAME_CHARS,
-    rows: &[LEFT],
-    locks: &AT_TOP,
-    obj_type: Some(1),
-    no_rounding: true,
-    role: Role::Container { heading: Side::Top, margin_in: 0.25 },
-    ..Dress::NONE
-};
-static PACKAGE_MORE: More = More { dress: Some(&PACKAGE_DRESS), hidden: false, brings: &[] };
+/// `User.HdrHgt` with the keyword line shown, and hidden, in millimetres.
+const HEADER_SHOWN_MM: f64 = 15.1368;
+const HEADER_HIDDEN_MM: f64 = 11.0785;
+
+/// What a classifier and the Member add to what the family writes: the formulas that say how tall the header is and where the name stands under it, which part hides with its
+/// words, how the template parameter box grows the header, where the classifier's and the header band's local pins are, how tall a Member is and what margin it reads, and how a Separator's line and
+/// place read.
+pub(in crate::stencil) fn finish(id: &str, shape: &mut Shape) {
+    match id {
+        "uml-class.class" | "uml-class.interface" | "uml-class.enumeration" => finish_classifier(shape),
+        "uml-class.member" => finish_member(shape),
+        "uml-class.separator" => finish_separator(shape),
+        _ => {}
+    }
+}
+
+/// Writes a cell of a master being built: the names are this module's own, so the model refuses none.
+fn write(sheet: &mut Sheet, addr: &CellAddr, formula: &str, unit: &str) {
+    let written = sheet.set_cell(addr, Cell::with_formula(formula, None).with_unit(unit));
+    debug_assert!(written.is_ok(), "{written:?}");
+}
+
+fn user(name: &str) -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(name), "Value")
+}
+
+fn finish_classifier(shape: &mut Shape) {
+    let factor = drop_factor(Factor::Shape);
+    let (shown, hidden) = (number_text(HEADER_SHOWN_MM / 25.4), number_text(HEADER_HIDDEN_MM / 25.4));
+    // The template parameter box is the fourth part: the classifier reads its height, and the header grows by half of it, which puts the half under the top edge inside the header. The reference works
+    // the header out in the band and the classifier reads that; here the classifier works it out and the band reads it, with the same values in every measured state.
+    let parameter = shape.children.get(3).map(|part| part.id);
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    // The classifier's local pin is its bottom left corner, as measured, where every other master's is its middle; the formulas are DiaCraft's own and follow the size. The master's
+    // pin is at the master's origin with it, so the box stays where the family put it.
+    for (name, formula) in [("PinX", "Width*0"), ("PinY", "Height*0"), ("LocPinX", "Width*0"), ("LocPinY", "Height*0")] {
+        write(sheet, &CellAddr::direct(name), formula, "IN");
+    }
+    if let Some(parameter) = parameter {
+        write(sheet, &user("TemplateParmHgt"), &format!("Sheet.{parameter}!Height"), "MM");
+    }
+    write(sheet, &user("HdrHgt"), &format!("IF(User.StereoType,{shown},{hidden})*{factor}+User.TemplateParmHgt*0.5"), "MM");
+    write(sheet, &user("TextOffset"), "IF(User.StereoType,User.StereoTypeHgt,0)", "MM");
+    // The name's block is the header under the keyword line (M6), kept to the top however tall the list grows.
+    for (name, formula) in [
+        ("TxtPinX", "Width*0.5"),
+        ("TxtPinY", "Height-(User.HdrHgt+User.TextOffset)*0.5"),
+        ("TxtWidth", "Width*1"),
+        ("TxtHeight", "User.HdrHgt-User.TextOffset"),
+        ("TxtLocPinX", "TxtWidth*0.5"),
+        ("TxtLocPinY", "TxtHeight*0.5"),
+    ] {
+        write(sheet, &CellAddr::direct(name), formula, "IN");
+    }
+    // The Resize List handle stands on the right edge whatever the width is, and says what it does (M8).
+    write(sheet, &CellAddr::in_row("Control", None, RowKey::name("Row_1"), "X"), "Width", "IN");
+    let tip = Cell::constant(Value::from_text("Resize List")).with_unit("STR");
+    let told = sheet.set_cell(&CellAddr::in_row("Control", None, RowKey::name("Row_1"), "Prompt"), tip);
+    debug_assert!(told.is_ok(), "{told:?}");
+    // The header band's local pin is its top middle, which its frame's `PinY` at the top edge goes with (`HEADER_FRAME`); every other part keeps its middle.
+    if let Some(band) = shape.children.get_mut(1) {
+        write(Arc::make_mut(&mut Arc::make_mut(band).sheet), &CellAddr::direct("LocPinY"), "Height", "IN");
+    }
+    for (at, formula) in [(2, "NOT(Sheet.5!User.StereoType)"), (3, "NOT(Sheet.5!User.TemplateParm)")] {
+        if let Some(part) = shape.children.get_mut(at) {
+            write(Arc::make_mut(&mut Arc::make_mut(part).sheet), &CellAddr::direct("HideText"), formula, "BOOL");
+        }
+    }
+    for (at, rows) in PART_ROWS.into_iter().enumerate() {
+        let Some(part) = shape.children.get_mut(at) else { continue };
+        let sheet = Arc::make_mut(&mut Arc::make_mut(part).sheet);
+        for &(name, value, unit) in rows {
+            let cell = if value.contains("Sheet.") { Cell::with_formula(value, None) } else { Cell::constant(Value::from_text(value)) };
+            let cell = if unit.is_empty() { cell } else { cell.with_unit(unit) };
+            let written = sheet.set_cell(&user(name), cell);
+            debug_assert!(written.is_ok(), "{written:?}");
+        }
+    }
+    // The template parameter box keeps its words a little off its top and bottom edges.
+    if let Some(part) = shape.children.get_mut(3) {
+        let sheet = Arc::make_mut(&mut Arc::make_mut(part).sheet);
+        for margin in ["TopMargin", "BottomMargin"] {
+            let cell = Cell::constant(Value::from_text(&number_text(PARAMETER_MARGIN_PT / 72.0))).with_unit("PT");
+            let written = sheet.set_cell(&CellAddr::direct(margin), cell);
+            debug_assert!(written.is_ok(), "{written:?}");
+        }
+    }
+}
+
+/// A Member is at least 6.35 mm tall on paper, and else as tall as its words need at its width. Its words start at its left edge, and its block grows with them. Its
+/// `User.ContainerMargin` is the margin of the list that holds it, and 0 on its own (census answer).
+fn finish_member(shape: &mut Shape) {
+    let factor = drop_factor(Factor::Shape);
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    write(sheet, &user("ContainerMargin"), "IFERROR(LISTSHEETREF()!User.msvSDContainerMargin,0)", "MM");
+    write(sheet, &CellAddr::direct("Height"), &format!("MAX(0.25*{factor},TEXTHEIGHT(TheText,Width))"), "IN");
+    // The block's pin is at the left edge (M6), so its local pin is too: the block spans the shape.
+    write(sheet, &CellAddr::direct("TxtLocPinX"), "0", "IN");
+    write(sheet, &CellAddr::direct("TxtHeight"), "MAX(Height*0.667,TEXTHEIGHT(TheText,Width))", "IN");
+}
+
+/// A Separator's line pattern: 23 unless the theme's Embellishment is 1, then the theme's (census answer).
+const SEPARATOR_PATTERN: &str = r#"GUARD(IF(THEMEPROP("Embellishment")<>1,23,THEMEVAL()))"#;
+/// A Separator's line weight: 1.5 pt for an Embellishment of 1, 0.75 pt for 3, and else the theme's.
+const SEPARATOR_WEIGHT: &str = r#"IF(THEMEPROP("Embellishment")=1,1.5 pt,IF(THEMEPROP("Embellishment")=3,0.75 pt,THEMEVAL()))"#;
+
+/// A Separator's line follows the theme's Embellishment, and its `User.ItemIndex` is its place in its list, counted from 1, and -1 outside any list (census answer). The index has no
+/// unit, and neither has the pattern.
+fn finish_separator(shape: &mut Shape) {
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    for (addr, formula) in [(user("ItemIndex"), "LISTORDER()"), (CellAddr::direct("LinePattern"), SEPARATOR_PATTERN)] {
+        let written = sheet.set_cell(&addr, Cell::with_formula(formula, None));
+        debug_assert!(written.is_ok(), "{written:?}");
+    }
+    write(sheet, &CellAddr::direct("LineWeight"), SEPARATOR_WEIGHT, "PT");
+}
 
 // ---- the note -------------------------------------------------------------------------------------------------------------------------
 
@@ -228,11 +354,6 @@ pub(super) static NOTE_DRESS: Dress =
 pub(super) static NOTE_MORE: More = More { dress: Some(&NOTE_DRESS), hidden: false, brings: &[] };
 
 // ---- the lines ------------------------------------------------------------------------------------------------------------------------
-
-/// A relationship: a solid or dashed line at right angles with these ends.
-const fn relationship(begin: LineEnd, end: LineEnd, pattern: u8) -> ConnectorLook {
-    ConnectorLook { begin, end, pattern, guard_pattern: false, route: Route::RightAngle, weight_pt: None, compound: None }
-}
 
 /// A line to a note: dashed, no ends, straight.
 const NOTE_LINK: ConnectorLook = ConnectorLook {
@@ -244,10 +365,6 @@ const NOTE_LINK: ConnectorLook = ConnectorLook {
     weight_pt: None,
     compound: None,
 };
-
-/// The filled diamond of composition is a hidden master the connector brings into the drawing.
-const FILLED_DIAMOND: LineEnd = LineEnd::Master { id: "line-end.filled-diamond", name: super::names::master("line-end.filled-diamond") };
-static COMPOSITION_MORE: More = More { dress: None, hidden: false, brings: &["line-end.filled-diamond"] };
 
 /// A one-dimensional master: 1.5 inches long.
 const fn line(id: &'static str, name: &'static str, ordinal: u16, look: ConnectorLook, more: &'static More) -> MasterSpec {
@@ -277,91 +394,35 @@ const fn classifier(
     }
 }
 
-/// The masters in the order the Shapes window lists them: the first four that are no lines are the Quick Shapes.
-pub(super) static MASTERS: [MasterSpec; 15] = [
-    classifier("uml-class.class", super::names::master("uml-class.class"), 1, (1.6, 1.2), &CLASS_MEMBERS, &CLASS_MORE),
-    classifier("uml-class.interface", super::names::master("uml-class.interface"), 2, (1.6, 1.24), &INTERFACE_MEMBERS, &CLASSIFIER_MORE),
-    classifier("uml-class.enumeration", super::names::master("uml-class.enumeration"), 3, (1.6, 0.96), &ENUMERATION_MEMBERS, &CLASSIFIER_MORE),
-    MasterSpec {
-        id: "uml-class.package",
-        name: super::names::master("uml-class.package"),
-        width: 2.4,
-        height: 1.6,
-        identity: (SERIES, 4),
-        outline: Outline::Code { build: package_figure, text: TextBox::FULL },
-        points: &PACKAGE_POINTS,
-        more: &PACKAGE_MORE,
-    },
+/// The masters in the order the Shapes window lists them: the reference's sixteen, Data Type and Object after Enumeration, Note Link last.
+pub(super) static MASTERS: [MasterSpec; 19] = [
+    masters::UML_CLASS_CLASS,
+    masters::UML_CLASS_MEMBER,
+    masters::UML_CLASS_SEPARATOR,
+    masters::UML_CLASS_INTERFACE,
+    masters::UML_CLASS_ENUMERATION,
     classifier("uml-class.data-type", super::names::master("uml-class.data-type"), 5, (1.6, 0.96), &DATA_TYPE_MEMBERS, &CLASSIFIER_MORE),
     classifier("uml-class.object", super::names::master("uml-class.object"), 6, (1.6, 0.8), &OBJECT_MEMBERS, &CLASSIFIER_MORE),
-    MasterSpec {
-        id: "uml-class.note",
-        name: super::names::master("uml-class.note"),
-        width: 1.4,
-        height: 0.8,
-        identity: (SERIES, 7),
-        outline: Outline::Code { build: kit::note, text: TextBox::FULL },
-        points: &SIDES,
-        more: &NOTE_MORE,
-    },
-    line("uml-class.association", super::names::master("uml-class.association"), 8, relationship(LineEnd::None, LineEnd::None, 1), &More::NONE),
-    line(
-        "uml-class.directed-association",
-        super::names::master("uml-class.directed-association"),
-        9,
-        relationship(LineEnd::None, LineEnd::Number(3), 1),
-        &More::NONE,
-    ),
-    line(
-        "uml-class.aggregation",
-        super::names::master("uml-class.aggregation"),
-        10,
-        relationship(LineEnd::Number(22), LineEnd::None, 1),
-        &More::NONE,
-    ),
-    line(
-        "uml-class.composition",
-        super::names::master("uml-class.composition"),
-        11,
-        relationship(FILLED_DIAMOND, LineEnd::None, 1),
-        &COMPOSITION_MORE,
-    ),
-    line(
-        "uml-class.generalization",
-        super::names::master("uml-class.generalization"),
-        12,
-        relationship(LineEnd::None, LineEnd::Number(16), 1),
-        &More::NONE,
-    ),
-    line(
-        "uml-class.realization",
-        super::names::master("uml-class.realization"),
-        13,
-        relationship(LineEnd::None, LineEnd::Number(16), 2),
-        &More::NONE,
-    ),
-    line("uml-class.dependency", super::names::master("uml-class.dependency"), 14, relationship(LineEnd::None, LineEnd::Number(3), 2), &More::NONE),
+    masters::UML_CLASS_PACKAGE,
+    masters::UML_CLASS_PACKAGE_COLLAPSED,
+    masters::UML_CLASS_NOTE,
+    masters::UML_CLASS_ASSOCIATION,
+    masters::UML_CLASS_DIRECTED_ASSOCIATION,
+    masters::UML_CLASS_AGGREGATION,
+    masters::UML_CLASS_COMPOSITION,
+    masters::UML_CLASS_GENERALIZATION,
+    masters::UML_CLASS_REALIZATION,
+    masters::UML_CLASS_DEPENDENCY,
+    masters::UML_CLASS_COMPOSITE,
     line("uml-class.note-link", super::names::master("uml-class.note-link"), 15, NOTE_LINK, &More::NONE),
 ];
 
-/// The search words of the master with this id, space separated, or `""`. The names a drawing of the reference app carries for these figures (the inventory's C67 and C75: Member,
-/// Composite, Inheritance, Interface Realization, Package) are words of the master that serves the purpose.
+/// The search words of DiaCraft's extras, space separated, or `""`; the family's words of the reference's masters are read first
+/// (`family_software_notation::tables::words`).
 pub(super) fn keywords(master_id: &str) -> &'static str {
     match master_id {
-        "uml-class.class" => "classifier type entity member composite attribute operation method field object-oriented",
-        "uml-class.interface" => "contract protocol api classifier realization",
-        "uml-class.enumeration" => "enum literal values list constants",
         "uml-class.data-type" => "datatype primitive value type classifier",
         "uml-class.object" => "instance slot snapshot",
-        "uml-class.package" => "namespace module folder subsystem group container expanded collapsed",
-        "uml-class.note" => "comment annotation remark text",
-        "uml-class.association" => "relationship link line connector",
-        "uml-class.directed-association" => "navigable one-way relationship connector",
-        "uml-class.aggregation" => "whole part shared diamond has relationship connector",
-        "uml-class.composition" => "whole part owned filled diamond contains relationship connector",
-        "uml-class.generalization" => "inheritance extends subclass superclass specialization is-a connector",
-        "uml-class.realization" => "interface realization implements connector",
-        "uml-class.dependency" => "uses depends client supplier relationship connector",
         "uml-class.note-link" => "comment annotation anchor connector",
         _ => "",
     }

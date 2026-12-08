@@ -25,6 +25,9 @@
 //! * Auto Size is on when `DrawingResizeType` is 1, or is 0 and `DrawingSizeType` is 0 or absent;
 //!   off when it is 2 or any other number. **A page that holds no `DrawingResizeType` at all, as the pages of a new drawing, has
 //!   it off**: `Page.AutoSize` says off is the default.
+//! * The page's measurement units are `DrawingScale`'s `U`. Setting them writes that `U` and
+//!   keeps the cell's number, so the scale and every length are unchanged; a formula in the cell gives way to the number it gave, so that the unit is not worked back out of the
+//!   formula's (`crate::lengths`).
 
 use std::sync::Arc;
 
@@ -104,6 +107,8 @@ pub struct PageSetup {
     pub size: Option<&'static SizePreset>,
     pub paper: PaperSetup,
     pub scale: ScaleSetup,
+    /// The units the page's measurements show in: `DrawingScale`'s `U` when it names a length or a unit of time, the inch otherwise (`crate::lengths::page_unit`).
+    pub units: Unit,
     pub auto_size: bool,
     /// How many sheets of the paper the page covers across and down.
     pub sheets: (u32, u32),
@@ -219,6 +224,12 @@ fn unit_of(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The units the page `page` measures in: the unit of its `DrawingScale`; the inch for a cell with no unit, or one that is neither a length nor a
+/// time.
+pub(crate) fn measurement_units(reader: &Reader<'_>, page: u32) -> Unit {
+    crate::lengths::page_unit(&unit_of(reader, &SheetRef::Page(page), "DrawingScale"))
+}
+
 fn scale_of(reader: &Reader<'_>, sheet: &SheetRef, k: f64) -> ScaleSetup {
     let kind = number_if_set(reader, sheet, "DrawingScaleType").and_then(whole).and_then(|v| u8::try_from(v).ok()).unwrap_or(0);
     let ratio = |p: &ScalePreset| p.drawing.1.to_internal(p.drawing.0) / p.paper.1.to_internal(p.paper.0);
@@ -261,6 +272,7 @@ pub fn read_setup(doc: &Document, page: u32) -> Result<PageSetup, Problem> {
         orientation: Orientation::of(g.width, g.height),
         size: paper::size_named(width, height),
         sheets: (sheets_across(width, g.paper.width), sheets_across(height, g.paper.height)),
+        units: crate::lengths::page_unit(&unit_of(&reader, &sheet, "DrawingScale")),
         scale: scale_of(&reader, &sheet, g.k),
         auto_size: auto_size_on(&reader, &sheet),
         paper: g.paper,
@@ -439,6 +451,14 @@ pub fn set_scale(doc: &mut Document, page: u32, choice: ScaleChoice) -> Result<b
     if width > MAX_COORD || height > MAX_COORD {
         return Err(Problem::failed(format!("the page would be more than {MAX_COORD} drawing units at that scale")));
     }
+    // An inch written on a page in fractional inches is written fractional.
+    let (paper_unit, drawing_unit) = {
+        let reader = Reader::new(doc);
+        let sheet = SheetRef::Page(page);
+        let (now_drawing, now_paper) =
+            (crate::lengths::page_unit(&unit_of(&reader, &sheet, "DrawingScale")), crate::lengths::page_unit(&unit_of(&reader, &sheet, "PageScale")));
+        (crate::lengths::scale_form(paper_unit, now_drawing, now_paper), crate::lengths::scale_form(drawing_unit, now_drawing, now_paper))
+    };
     let cells = [
         Put::scale("PageScale", paper_in, paper_unit.code()),
         Put::scale("DrawingScale", drawing_in, drawing_unit.code()),
@@ -447,6 +467,31 @@ pub fn set_scale(doc: &mut Document, page: u32, choice: ScaleChoice) -> Result<b
         Put::plain("PageHeight", height),
     ];
     apply(doc, page, &cells)
+}
+
+/// Gives the page the units its measurements show in: `DrawingScale` keeps its number and takes `unit`'s code as its `U`. A page that has the units
+/// already is left alone. A unit that is neither a length nor a unit of time is refused. → whether the document changed.
+pub fn set_units(doc: &mut Document, page: u32, unit: Unit) -> Result<bool, Problem> {
+    if !crate::lengths::shows_measurements(unit) {
+        return Err(Problem::bad(format!("`{}` is not a unit a page measures in (see page.presets)", unit.code())));
+    }
+    geometry(doc, &Reader::new(doc), page)?;
+    let drawing = Reader::new(doc).number(&SheetRef::Page(page), "DrawingScale");
+    // A scale cell that is missing, 0 or not a number reads as 1: the page is at the scale it was drawn at.
+    let drawing = if drawing.is_finite() && drawing > 0.0 { drawing } else { 1.0 };
+    // A write replaces the whole cell with the number and the unit, so a formula in it, whose own unit would win at the next recalculation, gives way to the number it gave.
+    let mut puts = vec![Put::scale("DrawingScale", drawing, unit.code())];
+    // The paper side follows the units chosen between the two forms of the inch or of the mile.
+    let tied = {
+        let reader = Reader::new(doc);
+        let sheet = SheetRef::Page(page);
+        let paper = reader.number(&sheet, "PageScale");
+        crate::lengths::tied_paper_unit(unit, crate::lengths::page_unit(&unit_of(&reader, &sheet, "PageScale")))
+            .filter(|_| paper.is_finite() && paper > 0.0)
+            .map(|tied| Put::scale("PageScale", paper, tied.code()))
+    };
+    puts.extend(tied);
+    apply(doc, page, &puts)
 }
 
 /// Turns Auto Size on or off for the page: `DrawingResizeType` 1 or 2. A page that is in the state asked for already is left alone, whatever
@@ -459,6 +504,40 @@ pub fn set_auto_size(doc: &mut Document, page: u32, on: bool) -> Result<bool, Pr
         return Ok(false);
     }
     apply(doc, page, &[Put::plain("DrawingResizeType", if on { 1.0 } else { 2.0 })])
+}
+
+/// The cells that say how big a page is and at what scale, in the order [`size_cells`] gives them.
+const SIZE_CELLS: [&str; 4] = ["PageWidth", "PageHeight", "PageScale", "DrawingScale"];
+
+/// The size and the scale of `page`: the numbers of `PageWidth`, `PageHeight`, `PageScale` and `DrawingScale`, in inches. `None` when there is no such page.
+pub(crate) fn size_cells(doc: &Document, page: u32) -> Option<[f64; 4]> {
+    doc.page(page)?;
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Page(page);
+    Some(SIZE_CELLS.map(|name| reader.number(&sheet, name)))
+}
+
+/// Gives the page `to` the size and the drawing scale of the page `from`, with the units they show in, and works out what reads them. → whether anything was written.
+/// A cell `from` does not hold is left as `to` has it.
+pub(crate) fn follow_size(doc: &mut Document, to: u32, from: u32) -> Result<bool, Problem> {
+    for page in [to, from] {
+        if doc.page(page).is_none() {
+            return Err(Problem::bad(format!("there is no page {page}")));
+        }
+    }
+    let puts: Vec<Put> = {
+        let reader = Reader::new(doc);
+        let sheet = SheetRef::Page(from);
+        SIZE_CELLS
+            .into_iter()
+            .filter_map(|name| {
+                let value = number_if_set(&reader, &sheet, name)?;
+                let unit = diacraft_units::parse_unit(&unit_of(&reader, &sheet, name)).map(Unit::code);
+                Some(Put { name, value, unit })
+            })
+            .collect()
+    };
+    apply(doc, to, &puts)
 }
 
 /// Gives the page `to` the page setup of the page `from`: its whole page sheet, so size, orientation, scale, units, shadow, ruler and grid.

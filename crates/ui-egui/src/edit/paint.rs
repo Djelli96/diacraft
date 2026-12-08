@@ -11,6 +11,7 @@ use super::geom::{self, P};
 use super::gesture::{Gesture, Mode, Target, Which};
 use super::scene::{Item, Kind, Scene};
 use super::select_look;
+use super::set_stretch::Stretch;
 use super::snapping::Mark;
 use super::{Cx, Tool};
 use crate::app::DiacraftApp;
@@ -318,6 +319,7 @@ impl DiacraftApp {
         if with_handles {
             self.paint_leg_handles(painter, t, cx);
             self.paint_tip_handle(painter, t, cx);
+            self.paint_control_handles(painter, t, cx);
         }
         if edit.tool == Tool::TextBlock {
             self.paint_block(painter, t, cx);
@@ -357,6 +359,8 @@ impl DiacraftApp {
         let shown = scene.items.iter().filter(|i| i.kind != Kind::Connector).filter(|i| geom::overlaps(i.bounds, view)).take(MAX_MARKED);
         let lit = match focus {
             Some(Target::Point { id, index, at }) => Some((id, index, at)),
+            // A place on a connector or a line is marked as a connection point is: the point a release would glue to.
+            Some(Target::Along { id, at }) => Some((id, u32::MAX, at)),
             _ => None,
         };
         // The crosses, at most MAX_POINTS_MARKED of them a frame (the shapes first in the page's order); the point a release would glue to is drawn
@@ -390,7 +394,7 @@ impl DiacraftApp {
             for path in preview_paths(item) {
                 let points = screen_path(cx, &path);
                 painter.add(PathShape::convex_polygon(points.clone(), t.glue_halo, Stroke::NONE));
-                painter.add(Shape::closed_line(points, Stroke::new(2.0, t.glue_on)));
+                paint_path(painter, t, points, Stroke::new(2.0, t.glue_on));
             }
         }
     }
@@ -400,8 +404,10 @@ impl DiacraftApp {
             // The net and the lasso's trail are painted over everything, from the first movement, by `paint_edit`.
             Mode::Marquee { .. } | Mode::Lasso { .. } => {}
             Mode::Move { ids, .. } => {
-                let (dx, dy) = gesture.move_delta();
+                let delta = gesture.move_delta();
                 for item in ids.iter().filter_map(|id| scene.get(*id)).filter(|i| i.moves_by_itself()) {
+                    // The ghost of a shape goes only where its move locks let it: where the release puts it.
+                    let (dx, dy) = gesture.gone(item.id, delta);
                     for path in preview_paths(item) {
                         let moved: Vec<P> = path.iter().map(|p| (p.0 + dx, p.1 + dy)).collect();
                         let points = screen_path(cx, &moved);
@@ -410,6 +416,8 @@ impl DiacraftApp {
                     }
                 }
                 paint_marks(painter, t, cx, &gesture.landing.marks);
+                // Where Members and Separators would join a classifier list (`list_place.rs`).
+                super::list_place::paint_places(painter, t, cx, &gesture.landing.places);
             }
             Mode::Guide { axis, at, held, .. } => {
                 // The guide is drawn where it goes by `paint_guides`; the shapes glued to it go with it.
@@ -464,20 +472,27 @@ impl DiacraftApp {
                 paint_marks(painter, t, cx, &gesture.landing.marks);
             }
             Mode::ResizeSet { ids, handle, basis, margin } => {
-                // The shapes are stretched as one: every place of them goes where the stretch that takes the joint box to the box the handle makes puts it (a shape turned by
-                // other than a quarter keeps its angle in the result, which the preview does not show).
-                let lo = basis.origin;
+                // Each shape goes as `shape.resize` with `ids` leaves it (`set_stretch.rs`): its middle where the stretch that takes the joint box to the box the
+                // handle makes puts it, its own width and height scaled by the lengths that stretch gives its axes (a kept axis by 1, a shape locked in proportion by one factor),
+                // its angle kept; a shape its locks leave alone stays.
                 let (nlo, nhi) = gesture.new_joint(*handle, *basis, *margin);
-                let (sx, sy) = ((nhi.0 - nlo.0) / basis.w.max(1e-9), (nhi.1 - nlo.1) / basis.h.max(1e-9));
-                for item in preview_items(scene, ids) {
-                    for path in preview_paths(item) {
-                        let stretched: Vec<P> = path.iter().map(|p| (nlo.0 + (p.0 - lo.0) * sx, nlo.1 + (p.1 - lo.1) * sy)).collect();
-                        let points = screen_path(cx, &stretched);
-                        fill_path(painter, t, &points);
-                        paint_path(painter, t, points, Stroke::new(1.5, t.edit_line));
+                let stretch = Stretch { lo: basis.origin, nlo, s: ((nhi.0 - nlo.0) / basis.w.max(1e-9), (nhi.1 - nlo.1) / basis.h.max(1e-9)) };
+                let mut joint: Vec<P> = Vec::new();
+                for top in ids.iter().filter_map(|id| scene.get(*id)) {
+                    let go = stretch.go(top);
+                    joint.extend(select_look::joint_points(top).into_iter().map(|p| go.point(&stretch, p)));
+                    for item in preview_items(scene, &[top.id]) {
+                        for path in preview_paths(item) {
+                            let moved: Vec<P> = path.iter().map(|p| go.point(&stretch, *p)).collect();
+                            let points = screen_path(cx, &moved);
+                            fill_path(painter, t, &points);
+                            paint_path(painter, t, points, Stroke::new(1.5, t.edit_line));
+                        }
                     }
                 }
-                let box_corners = [nlo, (nhi.0, nlo.1), nhi, (nlo.0, nhi.1)];
+                // The box the shapes make once they have gone: the box the handle makes when every shape is stretched, else the box that holds them.
+                let (blo, bhi) = geom::bounds_of(&joint).unwrap_or((nlo, nhi));
+                let box_corners = [blo, (bhi.0, blo.1), bhi, (blo.0, bhi.1)];
                 dashed(painter, &screen_path(cx, &box_corners), Stroke::new(1.0, t.edit_line), true);
                 paint_marks(painter, t, cx, &gesture.landing.marks);
             }
@@ -505,6 +520,7 @@ impl DiacraftApp {
             Mode::Arrow { anchor, .. } => self.paint_rubber_line(painter, t, cx, *anchor, gesture),
             Mode::Leg { .. } => self.paint_leg_gesture(painter, t, cx, gesture),
             Mode::Tip { .. } => self.paint_tip_gesture(painter, t, cx, gesture),
+            Mode::Control { .. } => self.paint_control_gesture(painter, t, cx, gesture),
             Mode::Reshape { id, end } => {
                 let Some((begin, last)) = scene.get(*id).and_then(|i| i.ends) else { return };
                 let fixed = if *end == Which::Begin { last } else { begin };
@@ -516,7 +532,7 @@ impl DiacraftApp {
     fn paint_join(&self, painter: &Painter, t: &Tokens, cx: &Cx, scene: &Scene, from: Target, gesture: &Gesture) {
         // A free begin goes where the snap puts it.
         let start = match gesture.landing.start.unwrap_or(from) {
-            Target::Free(p) | Target::Point { at: p, .. } => p,
+            Target::Free(p) | Target::Point { at: p, .. } | Target::Along { at: p, .. } => p,
             Target::Shape(id) => scene.get(id).map_or(gesture.origin, Item::centre),
         };
         self.paint_rubber_line(painter, t, cx, start, gesture);
@@ -527,7 +543,7 @@ impl DiacraftApp {
     fn paint_rubber_line(&self, painter: &Painter, t: &Tokens, cx: &Cx, fixed: P, gesture: &Gesture) {
         let target = gesture.landing.end.filter(|_| gesture.landing.worked_out()).unwrap_or(gesture.target);
         let end = match target {
-            Target::Point { at, .. } | Target::Free(at) => at,
+            Target::Point { at, .. } | Target::Free(at) | Target::Along { at, .. } => at,
             Target::Shape(_) => gesture.now,
         };
         let free = matches!(target, Target::Free(_));

@@ -493,6 +493,35 @@ fn v13_a_plain_label_is_one_run_with_every_character_as_it_is_and_a_line_feed_is
     assert_eq!(text(&only(&read)), "a\\nb", "`\\n` as two characters stays two characters (S-R26)");
 }
 
+/// The text of the one shape of a page whose cell has `value` and `style`.
+fn read_text(style: &str, value: &str) -> String {
+    text(&only(&read_cells(&labelled("2", style, value, 0.0, 0.0, 10.0, 10.0))))
+}
+
+#[test]
+fn a_plain_label_of_line_breaks_alone_is_those_breaks() {
+    // Each line feed is a line break (S-R26).
+    for (value, breaks) in [("&#xa;", 1), ("&#xa;&#xa;", 2), ("&#xd;&#xa;", 1)] {
+        assert_eq!(read_text("", value), LINE_BREAK.to_string().repeat(breaks), "plain {value}");
+    }
+    assert_eq!(read_text("", ""), "", "an empty value is no text");
+}
+
+#[test]
+fn an_html_label_of_line_breaks_alone_is_those_breaks_and_one_empty_line_is_no_text() {
+    // Empty paragraphs, with the line feeds between them (as DiaCraft writes them, S-W4), and breaks inside one (S-R25).
+    let empty = "&lt;div&gt;&lt;br&gt;&lt;/div&gt;";
+    let soft = |breaks: usize| LINE_BREAK.to_string().repeat(breaks);
+    assert_eq!(read_text("html=1;", &empty.repeat(3)), "\n\n");
+    assert_eq!(read_text("html=1;", &empty.repeat(2)), "\n");
+    assert_eq!(read_text("html=1;", "&lt;div&gt;&lt;br&gt;&lt;br&gt;&lt;/div&gt;"), soft(1));
+    assert_eq!(read_text("html=1;", "&lt;br&gt;&lt;br&gt;&lt;br&gt;"), soft(2));
+    // One empty line shows nothing, as an empty value does.
+    for value in [empty, "&lt;br&gt;", ""] {
+        assert_eq!(read_text("html=1;", value), "", "{value}");
+    }
+}
+
 #[test]
 fn m_text_r3_the_margins_follow_spacing_the_label_background_is_text_bkgnd_and_the_border_is_lost() {
     let style = "spacing=6;spacingTop=1;spacingBottom=2;spacingRight=3;labelBackgroundColor=#ffff00;labelBorderColor=#ff0000";
@@ -1142,7 +1171,7 @@ fn a_page_of_text_and_data_reads_to_the_same_drawing_twice_and_every_value_is_th
 }
 
 #[test]
-fn the_stubs_of_text_and_data_are_gone_and_what_is_left_is_pictures_and_stencils() {
+fn the_stubs_of_text_data_pictures_and_stencils_are_gone() {
     let cells = [
         labelled("t", "", "hello", 0.0, 0.0, 10.0, 10.0),
         object("d", "label=\"\" owner=\"Ann\"", "", "1", 20.0, 0.0, 10.0, 10.0),
@@ -1153,6 +1182,6 @@ fn the_stubs_of_text_and_data_are_gone_and_what_is_left_is_pictures_and_stencils
     let read = read_cells(&cells);
     let (count, cases) = warning(&read, "drawio_not_read_yet");
     let names: Vec<&str> = cases.iter().filter_map(|c| c.split_once(' ').map(|(a, _)| a)).collect();
-    assert_eq!(names, ["images", "stencil"], "text and data are read: {cases:?}");
-    assert_eq!(count, 2);
+    assert!(names.is_empty(), "text, data, pictures and stencils are read: {cases:?}");
+    assert_eq!(count, 0);
 }

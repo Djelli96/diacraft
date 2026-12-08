@@ -3,14 +3,17 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_container::XmlError;
 use diacraft_doc::Document;
 
 use super::attrs::TagEdit;
 use super::scan::{Ask, Fam, PartKind, Scan, Scopes, StyleDef, scan_part_asking};
 use super::splice::Splicer;
 use super::{Changes, Limits, PartOut, ShapeIndex, Source, WriteError, WriteWork, archive, shapes_by_id, styles};
+use crate::OdgError;
 use crate::ext::member_positions::{ATTR, AXES, Positions, any_formula, controlled};
 use crate::index::PageSource;
+use crate::package::Opened;
 use crate::read::names::Ns;
 
 /// A writer request names the emitted element as well as the style. A style carrying an ID can have one legitimate owner on each of several pages.
@@ -22,9 +25,26 @@ struct Owner {
 
 type Styles = HashMap<Arc<str>, Vec<Owner>>;
 
+/// What a refusal of the read of the member positions says: a cap that the save's share of memory lowered refuses as the save's memory does, as the items do ([`super::baseline_error`]), and
+/// never as a fault of the file. A second pass held to less memory than the first then keeps the first file.
+fn refusal(e: OdgError, lowered: &Limits, limits: &Limits) -> WriteError {
+    match e {
+        OdgError::Xml { error: XmlError::TooManyNodes { .. }, .. } if lowered.max_read_xml_nodes < limits.max_read_xml_nodes => {
+            super::too_much_memory(limits)
+        }
+        OdgError::TooComplex { what: "bytes of pictures" | "bytes of package entries kept", .. }
+            if lowered.max_media_bytes < limits.max_media_bytes =>
+        {
+            super::too_much_memory(limits)
+        }
+        other => super::baseline_error(other, lowered, limits),
+    }
+}
+
+/// The positions of the members the save wrote, by the part and the style that names them, for `bytes`, the package `package` or a flat document where there is none.
 fn patches(
     bytes: &[u8],
-    flat: bool,
+    package: Option<&Opened<'_>>,
     work: &mut WriteWork,
     limits: &Limits,
     doc: &Document,
@@ -56,15 +76,23 @@ fn patches(
         return Ok(styles);
     }
     work.charge_scan(bytes.len(), limits)?;
-    work.read_back_bytes = work.read_back_bytes.saturating_add(bytes.len() as u64);
     let share = work.memory_room / 3;
+    // The read inflates every picture the drawing names, and every file it keeps, before it looks at its media budget below: a share that does not hold them, at the sizes the package states,
+    // refuses it before it starts. A flat drawing has its pictures in its one part, decoded within the budget.
+    if package.is_some_and(|opened| opened.media_inflated() > share) {
+        return Err(super::too_much_memory(limits));
+    }
+    work.read_back_bytes = work.read_back_bytes.saturating_add(bytes.len() as u64);
     let read_limits = Limits {
         max_items: limits.max_items.min(usize::try_from(share / super::ITEM_BYTES).unwrap_or(usize::MAX)),
         max_media_bytes: limits.max_media_bytes.min(share),
         max_read_xml_nodes: limits.max_read_xml_nodes.min(usize::try_from(share / crate::index::TREE_NODE_BYTES).unwrap_or(usize::MAX)),
         ..limits.clone()
     };
-    let measured = crate::read::member_outputs(bytes, &read_limits, selected).map_err(|e| super::baseline_error(e, &read_limits, limits))?;
+    work.member_reads = work.member_reads.saturating_add(1);
+    let (measured, inflated) = crate::read::member_outputs(bytes, &read_limits, selected);
+    work.reread_inflated = work.reread_inflated.saturating_add(inflated);
+    let measured = measured.map_err(|e| refusal(e, &read_limits, limits))?;
     let mut by_page = HashMap::new();
     work.charge_steps(measured.len())?;
     for member in &measured {
@@ -88,7 +116,7 @@ fn patches(
                 }
             }
             if pos.any() && Some(pos) != m.written {
-                let slot = usize::from(!flat && m.styles_part);
+                let slot = usize::from(package.is_some() && m.styles_part);
                 if let Some(part) = styles.get_mut(slot) {
                     let owners = part.entry(Arc::clone(&m.style)).or_default();
                     // Most styles have one owner. Only a shared style needs a growing list.
@@ -282,7 +310,7 @@ pub(super) fn stamp(
     let extra =
         beside.file.saturating_mul(2).saturating_add(beside.part.saturating_mul(5)).saturating_add(beside.shapes.saturating_mul(per_shape as u64));
     work.hold(extra, "memory for measuring group member positions")?;
-    let [content, styles] = patches(bytes, flat, work, limits, doc, index, outs)?;
+    let [content, styles] = patches(bytes, package.as_ref(), work, limits, doc, index, outs)?;
     let mut added = Copies::default();
     let result = match package.as_mut() {
         None if content.is_empty() => None,
@@ -308,6 +336,21 @@ pub(super) fn stamp(
 mod tests {
     use super::*;
     use crate::write::splice::REFUSE_NEXT_EDIT;
+
+    /// A refusal over a cap the save's share of memory lowered is a limit of that memory; the same refusal under the caller's own caps is the read's.
+    #[test]
+    fn a_refusal_over_a_cap_the_share_lowered_is_a_limit_of_the_saves_memory() {
+        let limits = Limits::default();
+        let lowered = Limits { max_media_bytes: 10, max_read_xml_nodes: 10, ..Limits::default() };
+        for e in [
+            OdgError::TooComplex { what: "bytes of pictures", max: 10 },
+            OdgError::TooComplex { what: "bytes of package entries kept", max: 10 },
+            OdgError::Xml { part: "content.xml".to_owned(), error: XmlError::TooManyNodes { limit: 10 } },
+        ] {
+            assert!(matches!(refusal(e.clone(), &lowered, &limits), WriteError::Limit { .. }), "{e:?}");
+            assert!(matches!(refusal(e.clone(), &limits, &limits), WriteError::Original(_)), "{e:?}");
+        }
+    }
 
     /// The member position pass sees the newly emitted markup before the file is committed. An unedited marker requires no splice.
     #[test]

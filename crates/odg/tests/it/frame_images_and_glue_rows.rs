@@ -71,6 +71,11 @@ fn inline_svg() -> String {
     format!(r#"<draw:image draw:mime-type="image/svg+xml"><office:binary-data>{}</office:binary-data></draw:image>"#, svg())
 }
 
+/// An image of a format DiaCraft does not hold (a stub of a PDF).
+fn inline_pdf() -> String {
+    inline_image("application/pdf", b"%PDF-1.4\n%%EOF\n")
+}
+
 /// The kept children of a shape: each element's name and its `after`.
 fn kept_after(shape: &Shape) -> Vec<(String, u32)> {
     shape
@@ -91,8 +96,8 @@ fn kept_after(shape: &Shape) -> Vec<(String, u32)> {
 #[test]
 fn a_frames_kept_images_say_which_side_of_the_shown_picture_they_stood_on() {
     let png = picture(300);
-    // SVG, PNG (shown), SVG, SVG.
-    let images = format!("{}{}{}{}", inline_svg(), inline_image("image/png", &png), inline_svg(), inline_svg());
+    // PDF, PNG (shown: the PDF is of no format DiaCraft holds), SVG, PDF.
+    let images = format!("{}{}{}{}", inline_pdf(), inline_image("image/png", &png), inline_svg(), inline_pdf());
     for (form, doc) in [("flat", Flat::of(&Drawing::a4().page(&frame(&images))).read().0), ("package", model(&Drawing::a4().page(&frame(&images))))] {
         let shape = first_shape(&doc);
         assert_eq!(
@@ -105,6 +110,21 @@ fn a_frames_kept_images_say_which_side_of_the_shown_picture_they_stood_on() {
             vec![("draw:image".to_owned(), 0), ("draw:image".to_owned(), 1), ("draw:image".to_owned(), 1)],
             "{form}: the first image stood before the shown one, the others after it"
         );
+    }
+}
+
+/// E5 as amended: an SVG is a picture the reader holds, so a frame whose SVG stands first shows it, and the images after it are
+/// kept behind it.
+#[test]
+fn a_frame_whose_svg_stands_first_shows_the_svg_and_keeps_what_follows_behind_it() {
+    let png = picture(300);
+    let images = format!("{}{}", inline_svg(), inline_image("image/png", &png));
+    for (form, doc) in [("flat", Flat::of(&Drawing::a4().page(&frame(&images))).read().0), ("package", model(&Drawing::a4().page(&frame(&images))))] {
+        let shape = first_shape(&doc);
+        let shown = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+        assert!(diacraft_doc::standin::is_svg(&shown.bytes), "{form}: the frame shows the SVG");
+        assert_eq!(doc.stand_ins.png(shown).map(|m| m.bytes.to_vec()), Some(png.clone()), "{form}: the PNG after it stands for it");
+        assert_eq!(kept_after(shape), vec![("draw:image".to_owned(), 1)], "{form}");
     }
 }
 
@@ -217,4 +237,55 @@ fn thousands_of_frames_of_two_images_are_each_written_with_both() {
     assert_eq!(text.matches(r#"xlink:href="Pictures/"#).count(), frames, "each frame names the entry of the picture it shows");
     let package = diacraft_odg::package::Package::read(&written.bytes, &Limits::default()).unwrap();
     assert_eq!(package.parts().filter(|name| name.starts_with("Pictures/")).count(), 1, "the same bytes are one entry");
+}
+
+/// A `draw:image` that links to the entry `href`.
+fn linked(href: &str, mime: &str) -> String {
+    format!(r#"<draw:image xlink:href="{href}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{mime}"/>"#)
+}
+
+/// The model of `frames` frames of the images `images`, in a package that holds a PNG, a PDF and `others` entries nothing links to.
+fn frames_among_entries(images: &str, frames: usize, others: usize) -> Document {
+    let mut drawing = Drawing::a4().page(&frame(images).repeat(frames));
+    drawing.files.push(("Pictures/p1.png".to_owned(), picture(300)));
+    drawing.files.push(("Pictures/p2.pdf".to_owned(), b"%PDF-1.4\n%%EOF\n".to_vec()));
+    drawing.files.extend((0..others).map(|i| (format!("Extra/{i}.bin"), vec![1, 2, 3])));
+    let doc = model(&drawing);
+    assert!(doc.parts.len() >= others, "the reader keeps the entries nothing links to: {}", doc.parts.len());
+    doc
+}
+
+/// **The look for the PNG that a frame keeps behind its picture is one look in the names the save holds, and is charged**: a count and no clock. A save of
+/// frames that keep a second image behind the one they show looks at most once at one entry for each frame, however many entries the package holds, and charges each look as a step.
+#[test]
+fn the_look_for_a_png_behind_a_frames_picture_is_one_look_in_the_names_and_is_charged() {
+    let (frames, others) = (60usize, 300usize);
+    let (png, pdf) = (linked("Pictures/p1.png", "image/png"), linked("Pictures/p2.pdf", "application/pdf"));
+    let write = |images: &str| {
+        write_with(&frames_among_entries(images, frames, others), None, &WriteOptions::default())
+            .unwrap_or_else(|e| panic!("the save is refused: {e}"))
+    };
+    // The PDF stands before the PNG the frame shows, so no image is behind the picture and nothing is looked for; or behind it, so each frame looks once.
+    let before = write(&format!("{pdf}{png}"));
+    let behind = write(&format!("{png}{pdf}"));
+    assert_eq!(before.work.replacement_compares, 0, "no image stands behind the picture shown");
+    let looked = behind.work.replacement_compares;
+    assert!(looked >= frames as u64 && looked <= 2 * frames as u64, "{looked} entries compared for {frames} frames beside {others} entries");
+    assert_eq!(behind.work.cells_compared - before.work.cells_compared, looked, "each look is charged as a step");
+}
+
+/// **A PNG the frame keeps behind its SVG picture is found by its name in the package**, when the drawing holds no stand-in for the picture: the save writes the kept image and makes no
+/// second PNG, and is not refused for want of one.
+#[test]
+fn a_png_behind_an_svg_picture_with_no_stand_in_is_found_by_the_name_its_link_gives() {
+    let mut drawing =
+        Drawing::a4().page(&frame(&format!("{}{}", linked("Pictures/p1.svg", "image/svg+xml"), linked("Pictures/p2.png", "image/png"))));
+    drawing.files.push(("Pictures/p1.svg".to_owned(), br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>"#.to_vec()));
+    drawing.files.push(("Pictures/p2.png".to_owned(), picture(300)));
+    let mut doc = model(&drawing);
+    doc.stand_ins = diacraft_doc::standin::StandIns::default();
+    let written = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("the save is refused: {e}"));
+    let written_images = images_written(&content(&written.bytes));
+    assert_eq!(written_images.len(), 2, "{written_images:?}");
+    assert_eq!(written_images[1], (Some("Pictures/p2.png".to_owned()), false), "{written_images:?}");
 }

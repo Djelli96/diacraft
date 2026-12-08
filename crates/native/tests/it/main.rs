@@ -8,6 +8,8 @@ mod capacity;
 mod cost;
 mod determinism;
 mod door;
+mod formula_glue;
+mod fragment;
 mod hostile;
 mod ledger_cost;
 mod memory;

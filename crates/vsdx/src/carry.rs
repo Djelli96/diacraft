@@ -52,7 +52,7 @@ pub(crate) use self::read::{Item, known_items};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use self::write::too_large;
-pub(crate) use self::write::{Built, build, data_element, data_version, same};
+pub(crate) use self::write::{Built, PicturePlace, build, data_element, data_version, same};
 
 /// The relationship type from the solution part to a part of DiaCraft's. A URI, as every relationship type is: DiaCraft's namespace and `:blob` (`diacraft_doc::DIACRAFT_URN`).
 pub const BLOB_REL_TYPE: &str = "urn:app.diacraft:extension:blob";
@@ -126,6 +126,12 @@ pub(crate) enum Kind {
     /// the drawing's comments are each a thread of their own). Its stamp is what the comments part says, so a file whose comments another program changed has the item left out, and is
     /// read by its anchors (`comments.rs`).
     Comments,
+    /// The original of an SVG or WebP picture whose PNG stand-in a shape of a page shows: keyed like the shape's item,
+    /// with the PNG's part, the original's type and size, and the part of DiaCraft's that holds it. Its stamp is of the PNG's bytes, so that a picture another
+    /// program changed reads as that program's PNG.
+    Picture,
+    /// [`Kind::Picture`] of a shape of a master.
+    MasterPicture,
 }
 
 impl Kind {
@@ -139,6 +145,8 @@ impl Kind {
             Kind::Shape => "shape",
             Kind::MasterShape => "master-shape",
             Kind::Comments => "comments",
+            Kind::Picture => "picture",
+            Kind::MasterPicture => "master-picture",
         }
     }
 
@@ -152,6 +160,8 @@ impl Kind {
             "shape" => Kind::Shape,
             "master-shape" => Kind::MasterShape,
             "comments" => Kind::Comments,
+            "picture" => Kind::Picture,
+            "master-picture" => Kind::MasterPicture,
             _ => return None,
         })
     }
@@ -165,6 +175,7 @@ impl Kind {
             Kind::Style => "style",
             Kind::Shape | Kind::MasterShape => "shape",
             Kind::Comments => "comments",
+            Kind::Picture | Kind::MasterPicture => "picture",
         }
     }
 }

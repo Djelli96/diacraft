@@ -209,23 +209,29 @@ fn assert_same_picture(d: &Document, old: &Document, page: u32, what: &str) {
     );
 }
 
-/// Drops every master of the shipped stencils on page `page`, on a grid, each from its own stencil. → the key and the `ID` of each instance made. A master that cannot be dropped on
-/// a plain page (none should) fails the test.
-fn drop_every(s: &mut Session, page: u32) -> Vec<(String, u32)> {
+/// Whether `master` is one a sweep drops on a plain page: not the separator, a report (it places nothing on an empty page), a pattern or the expanded timeline,
+/// which follows a timeline and refuses a bare page.
+fn swept(master: &diacraft_engine::stencil::MasterSpec) -> bool {
+    !master.id.starts_with("xfunc.separator")
+        && master.report().is_none()
+        && master.built().is_none()
+        && !master.is_pattern_only()
+        && !diacraft_engine::schedule::follows_another(master.id)
+}
+
+/// Drops every master of the shipped stencil `stencil` that [`swept`] keeps on page `page`, on a grid, from that stencil. → the key and the `ID` of each instance made. A master that cannot
+/// be dropped on a plain page (none should) fails the test. One stencil at a time ([`sweep_per_stencil`]): the whole catalogue of 0.2.6 on one page takes a test past its limit.
+fn drop_stencil(s: &mut Session, page: u32, stencil: &str) -> Vec<(String, u32)> {
     let mut out = Vec::new();
-    let mut k = 0usize;
-    for stencil in diacraft_engine::stencil::stencils() {
-        for master in stencil.masters() {
-            let (x, y) = (0.8 + (k % 10) as f64 * 1.05, 0.6 + ((k / 10) % 8) as f64 * 1.0);
-            k += 1;
-            let key = format!("{}/{}", stencil.id, master.id);
-            let made = s
-                .execute("shape.drop", &json!({ "master": master.id, "stencil": stencil.id, "page": page, "x": x, "y": y }))
-                .unwrap_or_else(|e| panic!("{key}: {e}"));
-            out.push((key, id_of(&made)));
-        }
+    let spec = diacraft_engine::stencil::stencils().iter().find(|st| st.id == stencil).unwrap_or_else(|| panic!("{stencil} is shipped"));
+    for (k, master) in spec.masters().iter().filter(|m| swept(m)).enumerate() {
+        let (x, y) = (0.8 + (k % 10) as f64 * 1.05, 0.6 + ((k / 10) % 8) as f64 * 1.0);
+        let key = format!("{}/{}", stencil, master.id);
+        let made = s
+            .execute("shape.drop", &json!({ "master": master.id, "stencil": stencil, "page": page, "x": x, "y": y }))
+            .unwrap_or_else(|e| panic!("{key}: {e}"));
+        out.push((key, id_of(&made)));
     }
-    assert!(out.len() >= 100, "the catalogue's masters: {}", out.len());
     out
 }
 
@@ -234,22 +240,49 @@ fn look(s: &mut Session, page: u32, id: u32) -> Json {
     run(s, "shape.formatting", json!({ "page": page, "ids": [id] }))["shapes"][0].clone()
 }
 
-#[test]
-fn a_theme_applied_to_a_page_links_the_master_shapes_its_instances_stand_for_and_no_instance() {
+/// A theme applied to a page that holds the masters of `stencil` links the master shapes the instances stand for, and no instance.
+fn sweep_theme_applied(stencil: &str) {
     let mut s = blank_session();
-    drop_every(&mut s, 1);
+    drop_stencil(&mut s, 1, stencil);
     run(&mut s, "theme.apply", json!({ "theme": "tidepool" }));
     assert_through_masters(doc(&s), 1);
     assert_eq!(check_session(&s), Ok(()));
 }
 
-#[test]
-fn a_shape_dropped_on_a_themed_page_follows_the_theme_through_its_master() {
+/// The masters of `stencil` dropped on a themed page follow the theme through their masters.
+fn sweep_dropped_on_a_themed_page(stencil: &str) {
     let mut s = blank_session();
     run(&mut s, "theme.apply", json!({ "theme": "fernwood" }));
-    drop_every(&mut s, 1);
+    drop_stencil(&mut s, 1, stencil);
     assert_through_masters(doc(&s), 1);
-    // A second drop of a master the theme reaches already changes no master and gives the instance no link.
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A drop whose edit makes more than the shape dropped (the lead's ruling of 2026-11-30): a Gantt chart dropped on a themed page makes its rows and columns,
+/// instances of other masters of the stencil, and every one of them takes the theme through its master in the drop's one undo step, as the chart's frame does.
+#[test]
+fn a_gantt_chart_dropped_on_a_themed_page_gives_its_rows_and_columns_the_theme_through_their_masters() {
+    let mut s = blank_session();
+    run(&mut s, "theme.apply", json!({ "theme": "fernwood" }));
+    let steps = s.history().unwrap().undo_len();
+    run(&mut s, "shape.drop", json!({ "master": "gantt.gantt-chart-frame", "stencil": "gantt", "page": 1, "x": 4.0, "y": 4.0 }));
+    assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
+    let d = doc(&s);
+    let names: Vec<&str> = d.page(1).unwrap().shapes.iter().filter_map(|shape| shape.name_u.as_deref()).collect();
+    assert!(names.iter().any(|n| n.starts_with("Row")) && names.iter().any(|n| n.starts_with("Column")), "the chart's rows and columns: {names:?}");
+    assert_through_masters(d, 1);
+    // A later drop of the Column master links the master the chart's columns stand for: none of them is left unthemed.
+    run(&mut s, "shape.drop", json!({ "master": "gantt.column", "stencil": "gantt", "page": 1, "x": 9.0, "y": 2.0 }));
+    assert_through_masters(doc(&s), 1);
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_second_drop_of_a_master_the_theme_reaches_already_changes_no_master_and_gives_no_link() {
+    let mut s = blank_session();
+    run(&mut s, "theme.apply", json!({ "theme": "fernwood" }));
+    run(&mut s, "shape.drop", json!({ "master": "uml-class.generalization", "page": 1, "x": 2.0, "y": 2.0 }));
+    assert_through_masters(doc(&s), 1);
     let again = id_of(&run(&mut s, "shape.drop", json!({ "master": "uml-class.generalization", "page": 1, "x": 5.0, "y": 8.0 })));
     let d = doc(&s);
     let shape = d.shape(&d.find_shape(Owner::Page(1), again).unwrap()).unwrap();
@@ -279,7 +312,7 @@ fn only_a_drop_of_a_master_the_theme_does_not_reach_yet_looks_at_the_drawing_for
 
 #[test]
 fn a_new_drawing_from_a_template_with_a_theme_links_the_masters_of_the_shapes_dropped_on_it() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({ "template": "basic_flowchart" }));
     let page = doc(&s).pages.get(0).unwrap().id;
     for (k, master) in ["process", "decision", "terminator", "rectangle"].iter().enumerate() {
@@ -367,6 +400,10 @@ fn assert_themed_through_masters(path: &str, instances: &[(&'static str, u32, u3
         }
         for (cell, link) in LOOK {
             let Some(want) = mine.get(cell).and_then(|c| attr(c, "V")) else { continue };
+            // 0.2.6's drop rule: No Fill of the instance's own over a master that holds another fill (`master_line_cells::OWN_NO_FILL`).
+            if crate::master_line_cells::own_no_fill_over_the_masters(name, cell, own.get(cell).and_then(|c| attr(c, "V")), Some(want)) {
+                continue;
+            }
             let (from, got) = found_in_file((&tag, &own), (&mtag, &mine), &styles, (cell, link));
             if got.as_deref().and_then(|c| attr(c, "V")) != Some(want) {
                 wrong.push(format!("{name}: {cell} is {want} on the master, and the application reads {got:?} from {from}"));
@@ -419,7 +456,7 @@ fn a_theme_applied_to_an_opened_file_links_the_files_masters_through_the_splice(
     let mut s = blank_session();
     let dropped = drop_all(&mut s);
     run(&mut s, "file.save_as", json!({ "path": base }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
     run(&mut t, "theme.apply", json!({ "theme": "cinderglow" }));
     let instances = masters_of(doc(&t), &dropped);
@@ -434,7 +471,7 @@ fn every_connector_master_dropped_on_a_themed_page_of_an_opened_file_takes_the_t
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({ "master": "process", "page": 1, "x": 9.0, "y": 9.0 }));
     run(&mut s, "file.save_as", json!({ "path": base }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
     run(&mut t, "theme.apply", json!({ "theme": "inkstone" }));
     let dropped = drop_all(&mut t);
@@ -449,7 +486,7 @@ fn every_connector_master_on_a_themed_page_saved_from_a_diacraft_drawing_takes_t
     let dir = Dir::new();
     let native = dir.path("drawing.diacraft");
     run(&mut s, "file.save_as", json!({ "path": native }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": native }));
     let path = dir.path("from-native.vsdx");
     run(&mut t, "file.save_as", json!({ "path": path }));
@@ -463,7 +500,7 @@ fn every_connector_master_on_a_themed_page_saved_from_an_odg_drawing_takes_the_t
     let dir = Dir::new();
     let odg = dir.path("drawing.odg");
     run(&mut s, "file.save_as", json!({ "path": odg }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": odg }));
     let instances = masters_of(doc(&t), &dropped);
     let path = dir.path("from-odg.vsdx");
@@ -481,8 +518,9 @@ fn the_theme_line_colour_reaches_each_connector_instance_through_its_master() {
     assert_ne!(themed, json!("#000000"), "a connector of its own takes the theme's line colour");
     let mut reached = 0;
     for &(name, id, master) in &instances {
-        let holds = doc(&s).master(master).unwrap().shapes.get(0).unwrap().sheet.cell("LineColor").is_some();
-        if holds {
+        // A master that holds a line colour of its own, or a Quick Style colour of its own (0.2.6's Arrow Shapes: `QuickStyleLineColor` 102), draws that one.
+        let sheet = &doc(&s).master(master).unwrap().shapes.get(0).unwrap().sheet;
+        if sheet.cell("LineColor").is_some() || sheet.cell("QuickStyleLineColor").is_some() {
             continue;
         }
         assert_eq!(look(&mut s, 1, id)["line"], themed, "{name}: the theme's line colour");
@@ -493,23 +531,340 @@ fn the_theme_line_colour_reaches_each_connector_instance_through_its_master() {
 
 // ---- what DiaCraft draws ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-#[test]
-fn every_master_of_the_catalogue_draws_on_a_themed_page_as_it_did_when_each_instance_was_linked_itself() {
+/// Every master of `stencil` draws on a themed page as it did when each instance was linked itself, for every theme and two variants.
+fn sweep_draws_as_linked(stencil: &str) {
     for (k, theme) in THEMES.iter().enumerate() {
         for variant in [0, 2] {
             let mut s = blank_session();
             if k == 0 && variant == 2 {
                 run(&mut s, "theme.apply", json!({ "theme": theme, "variant": variant }));
-                drop_every(&mut s, 1);
+                drop_stencil(&mut s, 1, stencil);
             } else {
-                drop_every(&mut s, 1);
+                drop_stencil(&mut s, 1, stencil);
                 run(&mut s, "theme.apply", json!({ "theme": theme, "variant": variant }));
             }
             let d = doc(&s);
             assert_through_masters(d, 1);
-            assert_same_picture(d, &as_linked_on_their_own(d, &[1]), 1, &format!("{theme}, variant {variant}"));
+            assert_same_picture(d, &as_linked_on_their_own(d, &[1]), 1, &format!("{stencil}: {theme}, variant {variant}"));
         }
     }
+}
+
+/// One family of tests for each shipped stencil, so that nextest runs the catalogue sweeps in parallel and each test stays well under the 120-second limit (as the stencil sweeps of 0.2.6
+/// do). The guard holds the list to the catalogue.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            mod $test {
+                #[test]
+                fn a_theme_applied_links_the_master_shapes_and_no_instance() {
+                    super::sweep_theme_applied($stencil);
+                }
+
+                #[test]
+                fn a_shape_dropped_on_a_themed_page_follows_the_theme_through_its_master() {
+                    super::sweep_dropped_on_a_themed_page($stencil);
+                }
+
+                #[test]
+                fn draws_on_a_themed_page_as_when_each_instance_was_linked_itself() {
+                    super::sweep_draws_as_linked($stencil);
+                }
+            }
+        )*
+
+        /// The stencils the sweeps cover: today's shipped catalogue, one line each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_theme_sweeps_cover_every_shipped_stencil() {
+            let listed: std::collections::BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let shipped: std::collections::BTreeSet<&str> = diacraft_engine::stencil::stencils().iter().map(|s| s.id).collect();
+            let missing: Vec<&str> = shipped.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with no theme sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&shipped).copied().collect();
+            assert!(stale.is_empty(), "the theme sweeps name stencils the catalogue does not ship: {stale:?}");
+            let walked = diacraft_engine::stencil::stencils().iter().flat_map(|s| s.masters()).filter(|m| swept(m)).count();
+            assert!(walked >= 100, "the catalogue's masters: {walked}");
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_basic => "basic",
+    sweep_flowchart => "flowchart",
+    sweep_decorative => "decorative",
+    sweep_arrows => "arrows",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_cross_functional => "cross-functional",
+    sweep_orgchart => "orgchart",
+    sweep_uml_class => "uml-class",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_bpmn => "bpmn",
+    sweep_c4 => "c4",
+    sweep_network => "network",
+    sweep_computers => "computers",
+    sweep_crows_foot => "crows-foot",
+    sweep_chen => "chen",
+    sweep_embellishments => "embellishments",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_idef0 => "idef0",
+    sweep_sdl => "sdl",
+    sweep_pin_marking => "pin-marking",
+    sweep_process_steps => "process-steps",
+    sweep_workflow_departments => "workflow-departments",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects => "workflow-objects",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps => "workflow-steps",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    sweep_workflow_actions => "workflow-actions",
+    sweep_workflow_actions_classic => "workflow-actions-classic",
+    sweep_workflow_conditions => "workflow-conditions",
+    sweep_workflow_conditions_classic => "workflow-conditions-classic",
+    sweep_workflow_stages_steps => "workflow-stages-steps",
+    sweep_workflow_terminators_classic => "workflow-terminators-classic",
+    sweep_connectors => "connectors",
+    sweep_callouts => "callouts",
+    sweep_blocks => "blocks",
+    sweep_blocks_raised => "blocks-raised",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_graph_math => "graph-math",
+    sweep_venn => "venn",
+    sweep_uml_activity => "uml-activity",
+    sweep_uml_state => "uml-state",
+    sweep_uml_component => "uml-component",
+    sweep_compliance => "compliance",
+    sweep_epc => "epc",
+    sweep_fault_tree => "fault-tree",
+    sweep_cause_effect => "cause-effect",
+    sweep_audit => "audit",
+    sweep_it_service => "it-service",
+    sweep_process_improvement => "process-improvement",
+    sweep_house_of_quality => "house-of-quality",
+    sweep_tqm => "tqm",
+    sweep_value_stream => "value-stream",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_drill_down => "drill-down",
+    sweep_com_ole => "com-ole",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_language_level => "language-level",
+    sweep_memory_objects => "memory-objects",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_web_site_map => "web-site-map",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_database => "uml-database",
+    sweep_idef1x => "idef1x",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_object_relational => "object-relational",
+    sweep_data_flow => "data-flow",
+    sweep_yourdon_coad => "yourdon-coad",
+    sweep_brainstorming => "brainstorming",
+    sweep_legend => "legend",
+    sweep_business_frameworks => "business-frameworks",
+    sweep_sticky_notes => "sticky-notes",
+    sweep_charting => "charting",
+    sweep_marketing => "marketing",
+    sweep_cycle => "cycle",
+    sweep_matrix => "matrix",
+    sweep_pyramid => "pyramid",
+    sweep_calendar => "calendar",
+    sweep_gantt => "gantt",
+    sweep_pert => "pert",
+    sweep_timeline => "timeline",
+    sweep_network_3d => "network-3d",
+    sweep_computers_3d => "computers-3d",
+    sweep_network_symbols => "network-symbols",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_network_locations => "network-locations",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_servers => "servers",
+    sweep_servers_3d => "servers-3d",
+    sweep_detailed_network => "detailed-network",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_rack_servers => "rack-servers",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_free_standing_equipment => "free-standing-equipment",
+    sweep_network_room => "network-room",
+    sweep_ldap => "ldap",
+    sweep_space_plan_resources => "space-plan-resources",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_building_core => "building-core",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_office_furniture => "office-furniture",
+    sweep_office_accessories => "office-accessories",
+    sweep_office_equipment => "office-equipment",
+    sweep_cubicles => "cubicles",
+    sweep_furniture => "furniture",
+    sweep_appliances => "appliances",
+    sweep_bath_kitchen => "bath-kitchen",
+    sweep_cabinets => "cabinets",
+    sweep_crime_scene_evidence => "crime-scene-evidence",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_building_core_classic => "building-core-classic",
+    sweep_office_furniture_classic => "office-furniture-classic",
+    sweep_office_accessories_classic => "office-accessories-classic",
+    sweep_office_equipment_classic => "office-equipment-classic",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_furniture_classic => "furniture-classic",
+    sweep_appliances_classic => "appliances-classic",
+    sweep_bath_kitchen_classic => "bath-kitchen-classic",
+    sweep_cabinets_classic => "cabinets-classic",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_fasteners_1 => "me-fasteners-1",
+    sweep_me_fasteners_2 => "me-fasteners-2",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_me_gdt => "me-gdt",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_heat_exchangers => "pe-heat-exchangers",
+    sweep_pe_pumps => "pe-pumps",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_valves_fittings => "pe-valves-fittings",
+    sweep_pe_annotations => "pe-annotations",
+    sweep_ee_fundamental_items => "ee-fundamental-items",
+    sweep_ee_fundamental_items_classic => "ee-fundamental-items-classic",
+    sweep_ee_semiconductors => "ee-semiconductors",
+    sweep_ee_semiconductors_classic => "ee-semiconductors-classic",
+    sweep_ee_switches_relays => "ee-switches-relays",
+    sweep_ee_switches_relays_classic => "ee-switches-relays-classic",
+    sweep_ee_transmission_paths => "ee-transmission-paths",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_ee_qualifying_symbols => "ee-qualifying-symbols",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_composite_assemblies => "ee-composite-assemblies",
+    sweep_ee_analog_digital_logic => "ee-analog-digital-logic",
+    sweep_ee_maintenance_symbols => "ee-maintenance-symbols",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_rotating_mechanical => "ee-rotating-mechanical",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transformers_windings => "ee-transformers-windings",
+    sweep_ee_vhf_uhf_shf => "ee-vhf-uhf-shf",
+    sweep_icons_accessibility => "icons-accessibility",
+    sweep_icons_body_parts => "icons-body-parts",
+    sweep_icons_bugs => "icons-bugs",
+    sweep_icons_holidays => "icons-holidays",
+    sweep_icons_landscape => "icons-landscape",
+    sweep_icons_process => "icons-process",
+    sweep_icons_games => "icons-games",
+    sweep_ui_dialogs => "ui-dialogs",
+    sweep_ui_toolbars => "ui-toolbars",
+    sweep_ui_controls => "ui-controls",
+    sweep_wireframe_web_containers => "wireframe-web-containers",
+    sweep_wireframe_web_controls => "wireframe-web-controls",
+    sweep_wireframe_web_media => "wireframe-web-media",
+    sweep_wireframe_web_navigation => "wireframe-web-navigation",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_wireframe_mobile_cards_and_containers => "wireframe-mobile-cards-and-containers",
+    sweep_wireframe_mobile_controls => "wireframe-mobile-controls",
+    sweep_wireframe_mobile_media => "wireframe-mobile-media",
+    sweep_wireframe_mobile_navigation => "wireframe-mobile-navigation",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_irrigation => "irrigation",
+    sweep_road_shapes => "road-shapes",
+    sweep_parking_roads => "parking-roads",
+    sweep_vehicles => "vehicles",
+    sweep_site_accessories => "site-accessories",
+    sweep_planting => "planting",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_sport_fields_recreation => "sport-fields-recreation",
+    sweep_points_of_interest => "points-of-interest",
+    sweep_landmark_shapes => "landmark-shapes",
+    sweep_recreation_shapes => "recreation-shapes",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_directional_map_3d => "directional-map-3d",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_vehicles_classic => "vehicles-classic",
+    sweep_site_accessories_classic => "site-accessories-classic",
+    sweep_planting_classic => "planting-classic",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_sport_fields_recreation_classic => "sport-fields-recreation-classic",
+    sweep_points_of_interest_classic => "points-of-interest-classic",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_registers_grills_diffusers => "registers-grills-diffusers",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_plumbing => "plumbing",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_valves_1 => "valves-1",
+    sweep_valves_2 => "valves-2",
+    sweep_shop_floor_machines => "shop-floor-machines",
+    sweep_warehouse_shipping => "warehouse-shipping",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_alarm_access_control => "alarm-access-control",
+    sweep_initiation_annunciation => "initiation-annunciation",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_data_legend => "data-legend",
+    sweep_cloud => "cloud",
+    sweep_ui_cursors => "ui-cursors",
+    sweep_ui_common_icons => "ui-common-icons",
+    sweep_ui_web_media_icons => "ui-web-media-icons",
+    sweep_wireframe_common_icons => "wireframe-common-icons",
+    sweep_wireframe_web_media_icons => "wireframe-web-media-icons",
+    sweep_wireframe_cursors_gestures => "wireframe-cursors-gestures",
+    sweep_cloud_ai => "cloud-ai",
+    sweep_cloud_analytics => "cloud-analytics",
+    sweep_cloud_apps_media => "cloud-apps-media",
+    sweep_cloud_compute => "cloud-compute",
+    sweep_cloud_containers => "cloud-containers",
+    sweep_cloud_databases => "cloud-databases",
+    sweep_cloud_devtools => "cloud-devtools",
+    sweep_cloud_groups => "cloud-groups",
+    sweep_cloud_integration => "cloud-integration",
+    sweep_cloud_iot => "cloud-iot",
+    sweep_cloud_management => "cloud-management",
+    sweep_cloud_migration => "cloud-migration",
+    sweep_cloud_networking => "cloud-networking",
+    sweep_cloud_security => "cloud-security",
+    sweep_cloud_specialised => "cloud-specialised",
+    sweep_cloud_status => "cloud-status",
+    sweep_cloud_storage => "cloud-storage",
+    // The Drawing Aids stencils.
+    sweep_annotations => "annotations",
+    sweep_banners => "banners",
+    sweep_line_patterns => "line-patterns",
+    sweep_fill_patterns_scaled => "fill-patterns-scaled",
+    sweep_fill_patterns_unscaled => "fill-patterns-unscaled",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_icon_sets => "icon-sets",
+    sweep_symbols => "symbols",
+    sweep_title_blocks => "title-blocks",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    // The Infographics stencils.
+    sweep_pictogram => "pictogram",
+    sweep_statistical_infographic => "statistical-infographic",
+    sweep_step_infographic => "step-infographic",
+    sweep_todo_list => "todo-list",
+    // Icons for Kubernetes.
+    sweep_kubernetes => "kubernetes",
+    sweep_residential_equipment => "residential-equipment",
+    // The org chart family stencils.
+    sweep_orgchart_compact => "orgchart-compact",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
+    sweep_garden_planning => "garden-planning",
 }
 
 #[test]
@@ -692,12 +1047,12 @@ fn an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_inst
     let path = dir.path("now.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let bytes = std::fs::read(&path).unwrap();
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": path }));
     run(&mut t, "file.save", json!({}));
     assert!(std::fs::read(&path).unwrap() == bytes, "an unedited save of a file of this build is the same bytes");
     // A file of an earlier build: each instance linked to the Theme style itself.
-    let (s, _) = themed_connectors(true);
+    let (s, dropped) = themed_connectors(true);
     let earlier = as_linked_on_their_own(doc(&s), &[1]);
     let mut e = blank_session();
     e.edit("an earlier build's drawing", |d| {
@@ -708,18 +1063,28 @@ fn an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_inst
     let old = dir.path("earlier.vsdx");
     run(&mut e, "file.save_as", json!({ "path": old }));
     let bytes = std::fs::read(&old).unwrap();
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": old }));
     let theme = Some(theme_id(doc(&t)));
     for x in standing(doc(&t), 1) {
-        assert_eq!(x.own, Links { line: theme, fill: theme, text: theme }, "the file's instances are as the file has them");
+        assert_eq!(
+            x.own,
+            Links { line: theme, fill: theme, text: theme },
+            "{}: the file's instances are as the file has them",
+            named(doc(&t), &x.at)
+        );
     }
     run(&mut t, "file.save", json!({}));
     assert!(std::fs::read(&old).unwrap() == bytes, "and an unedited save is the same bytes");
     // A theme applied in DiaCraft moves the links to the masters.
     run(&mut t, "theme.apply", json!({ "theme": "fernwood" }));
     assert_through_masters(doc(&t), 1);
-    let instances: Vec<(&'static str, u32, u32)> = standing(doc(&t), 1).iter().map(|x| ("an instance", x.id, x.master)).collect();
+    // The instances at the top of the page, which carry `Master` in the file (a member of 0.2.6's connector groups carries `MasterShape` alone; `assert_through_masters` held them above).
+    let instances: Vec<(&'static str, u32, u32)> = standing(doc(&t), 1)
+        .iter()
+        .filter(|x| x.at.path.len() == 1)
+        .map(|x| (dropped.iter().find(|(_, id, _)| *id == x.id).map_or("an instance", |(name, ..)| *name), x.id, x.master))
+        .collect();
     run(&mut t, "file.save", json!({}));
     assert_themed_through_masters(&old, &instances);
 }

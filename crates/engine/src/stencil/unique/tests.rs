@@ -29,7 +29,7 @@ fn assert_v4_form(text: &str) {
     assert!(matches!(text.as_bytes().get(20), Some(b'8' | b'9' | b'A' | b'B')), "variant: {text}");
 }
 
-fn spec_of(width: f64, identity: (u8, u16)) -> MasterSpec {
+fn spec_of(width: f64, identity: (u16, u16)) -> MasterSpec {
     MasterSpec {
         id: "test.unique",
         name: "Unique",
@@ -56,13 +56,20 @@ fn every_master_has_a_unique_id_of_its_own_in_its_first_three_groups_and_keeps_i
         }
         let master = stencil::build_master(spec, 1);
         assert_eq!(master.unique_id.as_deref(), Some(unique.as_str()), "{}: the master has it", spec.id);
-        assert_eq!(master.raw.get("BaseID"), Some(spec.guid().as_str()), "{}: the BaseID is the master's fixed identity", spec.id);
+        // A master with a US and a metric size has the BaseID of its US variant in a US drawing; every other master has its one identity.
+        assert_eq!(
+            master.raw.get("BaseID"),
+            Some(spec.guid_for(stencil::Units::Us).as_str()),
+            "{}: the BaseID is the master's fixed identity",
+            spec.id
+        );
     }
 }
 
 #[test]
 fn the_same_master_has_the_same_unique_id_whatever_its_place_and_a_changed_master_has_another() {
-    let (a, again, wider, moved) = (spec_of(1.0, (1, 1)), spec_of(1.0, (1, 1)), spec_of(2.0, (1, 1)), spec_of(1.0, (1, 2)));
+    // A series no stencil has: the catalogue knows a master by its identity (`Catalog` sizes), and series 1 is Basic Shapes', whose rectangle has sizes of its own.
+    let (a, again, wider, moved) = (spec_of(1.0, (0xFFFE, 1)), spec_of(1.0, (0xFFFE, 1)), spec_of(2.0, (0xFFFE, 1)), spec_of(1.0, (0xFFFE, 2)));
     assert_eq!(a.unique_id(), again.unique_id(), "the same master, the same UniqueID");
     // The `ID` a drawing gives a master is no part of what the master holds.
     assert_eq!(unique_with_id(&a, 1), unique_with_id(&a, 77));
@@ -141,12 +148,21 @@ fn a_renewed_unique_id_is_unique_in_its_first_three_groups_among_every_master_of
 
 // ---- the repair on save (owner ruling 2026-11-28) ------------------------------------------------------------------------------------
 
-/// A built-in master as 0.2.3 made it: the `UniqueID` is the `BaseID`'s text.
+/// A built-in master as 0.2.3 made it: the `UniqueID` is the `BaseID`'s text, and the `BaseID` the one identity a master had then ([`MasterSpec::guid`]; a master with a US
+/// and a metric size has the US one's of today, which 0.2.3 did not write).
 fn as_0_2_3_made_it(id: &str, at: u32) -> Master {
     let spec = find_master(id).unwrap();
     let mut master = stencil::build_master(spec, at);
-    master.unique_id = Some(Arc::from(spec.guid().as_str()));
+    as_0_2_3(spec, &mut master);
     master
+}
+
+/// Gives `master`, built from `spec`, the identity 0.2.3 wrote: its `BaseID` and its `UniqueID` are both [`MasterSpec::guid`].
+fn as_0_2_3(spec: &MasterSpec, master: &mut Master) {
+    let guid = spec.guid();
+    master.unique_id = Some(Arc::from(guid.as_str()));
+    master.raw =
+        diacraft_doc::RawAttrs::from_pairs(master.raw.iter().map(|(name, value)| (name, if name == "BaseID" { guid.as_str() } else { value })));
 }
 
 fn doc_of(masters: Vec<Master>) -> Document {
@@ -236,7 +252,7 @@ fn a_master_that_only_looks_like_one_of_ours_is_left_as_it_is() {
 fn the_hidden_line_ends_of_the_old_form_are_repaired_too() {
     let spec = &line_ends::MASTERS[0];
     let mut old = stencil::build_master(spec, 1);
-    old.unique_id = Some(Arc::from(spec.guid().as_str()));
+    as_0_2_3(spec, &mut old);
     let after = repair_old_ids(&doc_of(vec![old])).expect("a line end of 0.2.3");
     assert_eq!(unique_of(&after, 1), spec.unique_id());
 }
@@ -292,4 +308,34 @@ fn masters_that_hold_the_ids_a_repair_would_try_cost_it_no_more_than_the_masters
     assert!(tries <= 2_000 + 64, "{tries} ids were tried for a drawing of 2000 masters");
     let keys: std::collections::HashSet<String> = after.masters.iter().filter_map(|m| m.unique_id.as_deref()).map(prefix_key).collect();
     assert_eq!(keys.len(), 2_000, "every master of the drawing is told apart after it");
+}
+
+/// A master of the compartments' identity as 0.2.3 wrote it: its `UniqueID` and its `BaseID` are both the old text (the classifiers' ordinals 1 to 3, which the list masters left).
+fn old_classifier(id: &str, ordinal: u16, at: u32) -> Master {
+    let guid = format!("{{D1AC0009-0000-4000-8000-{ordinal:012X}}}");
+    let mut master = stencil::build_master(find_master(id).unwrap(), at);
+    master.unique_id = Some(Arc::from(guid.as_str()));
+    master.raw =
+        diacraft_doc::RawAttrs::from_pairs(master.raw.iter().map(|(name, value)| (name, if name == "BaseID" { guid.as_str() } else { value })));
+    master
+}
+
+#[test]
+fn an_old_classifier_of_0_2_3_gets_a_unique_id_of_its_own_old_text_and_never_the_list_masters() {
+    for (id, ordinal) in [("uml-class.class", 1_u16), ("uml-class.interface", 2), ("uml-class.enumeration", 3)] {
+        let spec = find_master(id).unwrap();
+        let old = format!("{{D1AC0009-0000-4000-8000-{ordinal:012X}}}");
+        assert_ne!(spec.guid(), old, "{id}: the rebuilt master has another identity");
+        let before = doc_of(vec![old_classifier(id, ordinal, 1), stencil::build_master(spec, 2)]);
+        let after = repair_old_ids(&before).expect("one master to repair");
+        let repaired = unique_of(&after, 1);
+        assert_v4_form(&repaired);
+        assert_ne!(repaired, old, "{id}");
+        assert_ne!(prefix_key(&repaired), prefix_key(&spec.unique_id()), "{id}: never the list master's");
+        assert_eq!(after.master(1).unwrap().raw.get("BaseID"), Some(old.as_str()), "{id}: the BaseID is kept");
+        assert_eq!(unique_of(&after, 2), unique_of(&before, 2), "{id}: the list master is untouched");
+        assert!(repair_old_ids(&after).is_none(), "{id}: done once");
+        // The same text gives the same repair in every drawing.
+        assert_eq!(unique_of(&repair_old_ids(&doc_of(vec![old_classifier(id, ordinal, 7)])).unwrap(), 7), repaired, "{id}");
+    }
 }

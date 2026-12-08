@@ -6,7 +6,19 @@
 #![forbid(unsafe_code)]
 
 mod alt_text;
+mod custom_patterns;
 mod hostile;
 mod line_end_fill;
+mod read;
+mod read_cr_clips;
+mod read_cr_text;
+mod read_cr_use;
+mod read_edges;
+mod read_export;
+mod read_features;
+mod read_fuzz;
+mod read_hostile;
+mod read_stretched;
+mod read_support;
 mod support;
 mod svg;

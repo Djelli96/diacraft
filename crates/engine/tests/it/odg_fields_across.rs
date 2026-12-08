@@ -141,7 +141,7 @@ fn and_through_a_diacraft_file_the_drawing_is_given_the_same() {
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "fields.odg", &odg_bytes());
     run(&mut s, "file.save_as", json!({ "path": dir.path("between.diacraft") }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("between.diacraft") }));
     let saved = save_as(&mut again, &dir, "from-native.vsdx");
     assert_five_rows("a .diacraft file saved as VSDX", &saved);
@@ -222,7 +222,7 @@ fn the_drawing_becomes_what_the_file_reads_as_and_a_save_into_the_file_keeps_eac
     run(&mut s, "file.save", json!({}));
     assert_five_rows("a save into the file after an edit", &dir.read("across.vsdx"));
     // And the file opened again and saved as a VSDX file again is the same rows.
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("across.vsdx")}));
     let again = save_as(&mut back, &dir, "again.vsdx");
     assert_five_rows("the file opened and saved as another VSDX file", &again);
@@ -261,7 +261,7 @@ fn old_rows(s: &mut Session, mut f: impl FnMut(&mut diacraft_doc::Row, bool)) {
 fn an_old_drawings_empty_formats_and_unit_less_texts_are_given_what_a_new_one_makes_when_it_is_saved_as_vsdx() {
     use crate::edit::id_of;
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({"template": "organization_chart"}));
     let boss = id_of(&run(&mut s, "shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": 4.0, "y": 6.0})));
     run(&mut s, "shapedata.set", json!({"id": boss, "row": "Name", "value": "Ann Lee"}));
@@ -292,24 +292,26 @@ fn an_old_drawings_empty_formats_and_unit_less_texts_are_given_what_a_new_one_ma
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("old.vsdx") }));
     assert_checked_clean(&saved);
     let bytes = dir.read("old.vsdx");
-    // The master: a picture for each of its two fields, which says it is a text.
+    // The master: a picture for each of its two fields, which says it is a text. A position is a group (revised 2026-11-30): the title's field is the group's own
+    // (the first `Field` section of the file), the name's its `name` member's (the second).
     let master = part(&bytes, "/masters/master1.xml");
-    let rows = field_rows(&master);
+    let rows: Vec<Cells> = [field_rows_of(&master, 0), field_rows_of(&master, 1)].concat();
     assert_eq!(rows.len(), 2, "{master}");
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(cell(row, "Format"), Some((some("@"), some("STR"), None)), "master row {i}:\n{master}");
         assert_eq!(cell(row, "Type").map(|c| c.0), Some(some("0")), "master row {i}:\n{master}");
         assert_eq!(cell(row, "Value").map(|c| c.1), Some(some("STR")), "master row {i}:\n{master}");
     }
-    // The shape: its inherited rows say `STR` on the text they cache, and the two fields it was given have a picture of their kind.
+    // The shape: its inherited rows say `STR` on the text they cache, and the two fields it was given have a picture of their kind. The group holds the title's row and the
+    // two given; its `name` member the name's.
     let page = part(&bytes, "/pages/page1.xml");
     let rows = field_rows(&page);
-    assert_eq!(rows.len(), 4, "{page}");
-    assert_eq!(cell(&rows[0], "Value"), Some((some("Ann Lee"), some("STR"), some("Inh"))), "{page}");
-    assert_eq!(cell(&rows[1], "Value"), Some((some("Chief"), some("STR"), some("Inh"))), "{page}");
-    assert_eq!(cell(&rows[2], "Format"), Some((some("@"), some("STR"), None)), "{page}");
-    assert_eq!(cell(&rows[3], "Format"), Some((some("esc(0)"), some("STR"), None)), "{page}");
-    assert_eq!(cell(&rows[3], "Value").map(|c| c.1), Some(None), "a number says no unit: {page}");
+    assert_eq!(rows.len(), 3, "{page}");
+    assert_eq!(cell(&field_rows_of(&page, 1)[0], "Value"), Some((some("Ann Lee"), some("STR"), some("Inh"))), "the name member: {page}");
+    assert_eq!(cell(&rows[0], "Value"), Some((some("Chief"), some("STR"), some("Inh"))), "{page}");
+    assert_eq!(cell(&rows[1], "Format"), Some((some("@"), some("STR"), None)), "{page}");
+    assert_eq!(cell(&rows[2], "Format"), Some((some("esc(0)"), some("STR"), None)), "{page}");
+    assert_eq!(cell(&rows[2], "Value").map(|c| c.1), Some(None), "a number says no unit: {page}");
     // A save with no edit after it is the file written.
     run(&mut s, "file.save", json!({}));
     assert_eq!(dir.read("old.vsdx"), bytes, "an unedited save writes what the first wrote");

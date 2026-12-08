@@ -192,6 +192,21 @@ pub(crate) fn turned_flipped(angle: f64, x: f64, y: f64, unit: LenUnit) -> Optio
     Some(format!("scale (1 -1) rotate ({angle}) translate ({} {})", length_text(x, unit)?, length_text(y, unit)?))
 }
 
+/// **The list that places a 2-D frame** of size `size` whose centre is at `centre` (inches, y down the page), turned by `angle`, and flipped in its own frame first when `flipped`: [`turned`] or
+/// [`turned_flipped`] with the frame's top-left corner taken through the flip and the turn, as the reader's map takes (0, 0) of the frame.
+pub(crate) fn placing(angle: f64, centre: (f64, f64), (w, h): (f64, f64), flipped: bool, unit: LenUnit) -> Option<String> {
+    let (s, c) = angle.sin_cos();
+    if flipped {
+        // The centre, (w/2, h/2) of the frame, goes through the flip and the turn.
+        let (hx, hy) = (w / 2.0 * c - h / 2.0 * s, -w / 2.0 * s - h / 2.0 * c);
+        turned_flipped(angle, centre.0 - hx, centre.1 - hy, unit)
+    } else {
+        // The centre less the turned half diagonal.
+        let (hx, hy) = (w / 2.0 * c + h / 2.0 * s, -w / 2.0 * s + h / 2.0 * c);
+        turned(angle, centre.0 - hx, centre.1 - hy, unit)
+    }
+}
+
 /// Whether the linear part of the list (the product of its terms') has a negative determinant: the list flips the shape, by a `scale` with one negative
 /// factor or a `matrix` that mirrors, an even number of them undoing each other. The reader reads such a flip as `FlipY`, and a list written anew would lose it.
 pub(crate) fn flips_the_frame(text: &str, terms: &[Term]) -> bool {
@@ -213,6 +228,16 @@ pub(crate) fn flips_the_frame(text: &str, terms: &[Term]) -> bool {
 /// regeneration of the list drops, with one note.
 pub(crate) fn has_more_than_a_turn(terms: &[Term]) -> bool {
     terms.iter().any(|t| !matches!(t.name.as_str(), "rotate" | "translate"))
+}
+
+/// [`has_more_than_a_turn`] for a list written again with the flip it holds: a `scale` of factors 1 and -1 is that flip, and nothing is dropped.
+pub(crate) fn has_more_than_a_turn_and_mirrors(text: &str, terms: &[Term]) -> bool {
+    let unit = |&(a, b): &(usize, usize)| text.get(a..b).and_then(units::number_any).is_some_and(|v| (v.abs() - 1.0).abs() <= 1e-9);
+    terms.iter().any(|t| match t.name.as_str() {
+        "rotate" | "translate" => false,
+        "scale" => !t.args.iter().all(unit),
+        _ => true,
+    })
 }
 
 #[cfg(test)]

@@ -43,8 +43,9 @@ fn note(report: &diacraft_odg::ReadReport) -> Vec<String> {
     report.warnings.iter().take(usize::try_from(report.warned("not_kept")).unwrap()).cloned().collect()
 }
 
-/// **A shape of a kind the model keeps only as a placeholder is counted** (a dimension line, a callout, a form control, a 3-D scene: a copy written from the model writes each as a plain
-/// shape), on a page and in a group, and a frame that holds an object is not: it is written back as a frame. Red on main (770a162c): no count.
+/// **A form control, a shape of a kind the model keeps only as a placeholder, is counted** (a copy written from the model writes it as a plain shape), on a page and in a group; a callout, a
+/// dimension line and a 3-D scene are not (a copy writes each as its own element again), and a frame that holds an object is not: it is written back as a
+/// frame. Red on main (770a162c): no count.
 #[test]
 fn a_shape_kept_only_as_a_placeholder_is_counted_and_a_frame_s_object_is_not() {
     let shapes = concat!(
@@ -55,13 +56,10 @@ fn a_shape_kept_only_as_a_placeholder_is_counted_and_a_frame_s_object_is_not() {
         r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#
     );
     let (_, report) = read_ok(&package("", "", "", "", shapes));
-    assert_eq!(report.not_kept("element_kind"), 4, "{:?}", report.not_kept);
+    assert_eq!(report.not_kept("element_kind"), 1, "{:?}", report.not_kept);
     assert_eq!(
         note(&report),
-        [
-            NOT_KEPT_HEAD.to_owned(),
-            "4 shapes of kinds DiaCraft keeps only as placeholders (dimension lines, callouts, form controls or 3-D scenes), which a copy writes as plain shapes".to_owned()
-        ]
+        [NOT_KEPT_HEAD.to_owned(), "1 form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape".to_owned()]
     );
     // A drawing of plain shapes is told nothing.
     let (_, plain) = read_ok(&package("", "", "", "", rect()));
@@ -175,7 +173,7 @@ fn a_flat_drawing_s_unheld_markup_is_counted_and_a_package_s_is_kept() {
 #[test]
 fn the_note_is_first_and_each_line_fits() {
     let shapes = format!(
-        r#"<draw:measure svg:x1="1cm" svg:y1="5cm" svg:x2="6cm" svg:y2="5cm"/>{}"#,
+        r#"<draw:control draw:control="c1" svg:x="1cm" svg:y="5cm" svg:width="3cm" svg:height="1cm"/>{}"#,
         r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm" draw:transform="skewX (0.5)"/>"#
     );
     let arial = r#"<style:font-face style:name="Arial" svg:font-family="Arial"/>"#;

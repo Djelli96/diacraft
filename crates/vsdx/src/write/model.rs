@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{ForeignData, Media, Page, RawAttrs, Shape, ShapeList, Style};
+use diacraft_doc::{Document, ForeignData, Media, Page, RawAttrs, Shape, ShapeList, Style};
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::{El, Node};
 use diacraft_opc::{CONTENT_TYPES_ITEM, MAX_PACKAGE_XML_BYTES, MAX_RELATIONSHIPS, PackageWriter, item_name};
@@ -118,6 +118,26 @@ pub(crate) fn picture_by_bytes(b: &[u8]) -> Option<(&'static str, &'static str)>
     }
 }
 
+/// The picture a VSDX file shows for `media`: the PNG that stands for an SVG or WebP picture (the original rides as DiaCraft's
+/// data, `carry.rs`), else the picture itself. A picture of those kinds with no stand-in is written as it is.
+pub(super) fn shown<'a>(doc: &'a Document, media: &'a Arc<Media>) -> &'a Arc<Media> {
+    doc.stand_ins.png(media).unwrap_or(media)
+}
+
+/// The attributes of a picture's `ForeignData` as a writer gives them: its `CompressionType` when it has none, and for a picture a stand-in shows, a bitmap of the PNG
+/// compression whatever the drawing says.
+pub(super) fn attrs_of(doc: &Document, attrs: &RawAttrs, media: &Arc<Media>) -> RawAttrs {
+    let seen = shown(doc, media);
+    if Arc::ptr_eq(seen, media) {
+        return with_compression(attrs, picture_type(media).1);
+    }
+    if attrs.get("ForeignType") == Some("Bitmap") && attrs.get("CompressionType") == Some("PNG") {
+        return attrs.clone();
+    }
+    let rest = attrs.iter().filter(|(name, _)| !matches!(*name, "ForeignType" | "CompressionType"));
+    RawAttrs::from_pairs([("ForeignType", "Bitmap"), ("CompressionType", "PNG")].into_iter().chain(rest))
+}
+
 /// The content type a picture's part is given: the type the model holds for it when a reader draws a picture of that type, else the type its bytes say it has. **A type the model claims that no
 /// reader draws** (a manifest row that says `application/octet-stream` of a PNG) **would leave the picture undrawn, or an object's fallback unfound** (`shape.rs`, `resolve_picture`: the part is found
 /// by its type), so the bytes are believed instead.
@@ -185,13 +205,16 @@ impl<'a> Book<'a> {
         }
         // The names the pictures that shapes name a relationship to go by are reserved before any picture is named: a new picture on an earlier page does not take the name of one that was there.
         for (media, named) in &uses {
+            let media = shown(doc, media);
             if *named && super::held::plausible(&media.part) {
                 self.reserve(&media.part);
             }
         }
         let mut by_name: HashMap<String, usize> = HashMap::new();
-        for (ptr_media, named) in uses {
-            let ptr = Arc::as_ptr(ptr_media) as usize;
+        for (original, named) in uses {
+            let ptr = Arc::as_ptr(original) as usize;
+            // The part written is the one the picture shows: a stand-in's for an SVG or WebP picture.
+            let ptr_media = shown(doc, original);
             let (extension, _) = picture_type(ptr_media);
             let key = fold(&ptr_media.part);
             // The same part under one name, with the same bytes, is one picture.
@@ -225,6 +248,8 @@ impl<'a> Book<'a> {
         let natively = self.natively();
         self.natively_parts = natively.part_names(self.doc);
         let mut built = crate::carry::build(self.doc, self.target.macro_enabled, self.opts.drop_macros, &natively)?;
+        // A picture item names the part of the PNG its shape shows, which the pictures' plan has named.
+        built.name_pictures(|_, media| self.media_of.get(&(Arc::as_ptr(media) as usize)).and_then(|i| self.media.get(*i)).map(|m| m.name.clone()));
         self.warnings.append(&mut built.warnings);
         self.macros_dropped.append(&mut built.macros_dropped);
         let writable = self.doc.diacraft.as_deref().is_none_or(|data| crate::carry::data_version(data) == Some(diacraft_doc::DIACRAFT_VERSION));
@@ -604,13 +629,22 @@ impl<'a> Book<'a> {
         typed.push(Node::El(build::styles_el_ext(&styles, &doc.ext)?));
         typed.push(Node::El(sheet_only_el("DocumentSheet", &doc.sheet)));
         build::take_kept(&[&doc.passthrough])?;
-        let mut children = diacraft_sheetxml::build::weave(typed, &[&doc.passthrough]);
+        // **A fresh drawing's settings are the skeleton's**: a model with no file whose `DocumentSettings` holds nothing but the four words is
+        // the one `Document::set_snap_words` made for it, and the words go in the skeleton's element, with the attributes and the empty `SnapAngles` a file
+        // holds (`skeleton::default_settings`, `settings.rs::words_el`). The presence of the words alone does not make the element the file's own: an element
+        // with an attribute, a `SnapAngles`, another child or another namespace is written as the model has it.
+        let stripped;
+        let kept = if self.fresh && doc.snap_settings_are_words_only() {
+            stripped = doc.passthrough_but_snap_words();
+            &stripped
+        } else {
+            &doc.passthrough
+        };
+        let mut children = diacraft_sheetxml::build::weave(typed, &[kept]);
         if let Some(table) = gained {
-            children.insert(typed_place(&doc.passthrough, styles_at).min(children.len()), Node::El(table));
+            children.insert(typed_place(kept, styles_at).min(children.len()), Node::El(table));
         }
-        if self.fresh
-            && !doc.passthrough.iter().any(|p| matches!(&p.node, RawNode::Element(e) if e.name.rsplit(':').next() == Some("DocumentSettings")))
-        {
+        if self.fresh && !kept.iter().any(|p| matches!(&p.node, RawNode::Element(e) if e.name.rsplit(':').next() == Some("DocumentSettings"))) {
             children.insert(0, Node::El(super::skeleton::default_settings(doc)));
         }
         let root = root_el("VisioDocument", self.fresh, children, rest_of(&doc.ext, "VisioDocument"))?;
@@ -680,7 +714,8 @@ impl<'a> Book<'a> {
         let p = &self.doc.props;
         let now = self.now.as_deref();
         let copy = self.opts.new_copy && now.is_some();
-        let created = if copy || (self.fresh && p.created.is_none()) { now } else { p.created.as_deref() };
+        // The drawing's creation date when it holds one (a new drawing holds the time it was made), else the save's time for a drawing with no file.
+        let created = p.created.as_deref().or(if copy || self.fresh { now } else { None });
         let modified = if (self.edited || copy) && now.is_some() { now } else { p.modified.as_deref() };
         let rest = self.vsdx.and_then(|v| v.props_rest.iter().find(|(k, _)| &**k == "coreProperties").map(|(_, kept)| kept));
         let fields: &[(Arc<str>, diacraft_doc::Kept)] = self.vsdx.map_or(&[], |v| &v.props_rest);
@@ -801,6 +836,8 @@ impl<'a> Book<'a> {
         if !list.is_empty() || shapes_kept.is_some() {
             typed.push(Node::El(build::shapes_el_with(list, 0, shapes_kept)?));
         }
+        // A derived record is never written: the formulas it comes from are, and a read works it out again.
+        let connects = &connects.written();
         if !connects.is_empty() || connects_kept.is_some() {
             typed.push(Node::El(build::connects_el_with(connects, connects_kept)?));
         }
@@ -904,14 +941,22 @@ impl<'a> Book<'a> {
                 out = Some(copy);
             } else if let Some(foreign) = &shape.foreign
                 && let Some(media) = &foreign.picture
-                && let Some(id) = self.picture_row(part, rows, foreign, media, made)?
             {
-                let mut copy = Shape::clone(shape);
-                let mut attached = ForeignData::clone(foreign);
-                attached.rel_id = Some(Arc::from(id));
-                attached.attrs = with_compression(&foreign.attrs, picture_type(media).1);
-                copy.foreign = Some(Arc::new(attached));
-                out = Some(copy);
+                let id = self.picture_row(part, rows, foreign, media, made)?;
+                // A new relationship takes the writer's attributes. A named one keeps the file's, but for a picture a stand-in shows: its part holds the PNG, whatever the file said.
+                let attrs = (id.is_some() || !Arc::ptr_eq(shown(self.doc, media), media)).then(|| attrs_of(self.doc, &foreign.attrs, media));
+                if let Some(attrs) = attrs
+                    && (id.is_some() || attrs != foreign.attrs)
+                {
+                    let mut copy = Shape::clone(shape);
+                    let mut attached = ForeignData::clone(foreign);
+                    if let Some(id) = id {
+                        attached.rel_id = Some(Arc::from(id));
+                    }
+                    attached.attrs = attrs;
+                    copy.foreign = Some(Arc::new(attached));
+                    out = Some(copy);
+                }
             }
             if !shape.children.is_empty()
                 && let Some(kids) = self.attach(part, rows, &shape.children, made, depth.saturating_add(1))?
@@ -998,6 +1043,7 @@ impl<'a> Book<'a> {
             macros_dropped: self.macros_dropped,
             carried: self.carried_report,
             natively: self.natively_parts,
+            as_written: None,
         })
     }
 }

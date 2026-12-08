@@ -8,7 +8,7 @@
 //! that names other cells is carried as it is), and **beats the protection locks and the three `ReplaceLock` cells**: the list is carried after the merge and after the
 //! shape data, so it has the last word. Where the new master gives the result no such cell **only the value is copied** (no formula, and the row is
 //! made). A cell the old shape holds only from its own master or a style is carried as the constant it has now, as shape data is (a cell with `F="Inh"` is
-//! no cell of its own).
+//! no cell of its own). A formula carried names the shapes that took new `ID`s in the change by the new ones (`change_ids.rs`).
 //!
 //! **What the specification leaves open is ours.** An argument that is no cell reference (a number, a string, a function), a reference to a cell of another shape
 //! (`Sheet.5!Width`, `ThePage!...`) and a reference to a cell the old shape lacks (no row is made for it) are skipped, and the swap goes on. **At most
@@ -36,7 +36,7 @@ const LOCATE_STEPS: u64 = 100_000;
 /// A cell to carry: where it goes, the cell as the old shape has it, and whether the new master gives the result the cell too.
 pub(super) struct Carried {
     addr: CellAddr,
-    cell: Cell,
+    pub(super) cell: Cell,
     gives: bool,
 }
 

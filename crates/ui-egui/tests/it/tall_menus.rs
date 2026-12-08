@@ -300,7 +300,7 @@ fn pump(window: &mut Window) {
 }
 
 /// **The control channel's keys do what a person's do** (the way the app is driven when it is looked at): `ui.click` opens the Line menu in a window 500 points tall, and each `ui.key`
-/// `ArrowDown` takes the focus one widget down it, through the colours and on to the five rows, and the menu scrolls so that the last row, Line Options..., is on the screen when it has the
+/// `ArrowDown` takes the focus one widget down it, through the colours and on to the six rows, and the menu scrolls so that the last row, Line Options..., is on the screen when it has the
 /// focus. A press more takes the focus back to the top of the menu, and the menu scrolls back.
 #[test]
 fn the_control_channels_arrow_keys_take_the_focus_down_a_tall_menu_and_the_menu_follows() {
@@ -331,8 +331,8 @@ fn the_control_channels_arrow_keys_take_the_focus_down_a_tall_menu_and_the_menu_
     }
     assert_eq!(labels.first().map(String::as_str), Some("Use Default"), "the first key takes the focus to the top of the menu");
     assert_eq!(labels.last().map(String::as_str), Some("Line Options..."), "the keys reach the last row: {labels:?}");
-    let rows: Vec<&String> = labels.iter().rev().take(5).collect();
-    assert_eq!(rows, ["Line Options...", "Arrows", "Dashes", "Transparency", "Weight"], "the five rows come last, in order");
+    let rows: Vec<&String> = labels.iter().rev().take(6).collect();
+    assert_eq!(rows, ["Line Options...", "Arrows", "Decorative Dashes", "Dashes", "Transparency", "Weight"], "the six rows come last, in order");
     // One key more: the focus goes round to the top, and the menu scrolls back to it.
     call(&mut w, &tx, "ui.key", json!({"key": "ArrowDown"})).unwrap();
     pump(&mut w);

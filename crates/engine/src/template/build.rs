@@ -1,24 +1,17 @@
-//! A template as a document and as the bytes of a `.vstx` (ours).
-//!
-//! The document is a new drawing (`Document::new_blank`: the root style and one page, "Page-1") with the template's size and orientation written by the
-//! page-setup rules (`draw::set_size`, `draw::set_orientation`), its theme applied by the theme rules (`theme::apply`: the theme's part, the `Theme`
-//! style and the page's selector cells), and the list that names its stencils (a child of DiaCraft's part: [`super::names`]). Then the one writer (`diacraft_vsdx::write_with`)
-//! makes the package, under the template content type, with no times (`now` is `None`: a template is the same bytes each time it is made, and the
-//! drawing made from it takes the time of its first save, `WriteOptions::new_copy`). The document returned is **read from those bytes by the
-//! reader**, as `file.open` reads a template file (and not the writer's own account of the baseline, which is massaged for the next save of a new
-//! drawing), so that a drawing started from a built-in template and one started from its file are made of the same thing. **The drawing made from it keeps the document and not the bytes**
-//! (NP10): the package is let go once the document is read, and the model holds everything it held.
+//! Build an original template from its variant's pages and stencils. The same VSTX writer
+//! and reader build its package and the model used by a new drawing. The new drawing keeps
+//! the model and can release the package bytes.
 
-use diacraft_doc::Document;
+use diacraft_doc::{Cell, CellAddr, Document, SheetRef, Value, WindowFlags};
 use diacraft_vsdx::{Kind, Limits, Variant, WriteOptions, read, write_with};
 
-use super::catalogue::{Seed, TemplateSpec};
-use super::names::set_stencil_names;
+use super::catalogue::{Measure, PageSpec, Seed, Start, TemplateSpec};
+use super::names::store_ids;
 use crate::draw::container::Dir;
 use crate::draw::container::swimlane::{self, Create};
 use crate::draw::paper::size_preset;
 use crate::draw::{self, SizeChoice};
-use crate::error::{EngineError, Result, failed, internal};
+use crate::error::{Result, failed, internal};
 use crate::stencil::swimlane::{LANE_LABEL, PHASE_LABEL};
 use crate::theme::{self, Choice};
 
@@ -34,22 +27,12 @@ pub struct Built {
 
 /// Makes `spec` into a document and the bytes of a `.vstx`. `cmd` names the command in an error.
 pub fn build(cmd: &str, spec: &TemplateSpec) -> Result<Built> {
-    let mut doc = crate::snap::blank_drawing();
-    let page = doc.pages.iter().next().map(|p| p.id).ok_or_else(|| internal(cmd, "a new document without a page"))?;
-    let size = size_preset(spec.size).ok_or_else(|| internal(cmd, format!("template `{}` names a size that does not exist", spec.id)))?;
-    let wrong = |e: draw::Problem| -> EngineError { e.into_engine(cmd) };
-    draw::set_size(&mut doc, page, SizeChoice::Preset(size)).map_err(wrong)?;
-    draw::set_orientation(&mut doc, page, spec.orientation).map_err(wrong)?;
-    if let Some((id, variant)) = spec.theme {
-        let found = theme::find(id).ok_or_else(|| internal(cmd, format!("template `{}` names a theme that does not exist", spec.id)))?;
-        theme::apply(&mut doc, &[page], Choice::Theme(found, variant), theme::Base::Root).map_err(wrong)?;
-    }
-    if let Some(seed) = spec.seed {
-        seed_page(&mut doc, page, seed).map_err(wrong)?;
-    }
-    if !set_stencil_names(&mut doc, spec.stencils) {
-        return Err(internal(cmd, format!("template `{}` could not name its stencils", spec.id)));
-    }
+    build_variant(cmd, spec, spec.default_start())
+}
+
+/// Make the same file package as the default entry point, with the selected variant.
+pub fn build_variant(cmd: &str, spec: &TemplateSpec, start: &Start) -> Result<Built> {
+    let doc = document(cmd, spec, start)?;
     let options = WriteOptions { variant: Some(Variant { kind: Kind::Template, macro_enabled: false }), ..WriteOptions::default() };
     let written = write_with(&doc, None, &options).map_err(|e| failed(cmd, crate::shown(&format!("the template could not be written: {e}"), 300)))?;
     let (document, report) = read(&written.bytes, &Limits::default())
@@ -57,6 +40,120 @@ pub fn build(cmd: &str, spec: &TemplateSpec) -> Result<Built> {
     let mut warnings = written.warnings;
     warnings.extend(report.warnings);
     Ok(Built { bytes: written.bytes, document, warnings })
+}
+
+/// Build a fresh model before touching the current session or its open stencils.
+pub(crate) fn document(cmd: &str, spec: &TemplateSpec, start: &Start) -> Result<Document> {
+    let mut doc = crate::snap::blank_drawing();
+    let first = doc.pages.iter().next().map(|p| p.id).ok_or_else(|| internal(cmd, "a new document without a page"))?;
+    let wrong = |e: draw::Problem| e.into_engine(cmd);
+    // The original C4 template has no reference counterpart; retain the cells its own setup wrote.
+    if spec.id == "c4_diagram" {
+        let size = size_preset("letter").ok_or_else(|| internal(cmd, "US Letter is missing"))?;
+        draw::set_size(&mut doc, first, SizeChoice::Preset(size)).map_err(wrong)?;
+        draw::set_orientation(&mut doc, first, crate::draw::paper::Orientation::Landscape).map_err(wrong)?;
+    } else {
+        for (index, page) in start.pages().enumerate() {
+            let id = if index == 0 {
+                doc.rename_page(first, page.name).map_err(|e| internal(cmd, e.to_string()))?;
+                first
+            } else {
+                doc.add_page(Some(page.name)).map_err(|e| internal(cmd, e.to_string()))?
+            };
+            configure_page(&mut doc, id, page, start.units).map_err(wrong)?;
+        }
+        crate::view::set(&mut doc, &WindowFlags { grid: Some(start.grid), ..Default::default() }).map_err(|e| internal(cmd, e))?;
+        let mut words = doc.snap_words();
+        words.dynamic_grid = Some(if start.dynamic_grid { "1" } else { "0" }.into());
+        doc.set_snap_words(&words);
+    }
+    if let Some(seed) = spec.seed {
+        seed_page(&mut doc, first, seed).map_err(wrong)?;
+    }
+    if !store_ids(&mut doc, start.stencils) {
+        return Err(internal(cmd, format!("template `{}` could not name its stencils", spec.id)));
+    }
+    Ok(doc)
+}
+
+fn configure_page(doc: &mut Document, id: u32, page: &PageSpec, units: crate::stencil::Units) -> std::result::Result<(), draw::Problem> {
+    let plain = |n: u8| Measure(f64::from(n), None);
+    let mut sheet = doc.counted_mut(&SheetRef::Page(id)).ok_or_else(|| draw::Problem::failed("missing template page"))?;
+    let mut put = |name: &str, number: Measure| -> std::result::Result<(), draw::Problem> {
+        let value = Value::from_number(number.internal()).ok_or_else(|| draw::Problem::failed("invalid length in a template"))?;
+        let mut cell = Cell::constant(value);
+        if let Some(unit) = number.1 {
+            cell = cell.with_unit(unit.code());
+        }
+        sheet.set_cell(&CellAddr::direct(name), cell)?;
+        Ok(())
+    };
+    for (name, value) in [
+        ("PageWidth", page.extent.0),
+        ("PageHeight", page.extent.1),
+        ("PageScale", page.scale_cell(page.scale.0, units)),
+        ("DrawingScale", page.scale_cell(page.scale.1, units)),
+        ("PageLeftMargin", page.margin),
+        ("PageRightMargin", page.margin),
+        ("PageTopMargin", page.margin),
+        ("PageBottomMargin", page.margin),
+        ("AvenueSizeX", page.avenue.0),
+        ("AvenueSizeY", page.avenue.1),
+        ("RouteStyle", plain(page.route)),
+        ("DrawingSizeType", plain(page.size_type)),
+        ("DrawingScaleType", plain(page.scale_type)),
+        ("DrawingResizeType", plain(page.resize_type)),
+        ("PrintPageOrientation", plain(page.print_orientation)),
+        ("InhibitSnap", plain(0)),
+        ("UIVisibility", plain(0)),
+        ("XGridDensity", plain(8)),
+        ("YGridDensity", plain(8)),
+        ("XRulerDensity", plain(32)),
+        ("YRulerDensity", plain(32)),
+        ("XGridSpacing", plain(0)),
+        ("YGridSpacing", plain(0)),
+        ("XGridOrigin", plain(0)),
+        ("YGridOrigin", plain(0)),
+        ("XRulerOrigin", plain(0)),
+        ("YRulerOrigin", plain(0)),
+        ("PageLockReplace", plain(0)),
+        ("PageLockDuplicate", plain(0)),
+    ]
+    .into_iter()
+    .chain(page.overrides.iter().copied())
+    {
+        put(name, value)?;
+    }
+    if let Some(kind) = size_preset(page.size).and_then(|p| p.paper_kind) {
+        put("PaperKind", Measure(f64::from(kind), None))?;
+    }
+    let layers: Vec<_> = page
+        .layers
+        .iter()
+        .map(|layer| draw::layers::Settings {
+            name: Some(layer.name.to_owned()),
+            visible: Some(layer.visible),
+            print: Some(layer.print),
+            snap: Some(layer.snap),
+            glue: Some(layer.glue),
+            colour: Some(layer.colour),
+            ..Default::default()
+        })
+        .collect();
+    if !layers.is_empty() {
+        for result in draw::layers::add_layers(doc, id, &layers)? {
+            result?;
+        }
+    }
+    if let Some((theme_id, colour, style)) = page.theme {
+        let theme = theme::find(theme_id).ok_or_else(|| draw::Problem::failed("missing template theme"))?;
+        theme::apply(doc, &[id], Choice::Theme(theme, colour), theme::Base::Root)?;
+        let mut sheet = doc.counted_mut(&SheetRef::Page(id)).ok_or_else(|| draw::Problem::failed("missing themed page"))?;
+        for (cell, index) in [("VariationColorIndex", colour), ("VariationStyleIndex", style)] {
+            sheet.set_cell(&CellAddr::direct(cell), Cell::constant(Value::from_text(&index.to_string())))?;
+        }
+    }
+    Ok(())
 }
 
 /// What a template puts on its page (ours): the lanes of a cross-functional flowchart, 0.5 inch in from the page's top left corner, as wide as the page less a margin each side and as
@@ -84,6 +181,9 @@ fn seed_page(doc: &mut Document, page: u32, seed: Seed) -> std::result::Result<(
                     thickness: thickness * k,
                     lane_label: LANE_LABEL,
                     phase_label: PHASE_LABEL,
+                    lane_labels: &[],
+                    thicknesses: &[],
+                    margin: None,
                     above: 0,
                 },
             )
@@ -93,6 +193,8 @@ fn seed_page(doc: &mut Document, page: u32, seed: Seed) -> std::result::Result<(
             let setup = draw::read_setup(doc, page)?;
             let k = draw::units_per_inch(doc, page);
             let master = crate::stencil::find_master("orgchart.executive").ok_or_else(|| draw::Problem::failed("the Executive master is missing"))?;
+            // The seed is a drop: of the page's chart family, Outline on a new page.
+            let master = draw::relayout::org_family::drop_master(doc, page, master).spec;
             draw::drop_shape(doc, page, master, setup.width / 2.0 * k, (setup.height - 1.0) * k).map(|_| ())
         }
     }

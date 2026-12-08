@@ -9,11 +9,11 @@
 //! `ID`; a drawing that is not edited is saved as it is).
 //!
 //! **Order.** A file reads its pages first and its background pages after them (`read::pages::assemble`), and every position the writer keeps (the index, the
-//! document file's page entries, the checks of the bytes made) is a position in the file as read. So a save that changes the pages needs the model in that order:
-//! the pages that are not backgrounds, then the background pages in the order the file has them. A background page is a master page that holds shapes: this save
-//! writes no new one and takes none away.
+//! document file's page entries, the checks of the bytes made) is a position in the file as read. So the writer works with the model in that order ([`file_order`]): the pages that are not
+//! backgrounds, then the background pages in the model's order, which is the order the file has them. A background page is a master page that holds shapes; the master pages are the plan of
+//! `backgrounds.rs`.
 //!
-//! **What a save then does** (`pages.rs`, `mod.rs`): a page taken away is taken out with its shapes, the styles and the package files only they named (the
+//! **What a save then does** (`pages.rs`, `backgrounds.rs`, `mod.rs`): a page taken away is taken out with its shapes, the styles and the package files only they named (the
 //! shapes' own rules; its master page and layout stay, a project rule against R13), a page of the model that the file lacks is written as a new element with new shapes, a page put in another place is moved with the edits
 //! made inside it, and a page under another name has its `draw:name` written. A name is written when the name the file would read the page under, its own
 //! `draw:name` or, when it has none, `Page-` and its place from 1, is not the model's: so a page without a name that moves is given the name it had.
@@ -103,13 +103,10 @@ const SAME_ID: &str = "pages of one ID (the model's or the file's) in a drawing 
 const AFTER_BACKGROUND: &str = "a page that is not a background put after a background page, or background pages in another order than the file has them (a file reads its pages first and its background pages after them)";
 
 /// The words of a refusal of a new page that holds what a new element of this writer cannot.
-const NEW_PAGE_FIELDS: &str = "a new page that holds the markup of a file's page element (a page read from a file and put back by an undo after a save took it away is one: a new element is not written with it), names a background page, is a background page, or holds a relationship of another format's";
+const NEW_PAGE_FIELDS: &str = "a new page that holds the markup of a file's page element (a page read from a file and put back by an undo after a save took it away is one: a new element is not written with it) or holds a relationship of another format's";
 
 /// The words of a refusal of a drawing left with no page that is not a background.
 const NO_PAGE: &str = "a drawing with no page that is not a background (the file would hold no page: a drawing keeps one)";
-
-/// The words of a refusal of a background page added or taken away.
-const BACKGROUND_CHANGE: &str = "a background page (a master page that holds shapes) added to the drawing or taken from it";
 
 /// The most pages a save writes: the most the reader reads (`Limits::max_pages`, and never more than `diacraft_doc::MAX_PAGES`), so that a file this writer makes is always one the
 /// reader reads back.
@@ -212,8 +209,10 @@ pub(crate) fn of(
                 last_background = Some(m);
             }
             None => {
+                // A new background page is a new master page (`backgrounds.rs`), not an element among the pages.
                 if page.background {
-                    return Err(refuse(BACKGROUND_CHANGE));
+                    seen_background = true;
+                    continue;
                 }
                 if seen_background {
                     return Err(refuse(AFTER_BACKGROUND));
@@ -238,7 +237,8 @@ pub(crate) fn of(
                 gone.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the pages taken away", max: gone.len() as u64 })?;
                 gone.push((k, at));
             }
-            Some(PageSource::MasterPage(_)) => return Err(refuse(BACKGROUND_CHANGE)),
+            // A background page taken away takes its master page out (`backgrounds.rs`).
+            Some(PageSource::MasterPage(_)) => {}
             None => return Err(WriteError::Mismatch("the index does not hold the pages of the drawing")),
         }
     }
@@ -296,15 +296,29 @@ fn by_id(doc: &Document, held: &ShapeIndex) -> Result<Vec<Option<usize>>, WriteE
     Ok(out)
 }
 
-/// A new page holds what a new element of this writer can: no background, no page it names as its background, no markup.
+/// A new page holds what a new element of this writer can: no markup.
 fn check_new(page: &Page) -> Result<(), WriteError> {
     let odf_markup = page.ext.get().is_some_and(|d| !d.odf.kept.raw.is_empty() || !d.odf.kept.kept.is_empty());
-    // What the VSDX file held of the page (its attributes and elements, the relationship and the part it came from) rides in DiaCraft's document file; a background and a page that names
-    // one, and the markup of an `.odg` page, are what a new page of this writer does not hold.
-    if page.background || page.back_page.is_some() || odf_markup {
+    // What the VSDX file held of the page (its attributes and elements, the relationship and the part it came from) rides in DiaCraft's document file; the markup of an `.odg` page
+    // is what a new page of this writer does not hold.
+    if odf_markup {
         return Err(refuse(NEW_PAGE_FIELDS));
     }
     Ok(())
+}
+
+/// The drawing with its pages in the order a file reads them: the pages that are not backgrounds in the order the model has them, then the background pages in the order the model has them.
+/// `None` when the model is in that order already. A drawing of a VSDX file or of a draw.io file lists its background pages first. What reads an `.odg` back and compares it with the drawing page
+/// by page compares it in this order.
+pub fn file_order(doc: &Document) -> Option<Document> {
+    let first_background = doc.pages.iter().position(|p| p.background)?;
+    if doc.pages.iter().skip(first_background).all(|p| p.background) {
+        return None;
+    }
+    let ordered: Vec<Arc<Page>> = doc.pages.iter().filter(|p| !p.background).chain(doc.pages.iter().filter(|p| p.background)).cloned().collect();
+    let mut model = doc.clone();
+    model.pages = diacraft_doc::SharedVec::from_vec(ordered);
+    Some(model)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ what a save writes

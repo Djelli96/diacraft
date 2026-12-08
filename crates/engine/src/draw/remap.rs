@@ -106,7 +106,7 @@ pub(crate) fn cells(sheet: &Sheet) -> Vec<(CellAddr, &Cell)> {
 }
 
 /// A sheet with these cells replaced, found by their addresses; the same sheet (one more reference to it) when there are none.
-fn with_cells(sheet: &Arc<Sheet>, changed: Vec<(CellAddr, Cell)>) -> Arc<Sheet> {
+pub(super) fn with_cells(sheet: &Arc<Sheet>, changed: Vec<(CellAddr, Cell)>) -> Arc<Sheet> {
     if changed.is_empty() {
         return Arc::clone(sheet);
     }
@@ -125,7 +125,7 @@ fn with_cells(sheet: &Arc<Sheet>, changed: Vec<(CellAddr, Cell)>) -> Arc<Sheet> 
 /// for ever, and on the end of a connector would make a reroute skip the connector), its value, unit and the rest kept. `None` for a cell
 /// with **no cached value** (a malformed cell): it has nothing to be a constant of, and an empty cell would read as 0, so its formula is
 /// kept.
-fn frozen(cell: &Cell) -> Option<Cell> {
+pub(super) fn frozen(cell: &Cell) -> Option<Cell> {
     cell.value.as_ref()?;
     Some(Cell { formula: FormulaSlot::Absent, error: None, ..cell.clone() })
 }
@@ -190,9 +190,9 @@ pub(crate) fn freeze_refs_of(sheet: &Arc<Sheet>, names: &[&str], named: impl Fn(
     with_cells(sheet, changed)
 }
 
-/// The name of a copy: `Process.4` copied to the shape with `ID` 9 is `Process.9`, and a name that does not end in the `ID` it was copied from is kept.
-/// `None` when the name is kept. Ours: no source read says what a copy is called (a nameless shape's default name is
-/// `Sheet.<id>`, which this follows for a name that is that).
+/// The name of a copy of a numbered name: `Process.4` copied to the shape with `ID` 9 is `Process.9`, and a name that does not end in the `ID` it was copied from is kept.
+/// `None` when the name is kept (a nameless shape's default name is `Sheet.<id>`, which this follows for a name that is that). A copy of a shape that
+/// holds its master's name alone is named by `names.rs`.
 pub(crate) fn renamed(name: &str, old: u32, new: u32) -> Option<String> {
     let stem = name.strip_suffix(&old.to_string())?.strip_suffix('.')?;
     Some(format!("{stem}.{new}"))

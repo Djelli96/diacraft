@@ -328,10 +328,11 @@ fn bash_completes_files_by_their_types_and_always_the_folders() {
     let kept = TempDir::new("completions-bash-script");
     let path = kept.write("script.bash", script("bash").as_bytes());
     let at = dir.path("");
-    // Where a drawing is read: the drawings (in any case of the extension) and the folder (bash shows it with its slash), and not the text file or the pictures.
+    // Where a drawing is read: the drawings (in any case of the extension) and the folder (bash shows it with its slash), and not the text file or the PNG. An SVG is a drawing there
+    // (`export` and `convert` open it as `file.open` does).
     for command in ["export", "convert", "roundtrip"] {
         let found = bash_completes(&path, &["diacraft-cli", command, ""], &at).unwrap();
-        assert_eq!(found, ["B.ODG", "a.vsdx", "sub"], "{command}: {found:?}");
+        assert_eq!(found, ["B.ODG", "a.vsdx", "p.svg", "sub"], "{command}: {found:?}");
     }
     assert_eq!(bash_completes(&path, &["diacraft-cli", "export", "a"], &at).unwrap(), ["a.vsdx"]);
     // Where a picture is written: the picture types, and the folder.
@@ -402,7 +403,11 @@ fn fish_completes_the_commands_the_values_and_the_files_by_their_types() {
         assert!(all.iter().any(|c| c == command), "`{command}` among {all:?}");
     }
     assert_eq!(fish_completes(&path, "diacraft-cli export f.vsdx --text ", &at).unwrap(), ["outlines", "text"]);
-    assert_eq!(fish_completes(&path, "diacraft-cli export ", &at).unwrap(), ["B.ODG", "a.vsdx", "sub/"]);
+    assert_eq!(
+        fish_completes(&path, "diacraft-cli export ", &at).unwrap(),
+        ["B.ODG", "a.vsdx", "p.svg", "sub/"],
+        "an SVG is a drawing where one is read"
+    );
     assert_eq!(fish_completes(&path, "diacraft-cli export a.vsdx --out ", &at).unwrap(), ["p.svg", "q.png", "sub/"]);
     let steps = fish_completes(&path, "diacraft-cli run --commands ", &at).unwrap();
     assert!(steps.iter().any(|c| c == "notes.txt"), "{steps:?}");

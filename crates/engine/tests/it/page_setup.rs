@@ -249,13 +249,14 @@ fn a_drawing_scale_writes_the_two_scale_cells_the_family_and_the_size_and_leaves
     let a = drop_at(&mut s, 3.0, 4.0);
     let frame = shape_frame(s.document().unwrap(), 1, a).unwrap();
     let r = run(&mut s, "page.scale", json!({"preset": "arch_1_4"}));
-    assert_eq!((cell(&s, 1, "PageScale").as_deref(), unit(&s, 1, "PageScale").as_deref()), (Some("0.25"), Some("IN")));
+    // The paper side in fractional inches, as the page was.
+    assert_eq!((cell(&s, 1, "PageScale").as_deref(), unit(&s, 1, "PageScale").as_deref()), (Some("0.25"), Some("IN_F")));
     assert_eq!((cell(&s, 1, "DrawingScale").as_deref(), unit(&s, 1, "DrawingScale").as_deref()), (Some("12"), Some("FT")));
     assert_eq!(cell(&s, 1, "DrawingScaleType").as_deref(), Some("1"));
     assert_eq!(r["scale"]["preset"], "arch_1_4");
     close(&r["scale"]["paper"], 0.25);
     close(&r["scale"]["drawing"], 1.0);
-    assert_eq!((r["scale"]["paper_unit"].as_str(), r["scale"]["drawing_unit"].as_str()), (Some("IN"), Some("FT")));
+    assert_eq!((r["scale"]["paper_unit"].as_str(), r["scale"]["drawing_unit"].as_str()), (Some("IN_F"), Some("FT")));
     // The shapes' cells are not rescaled.
     assert_eq!(shape_frame(s.document().unwrap(), 1, a).unwrap(), frame);
     // Back to none: the page is 11 by 8.5 drawing units again.
@@ -802,7 +803,7 @@ fn a_saved_drawing_keeps_the_setup_and_the_order_of_its_pages() {
     run(&mut s, "page.move", json!({"id": 3, "to": 0}));
     run(&mut s, "page.delete", json!({"id": 2}));
     run(&mut s, "file.save_as", json!({"path": path_text}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path_text}));
     assert_eq!(page_names(&again), ["Three", "Page-1"]);
     let first = run(&mut again, "page.setup", json!({"page": 1}));
@@ -820,7 +821,7 @@ fn a_saved_drawing_keeps_the_setup_and_the_order_of_its_pages() {
 
 #[test]
 fn the_presets_are_listed_without_a_document() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let r = run(&mut s, "page.presets", json!({}));
     let sizes = r["sizes"].as_array().unwrap();
     assert!(sizes.iter().any(|z| z["id"] == "letter" && z["width"] == 8.5 && z["height"] == 11.0 && z["paper_kind"] == 1));
@@ -836,6 +837,63 @@ fn the_presets_are_listed_without_a_document() {
     close(&quarter["units_per_inch"], 48.0);
     // A setup needs a document.
     assert!(matches!(s.execute("page.setup", &json!({})), Err(EngineError::Disabled { .. })));
+}
+
+/// The two JIS sizes are in a group of their own, after A6, with their metric sizes in inches to three places and their printer paper codes.
+#[test]
+fn the_jis_sizes_are_listed_in_their_own_group() {
+    let mut s = Session::isolated();
+    let r = run(&mut s, "page.presets", json!({}));
+    let sizes = r["sizes"].as_array().unwrap();
+    let at3 = |v: &Json| (v.as_f64().unwrap_or(f64::NAN) * 1000.0).round() / 1000.0;
+    let jis: Vec<&Json> = sizes.iter().filter(|z| z["group"] == "JIS").collect();
+    assert_eq!(jis.len(), 2, "the JIS group holds B4 (JIS) and B5 (JIS)");
+    for (id, name, width, height, kind) in [("b4_jis", "B4 (JIS)", 10.118, 14.331, 12), ("b5_jis", "B5 (JIS)", 7.165, 10.118, 13)] {
+        let z = sizes.iter().find(|z| z["id"] == id).unwrap_or_else(|| panic!("{id} is not listed"));
+        assert_eq!((z["name"].as_str(), z["group"].as_str()), (Some(name), Some("JIS")), "{id}");
+        assert_eq!(z["paper_kind"].as_u64(), Some(kind), "{id} prints on paper {kind}");
+        assert_eq!((at3(&z["width"]), at3(&z["height"])), (width, height), "{id}");
+    }
+    // They come after A6, in order.
+    let index = |id: &str| sizes.iter().position(|z| z["id"] == id).unwrap();
+    assert_eq!((index("b4_jis"), index("b5_jis")), (index("a6") + 1, index("a6") + 2));
+}
+
+// ----: B4 (JIS) and B5 (JIS) take the printer paper codes 12 and 13 ---------------
+
+/// `page.presets` gives each JIS size the printer table's paper: B4 (JIS) code 12, B5 (JIS) code 13.
+#[test]
+fn the_jis_presets_take_the_printer_paper_codes_12_and_13() {
+    let mut s = Session::isolated();
+    let r = run(&mut s, "page.presets", json!({}));
+    let sizes = r["sizes"].as_array().unwrap();
+    for (id, kind) in [("b4_jis", 12), ("b5_jis", 13)] {
+        let z = sizes.iter().find(|z| z["id"] == id).unwrap_or_else(|| panic!("{id} is not listed"));
+        assert_eq!(z["paper_kind"].as_u64(), Some(kind), "{id} takes paper code {kind}");
+    }
+    // The codes are the printer table's, and its papers are the sizes' sizes.
+    for (id, kind, name) in [("b4_jis", 12, "B4 (JIS)"), ("b5_jis", 13, "B5 (JIS)")] {
+        let z = sizes.iter().find(|z| z["id"] == id).unwrap();
+        let p = r["papers"].as_array().unwrap().iter().find(|p| p["kind"] == kind).unwrap_or_else(|| panic!("paper {kind} is not listed"));
+        assert_eq!(p["name"], name);
+        close(&p["width"], z["width"].as_f64().unwrap());
+        close(&p["height"], z["height"].as_f64().unwrap());
+    }
+}
+
+/// A page set to B4 (JIS) prints on the printer table's 257 by 364 mm paper, code 12.
+#[test]
+fn a_page_set_to_b4_jis_prints_on_the_257_by_364_mm_paper() {
+    let mut s = blank_session();
+    run(&mut s, "page.orientation", json!({"orientation": "portrait"}));
+    run(&mut s, "page.size", json!({"preset": "b4_jis"}));
+    let answer = run(&mut s, "file.print_preview", json!({}));
+    let page = &answer["pages"][0];
+    assert_eq!((page["paper"]["kind"].as_u64(), page["paper"]["name"].as_str()), (Some(12), Some("B4 (JIS)")));
+    close(&page["paper"]["width"], 257.0 / 25.4);
+    close(&page["paper"]["height"], 364.0 / 25.4);
+    close(&page["sheet"]["width"], 257.0 / 25.4);
+    close(&page["sheet"]["height"], 364.0 / 25.4);
 }
 
 #[test]
@@ -962,4 +1020,98 @@ fn the_sheets_do_not_turn_when_the_page_grows_taller_than_wide() {
     // The page is 22 by 25.5, taller than wide, and the paper is still held sideways.
     assert_eq!((r["orientation"].as_str(), r["paper"]["orientation"].as_str()), (Some("portrait"), Some("landscape")));
     assert_eq!((r["sheets"]["across"].as_u64(), r["sheets"]["down"].as_u64()), (Some(2), Some(3)));
+}
+
+// ----: the Page Size families' names ------------------------------
+
+/// The families are the census's four, in the census's order, with the JIS group added between Metric and ANSI Engineering.
+#[test]
+fn the_page_size_families_are_named_as_the_census_names_them() {
+    let mut s = Session::isolated();
+    let r = run(&mut s, "page.presets", json!({}));
+    let sizes = r["sizes"].as_array().unwrap();
+    let mut groups: Vec<&str> = Vec::new();
+    for z in sizes {
+        let group = z["group"].as_str().unwrap_or_else(|| panic!("{z} names no group"));
+        if groups.last() != Some(&group) {
+            groups.push(group);
+        }
+    }
+    assert_eq!(groups, ["Standard", "Metric (ISO)", "JIS", "ANSI Engineering", "ANSI Architectural"]);
+}
+
+// ----: four sizes the census lists -------------------------------
+
+/// Folio, ANSI A and ANSI B, and 30 by 42 inches, with their families, their sizes and the papers they print on.
+#[test]
+fn the_presets_hold_the_four_sizes_the_census_lists() {
+    let mut s = Session::isolated();
+    let r = run(&mut s, "page.presets", json!({}));
+    let sizes = r["sizes"].as_array().unwrap();
+    for (id, name, group, width, height, paper_kind) in [
+        ("folio", "Folio", "Standard", 8.5, 13.0, Some(14u64)),
+        ("ansi_a", "A", "ANSI Engineering", 8.5, 11.0, Some(1u64)),
+        ("ansi_b", "B", "ANSI Engineering", 11.0, 17.0, Some(3u64)),
+        ("arch_e1", "Arch E1", "ANSI Architectural", 30.0, 42.0, None),
+    ] {
+        let z = sizes.iter().find(|z| z["id"] == id).unwrap_or_else(|| panic!("{id} is not listed"));
+        assert_eq!((z["name"].as_str(), z["group"].as_str()), (Some(name), Some(group)), "{id}");
+        close(&z["width"], width);
+        close(&z["height"], height);
+        assert_eq!(z["paper_kind"].as_u64(), paper_kind, "{id} prints on paper {paper_kind:?}");
+    }
+}
+
+// ----: the Drawing Scale families' missing scales ------------------
+
+/// The census's lists: 11 architectural (1/16 in gone), 11 civil, 15 metric and 11 mechanical, with the added ids; and 1 : 25
+/// on a page 297 mm wide gives a drawing 7425 mm wide.
+#[test]
+fn the_drawing_scales_hold_the_families_the_census_lists() {
+    let mut s = blank_session();
+    let r = run(&mut s, "page.presets", json!({}));
+    let scales = r["scales"].as_array().unwrap();
+    let count = |kind: u64| scales.iter().filter(|z| z["kind"] == kind).count();
+    assert_eq!((count(1), count(2), count(4), count(5)), (11, 11, 15, 11), "architectural, civil, metric, mechanical: {scales:?}");
+    for id in [
+        "arch_1_1",
+        "civil_1",
+        "civil_70",
+        "civil_80",
+        "civil_90",
+        "metric_1_1",
+        "metric_1_2_5",
+        "metric_1_25",
+        "metric_10_1",
+        "metric_20_1",
+        "metric_50_1",
+        "mech_1_32",
+        "mech_1_16",
+        "mech_1_1",
+        "mech_6_1",
+        "mech_8_1",
+    ] {
+        assert!(scales.iter().any(|z| z["id"] == id), "{id} is not listed");
+    }
+    // 1 : 25 on an A4 page held landscape, 297 mm wide, is a drawing 7425 by 5250 mm (held in inches internally).
+    run(&mut s, "page.size", json!({"preset": "a4"}));
+    run(&mut s, "page.orientation", json!({"orientation": "landscape"}));
+    let r = run(&mut s, "page.scale", json!({"preset": "metric_1_25"}));
+    assert_eq!(r["scale"]["preset"], "metric_1_25");
+    close(&json!(r["drawing"]["width"].as_f64().unwrap() * 25.4), 7425.0);
+    close(&json!(r["drawing"]["height"].as_f64().unwrap() * 25.4), 5250.0);
+}
+
+// ----: Architectural 1/16" leaves the list -------------------------
+
+/// The 1/16 in = 1 ft architectural scale is gone, and a page already at that scale names no preset (the window opens it on Custom scale).
+#[test]
+fn the_architectural_sixteenth_scale_is_gone_and_a_page_at_it_names_no_preset() {
+    let mut s = blank_session();
+    let r = run(&mut s, "page.presets", json!({}));
+    assert!(r["scales"].as_array().unwrap().iter().all(|z| z["id"] != "arch_1_16"), "1/16 in = 1 ft is not one of the listed scales");
+    // The page's cells are as the scale writes them; only the list loses the entry.
+    let r = run(&mut s, "page.scale", json!({"paper": 1.0 / 16.0, "drawing": 1, "drawing_unit": "ft"}));
+    assert_eq!((cell(&s, 1, "PageScale").as_deref(), cell(&s, 1, "DrawingScale").as_deref()), (Some("0.0625"), Some("12")));
+    assert!(r["scale"]["preset"].is_null(), "the page is no listed scale: {r}");
 }

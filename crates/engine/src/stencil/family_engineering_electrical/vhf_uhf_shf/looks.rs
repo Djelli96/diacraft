@@ -1,0 +1,44 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-vhf-uhf-shf.discontinuity" => draw::discontinuity,
+        "ee-vhf-uhf-shf.equivalent-series" => draw::equivalent_series,
+        "ee-vhf-uhf-shf.capacitive-reactance" => draw::capacitive_reactance,
+        "ee-vhf-uhf-shf.inductive-reactance" => draw::inductive_reactance,
+        "ee-vhf-uhf-shf.resistance" => draw::resistance,
+        "ee-vhf-uhf-shf.inductance-capacitance" => draw::inductance_capacitance,
+        "ee-vhf-uhf-shf.equivalent-shunt" => draw::equivalent_shunt,
+        "ee-vhf-uhf-shf.capacitive-susceptance" => draw::capacitive_susceptance,
+        "ee-vhf-uhf-shf.inductive-susceptance" => draw::inductive_susceptance,
+        "ee-vhf-uhf-shf.conductance" => draw::conductance,
+        "ee-vhf-uhf-shf.slide-screw-tuner" => draw::slide_screw_tuner,
+        "ee-vhf-uhf-shf.e-h-tuner" => draw::e_h_tuner,
+        "ee-vhf-uhf-shf.multistub-tuner" => draw::multistub_tuner,
+        "ee-vhf-uhf-shf.directional-coupler" => draw::directional_coupler,
+        "ee-vhf-uhf-shf.balun" => draw::balun,
+        "ee-vhf-uhf-shf.line-stretcher" => draw::line_stretcher,
+        "ee-vhf-uhf-shf.isolator" => draw::isolator,
+        "ee-vhf-uhf-shf.gyrator" => draw::gyrator,
+        "ee-vhf-uhf-shf.circulator-fixed" => draw::circulator_fixed,
+        "ee-vhf-uhf-shf.circulator-reversible" => draw::circulator_reversible,
+        "ee-vhf-uhf-shf.phase-shifter" => draw::phase_shifter,
+        "ee-vhf-uhf-shf.phase-shifter-matched" => draw::phase_shifter_matched,
+        "ee-vhf-uhf-shf.field-polarization-rotator" => draw::field_polarization_rotator,
+        "ee-vhf-uhf-shf.field-polarization-amplitude-modulator" => draw::field_polarization_amplitude_modulator,
+        "ee-vhf-uhf-shf.rotary-joint" => draw::rotary_joint,
+        "ee-vhf-uhf-shf.mode-suppressor" => draw::mode_suppressor,
+        "ee-vhf-uhf-shf.mode-filter" => draw::mode_filter,
+        "ee-vhf-uhf-shf.frequency-filter" => draw::frequency_filter,
+        "ee-vhf-uhf-shf.resonator" => draw::resonator,
+        "ee-vhf-uhf-shf.ferrite-bead-ring" => draw::ferrite_bead_ring,
+        "ee-vhf-uhf-shf.laser-maser" => draw::laser_maser,
+        "ee-vhf-uhf-shf.ruby-laser" => draw::ruby_laser,
+        _ => return None,
+    })
+}

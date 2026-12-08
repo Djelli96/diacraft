@@ -57,7 +57,7 @@ fn group_drawing(angle: &str) -> Vec<u8> {
 
 fn opened(bytes: &[u8]) -> (Session, Scratch) {
     let file = Scratch::new("vsdx", bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     (s, file)
 }

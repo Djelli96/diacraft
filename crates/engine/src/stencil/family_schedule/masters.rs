@@ -1,0 +1,3523 @@
+//! The descriptors and the catalogue of the 94 masters of the four Schedule stencils: ids, names, identities, drop sizes, connection points, Shape Data, menu rows, layers and drop dialogs.
+//!
+//! **Generated** by the run folder's `work/gen.txt` from the order tables (S-R6) and the fields M1 to M14 of the four specs: do not edit by hand; run the generator and `cargo fmt`.
+
+#![allow(clippy::approx_constant, reason = "the specs' rounded shares are written as they record them")]
+
+use super::{CONNECTOR, FIGURE, HIDDEN, LINE, PLAIN};
+use crate::draw::actions::{Behaviour, Dialog, Literal, Local};
+use crate::stencil::dress::{Dress, FieldDef, FieldKind};
+use crate::stencil::meta::{ActionRow, Catalog, Points, Sizes, UserRow, UserValue, mm};
+use crate::stencil::{MasterSpec, More, names, pt};
+
+const DATA_CALENDAR_01: [FieldDef; 5] = [
+    FieldDef {
+        row: "Month",
+        label: "Month",
+        kind: FieldKind::FixedList(
+            "01-January;02-February;03-March;04-April;05-May;06-June;07-July;08-August;09-September;10-October;11-November;12-December",
+        ),
+        value: "11-November",
+        prompt: "",
+    },
+    FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::String, value: "46327", prompt: "" },
+    FieldDef { row: "EndDate", label: "End date", kind: FieldKind::String, value: "46356", prompt: "" },
+];
+static DRESS_CALENDAR_01: Dress = Dress { data: &DATA_CALENDAR_01, ..Dress::NONE };
+static MORE_CALENDAR_01: More = More { dress: Some(&DRESS_CALENDAR_01), hidden: false, brings: &[] };
+static CAT_CALENDAR_01: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(264.16, 185.42)) },
+    data: &DATA_CALENDAR_01,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[
+        UserRow { name: "BeginWeekOn", value: UserValue::Formula("2") },
+        UserRow { name: "ShadeWeekends", value: UserValue::Formula("1") },
+        UserRow { name: "TitleVisible", value: UserValue::Formula("1") },
+        UserRow { name: "Built", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_02: [FieldDef; 3] = [
+    FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+];
+static DRESS_CALENDAR_02: Dress = Dress { data: &DATA_CALENDAR_02, ..Dress::NONE };
+static MORE_CALENDAR_02: More = More { dress: Some(&DRESS_CALENDAR_02), hidden: false, brings: &[] };
+static CAT_CALENDAR_02: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(190.5, 68.26)) },
+    data: &DATA_CALENDAR_02,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[
+        UserRow { name: "BeginWeekOn", value: UserValue::Formula("2") },
+        UserRow { name: "ShadeWeekends", value: UserValue::Formula("1") },
+        UserRow { name: "TitleVisible", value: UserValue::Formula("1") },
+        UserRow { name: "Built", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_03: [FieldDef; 3] = [
+    FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+];
+static DRESS_CALENDAR_03: Dress = Dress { data: &DATA_CALENDAR_03, ..Dress::NONE };
+static MORE_CALENDAR_03: More = More { dress: Some(&DRESS_CALENDAR_03), hidden: false, brings: &[] };
+static CAT_CALENDAR_03: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(266.7, 85.72)) },
+    data: &DATA_CALENDAR_03,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[
+        UserRow { name: "BeginWeekOn", value: UserValue::Formula("2") },
+        UserRow { name: "ShadeWeekends", value: UserValue::Formula("1") },
+        UserRow { name: "TitleVisible", value: UserValue::Formula("1") },
+        UserRow { name: "Built", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_04: [FieldDef; 4] = [
+    FieldDef {
+        row: "Month",
+        label: "Month",
+        kind: FieldKind::FixedList(
+            "01-January;02-February;03-March;04-April;05-May;06-June;07-July;08-August;09-September;10-October;11-November;12-December",
+        ),
+        value: "11-November",
+        prompt: "",
+    },
+    FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
+    FieldDef {
+        row: "BeginWeekOn",
+        label: "Begin week on",
+        kind: FieldKind::FixedList("Monday;Tuesday;Wednesday;Thursday;Friday;Saturday;Sunday"),
+        value: "Monday",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Language",
+        label: "Language",
+        kind: FieldKind::FixedList("English;Deutsch;Español;Français;Italiano;Nederlands;Português"),
+        value: "English",
+        prompt: "",
+    },
+];
+static DRESS_CALENDAR_04: Dress = Dress { data: &DATA_CALENDAR_04, ..Dress::NONE };
+static MORE_CALENDAR_04: More = More { dress: Some(&DRESS_CALENDAR_04), hidden: false, brings: &[] };
+static CAT_CALENDAR_04: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.1, 34.92)) },
+    data: &DATA_CALENDAR_04,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[UserRow { name: "Built", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_05: [FieldDef; 3] = [
+    FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
+    FieldDef {
+        row: "BeginWeekOn",
+        label: "Begin week on",
+        kind: FieldKind::FixedList("Monday;Tuesday;Wednesday;Thursday;Friday;Saturday;Sunday"),
+        value: "Monday",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Language",
+        label: "Language",
+        kind: FieldKind::FixedList("English;Deutsch;Español;Français;Italiano;Nederlands;Português"),
+        value: "English",
+        prompt: "",
+    },
+];
+static DRESS_CALENDAR_05: Dress = Dress { data: &DATA_CALENDAR_05, ..Dress::NONE };
+static MORE_CALENDAR_05: More = More { dress: Some(&DRESS_CALENDAR_05), hidden: false, brings: &[] };
+static CAT_CALENDAR_05: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(139.7, 184.15)) },
+    data: &DATA_CALENDAR_05,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[UserRow { name: "Built", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_06: [FieldDef; 2] = [
+    FieldDef { row: "Date", label: "Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+];
+static DRESS_CALENDAR_06: Dress = Dress { data: &DATA_CALENDAR_06, ..Dress::NONE };
+static MORE_CALENDAR_06: More = More { dress: Some(&DRESS_CALENDAR_06), hidden: false, brings: &[] };
+static CAT_CALENDAR_06: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.8, 50.8)) },
+    data: &DATA_CALENDAR_06,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[UserRow { name: "TitleVisible", value: UserValue::Formula("1") }, UserRow { name: "Built", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: Some(Dialog::Own("calendar")),
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_07: [FieldDef; 6] = [
+    FieldDef { row: "Subject", label: "Subject", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "StartTime", label: "Start time", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndTime", label: "End time", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Date", label: "Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DRESS_CALENDAR_07: Dress = Dress { data: &DATA_CALENDAR_07, ..Dress::NONE };
+static MORE_CALENDAR_07: More = More { dress: Some(&DRESS_CALENDAR_07), hidden: false, brings: &[] };
+static CAT_CALENDAR_07: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.1, 7.48)) },
+    data: &DATA_CALENDAR_07,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[UserRow { name: "Calendar", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_CALENDAR_08: [FieldDef; 5] = [
+    FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Subject", label: "Subject", kind: FieldKind::String, value: "Event", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+];
+static DRESS_CALENDAR_08: Dress = Dress { data: &DATA_CALENDAR_08, ..Dress::NONE };
+static MORE_CALENDAR_08: More = More { dress: Some(&DRESS_CALENDAR_08), hidden: false, brings: &[] };
+static CAT_CALENDAR_08: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.1, 7.62)) },
+    data: &DATA_CALENDAR_08,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::Own("calendar")))],
+    user: &[UserRow { name: "Calendar", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_09: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.95)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_10: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.98)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_11: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 13.2)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_12: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.85)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_13: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.56, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_14: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.84, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_15: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.4, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_16: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.73, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_17: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.75, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_18: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.53)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_19: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.9, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_20: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.66, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_21: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 10.52)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_22: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.55)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_23: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 10.54)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_24: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 11.84)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_25: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.86, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_26: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.86, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_27: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.53)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_28: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.16, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_29: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 12.91)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_30: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.54, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_31: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.65, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_32: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.99, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_33: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.47)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_34: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_35: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 12.3)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_36: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 8.59)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_37: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 10.05)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_38: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 13.29)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_39: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 14.88)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_CALENDAR_40: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("NewMoon", "New Moon").does(Behaviour::Choose { cell: Local::User("MoonPhase"), value: Literal::Number(0.0) }),
+        ActionRow::new("FirstQuarter", "First Quarter").does(Behaviour::Choose { cell: Local::User("MoonPhase"), value: Literal::Number(1.0) }),
+        ActionRow::new("LastQuarter", "Last Quarter")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MoonPhase"), value: Literal::Number(2.0) }),
+        ActionRow::new("FullMoon", "Full Moon").does(Behaviour::Choose { cell: Local::User("MoonPhase"), value: Literal::Number(3.0) }),
+    ],
+    user: &[UserRow { name: "MoonPhase", value: UserValue::Formula("2") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+
+/// The masters of `calendar`, in DiaCraft's order.
+#[rustfmt::skip]
+pub(super) static CALENDAR: [MasterSpec; 40] = [
+    MasterSpec { id: "calendar.month", name: names::in_table(&NAMES, "calendar.month"), width: 10.400000000000002, height: 7.3, identity: (700, 1), outline: FIGURE, points: &[], more: &MORE_CALENDAR_01 },
+    MasterSpec { id: "calendar.week", name: names::in_table(&NAMES, "calendar.week"), width: 7.5, height: 2.68740157480315, identity: (700, 2), outline: FIGURE, points: &[], more: &MORE_CALENDAR_02 },
+    MasterSpec { id: "calendar.multiple-week", name: names::in_table(&NAMES, "calendar.multiple-week"), width: 10.5, height: 3.3748031496062993, identity: (700, 3), outline: FIGURE, points: &[], more: &MORE_CALENDAR_03 },
+    MasterSpec { id: "calendar.thumbnail-month", name: names::in_table(&NAMES, "calendar.thumbnail-month"), width: 1.5000000000000002, height: 1.3748031496062993, identity: (700, 4), outline: FIGURE, points: &[], more: &MORE_CALENDAR_04 },
+    MasterSpec { id: "calendar.year", name: names::in_table(&NAMES, "calendar.year"), width: 5.5, height: 7.250000000000001, identity: (700, 5), outline: FIGURE, points: &[], more: &MORE_CALENDAR_05 },
+    MasterSpec { id: "calendar.day", name: names::in_table(&NAMES, "calendar.day"), width: 2.0, height: 2.0, identity: (700, 6), outline: FIGURE, points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)], more: &MORE_CALENDAR_06 },
+    MasterSpec { id: "calendar.appointment", name: names::in_table(&NAMES, "calendar.appointment"), width: 1.5000000000000002, height: 0.29448818897637796, identity: (700, 7), outline: FIGURE, points: &[], more: &MORE_CALENDAR_07 },
+    MasterSpec { id: "calendar.multi-day-event", name: names::in_table(&NAMES, "calendar.multi-day-event"), width: 1.5000000000000002, height: 0.30000000000000004, identity: (700, 8), outline: FIGURE, points: &[], more: &MORE_CALENDAR_08 },
+    MasterSpec { id: "calendar.clock", name: names::in_table(&NAMES, "calendar.clock"), width: 0.5905511811023623, height: 0.5885826771653543, identity: (700, 9), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.note", name: names::in_table(&NAMES, "calendar.note"), width: 0.5905511811023623, height: 0.5897637795275591, identity: (700, 10), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.reminder", name: names::in_table(&NAMES, "calendar.reminder"), width: 0.5905511811023623, height: 0.5196850393700787, identity: (700, 11), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.important", name: names::in_table(&NAMES, "calendar.important"), width: 0.5905511811023623, height: 0.5846456692913387, identity: (700, 12), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.attention", name: names::in_table(&NAMES, "calendar.attention"), width: 0.41574803149606304, height: 0.5905511811023623, identity: (700, 13), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.meeting", name: names::in_table(&NAMES, "calendar.meeting"), width: 0.5448818897637796, height: 0.5905511811023623, identity: (700, 14), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.pushpin", name: names::in_table(&NAMES, "calendar.pushpin"), width: 0.5275590551181103, height: 0.5905511811023623, identity: (700, 15), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.idea", name: names::in_table(&NAMES, "calendar.idea"), width: 0.3830708661417323, height: 0.5905511811023623, identity: (700, 16), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.to-do", name: names::in_table(&NAMES, "calendar.to-do"), width: 0.42322834645669294, height: 0.5905511811023623, identity: (700, 17), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.completion", name: names::in_table(&NAMES, "calendar.completion"), width: 0.5905511811023623, height: 0.5720472440944881, identity: (700, 18), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.milestone", name: names::in_table(&NAMES, "calendar.milestone"), width: 0.5078740157480316, height: 0.5905511811023623, identity: (700, 19), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.kickoff", name: names::in_table(&NAMES, "calendar.kickoff"), width: 0.38031496062992126, height: 0.5905511811023623, identity: (700, 20), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.travel-air", name: names::in_table(&NAMES, "calendar.travel-air"), width: 0.5905511811023623, height: 0.4141732283464567, identity: (700, 21), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.travel-train", name: names::in_table(&NAMES, "calendar.travel-train"), width: 0.5905511811023623, height: 0.5728346456692914, identity: (700, 22), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.travel-car", name: names::in_table(&NAMES, "calendar.travel-car"), width: 0.5905511811023623, height: 0.4149606299212598, identity: (700, 23), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.travel-ship", name: names::in_table(&NAMES, "calendar.travel-ship"), width: 0.5905511811023623, height: 0.46614173228346456, identity: (700, 24), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.vacation", name: names::in_table(&NAMES, "calendar.vacation"), width: 0.5850393700787402, height: 0.5905511811023623, identity: (700, 25), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.special-event", name: names::in_table(&NAMES, "calendar.special-event"), width: 0.5062992125984253, height: 0.5905511811023623, identity: (700, 26), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.celebration", name: names::in_table(&NAMES, "calendar.celebration"), width: 0.5905511811023623, height: 0.5720472440944881, identity: (700, 27), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.birthday", name: names::in_table(&NAMES, "calendar.birthday"), width: 0.5181102362204725, height: 0.5905511811023623, identity: (700, 28), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.anniversary", name: names::in_table(&NAMES, "calendar.anniversary"), width: 0.5905511811023623, height: 0.5082677165354331, identity: (700, 29), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.sports", name: names::in_table(&NAMES, "calendar.sports"), width: 0.5724409448818898, height: 0.5905511811023623, identity: (700, 30), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.circle-label", name: names::in_table(&NAMES, "calendar.circle-label"), width: 0.5767716535433072, height: 0.5905511811023623, identity: (700, 31), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.square-label", name: names::in_table(&NAMES, "calendar.square-label"), width: 0.5901574803149606, height: 0.5905511811023623, identity: (700, 32), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.star-label", name: names::in_table(&NAMES, "calendar.star-label"), width: 0.5905511811023623, height: 0.5696850393700787, identity: (700, 33), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.sunny", name: names::in_table(&NAMES, "calendar.sunny"), width: 0.5905511811023623, height: 0.5905511811023623, identity: (700, 34), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.partly-cloudy", name: names::in_table(&NAMES, "calendar.partly-cloudy"), width: 0.5905511811023623, height: 0.48425196850393704, identity: (700, 35), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.cloudy", name: names::in_table(&NAMES, "calendar.cloudy"), width: 0.5905511811023623, height: 0.33818897637795275, identity: (700, 36), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.rain", name: names::in_table(&NAMES, "calendar.rain"), width: 0.5905511811023623, height: 0.39566929133858275, identity: (700, 37), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.lightning", name: names::in_table(&NAMES, "calendar.lightning"), width: 0.5905511811023623, height: 0.5232283464566929, identity: (700, 38), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.storm", name: names::in_table(&NAMES, "calendar.storm"), width: 0.5905511811023623, height: 0.5858267716535434, identity: (700, 39), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "calendar.moon-phases", name: names::in_table(&NAMES, "calendar.moon-phases"), width: 0.5905511811023623, height: 0.5905511811023623, identity: (700, 40), outline: FIGURE, points: &[], more: &PLAIN },
+];
+
+static CAT_GANTT_01: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(219.86, 50.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("InsertColumn", "Insert Column..."),
+        ActionRow::new("NewTask", "New Task").does(Behaviour::Run(crate::schedule::gantt::NEW_TASK)),
+        ActionRow::new("Options", "Options...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ConfigureWorkingTime", "Configure Working Time...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+    ],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("20") },
+        UserRow { name: "WorkingDays", value: UserValue::Text("0;1;1;1;1;1;0") },
+        UserRow { name: "DayStartTime", value: UserValue::Formula("8") },
+        UserRow { name: "DayEndTime", value: UserValue::Formula("16") },
+        UserRow { name: "StartDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "PriScaleUnitsType", value: UserValue::Formula("3") },
+        UserRow { name: "SecScaleUnitsType", value: UserValue::Formula("5") },
+        UserRow { name: "DurationFormat", value: UserValue::Formula("1") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+    ],
+    on_drop: Some(Dialog::Own("gantt_chart")),
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_02: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 100.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("InsertColumn", "Insert Column..."),
+        ActionRow::new("HideColumn", "Hide Column"),
+        ActionRow::new("DateOptions", "Date Options...").disabled().does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ConfigureWorkingTime", "Configure Working Time...").disabled().does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+    ],
+    user: &[UserRow { name: "GCShapeType", value: UserValue::Formula("21") }, UserRow { name: "GanttChart", value: UserValue::Formula("0") }],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_03: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(150.0, 7.5)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("LinkTasks", "Link Tasks").does(Behaviour::Run(crate::schedule::gantt::LINK)),
+        ActionRow::new("UnlinkTasks", "Unlink Tasks").does(Behaviour::Run(crate::schedule::gantt::UNLINK)),
+        ActionRow::new("Outdent", "Outdent").does(Behaviour::Run(crate::schedule::gantt::OUTDENT)),
+        ActionRow::new("Indent", "Indent").does(Behaviour::Run(crate::schedule::gantt::INDENT)),
+        ActionRow::new("NewTask", "New Task").does(Behaviour::Run(crate::schedule::gantt::NEW_TASK)),
+        ActionRow::new("DeleteTask", "Delete Task").does(Behaviour::Run(crate::schedule::gantt::DELETE_TASK)),
+        ActionRow::new("ScrollToTask", "Scroll To Task").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_TASK)),
+    ],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("22") },
+        UserRow { name: "GanttChart", value: UserValue::Formula("0") },
+        UserRow { name: "Task", value: UserValue::Formula("0") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_GANTT_04: [FieldDef; 21] = [
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "StartDate", label: "Start Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndDate", label: "End Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::String, value: "1", prompt: "" },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "Resource", label: "Resource", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Notes", label: "Notes", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ActualStart", label: "Actual Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ActualEnd", label: "Actual End", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ActualDuration", label: "Actual Duration", kind: FieldKind::String, value: "1d", prompt: "" },
+    FieldDef { row: "OutlineLevel", label: "Outline Level", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "UserDefinedNumber", label: "User-defined Number", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "UserDefinedDecimal", label: "User-defined Decimal", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "UserDefinedTime", label: "User-defined Time", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedDuration", label: "User-defined Duration", kind: FieldKind::String, value: "1d", prompt: "" },
+    FieldDef { row: "UserDefinedTextField1", label: "User-defined Text Field 1", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField2", label: "User-defined Text Field 2", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField3", label: "User-defined Text Field 3", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField4", label: "User-defined Text Field 4", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField5", label: "User-defined Text Field 5", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "TaskID", label: "Task ID", kind: FieldKind::Number, value: "0", prompt: "" },
+];
+static DRESS_GANTT_04: Dress = Dress { data: &DATA_GANTT_04, ..Dress::NONE };
+static MORE_GANTT_04: More = More { dress: Some(&DRESS_GANTT_04), hidden: false, brings: &[] };
+static CAT_GANTT_04: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 7.5)) },
+    data: &DATA_GANTT_04,
+    actions: &[
+        ActionRow::new("LinkTasks", "Link Tasks").does(Behaviour::Run(crate::schedule::gantt::LINK)),
+        ActionRow::new("UnlinkTasks", "Unlink Tasks").does(Behaviour::Run(crate::schedule::gantt::UNLINK)),
+        ActionRow::new("Outdent", "Outdent").does(Behaviour::Run(crate::schedule::gantt::OUTDENT)),
+        ActionRow::new("Indent", "Indent").does(Behaviour::Run(crate::schedule::gantt::INDENT)),
+        ActionRow::new("NewTask", "New Task").does(Behaviour::Run(crate::schedule::gantt::NEW_TASK)),
+        ActionRow::new("DeleteTask", "Delete Task").does(Behaviour::Run(crate::schedule::gantt::DELETE_TASK)),
+        ActionRow::new("ScrollToTask", "Scroll To Task").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_TASK)),
+        ActionRow::new("TaskOptions", "Task Options...").does(Behaviour::Open(Dialog::ShapeData(&[
+            "Name",
+            "StartDate",
+            "EndDate",
+            "Duration",
+            "PercentComplete",
+            "Resource",
+        ]))),
+    ],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("23") },
+        UserRow { name: "GanttChart", value: UserValue::Formula("0") },
+        UserRow { name: "TimebarType", value: UserValue::Formula("0") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_GANTT_05: [FieldDef; 21] = [
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "StartDate", label: "Start Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "EndDate", label: "End Date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Duration", label: "Duration", kind: FieldKind::String, value: "1", prompt: "" },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "Resource", label: "Resource", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Notes", label: "Notes", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ActualStart", label: "Actual Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ActualEnd", label: "Actual End", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ActualDuration", label: "Actual Duration", kind: FieldKind::String, value: "1d", prompt: "" },
+    FieldDef { row: "OutlineLevel", label: "Outline Level", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "UserDefinedNumber", label: "User-defined Number", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "UserDefinedDecimal", label: "User-defined Decimal", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "UserDefinedTime", label: "User-defined Time", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedDuration", label: "User-defined Duration", kind: FieldKind::String, value: "1d", prompt: "" },
+    FieldDef { row: "UserDefinedTextField1", label: "User-defined Text Field 1", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField2", label: "User-defined Text Field 2", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField3", label: "User-defined Text Field 3", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField4", label: "User-defined Text Field 4", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "UserDefinedTextField5", label: "User-defined Text Field 5", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "TaskID", label: "Task ID", kind: FieldKind::Number, value: "0", prompt: "" },
+];
+static DRESS_GANTT_05: Dress = Dress { data: &DATA_GANTT_05, ..Dress::NONE };
+static MORE_GANTT_05: More = More { dress: Some(&DRESS_GANTT_05), hidden: false, brings: &[] };
+static CAT_GANTT_05: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(0.0, 7.5)) },
+    data: &DATA_GANTT_05,
+    actions: &[
+        ActionRow::new("LinkTasks", "Link Tasks").does(Behaviour::Run(crate::schedule::gantt::LINK)),
+        ActionRow::new("UnlinkTasks", "Unlink Tasks").does(Behaviour::Run(crate::schedule::gantt::UNLINK)),
+        ActionRow::new("Outdent", "Outdent").does(Behaviour::Run(crate::schedule::gantt::OUTDENT)),
+        ActionRow::new("Indent", "Indent").does(Behaviour::Run(crate::schedule::gantt::INDENT)),
+        ActionRow::new("NewTask", "New Task").does(Behaviour::Run(crate::schedule::gantt::NEW_TASK)),
+        ActionRow::new("DeleteTask", "Delete Task").does(Behaviour::Run(crate::schedule::gantt::DELETE_TASK)),
+        ActionRow::new("ScrollToTask", "Scroll To Task").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_TASK)),
+        ActionRow::new("TaskOptions", "Task Options...").does(Behaviour::Open(Dialog::ShapeData(&[
+            "Name",
+            "StartDate",
+            "EndDate",
+            "Duration",
+            "PercentComplete",
+            "Resource",
+        ]))),
+    ],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("23") },
+        UserRow { name: "GanttChart", value: UserValue::Formula("0") },
+        UserRow { name: "TimebarType", value: UserValue::Formula("2") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_GANTT_06: [FieldDef; 1] = [FieldDef { row: "Lag", label: "Lag", kind: FieldKind::String, value: "0 d", prompt: "" }];
+static DRESS_GANTT_06: Dress = Dress { data: &DATA_GANTT_06, ..Dress::NONE };
+static MORE_GANTT_06: More = More { dress: Some(&DRESS_GANTT_06), hidden: false, brings: &[] };
+static CAT_GANTT_06: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.98, 0.0)) },
+    data: &DATA_GANTT_06,
+    actions: &[],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("25") },
+        UserRow { name: "GanttChart", value: UserValue::Formula("0") },
+        UserRow { name: "FromTask", value: UserValue::Formula("0") },
+        UserRow { name: "ToTask", value: UserValue::Formula("0") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_07: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(125.0, 7.5)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_08: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(100.0, 20.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_09: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 7.5)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_10: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 7.5)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_11: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 7.5)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_12: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(32.02, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_13: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(32.02, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_14: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(42.43, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_15: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.7, 76.2)) },
+    data: &[],
+    actions: &[],
+    user: &[UserRow { name: "GCShapeType", value: UserValue::Formula("29") }, UserRow { name: "GanttChart", value: UserValue::Formula("0") }],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_16: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("LinkTasks", "Link Tasks").does(Behaviour::Run(crate::schedule::gantt::LINK)),
+        ActionRow::new("UnlinkTasks", "Unlink Tasks").does(Behaviour::Run(crate::schedule::gantt::UNLINK)),
+        ActionRow::new("Outdent", "Outdent").does(Behaviour::Run(crate::schedule::gantt::OUTDENT)),
+        ActionRow::new("Indent", "Indent").does(Behaviour::Run(crate::schedule::gantt::INDENT)),
+        ActionRow::new("InsertColumn", "Insert Column..."),
+        ActionRow::new("HideColumn", "Hide Column"),
+        ActionRow::new("NewTask", "New Task").does(Behaviour::Run(crate::schedule::gantt::NEW_TASK)),
+        ActionRow::new("DeleteTask", "Delete Task").does(Behaviour::Run(crate::schedule::gantt::DELETE_TASK)),
+        ActionRow::new("ScrollToTask", "Scroll To Task").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_TASK)),
+        ActionRow::new("Row_10", ""),
+    ],
+    user: &[
+        UserRow { name: "GCShapeType", value: UserValue::Formula("26") },
+        UserRow { name: "GanttChart", value: UserValue::Formula("0") },
+        UserRow { name: "Task", value: UserValue::Formula("0") },
+        UserRow { name: "Field", value: UserValue::Text("") },
+    ],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_17: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.7, 6.35)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("DateOptions", "Date Options...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ConfigureWorkingTime", "Configure Working Time...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ScrolltoStartDate", "Scroll to Start Date").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_START)),
+        ActionRow::new("ScrolltoFinishDate", "Scroll to Finish Date").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_FINISH)),
+        ActionRow::new("ScrollOneUnitLeft", "Scroll One Unit Left").does(Behaviour::Run(crate::schedule::gantt::SCROLL_LEFT)),
+        ActionRow::new("ScrollOneUnitRight", "Scroll One Unit Right").does(Behaviour::Run(crate::schedule::gantt::SCROLL_RIGHT)),
+        ActionRow::new("ScrollToTask", "Scroll To Task").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_TASK)),
+    ],
+    user: &[UserRow { name: "GCShapeType", value: UserValue::Formula("27") }, UserRow { name: "GanttChart", value: UserValue::Formula("0") }],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_GANTT_18: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.7, 6.35)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("DateOptions", "Date Options...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ConfigureWorkingTime", "Configure Working Time...").does(Behaviour::Open(Dialog::Own("gantt_chart"))),
+        ActionRow::new("ScrolltoStartDate", "Scroll to Start Date").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_START)),
+        ActionRow::new("ScrolltoFinishDate", "Scroll to Finish Date").does(Behaviour::Run(crate::schedule::gantt::SCROLL_TO_FINISH)),
+        ActionRow::new("ScrollOneUnitLeft", "Scroll One Unit Left").does(Behaviour::Run(crate::schedule::gantt::SCROLL_LEFT)),
+        ActionRow::new("ScrollOneUnitRight", "Scroll One Unit Right").does(Behaviour::Run(crate::schedule::gantt::SCROLL_RIGHT)),
+    ],
+    user: &[UserRow { name: "GCShapeType", value: UserValue::Formula("28") }, UserRow { name: "GanttChart", value: UserValue::Formula("0") }],
+    layers: &["Gantt"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+
+/// The masters of `gantt`, in DiaCraft's order.
+#[rustfmt::skip]
+pub(super) static GANTT: [MasterSpec; 18] = [
+    MasterSpec { id: "gantt.gantt-chart-frame", name: names::in_table(&NAMES, "gantt.gantt-chart-frame"), width: 8.655905511811024, height: 1.968503937007874, identity: (701, 1), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.column", name: names::in_table(&NAMES, "gantt.column"), width: 0.984251968503937, height: 3.937007874015748, identity: (701, 2), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.row", name: names::in_table(&NAMES, "gantt.row"), width: 5.905511811023622, height: 0.29527559055118113, identity: (701, 3), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.task-bar", name: names::in_table(&NAMES, "gantt.task-bar"), width: 1.5748031496062993, height: 0.29527559055118113, identity: (701, 4), outline: FIGURE, points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)], more: &MORE_GANTT_04 },
+    MasterSpec { id: "gantt.milestone", name: names::in_table(&NAMES, "gantt.milestone"), width: 0.0, height: 0.29527559055118113, identity: (701, 5), outline: FIGURE, points: &[pt(0.0, 0.499872, 0.0, 0.0), pt(0.0, 0.499872, 0.0, 0.0)], more: &MORE_GANTT_05 },
+    MasterSpec { id: "gantt.link-lines", name: names::in_table(&NAMES, "gantt.link-lines"), width: 0.5503937007874016, height: 0.0, identity: (701, 6), outline: LINE, points: &[], more: &MORE_GANTT_06 },
+    MasterSpec { id: "gantt.title", name: names::in_table(&NAMES, "gantt.title"), width: 4.921259842519685, height: 0.29527559055118113, identity: (701, 7), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.legend", name: names::in_table(&NAMES, "gantt.legend"), width: 3.937007874015748, height: 0.7874015748031497, identity: (701, 8), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.text-block-8pt", name: names::in_table(&NAMES, "gantt.text-block-8pt"), width: 0.984251968503937, height: 0.29527559055118113, identity: (701, 9), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.text-block-10pt", name: names::in_table(&NAMES, "gantt.text-block-10pt"), width: 0.984251968503937, height: 0.29527559055118113, identity: (701, 10), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.text-block-12pt", name: names::in_table(&NAMES, "gantt.text-block-12pt"), width: 0.984251968503937, height: 0.29527559055118113, identity: (701, 11), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.horizontal-callout", name: names::in_table(&NAMES, "gantt.horizontal-callout"), width: 1.2606299212598426, height: 0.0, identity: (701, 12), outline: LINE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.right-angle-horizontal", name: names::in_table(&NAMES, "gantt.right-angle-horizontal"), width: 1.2606299212598426, height: 0.0, identity: (701, 13), outline: LINE, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.dynamic-connector", name: names::in_table(&NAMES, "gantt.dynamic-connector"), width: 1.670472440944882, height: 0.0, identity: (701, 14), outline: CONNECTOR, points: &[], more: &PLAIN },
+    MasterSpec { id: "gantt.non-working-time", name: names::in_table(&NAMES, "gantt.non-working-time"), width: 0.5, height: 3.0000000000000004, identity: (701, 15), outline: FIGURE, points: &[], more: &HIDDEN },
+    MasterSpec { id: "gantt.text-entry", name: names::in_table(&NAMES, "gantt.text-entry"), width: 1.0, height: 0.25, identity: (701, 16), outline: FIGURE, points: &[], more: &HIDDEN },
+    MasterSpec { id: "gantt.pri-scale-cell", name: names::in_table(&NAMES, "gantt.pri-scale-cell"), width: 0.5, height: 0.25, identity: (701, 17), outline: FIGURE, points: &[], more: &HIDDEN },
+    MasterSpec { id: "gantt.sec-scale-cell", name: names::in_table(&NAMES, "gantt.sec-scale-cell"), width: 0.5, height: 0.25, identity: (701, 18), outline: FIGURE, points: &[], more: &HIDDEN },
+];
+
+static CAT_PERT_01: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(55.0, 20.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_02: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 20.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_03: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 15.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_04: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(42.43, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_05: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Connector"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_06: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &["Connector"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_07: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(90.0, 20.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_08: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_PERT_09: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+
+/// The masters of `pert`, in DiaCraft's order.
+#[rustfmt::skip]
+pub(super) static PERT: [MasterSpec; 9] = [
+    MasterSpec { id: "pert.pert-1", name: names::in_table(&NAMES, "pert.pert-1"), width: 2.1653543307086616, height: 0.7874015748031497, identity: (702, 1), outline: FIGURE, points: &[pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "pert.pert-2", name: names::in_table(&NAMES, "pert.pert-2"), width: 1.5748031496062993, height: 0.7874015748031497, identity: (702, 2), outline: FIGURE, points: &[pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.1833, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "pert.summarization-structure", name: names::in_table(&NAMES, "pert.summarization-structure"), width: 1.1811023622047245, height: 0.5905511811023623, identity: (702, 3), outline: FIGURE, points: &[pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "pert.dynamic-connector", name: names::in_table(&NAMES, "pert.dynamic-connector"), width: 1.670472440944882, height: 0.0, identity: (702, 4), outline: CONNECTOR, points: &[], more: &PLAIN },
+    MasterSpec { id: "pert.line-connector", name: names::in_table(&NAMES, "pert.line-connector"), width: 1.1811023622047245, height: 0.0, identity: (702, 5), outline: LINE, points: &[pt(0.5906, 0.0, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "pert.line-curve-connector", name: names::in_table(&NAMES, "pert.line-curve-connector"), width: 1.1133858267716537, height: 0.0, identity: (702, 6), outline: LINE, points: &[pt(0.5568, 0.0, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "pert.legend", name: names::in_table(&NAMES, "pert.legend"), width: 3.5433070866141736, height: 0.7874015748031497, identity: (702, 7), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "pert.horizontal-callout", name: names::in_table(&NAMES, "pert.horizontal-callout"), width: 1.1133858267716537, height: 0.0, identity: (702, 8), outline: LINE, points: &[], more: &PLAIN },
+    MasterSpec { id: "pert.right-angle-horizontal", name: names::in_table(&NAMES, "pert.right-angle-horizontal"), width: 1.1133858267716537, height: 0.0, identity: (702, 9), outline: LINE, points: &[], more: &PLAIN },
+];
+
+const DATA_TIMELINE_01: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Block",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_01: Dress = Dress { data: &DATA_TIMELINE_01, ..Dress::NONE };
+static MORE_TIMELINE_01: More = More { dress: Some(&DRESS_TIMELINE_01), hidden: false, brings: &[] };
+static CAT_TIMELINE_01: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(228.0, 9.0)) },
+    data: &DATA_TIMELINE_01,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line").does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("4.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: Some(Dialog::Own("timeline")),
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_02: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Line",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_02: Dress = Dress { data: &DATA_TIMELINE_02, ..Dress::NONE };
+static MORE_TIMELINE_02: More = More { dress: Some(&DRESS_TIMELINE_02), hidden: false, brings: &[] };
+static CAT_TIMELINE_02: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(228.0, 9.0)) },
+    data: &DATA_TIMELINE_02,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .hidden()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .hidden()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .hidden()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("1.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: Some(Dialog::Own("timeline")),
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_03: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Cylindrical",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_03: Dress = Dress { data: &DATA_TIMELINE_03, ..Dress::NONE };
+static MORE_TIMELINE_03: More = More { dress: Some(&DRESS_TIMELINE_03), hidden: false, brings: &[] };
+static CAT_TIMELINE_03: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(228.0, 9.0)) },
+    data: &DATA_TIMELINE_03,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("1.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: Some(Dialog::Own("timeline")),
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_04: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Block",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_04: Dress = Dress { data: &DATA_TIMELINE_04, ..Dress::NONE };
+static MORE_TIMELINE_04: More = More { dress: Some(&DRESS_TIMELINE_04), hidden: false, brings: &[] };
+static CAT_TIMELINE_04: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(170.0, 9.0)) },
+    data: &DATA_TIMELINE_04,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line").does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("4.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_05: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Ruler",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_05: Dress = Dress { data: &DATA_TIMELINE_05, ..Dress::NONE };
+static MORE_TIMELINE_05: More = More { dress: Some(&DRESS_TIMELINE_05), hidden: true, brings: &[] };
+static CAT_TIMELINE_05: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(228.0, 9.0)) },
+    data: &DATA_TIMELINE_05,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line").does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("3.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("0.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("1.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: Some(Dialog::Own("timeline")),
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_06: [FieldDef; 3] = [
+    FieldDef {
+        row: "TimelineType",
+        label: "Timeline Type",
+        kind: FieldKind::FixedList("Block;Line;Ruler;Divided;Cylindrical"),
+        value: "Divided",
+        prompt: "",
+    },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_06: Dress = Dress { data: &DATA_TIMELINE_06, ..Dress::NONE };
+static MORE_TIMELINE_06: More = More { dress: Some(&DRESS_TIMELINE_06), hidden: true, brings: &[] };
+static CAT_TIMELINE_06: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(228.0, 9.0)) },
+    data: &DATA_TIMELINE_06,
+    actions: &[
+        ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("TimelineType", "Timeline Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
+        ActionRow::new("Cylindrical", "Cylindrical")
+            .does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("InterimMarkings", "Interim Markings"),
+        ActionRow::new("InterimLine", "Interim Line")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimExtendedLine", "Interim Extended Line")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimTickMarkInside", "Interim Tick Mark Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(3.0) }),
+        ActionRow::new("InterimTickMarkOutside", "Interim Tick Mark Outside")
+            .does(Behaviour::Choose { cell: Local::User("InterimType"), value: Literal::Number(4.0) }),
+        ActionRow::new("InterimMarkerLocationTop", "Interim Marker Location Top")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimMarkerLocationMiddle", "Interim Marker Location Middle")
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimMarkerLocationBottom", "Interim Marker Location Bottom")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("InterimDateLocationAbove", "Interim Date Location Above")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(0.0) }),
+        ActionRow::new("InterimDateLocationInside", "Interim Date Location Inside")
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(1.0) }),
+        ActionRow::new("InterimDateLocationBelow", "Interim Date Location Below")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("InterimDateLoc"), value: Literal::Number(2.0) }),
+        ActionRow::new("Arrowhead", "Arrowhead"),
+        ActionRow::new("None", "None").checked().does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(0.0) }),
+        ActionRow::new("Start", "Start").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(1.0) }),
+        ActionRow::new("End", "End").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(2.0) }),
+        ActionRow::new("Both", "Both").does(Behaviour::Choose { cell: Local::User("Arrowhead"), value: Literal::Number(3.0) }),
+    ],
+    user: &[
+        UserRow { name: "InterimType", value: UserValue::Formula("1.0") },
+        UserRow { name: "InterimLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "InterimDateLoc", value: UserValue::Formula("2.0") },
+        UserRow { name: "Arrowhead", value: UserValue::Formula("0.0") },
+        UserRow { name: "BeginDate", value: UserValue::Formula("0") },
+        UserRow { name: "EndDate", value: UserValue::Formula("0") },
+        UserRow { name: "TimeScale", value: UserValue::Formula("5") },
+        UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
+        UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+    ],
+    on_drop: Some(Dialog::Own("timeline")),
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_07: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Line",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_07: Dress = Dress { data: &DATA_TIMELINE_07, ..Dress::NONE };
+static MORE_TIMELINE_07: More = More { dress: Some(&DRESS_TIMELINE_07), hidden: false, brings: &[] };
+static CAT_TIMELINE_07: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_07,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_08: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Diamond",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_08: Dress = Dress { data: &DATA_TIMELINE_08, ..Dress::NONE };
+static MORE_TIMELINE_08: More = More { dress: Some(&DRESS_TIMELINE_08), hidden: false, brings: &[] };
+static CAT_TIMELINE_08: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_08,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_09: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Pin",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_09: Dress = Dress { data: &DATA_TIMELINE_09, ..Dress::NONE };
+static MORE_TIMELINE_09: More = More { dress: Some(&DRESS_TIMELINE_09), hidden: false, brings: &[] };
+static CAT_TIMELINE_09: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_09,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position"),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked(),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_10: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "2 Triangle",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_10: Dress = Dress { data: &DATA_TIMELINE_10, ..Dress::NONE };
+static MORE_TIMELINE_10: More = More { dress: Some(&DRESS_TIMELINE_10), hidden: false, brings: &[] };
+static CAT_TIMELINE_10: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_10,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_11: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "X",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_11: Dress = Dress { data: &DATA_TIMELINE_11, ..Dress::NONE };
+static MORE_TIMELINE_11: More = More { dress: Some(&DRESS_TIMELINE_11), hidden: false, brings: &[] };
+static CAT_TIMELINE_11: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_11,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_12: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Triangle",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_12: Dress = Dress { data: &DATA_TIMELINE_12, ..Dress::NONE };
+static MORE_TIMELINE_12: More = More { dress: Some(&DRESS_TIMELINE_12), hidden: false, brings: &[] };
+static CAT_TIMELINE_12: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_12,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_13: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Square",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_13: Dress = Dress { data: &DATA_TIMELINE_13, ..Dress::NONE };
+static MORE_TIMELINE_13: More = More { dress: Some(&DRESS_TIMELINE_13), hidden: false, brings: &[] };
+static CAT_TIMELINE_13: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_13,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_14: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Circle",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_14: Dress = Dress { data: &DATA_TIMELINE_14, ..Dress::NONE };
+static MORE_TIMELINE_14: More = More { dress: Some(&DRESS_TIMELINE_14), hidden: false, brings: &[] };
+static CAT_TIMELINE_14: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_14,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_15: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Diamond",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_15: Dress = Dress { data: &DATA_TIMELINE_15, ..Dress::NONE };
+static MORE_TIMELINE_15: More = More { dress: Some(&DRESS_TIMELINE_15), hidden: false, brings: &[] };
+static CAT_TIMELINE_15: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_15,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_16: [FieldDef; 3] = [
+    FieldDef {
+        row: "MilestoneType",
+        label: "Milestone Type",
+        kind: FieldKind::FixedList("Circle;Cylindrical Line;Square;Diamond;Line;2 Triangle;Triangle;X;Pin"),
+        value: "Line",
+        prompt: "",
+    },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Milestone Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_16: Dress = Dress { data: &DATA_TIMELINE_16, ..Dress::NONE };
+static MORE_TIMELINE_16: More = More { dress: Some(&DRESS_TIMELINE_16), hidden: true, brings: &[] };
+static CAT_TIMELINE_16: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 9.0)) },
+    data: &DATA_TIMELINE_16,
+    actions: &[
+        ActionRow::new("ConfigureMilestone", "Configure Milestone...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetMilestoneType", "Set Milestone Type"),
+        ActionRow::new("Diamond", "Diamond").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Diamond") }),
+        ActionRow::new("Square", "Square").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Square") }),
+        ActionRow::new("Circle", "Circle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Circle") }),
+        ActionRow::new("Triangle", "Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Triangle") }),
+        ActionRow::new("X", "X").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("X") }),
+        ActionRow::new("N2Triangle", "2 Triangle").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("2 Triangle") }),
+        ActionRow::new("Line", "Line").checked().does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Line") }),
+        ActionRow::new("Pin", "Pin").does(Behaviour::Choose { cell: Local::Prop("MilestoneType"), value: Literal::Text("Pin") }),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("Position", "Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("SynchronizeMilestone", "Synchronize Milestone...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+    ],
+    user: &[
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_17: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Straight Bracket",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_17: Dress = Dress { data: &DATA_TIMELINE_17, ..Dress::NONE };
+static MORE_TIMELINE_17: More = More { dress: Some(&DRESS_TIMELINE_17), hidden: false, brings: &[] };
+static CAT_TIMELINE_17: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_17,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_18: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Curly Bracket",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_18: Dress = Dress { data: &DATA_TIMELINE_18, ..Dress::NONE };
+static MORE_TIMELINE_18: More = More { dress: Some(&DRESS_TIMELINE_18), hidden: false, brings: &[] };
+static CAT_TIMELINE_18: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_18,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_19: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Block",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_19: Dress = Dress { data: &DATA_TIMELINE_19, ..Dress::NONE };
+static MORE_TIMELINE_19: More = More { dress: Some(&DRESS_TIMELINE_19), hidden: false, brings: &[] };
+static CAT_TIMELINE_19: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_19,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").checked().does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("1") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_20: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Block",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_20: Dress = Dress { data: &DATA_TIMELINE_20, ..Dress::NONE };
+static MORE_TIMELINE_20: More = More { dress: Some(&DRESS_TIMELINE_20), hidden: false, brings: &[] };
+static CAT_TIMELINE_20: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(170.0, 9.0)) },
+    data: &DATA_TIMELINE_20,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").checked().does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("1") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_21: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Curly Bracket",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_21: Dress = Dress { data: &DATA_TIMELINE_21, ..Dress::NONE };
+static MORE_TIMELINE_21: More = More { dress: Some(&DRESS_TIMELINE_21), hidden: true, brings: &[] };
+static CAT_TIMELINE_21: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_21,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_22: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Straight Bracket",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_22: Dress = Dress { data: &DATA_TIMELINE_22, ..Dress::NONE };
+static MORE_TIMELINE_22: More = More { dress: Some(&DRESS_TIMELINE_22), hidden: true, brings: &[] };
+static CAT_TIMELINE_22: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_22,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+const DATA_TIMELINE_23: [FieldDef; 5] = [
+    FieldDef {
+        row: "IntervalType",
+        label: "Interval Type",
+        kind: FieldKind::FixedList("Block;Ruler;Curly Bracket;Straight Bracket;Cylindrical"),
+        value: "Cylindrical",
+        prompt: "",
+    },
+    FieldDef { row: "PercentComplete", label: "Percent Complete", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "TaskName", label: "Task Name", kind: FieldKind::String, value: "Interval Description", prompt: "" },
+    FieldDef { row: "Start", label: "Start", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "Finish", label: "Finish", kind: FieldKind::Date, value: "", prompt: "" },
+];
+static DRESS_TIMELINE_23: Dress = Dress { data: &DATA_TIMELINE_23, ..Dress::NONE };
+static MORE_TIMELINE_23: More = More { dress: Some(&DRESS_TIMELINE_23), hidden: true, brings: &[] };
+static CAT_TIMELINE_23: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 9.0)) },
+    data: &DATA_TIMELINE_23,
+    actions: &[
+        ActionRow::new("ConfigureInterval", "Configure Interval...").does(Behaviour::Open(Dialog::Own("timeline"))),
+        ActionRow::new("SetIntervalType", "Set Interval Type"),
+        ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Block") }),
+        ActionRow::new("CylindricalBlock", "Cylindrical Block")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Cylindrical") }),
+        ActionRow::new("CurlyBracket", "Curly Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Curly Bracket") }),
+        ActionRow::new("SquareBracket", "Square Bracket")
+            .does(Behaviour::Choose { cell: Local::Prop("IntervalType"), value: Literal::Text("Straight Bracket") }),
+        ActionRow::new("SynchronizeInterval", "Synchronize Interval...").does(Behaviour::Run(crate::schedule::timeline::SYNCHRONISE)),
+        ActionRow::new("SetPercentComplete", "Set Percent Complete").does(Behaviour::Open(Dialog::ShapeData(&["PercentComplete"]))),
+        ActionRow::new("ShowElements", "Show Elements"),
+        ActionRow::new("ShowPercentComplete", "Show Percent Complete").does(Behaviour::Toggle { cell: Local::User("ShowPercent") }),
+        ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
+        ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
+        ActionRow::new("DescriptionPosition", "Description Position"),
+        ActionRow::new("DescriptionPlacementAboveDate", "Description Placement Above Date")
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(0.0) }),
+        ActionRow::new("DescriptionPlacementBelowDate", "Description Placement Below Date")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("DescriptionBelow"), value: Literal::Number(1.0) }),
+        ActionRow::new("WrapText", "Wrap Text").checked().does(Behaviour::Toggle { cell: Local::User("WrapText") }),
+    ],
+    user: &[
+        UserRow { name: "ShowPercent", value: UserValue::Formula("0") },
+        UserRow { name: "ShowDate", value: UserValue::Formula("1") },
+        UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
+        UserRow { name: "WrapText", value: UserValue::Formula("1") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "effects of the greyed menu rows",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_TIMELINE_24: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
+        ActionRow::new("ManualCaptionPosition", "Manual Caption Position")
+            .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(1.0) }),
+    ],
+    user: &[
+        UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
+        UserRow { name: "Timeline", value: UserValue::Formula("0") },
+        UserRow { name: "Follows", value: UserValue::Formula("0") },
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "what dragging a control handle with no measured effect does",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_TIMELINE_25: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 1.0)) },
+    data: &[],
+    actions: &[],
+    user: &[UserRow { name: "Timeline", value: UserValue::Formula("0") }, UserRow { name: "Follows", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_TIMELINE_26: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.82, 9.0)) },
+    data: &[],
+    actions: &[],
+    user: &[UserRow { name: "Timeline", value: UserValue::Formula("0") }],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size and fields",
+        "double-click and link behaviour",
+        "theme colours the reference uses",
+        "the places of the reference's members",
+    ],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+static CAT_TIMELINE_27: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.77, 0.0)) },
+    data: &[],
+    actions: &[],
+    user: &[UserRow { name: "Timeline", value: UserValue::Formula("0") }],
+    layers: &["Connector"],
+    points: Points::Observed(0),
+    unknown: &["the US file's size and fields", "double-click and link behaviour", "theme colours the reference uses"],
+    on_drop: None,
+    report: None,
+    pattern: None,
+};
+
+/// The masters of `timeline`, in DiaCraft's order.
+#[rustfmt::skip]
+pub(super) static TIMELINE: [MasterSpec; 27] = [
+    MasterSpec { id: "timeline.block-timeline", name: names::in_table(&NAMES, "timeline.block-timeline"), width: 8.976377952755906, height: 0.35433070866141736, identity: (703, 1), outline: LINE, points: &[], more: &MORE_TIMELINE_01 },
+    MasterSpec { id: "timeline.line-timeline", name: names::in_table(&NAMES, "timeline.line-timeline"), width: 8.976377952755906, height: 0.35433070866141736, identity: (703, 2), outline: LINE, points: &[], more: &MORE_TIMELINE_02 },
+    MasterSpec { id: "timeline.cylindrical-timeline", name: names::in_table(&NAMES, "timeline.cylindrical-timeline"), width: 8.976377952755906, height: 0.35433070866141736, identity: (703, 3), outline: LINE, points: &[], more: &MORE_TIMELINE_03 },
+    MasterSpec { id: "timeline.expanded-timeline", name: names::in_table(&NAMES, "timeline.expanded-timeline"), width: 6.692913385826772, height: 0.35433070866141736, identity: (703, 4), outline: LINE, points: &[], more: &MORE_TIMELINE_04 },
+    MasterSpec { id: "timeline.rule-timeline", name: names::in_table(&NAMES, "timeline.rule-timeline"), width: 8.976377952755906, height: 0.35433070866141736, identity: (703, 5), outline: LINE, points: &[], more: &MORE_TIMELINE_05 },
+    MasterSpec { id: "timeline.divided-timeline", name: names::in_table(&NAMES, "timeline.divided-timeline"), width: 8.976377952755906, height: 0.35433070866141736, identity: (703, 6), outline: LINE, points: &[], more: &MORE_TIMELINE_06 },
+    MasterSpec { id: "timeline.line-milestone", name: names::in_table(&NAMES, "timeline.line-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 7), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_07 },
+    MasterSpec { id: "timeline.diamond-milestone", name: names::in_table(&NAMES, "timeline.diamond-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 8), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_08 },
+    MasterSpec { id: "timeline.pin-milestone", name: names::in_table(&NAMES, "timeline.pin-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 9), outline: FIGURE, points: &[pt(0.5, 1.6667, 0.0, 0.0), pt(0.5, 2.7723, 0.0, 0.0)], more: &MORE_TIMELINE_09 },
+    MasterSpec { id: "timeline.2-triangle-milestone", name: names::in_table(&NAMES, "timeline.2-triangle-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 10), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_10 },
+    MasterSpec { id: "timeline.x-milestone", name: names::in_table(&NAMES, "timeline.x-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 11), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_11 },
+    MasterSpec { id: "timeline.triangle-milestone", name: names::in_table(&NAMES, "timeline.triangle-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 12), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_12 },
+    MasterSpec { id: "timeline.square-milestone", name: names::in_table(&NAMES, "timeline.square-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 13), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_13 },
+    MasterSpec { id: "timeline.circle-milestone", name: names::in_table(&NAMES, "timeline.circle-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 14), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_14 },
+    MasterSpec { id: "timeline.synchronized-milestone", name: names::in_table(&NAMES, "timeline.synchronized-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 15), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_15 },
+    MasterSpec { id: "timeline.cylindrical-milestone", name: names::in_table(&NAMES, "timeline.cylindrical-milestone"), width: 0.11811023622047245, height: 0.35433070866141736, identity: (703, 16), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0), pt(-1.5, 3.439, 0.0, 0.0)], more: &MORE_TIMELINE_16 },
+    MasterSpec { id: "timeline.square-bracket-interval", name: names::in_table(&NAMES, "timeline.square-bracket-interval"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 17), outline: FIGURE, points: &[pt(0.5, 3.1056, 0.0, 0.0)], more: &MORE_TIMELINE_17 },
+    MasterSpec { id: "timeline.curly-bracket-interval", name: names::in_table(&NAMES, "timeline.curly-bracket-interval"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 18), outline: FIGURE, points: &[pt(0.5, 3.1056, 0.0, 0.0)], more: &MORE_TIMELINE_18 },
+    MasterSpec { id: "timeline.block-interval", name: names::in_table(&NAMES, "timeline.block-interval"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 19), outline: FIGURE, points: &[pt(0.5, -0.0528, 0.0, 0.0)], more: &MORE_TIMELINE_19 },
+    MasterSpec { id: "timeline.synchronized-interval", name: names::in_table(&NAMES, "timeline.synchronized-interval"), width: 6.692913385826772, height: 0.35433070866141736, identity: (703, 20), outline: FIGURE, points: &[pt(0.5, -0.0528, 0.0, 0.0)], more: &MORE_TIMELINE_20 },
+    MasterSpec { id: "timeline.bracket-interval-1", name: names::in_table(&NAMES, "timeline.bracket-interval-1"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 21), outline: FIGURE, points: &[pt(0.5, 3.1056, 0.0, 0.0)], more: &MORE_TIMELINE_21 },
+    MasterSpec { id: "timeline.bracket-interval-2", name: names::in_table(&NAMES, "timeline.bracket-interval-2"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 22), outline: FIGURE, points: &[pt(0.5, 3.1056, 0.0, 0.0)], more: &MORE_TIMELINE_22 },
+    MasterSpec { id: "timeline.cylindrical-interval", name: names::in_table(&NAMES, "timeline.cylindrical-interval"), width: 1.5748031496062993, height: 0.35433070866141736, identity: (703, 23), outline: FIGURE, points: &[pt(0.5, -0.0528, 0.0, 0.0)], more: &MORE_TIMELINE_23 },
+    MasterSpec { id: "timeline.today-marker", name: names::in_table(&NAMES, "timeline.today-marker"), width: 0.35433070866141736, height: 0.35433070866141736, identity: (703, 24), outline: FIGURE, points: &[pt(0.5, 2.3333, 0.0, 0.0)], more: &PLAIN },
+    MasterSpec { id: "timeline.elapsed-time", name: names::in_table(&NAMES, "timeline.elapsed-time"), width: 1.1811023622047245, height: 0.03937007874015748, identity: (703, 25), outline: FIGURE, points: &[], more: &PLAIN },
+    MasterSpec { id: "timeline.interim", name: names::in_table(&NAMES, "timeline.interim"), width: 0.1110236220472441, height: 0.35433070866141736, identity: (703, 26), outline: FIGURE, points: &[], more: &HIDDEN },
+    MasterSpec { id: "timeline.dynamic-connector", name: names::in_table(&NAMES, "timeline.dynamic-connector"), width: 1.4476377952755908, height: 0.0, identity: (703, 27), outline: CONNECTOR, points: &[], more: &PLAIN },
+];
+
+/// What the catalogue holds of each master, by identity.
+#[rustfmt::skip]
+pub(super) static CATALOG: [((u16, u16), &Catalog); 94] = [
+    ((700, 1), &CAT_CALENDAR_01),
+    ((700, 2), &CAT_CALENDAR_02),
+    ((700, 3), &CAT_CALENDAR_03),
+    ((700, 4), &CAT_CALENDAR_04),
+    ((700, 5), &CAT_CALENDAR_05),
+    ((700, 6), &CAT_CALENDAR_06),
+    ((700, 7), &CAT_CALENDAR_07),
+    ((700, 8), &CAT_CALENDAR_08),
+    ((700, 9), &CAT_CALENDAR_09),
+    ((700, 10), &CAT_CALENDAR_10),
+    ((700, 11), &CAT_CALENDAR_11),
+    ((700, 12), &CAT_CALENDAR_12),
+    ((700, 13), &CAT_CALENDAR_13),
+    ((700, 14), &CAT_CALENDAR_14),
+    ((700, 15), &CAT_CALENDAR_15),
+    ((700, 16), &CAT_CALENDAR_16),
+    ((700, 17), &CAT_CALENDAR_17),
+    ((700, 18), &CAT_CALENDAR_18),
+    ((700, 19), &CAT_CALENDAR_19),
+    ((700, 20), &CAT_CALENDAR_20),
+    ((700, 21), &CAT_CALENDAR_21),
+    ((700, 22), &CAT_CALENDAR_22),
+    ((700, 23), &CAT_CALENDAR_23),
+    ((700, 24), &CAT_CALENDAR_24),
+    ((700, 25), &CAT_CALENDAR_25),
+    ((700, 26), &CAT_CALENDAR_26),
+    ((700, 27), &CAT_CALENDAR_27),
+    ((700, 28), &CAT_CALENDAR_28),
+    ((700, 29), &CAT_CALENDAR_29),
+    ((700, 30), &CAT_CALENDAR_30),
+    ((700, 31), &CAT_CALENDAR_31),
+    ((700, 32), &CAT_CALENDAR_32),
+    ((700, 33), &CAT_CALENDAR_33),
+    ((700, 34), &CAT_CALENDAR_34),
+    ((700, 35), &CAT_CALENDAR_35),
+    ((700, 36), &CAT_CALENDAR_36),
+    ((700, 37), &CAT_CALENDAR_37),
+    ((700, 38), &CAT_CALENDAR_38),
+    ((700, 39), &CAT_CALENDAR_39),
+    ((700, 40), &CAT_CALENDAR_40),
+    ((701, 1), &CAT_GANTT_01),
+    ((701, 2), &CAT_GANTT_02),
+    ((701, 3), &CAT_GANTT_03),
+    ((701, 4), &CAT_GANTT_04),
+    ((701, 5), &CAT_GANTT_05),
+    ((701, 6), &CAT_GANTT_06),
+    ((701, 7), &CAT_GANTT_07),
+    ((701, 8), &CAT_GANTT_08),
+    ((701, 9), &CAT_GANTT_09),
+    ((701, 10), &CAT_GANTT_10),
+    ((701, 11), &CAT_GANTT_11),
+    ((701, 12), &CAT_GANTT_12),
+    ((701, 13), &CAT_GANTT_13),
+    ((701, 14), &CAT_GANTT_14),
+    ((701, 15), &CAT_GANTT_15),
+    ((701, 16), &CAT_GANTT_16),
+    ((701, 17), &CAT_GANTT_17),
+    ((701, 18), &CAT_GANTT_18),
+    ((702, 1), &CAT_PERT_01),
+    ((702, 2), &CAT_PERT_02),
+    ((702, 3), &CAT_PERT_03),
+    ((702, 4), &CAT_PERT_04),
+    ((702, 5), &CAT_PERT_05),
+    ((702, 6), &CAT_PERT_06),
+    ((702, 7), &CAT_PERT_07),
+    ((702, 8), &CAT_PERT_08),
+    ((702, 9), &CAT_PERT_09),
+    ((703, 1), &CAT_TIMELINE_01),
+    ((703, 2), &CAT_TIMELINE_02),
+    ((703, 3), &CAT_TIMELINE_03),
+    ((703, 4), &CAT_TIMELINE_04),
+    ((703, 5), &CAT_TIMELINE_05),
+    ((703, 6), &CAT_TIMELINE_06),
+    ((703, 7), &CAT_TIMELINE_07),
+    ((703, 8), &CAT_TIMELINE_08),
+    ((703, 9), &CAT_TIMELINE_09),
+    ((703, 10), &CAT_TIMELINE_10),
+    ((703, 11), &CAT_TIMELINE_11),
+    ((703, 12), &CAT_TIMELINE_12),
+    ((703, 13), &CAT_TIMELINE_13),
+    ((703, 14), &CAT_TIMELINE_14),
+    ((703, 15), &CAT_TIMELINE_15),
+    ((703, 16), &CAT_TIMELINE_16),
+    ((703, 17), &CAT_TIMELINE_17),
+    ((703, 18), &CAT_TIMELINE_18),
+    ((703, 19), &CAT_TIMELINE_19),
+    ((703, 20), &CAT_TIMELINE_20),
+    ((703, 21), &CAT_TIMELINE_21),
+    ((703, 22), &CAT_TIMELINE_22),
+    ((703, 23), &CAT_TIMELINE_23),
+    ((703, 24), &CAT_TIMELINE_24),
+    ((703, 25), &CAT_TIMELINE_25),
+    ((703, 26), &CAT_TIMELINE_26),
+    ((703, 27), &CAT_TIMELINE_27),
+];
+
+/// The name a person reads of each master.
+#[rustfmt::skip]
+pub(super) static NAMES: [(&str, &str); 94] = [
+    ("calendar.month", "Month"),
+    ("calendar.week", "Week"),
+    ("calendar.multiple-week", "Multiple week"),
+    ("calendar.thumbnail-month", "Thumbnail month"),
+    ("calendar.year", "Year"),
+    ("calendar.day", "Day"),
+    ("calendar.appointment", "Appointment"),
+    ("calendar.multi-day-event", "Multi-day event"),
+    ("calendar.clock", "Clock"),
+    ("calendar.note", "Note"),
+    ("calendar.reminder", "Reminder"),
+    ("calendar.important", "Important"),
+    ("calendar.attention", "Attention"),
+    ("calendar.meeting", "Meeting"),
+    ("calendar.pushpin", "Pushpin"),
+    ("calendar.idea", "Idea"),
+    ("calendar.to-do", "To do"),
+    ("calendar.completion", "Completion"),
+    ("calendar.milestone", "Milestone"),
+    ("calendar.kickoff", "Kickoff"),
+    ("calendar.travel-air", "Travel-air"),
+    ("calendar.travel-train", "Travel-train"),
+    ("calendar.travel-car", "Travel-car"),
+    ("calendar.travel-ship", "Travel-ship"),
+    ("calendar.vacation", "Vacation"),
+    ("calendar.special-event", "Special event"),
+    ("calendar.celebration", "Celebration"),
+    ("calendar.birthday", "Birthday"),
+    ("calendar.anniversary", "Anniversary"),
+    ("calendar.sports", "Sports"),
+    ("calendar.circle-label", "Circle label"),
+    ("calendar.square-label", "Square label"),
+    ("calendar.star-label", "Star label"),
+    ("calendar.sunny", "Sunny"),
+    ("calendar.partly-cloudy", "Partly Cloudy"),
+    ("calendar.cloudy", "Cloudy"),
+    ("calendar.rain", "Rain"),
+    ("calendar.lightning", "Lightning"),
+    ("calendar.storm", "Storm"),
+    ("calendar.moon-phases", "Moon phases"),
+    ("gantt.gantt-chart-frame", "Gantt Chart frame"),
+    ("gantt.column", "Column"),
+    ("gantt.row", "Row"),
+    ("gantt.task-bar", "Task bar"),
+    ("gantt.milestone", "Milestone"),
+    ("gantt.link-lines", "Link lines"),
+    ("gantt.title", "Title"),
+    ("gantt.legend", "Legend"),
+    ("gantt.text-block-8pt", "Text block 8pt"),
+    ("gantt.text-block-10pt", "Text block 10pt"),
+    ("gantt.text-block-12pt", "Text block 12pt"),
+    ("gantt.horizontal-callout", "Horizontal callout"),
+    ("gantt.right-angle-horizontal", "Right-angle horizontal"),
+    ("gantt.dynamic-connector", "Dynamic connector"),
+    ("gantt.non-working-time", "Non working time"),
+    ("gantt.text-entry", "Text Entry"),
+    ("gantt.pri-scale-cell", "Pri scale cell"),
+    ("gantt.sec-scale-cell", "Sec scale cell"),
+    ("pert.pert-1", "PERT 1"),
+    ("pert.pert-2", "PERT 2"),
+    ("pert.summarization-structure", "Summarization structure"),
+    ("pert.dynamic-connector", "Dynamic connector"),
+    ("pert.line-connector", "Line connector"),
+    ("pert.line-curve-connector", "Line-curve connector"),
+    ("pert.legend", "Legend"),
+    ("pert.horizontal-callout", "Horizontal callout"),
+    ("pert.right-angle-horizontal", "Right-angle horizontal"),
+    ("timeline.block-timeline", "Block timeline"),
+    ("timeline.line-timeline", "Line timeline"),
+    ("timeline.cylindrical-timeline", "Cylindrical timeline"),
+    ("timeline.expanded-timeline", "Expanded timeline"),
+    ("timeline.rule-timeline", "Rule timeline"),
+    ("timeline.divided-timeline", "Divided timeline"),
+    ("timeline.line-milestone", "Line milestone"),
+    ("timeline.diamond-milestone", "Diamond milestone"),
+    ("timeline.pin-milestone", "Pin milestone"),
+    ("timeline.2-triangle-milestone", "2 triangle milestone"),
+    ("timeline.x-milestone", "X milestone"),
+    ("timeline.triangle-milestone", "Triangle milestone"),
+    ("timeline.square-milestone", "Square milestone"),
+    ("timeline.circle-milestone", "Circle milestone"),
+    ("timeline.synchronized-milestone", "Synchronized milestone"),
+    ("timeline.cylindrical-milestone", "Cylindrical milestone"),
+    ("timeline.square-bracket-interval", "Square bracket interval"),
+    ("timeline.curly-bracket-interval", "Curly bracket interval"),
+    ("timeline.block-interval", "Block interval"),
+    ("timeline.synchronized-interval", "Synchronized interval"),
+    ("timeline.bracket-interval-1", "Bracket interval 1"),
+    ("timeline.bracket-interval-2", "Bracket interval 2"),
+    ("timeline.cylindrical-interval", "Cylindrical interval"),
+    ("timeline.today-marker", "Today marker"),
+    ("timeline.elapsed-time", "Elapsed time"),
+    ("timeline.interim", "Interim"),
+    ("timeline.dynamic-connector", "Dynamic Connector"),
+];
+
+/// The search words DiaCraft adds to each master (field M1).
+#[rustfmt::skip]
+pub(super) static WORDS: [(&str, &str); 94] = [
+    ("calendar.month", "month, calendar, dates, schedule"),
+    ("calendar.week", "week, calendar, days"),
+    ("calendar.multiple-week", "weeks, calendar, range"),
+    ("calendar.thumbnail-month", "mini calendar, month, thumbnail"),
+    ("calendar.year", "year, calendar, annual"),
+    ("calendar.day", "day, date, calendar"),
+    ("calendar.appointment", "appointment, meeting, time, event"),
+    ("calendar.multi-day-event", "event, span, days, vacation"),
+    ("calendar.clock", "clock, time"),
+    ("calendar.note", "note, memo"),
+    ("calendar.reminder", "reminder, alert"),
+    ("calendar.important", "important, priority"),
+    ("calendar.attention", "attention, warning"),
+    ("calendar.meeting", "meeting, people, group"),
+    ("calendar.pushpin", "pin, pushpin"),
+    ("calendar.idea", "idea, bulb"),
+    ("calendar.to-do", "to do, list, tasks"),
+    ("calendar.completion", "done, complete, check"),
+    ("calendar.milestone", "milestone, flag"),
+    ("calendar.kickoff", "kickoff, start, launch"),
+    ("calendar.travel-air", "flight, plane, travel"),
+    ("calendar.travel-train", "train, rail, travel"),
+    ("calendar.travel-car", "car, drive, travel"),
+    ("calendar.travel-ship", "ship, boat, travel"),
+    ("calendar.vacation", "vacation, holiday, beach"),
+    ("calendar.special-event", "event, special, star"),
+    ("calendar.celebration", "party, celebration"),
+    ("calendar.birthday", "birthday, cake"),
+    ("calendar.anniversary", "anniversary, toast"),
+    ("calendar.sports", "sports, game, ball"),
+    ("calendar.circle-label", "label, circle, tag"),
+    ("calendar.square-label", "label, square, tag"),
+    ("calendar.star-label", "label, star"),
+    ("calendar.sunny", "sun, weather"),
+    ("calendar.partly-cloudy", "cloud, sun, weather"),
+    ("calendar.cloudy", "cloud, weather"),
+    ("calendar.rain", "rain, weather"),
+    ("calendar.lightning", "lightning, bolt, weather"),
+    ("calendar.storm", "storm, weather"),
+    ("calendar.moon-phases", "moon, phase, lunar"),
+    ("gantt.gantt-chart-frame", "gantt, schedule, project, timeline, chart"),
+    ("gantt.column", "column, field, gantt"),
+    ("gantt.row", "row, task, gantt"),
+    ("gantt.task-bar", "task, bar, duration, progress, gantt"),
+    ("gantt.milestone", "milestone, event, diamond, gantt"),
+    ("gantt.link-lines", "link, dependency, finish to start, gantt"),
+    ("gantt.title", "title, heading, gantt"),
+    ("gantt.legend", "legend, key, scheduled, actual, current, gantt"),
+    ("gantt.text-block-8pt", "text, label, note"),
+    ("gantt.text-block-10pt", "text, label, note"),
+    ("gantt.text-block-12pt", "text, label, note"),
+    ("gantt.horizontal-callout", "callout, note, annotation"),
+    ("gantt.right-angle-horizontal", "callout, note, elbow"),
+    ("gantt.dynamic-connector", "connector, link"),
+    ("gantt.non-working-time", "weekend, holiday, non-working"),
+    ("gantt.text-entry", "cell, entry, gantt"),
+    ("gantt.pri-scale-cell", "timescale, unit, day"),
+    ("gantt.sec-scale-cell", "timescale, unit, week"),
+    ("pert.pert-1", "pert, task, critical path, early start, slack, node"),
+    ("pert.pert-2", "pert, task, scheduled, actual, dates, node"),
+    ("pert.summarization-structure", "summary, rollup, pert, group of tasks"),
+    ("pert.dynamic-connector", "connector, arrow, dependency, link"),
+    ("pert.line-connector", "line, connector, straight"),
+    ("pert.line-curve-connector", "curve, arc, connector"),
+    ("pert.legend", "legend, key, scheduled, actual, current"),
+    ("pert.horizontal-callout", "callout, note, annotation"),
+    ("pert.right-angle-horizontal", "callout, note, elbow, annotation"),
+    ("timeline.block-timeline", "timeline, schedule, bar, dates, block"),
+    ("timeline.line-timeline", "timeline, line, dates"),
+    ("timeline.cylindrical-timeline", "timeline, cylinder, dates"),
+    ("timeline.expanded-timeline", "timeline, zoom, detail, expand"),
+    ("timeline.rule-timeline", "timeline, ruler, scale"),
+    ("timeline.divided-timeline", "timeline, divided, segments"),
+    ("timeline.line-milestone", "milestone, event, date, marker"),
+    ("timeline.diamond-milestone", "milestone, event, date, marker"),
+    ("timeline.pin-milestone", "milestone, event, date, marker"),
+    ("timeline.2-triangle-milestone", "milestone, event, date, marker"),
+    ("timeline.x-milestone", "milestone, event, date, marker"),
+    ("timeline.triangle-milestone", "milestone, event, date, marker"),
+    ("timeline.square-milestone", "milestone, event, date, marker"),
+    ("timeline.circle-milestone", "milestone, event, date, marker"),
+    ("timeline.synchronized-milestone", "milestone, synchronize, link, copy date"),
+    ("timeline.cylindrical-milestone", "milestone, cylinder"),
+    ("timeline.square-bracket-interval", "interval, period, bracket, span"),
+    ("timeline.curly-bracket-interval", "interval, period, brace, span"),
+    ("timeline.block-interval", "interval, period, block, span, phase"),
+    ("timeline.synchronized-interval", "interval, synchronize, link"),
+    ("timeline.bracket-interval-1", "interval, bracket"),
+    ("timeline.bracket-interval-2", "interval, bracket"),
+    ("timeline.cylindrical-interval", "interval, cylinder"),
+    ("timeline.today-marker", "today, now, current date, marker"),
+    ("timeline.elapsed-time", "elapsed, progress, done, time"),
+    ("timeline.interim", "interim, tick, date mark"),
+    ("timeline.dynamic-connector", "connector, link"),
+];
+
+/// The Quick Shapes of `calendar`: the masters the reference shows above its divider, in its order (S-R1).
+pub(super) static CALENDAR_QUICK: [&str; 8] = [
+    "calendar.month",
+    "calendar.week",
+    "calendar.multiple-week",
+    "calendar.thumbnail-month",
+    "calendar.year",
+    "calendar.day",
+    "calendar.appointment",
+    "calendar.multi-day-event",
+];
+/// The Quick Shapes of `gantt`: the masters the reference shows above its divider, in its order (S-R1).
+pub(super) static GANTT_QUICK: [&str; 6] =
+    ["gantt.gantt-chart-frame", "gantt.column", "gantt.row", "gantt.task-bar", "gantt.milestone", "gantt.link-lines"];
+/// The Quick Shapes of `pert`: the masters the reference shows above its divider, in its order (S-R1).
+pub(super) static PERT_QUICK: [&str; 2] = ["pert.pert-1", "pert.pert-2"];
+/// The Quick Shapes of `timeline`: the masters the reference shows above its divider, in its order (S-R1).
+pub(super) static TIMELINE_QUICK: [&str; 10] = [
+    "timeline.block-timeline",
+    "timeline.line-timeline",
+    "timeline.cylindrical-timeline",
+    "timeline.line-milestone",
+    "timeline.diamond-milestone",
+    "timeline.pin-milestone",
+    "timeline.square-bracket-interval",
+    "timeline.curly-bracket-interval",
+    "timeline.block-interval",
+    "timeline.today-marker",
+];

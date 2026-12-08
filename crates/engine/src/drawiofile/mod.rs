@@ -4,33 +4,42 @@
 //!
 //! **An import is a new drawing** (the design's 1.9), as a template is: the session keeps no file and no bytes (NP10), the drawing opens clean with nothing to undo, it is named after the
 //! file's stem (`flow.drawio` is "flow": `.drawio.png`, `.drawio.svg`, `.drawio`, `.dio` and `.xml` are taken off), `file.save` is refused as it is for any drawing that has no file, and
-//! `file.save_as` writes a `.diacraft` file, a VSDX type or an `.odg` from the model. The draw.io file is never written.
+//! `file.save_as` writes a `.diacraft` file, a VSDX type or an `.odg` from the model. The draw.io file is never written. Each page measures in the units the file says it has,
+//! else those its paper implies, else the system's ([`show_in`]).
 //!
 //! **The file's own bytes decide**, whatever it is called (a draw.io file called `a.xml`, `a.dio` or nothing opens): a file the reader says is not a drawing of its kind (`NotMine`: another
 //! root, an image that holds no drawing) goes on to the VSDX reader, whose refusal then says what it is not; any other refusal ends the open in words, with the class word, and the drawing
 //! that was open stays as it was. **The memory** the read may use is what is left of the open's reservation after the file itself (`Limits::max_model_bytes`, at most the reader's
 //! own). The finish uses the same reservation for the model and evaluator scratch. Desktop Open has released the file by then; the unattended caller
-//! still holds its input. A finish that cannot fit is refused before the session takes the drawing.
+//! still holds its input. A finish that cannot fit is refused before the session takes the drawing, and **before the finish starts** when the memory the evaluator will hold for the drawing's biggest page, found from its formulas
+//! (`diacraft_calc::commit_scratch_estimate`, kept under what the evaluator holds), does not fit beside the model ([`room::Room::finish_fits`]); the room's own count of the evaluator's
+//! charges stays, and refuses what the estimate let by.
 //!
 //! * [`finish`] (`finish.rs`): every page worked out, the connectors the reader lists routed, their own labels put at their anchors, and what reads a route worked out again.
 //! * [`words`] (`words.rs`): the card's sentences ([`Imported`], `import::words`), and the result's `imported` field.
+//! * `paper` (`paper.rs`): which family of paper a page's size is, which decides the units of a page that says none.
 
 pub mod finish;
+pub(crate) mod paper;
 pub(crate) mod room;
 pub mod words;
+pub mod written;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use diacraft_mxfile::error::class;
-use diacraft_mxfile::{DrawioError, ErrorKind, Limits, Read};
+use diacraft_mxfile::{DrawioError, ErrorKind, Limits, PageUnits, Read};
+use diacraft_units::Unit;
 
 use crate::error::{OpenProblem, Result, cannot_open};
 use crate::memory::Reservation;
+use crate::stencil::Units;
 use crate::{HeldMemory, Session, shown};
 
 pub use finish::{Finished, finish, finish_within};
 pub use words::{CASES_KEPT, Imported, MAX_NOTES, Note, what_changed, words};
+pub use written::Written;
 
 /// The extensions a draw.io file's name has that are taken off to make the drawing's own name, longest first, in any case.
 const NAME_ENDS: [&str; 5] = [".drawio.png", ".drawio.svg", ".drawio", ".dio", ".xml"];
@@ -71,10 +80,11 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     // A new drawing keeps no file's bytes (NP10): the file is let go before the drawing is finished and made.
     drop(bytes);
     let Read { mut doc, report } = read;
+    show_in(&mut doc, &report.page_units, crate::template::system_units());
     let finished = finish_reserved(&mut doc, &report, reservation.bytes())
         .map_err(|e| cannot_open(cmd, problem(&e, &held), refused(&e, &held, reservation.beside_reads())))?;
     let file_name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let stem = stem_of(file_name);
+    let stem = stem_for(file_name, report.form);
     if !stem.is_empty() {
         doc.title = Arc::from(shown(stem, NAME_CHARS));
     }
@@ -109,6 +119,7 @@ fn read_unattended_with(
     }
     match diacraft_mxfile::read(bytes, limits) {
         Ok(Read { mut doc, report }) => {
+            show_in(&mut doc, &report.page_units, crate::template::system_units());
             let finished = finish_reserved(&mut doc, &report, live_room)?;
             let imported = Imported::from_report(name, &report, &finished);
             Ok(Some((doc, imported)))
@@ -127,14 +138,91 @@ fn finish_reserved(doc: &mut diacraft_doc::Document, report: &diacraft_mxfile::R
         words: "the drawing needs more memory to calculate its values and route its connectors".to_owned(),
     };
     let room = room::Room::new(doc, live_room).ok_or_else(short)?;
+    // A drawing whose biggest page would not be worked out beside the model is refused before any page is: the refusal the finish gives half way, without the work.
+    if !room.finish_fits(doc) {
+        return Err(short());
+    }
     let finished = room.enter(|| finish(doc, report));
     if room.accepted(doc) { Ok(finished) } else { Err(short()) }
+}
+
+/// The lengths of a page sheet that the measurement units of a drawing are shown by: its size, its scale and its margins.
+const PAGE_LENGTHS: [&str; 8] =
+    ["PageWidth", "PageHeight", "PageScale", "DrawingScale", "PageLeftMargin", "PageRightMargin", "PageTopMargin", "PageBottomMargin"];
+
+/// The owner's rulings of 2026-12-05. The reader's pages are in inches, and each page takes its measurement
+/// units on its own, from what `pages` says of it (the reader's entries, one a page, in the drawing's order): DiaCraft's units attribute when the file has it, else the family
+/// of its paper ([`paper::paper_family`]; Millimeters or Inches, the units a new drawing has in a metric or a US region), else `region`'s, the system's measurement region, as
+/// `file.new` does. The units are given as `page.units` gives them: `DrawingScale` holds the code as its unit, and the size, the scale and
+/// the margins of the page sheet are shown in millimetres for a metric unit and in the reader's inches for any other. **Only what the cells are shown in changes, never a
+/// value**, so the pages are as large as they were. The rulers follow `DrawingScale`'s unit.
+fn show_in(doc: &mut diacraft_doc::Document, pages: &[PageUnits], region: Units) {
+    let changed: Vec<(u32, &str, diacraft_doc::Cell)> = doc
+        .pages
+        .iter()
+        .enumerate()
+        .flat_map(|(at, page)| {
+            let units = units_of_page(pages.get(at).copied().unwrap_or_default(), region);
+            PAGE_LENGTHS.iter().filter_map(move |name| {
+                let cell = page.sheet.cell(name)?;
+                let unit = shown_unit(name, units, cell.unit.as_deref())?;
+                Some((page.id, *name, cell.clone().with_unit(unit)))
+            })
+        })
+        .collect();
+    for (page, name, cell) in changed {
+        if let Some(mut sheet) = doc.counted_mut(&diacraft_doc::SheetRef::Page(page)) {
+            // A page that takes no cell keeps its inches, which is what it had.
+            sheet.set_cell(&diacraft_doc::CellAddr::direct(name), cell).ok();
+        }
+    }
+}
+
+/// The units a page measures in that says `said`, in `region`.
+fn units_of_page(said: PageUnits, region: Units) -> Unit {
+    // The reader gives only the codes of units a page can measure in, which the engine reads as it reads a `U`.
+    if let Some(code) = said.units {
+        return crate::lengths::page_unit(code);
+    }
+    match said.paper.and_then(|(width, height)| paper::paper_family(width, height)).unwrap_or(region) {
+        Units::Metric => Unit::Millimetre,
+        Units::Us => Unit::InchFine,
+    }
+}
+
+/// The unit the page-sheet cell `name`, shown in `held`, is to be shown in on a page that measures in `units`; `None` when it stays as it is.
+fn shown_unit(name: &str, units: Unit, held: Option<&str>) -> Option<&'static str> {
+    let metric = matches!(units, Unit::Millimetre | Unit::Centimetre | Unit::Metre | Unit::Kilometre);
+    let wanted = match name {
+        "DrawingScale" => Some(units.code()),
+        _ if metric => matches!(held, Some("IN" | "IN_F")).then_some("MM"),
+        // The paper side follows the units between the two forms of the inch or of the mile.
+        "PageScale" => crate::lengths::tied_paper_unit(units, crate::lengths::page_unit(held.unwrap_or_default())).map(Unit::code),
+        _ => None,
+    };
+    wanted.filter(|unit| held != Some(*unit))
 }
 
 /// The drawing's name for a file called `name`: its name less the extension that says what it is (in any case), or the name as it is.
 pub(crate) fn stem_of(name: &str) -> &str {
     let lower = name.to_ascii_lowercase();
     NAME_ENDS.iter().find(|end| lower.ends_with(*end)).and_then(|end| name.get(..name.len().saturating_sub(end.len()))).unwrap_or(name)
+}
+
+/// [`stem_of`] for a file whose drawing was stored in `form`: a drawing inside an image is named without an image's type too, `.svg` or `.png`, whichever the file is called by
+/// (the bytes decide what the file is, so a name may say the other).
+fn stem_for(name: &str, form: diacraft_mxfile::Form) -> &str {
+    let stem = stem_of(name);
+    if stem != name || !matches!(form, diacraft_mxfile::Form::Svg | diacraft_mxfile::Form::Png) {
+        return stem;
+    }
+    [".svg", ".png"]
+        .iter()
+        .find_map(|end| {
+            let cut = name.len().checked_sub(end.len())?;
+            name.get(cut..).filter(|tail| tail.eq_ignore_ascii_case(end)).and_then(|_| name.get(..cut))
+        })
+        .unwrap_or(name)
 }
 
 /// The limits of the read of a file of `file` bytes made under `reservation`: the memory the model may hold is what the reservation has left after the file, and never more than the
@@ -188,8 +276,39 @@ fn refused(e: &DrawioError, held: &HeldMemory, reads: u64) -> String {
 }
 
 #[cfg(test)]
+mod units_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The units the page-sheet cell `name` of page 1 of `doc` is shown in.
+    fn shown_in(doc: &diacraft_doc::Document, name: &str) -> String {
+        let res = diacraft_doc::Resolver::new(doc);
+        let found = res.resolve(&diacraft_doc::SheetRef::Page(doc.pages.iter().next().unwrap().id), &diacraft_doc::CellAddr::direct(name));
+        found.and_then(|f| f.value.cell.and_then(|c| c.unit.clone())).map(|u| u.to_string()).unwrap_or_default()
+    }
+
+    #[test]
+    fn an_opened_drawing_measures_in_the_units_of_a_new_one() {
+        // A page that says nothing of its units and has no paper size of a family (the region decides).
+        let opened = || diacraft_mxfile::read(b"<mxfile><diagram name=\"p\"/></mxfile>", &Limits::default()).unwrap().doc;
+        let names = ["PageWidth", "PageHeight", "PageScale", "DrawingScale", "PageLeftMargin", "PageBottomMargin"];
+        let mut us = opened();
+        let before: Vec<String> = names.iter().map(|name| shown_in(&us, name)).collect();
+        show_in(&mut us, &[], crate::stencil::Units::Us);
+        assert_eq!(names.map(|name| shown_in(&us, name)).to_vec(), before, "US units are the reader's inches");
+        let mut metric = opened();
+        let widths = |doc: &diacraft_doc::Document| {
+            let res = diacraft_doc::Resolver::new(doc);
+            let sheet = diacraft_doc::SheetRef::Page(doc.pages.iter().next().unwrap().id);
+            res.resolve(&sheet, &diacraft_doc::CellAddr::direct("PageWidth")).and_then(|f| f.value.cell.and_then(|c| c.value.clone()))
+        };
+        let was = widths(&metric);
+        show_in(&mut metric, &[], crate::stencil::Units::Metric);
+        assert_eq!(names.map(|name| shown_in(&metric, name)).to_vec(), vec!["MM"; names.len()]);
+        assert_eq!(widths(&metric), was, "the page is as large as it was");
+    }
 
     #[test]
     fn the_import_finish_must_fit_beside_the_live_model_before_replacing_the_drawing() {
@@ -214,6 +333,8 @@ mod tests {
         );
         let bytes = mxfile(&[plain_page("p", cells)]).into_bytes();
         let mut read = diacraft_mxfile::read(&bytes, &Limits::default()).unwrap();
+        // The open shows the pages in the system's units before the finish is measured, so the measure of this test holds them too.
+        show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
         let room = read.report.model_bytes + bytes.len() as u64;
         let raw = diacraft_sheetxml::model::held_bytes_of([&read.doc], u64::MAX);
         let mut page = read.doc.clone();
@@ -232,7 +353,7 @@ mod tests {
             let mut routed = page.clone();
             let meter = room::Room::new(&routed, limit).unwrap();
             let mut steps = diacraft_calc::Budget::DEFAULT_STEPS - top.stats.steps;
-            let count = meter.enter(|| finish::route(&mut routed, &read.report, &[id], &mut steps));
+            let count = meter.enter(|| finish::route(&mut routed, None, &read.report, &[id], &mut steps));
             assert_eq!(meter.accepted(&routed), fits, "route allowance {limit}");
             if fits {
                 assert_eq!(count, 1);
@@ -293,6 +414,51 @@ mod tests {
         assert_eq!(s.document().unwrap().pages, unattended.pages);
     }
 
+    /// What the finish needs beside the model is found from the formulas of a drawing before it is worked out (`diacraft_calc::commit_scratch_estimate`), for each kind
+    /// of drawing the counted tests read and at three sizes, and **is never over what the finish needs** (the model and the most the evaluator holds for a page, [`room::Room::measure`]):
+    /// a drawing the estimate refuses is a drawing the finish would have refused. For a kind of shapes with no text it is within a quarter of it at 33 shapes; for a kind with text
+    /// it counts the formats of one run, so it is closer to a half to nine tenths (the figures are printed).
+    #[test]
+    fn the_estimate_of_a_finish_is_never_over_what_the_finish_needs_for_each_kind_of_drawing() {
+        const SHAPES_WITH_NO_TEXT: [&str; 10] = ["rect", "ellipse", "curves", "rounded", "standin", "layers", "picture", "lines", "group", "glued"];
+        for kind in diacraft_testkit::mxfile::COUNTED_KINDS {
+            for n in [1usize, 8, 33] {
+                let source = diacraft_testkit::mxfile::counted_file(kind, n);
+                let mut read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
+                show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+                let held = diacraft_sheetxml::model::held_bytes_of([&read.doc], u64::MAX);
+                let estimate = read
+                    .doc
+                    .pages
+                    .iter()
+                    .map(|p| diacraft_calc::commit_scratch_estimate(&read.doc, diacraft_calc::Scope::Page(p.id)))
+                    .max()
+                    .unwrap_or(0);
+                let (_, peak) = room::Room::measure(&mut read.doc, &read.report);
+                let need = peak.values.max(peak.routing);
+                let scratch = need.saturating_sub(held);
+                println!(
+                    "ESTIMATE {kind:9} n={n:3}: model {held:9}, scratch {scratch:9}, estimated {estimate:9} ({:.3} of it)",
+                    estimate as f64 / scratch.max(1) as f64
+                );
+                assert!(held + estimate <= need, "{kind} x {n}: the estimate {estimate} and the model {held} are over what the finish needs, {need}");
+                if n == 33 && SHAPES_WITH_NO_TEXT.contains(&kind) {
+                    assert!(
+                        estimate * 4 >= scratch * 3,
+                        "{kind} x {n}: the estimate {estimate} is under three quarters of the {scratch} the finish holds beside the model"
+                    );
+                }
+                // A text of several runs (five `Character` rows) is read by its rows: the estimate was 0.39 of the scratch.
+                if n == 33 && kind == "html" {
+                    assert!(
+                        estimate * 4 >= scratch * 3,
+                        "{kind} x {n}: the estimate {estimate} is under three quarters of the {scratch} the finish holds beside the model"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_finish_reuses_its_model_count_across_pages_and_preserves_partial_step_results() {
         use diacraft_sheetxml::model::whole_walks;
@@ -330,6 +496,70 @@ mod tests {
         for other in [vsdx.as_slice(), b"<unknown/>"] {
             assert!(other.len() > drawing.len());
             assert!(read_unattended_with(other, "drawing.drawio", &limits, u64::MAX).unwrap().is_none());
+        }
+    }
+
+    /// The reader's charge for a drawing of pages of small shapes is at least what the finish needs beside the model (the engine's count of it and the evaluator's scratch
+    /// for one page), at every number of pages: the reader's budget is the first to refuse (`unattended_read_counts_the_input_beside_the_model`'s control, held at more than eight).
+    #[test]
+    fn pages_of_small_shapes_are_charged_at_least_what_the_finish_needs_at_every_count() {
+        for n in [1usize, 2, 8, 33] {
+            let source = diacraft_testkit::mxfile::counted_file("pages", n);
+            let mut read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
+            let model = read.report.model_bytes;
+            let (_, peak) = room::Room::measure(&mut read.doc, &read.report);
+            assert!(model >= peak.values.max(peak.routing), "{n} pages: reader {model}, finish {peak:?}");
+        }
+    }
+
+    /// For a drawing of a few shapes of each kind the counted-memory test reads, the charge is at least the engine's own count of the model (`held_bytes_of`): the reader
+    /// never takes a drawing the engine's count refuses for the memory it holds. At 129 shapes as well, where `curves` was charged 4 percent under the count (the
+    /// engine prices each cell of a row, and the reader priced it by the node alone); the count grows to the figure it keeps at a large size and the base the reader charges once
+    /// matters less. (The memory the finish needs beside the model is [`a_drawing_whose_finish_needs_more_than_the_room_is_refused_before_any_page_is_worked_out`]'s.)
+    #[test]
+    fn the_charge_for_each_kind_of_drawing_is_at_least_the_engines_count_of_its_model() {
+        for kind in diacraft_testkit::mxfile::COUNTED_KINDS {
+            for n in [4usize, 129] {
+                let source = diacraft_testkit::mxfile::counted_file(kind, n);
+                let read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
+                let held = diacraft_sheetxml::model::held_bytes_of([&read.doc], u64::MAX);
+                assert!(read.report.model_bytes >= held, "{kind} x {n}: charged {}, the engine counts {held}", read.report.model_bytes);
+            }
+        }
+    }
+
+    /// A drawing of many shapes of one kind whose finish needs more than the room is refused **before the finish starts** (and so is a drawing of labels of several runs, `html`). The reader charges the model, and the finish
+    /// needs the model and the memo of the evaluator beside it (1.2 to 2.5 times the model for a page of one kind, measured by [`room::Room::measure`]): a room the reader's charge fits and
+    /// the finish does not was found out when the evaluator ran out of it, after it had worked its first cells. Each case gives the room as a share of the finish's need (the share the
+    /// estimate of the finish reaches for the kind: a text's formats are counted by what one run holds, so a page of text is held less closely than a page of shapes with none), and
+    /// asks for the words of the refusal, for no cell worked out, and for the drawing to open in the room the finish needs.
+    #[test]
+    fn a_drawing_whose_finish_needs_more_than_the_room_is_refused_before_any_page_is_worked_out() {
+        for (kind, share) in [("rect", 92u64), ("curves", 95), ("label", 85), ("html", 85)] {
+            let source = diacraft_testkit::mxfile::counted_file(kind, 33);
+            let mut read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
+            show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+            let charge = read.report.model_bytes;
+            let (finished, peak) = room::Room::measure(&mut read.doc, &read.report);
+            let need = peak.values.max(peak.routing);
+            assert_eq!(finished.values_left, 0, "{kind}: the finish works every page out");
+            let room = need / 100 * share;
+            assert!(charge <= room && room < need, "{kind}: the reader charges {charge}, which the room {room} holds, and the finish needs {need}");
+
+            diacraft_calc::work::reset();
+            let limits = Limits { max_model_bytes: room, ..Limits::default() };
+            let Err(refusal) = read_unattended_with(source.as_bytes(), "page", &limits, room) else {
+                panic!("{kind}: a finish that needs more than the room is refused");
+            };
+            assert_eq!(refusal.class, class::OUT_OF_MEMORY, "{kind}: {refusal}");
+            assert!(refusal.words.contains("more memory to calculate its values and route its connectors"), "{kind}: {refusal}");
+            assert_eq!(diacraft_calc::work::commits(), 0, "{kind}: the refusal came with no page worked out");
+
+            // The room the finish needs is enough: the refusal is not made for a drawing that fits.
+            let limits = Limits { max_model_bytes: need, ..Limits::default() };
+            let opened = read_unattended_with(source.as_bytes(), "page", &limits, need).map_err(|e| e.words).unwrap();
+            assert!(opened.is_some(), "{kind}: the drawing opens in the room its finish needs ({need})");
+            assert!(diacraft_calc::work::commits() >= 1, "{kind}: and its page is worked out");
         }
     }
 

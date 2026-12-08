@@ -44,7 +44,7 @@ use super::read::Reader;
 use super::route::P;
 use super::scan::{Named, distinct};
 use super::settle::settle;
-use super::shapes::move_each;
+use super::shapes::{ShapesMoved, move_each_held};
 use super::{Problem, checked, page_mut, shape_mut, write_length, write_quantity};
 
 /// The most a turn may be, in radians: past any angle a person types, short of arithmetic that has lost its digits.
@@ -454,14 +454,35 @@ fn plan_line_turn(doc: &Document, page: u32, reader: &Reader<'_>, t: &Target, tu
 
 // ---- flip --------------------------------------------------------------------------------------------------------------------------
 
+/// What [`flip_shapes`] did: how many shapes were flipped, and the shapes their `LockRotate` left alone.
+#[derive(Debug, Default)]
+pub struct Flipped {
+    pub count: usize,
+    pub locked: Vec<super::protect::Passed>,
+}
+
 /// Flips shapes (**ROTATE-1D-1**). → how many were flipped: a connector with both ends glued is not counted, and when none is the
-/// document is not touched.
-pub fn flip_shapes(doc: &mut Document, page: u32, ids: &[u32], axis: FlipAxis) -> Result<usize, Problem> {
+/// document is not touched. **A shape whose `LockRotate` is set is left alone** (owner ruling 2026-11-30: a flip is a turn under the lock, the project
+/// rule flipped), as `shape.rotate` leaves it: its box still counts in the joint box the others flip about, and when every shape named is locked the flip is
+/// refused in words.
+pub fn flip_shapes(doc: &mut Document, page: u32, ids: &[u32], axis: FlipAxis) -> Result<Flipped, Problem> {
     let before = doc.clone();
-    let (writes, count, touched) = {
+    let (writes, count, touched, locked) = {
         let reader = Reader::new(doc);
         let targets = outermost(targets(doc, &reader, page, ids)?);
         refuse_turned_groups(&reader, &targets, "flipped")?;
+        let locked: Vec<super::protect::Passed> = targets
+            .iter()
+            .filter(|t| super::protect::is_on(&reader, &t.sheet, super::protect::Lock::Rotate))
+            .map(|t| super::protect::Passed {
+                id: t.id,
+                name: super::protect::name_of(doc, &t.at, t.id),
+                why: super::protect::Why::Own(super::protect::Lock::Rotate),
+            })
+            .collect();
+        if !targets.is_empty() && locked.len() == targets.len() {
+            return Err(super::protect::refusal(&locked, "flipped"));
+        }
         let rect = joint_box(&reader, &targets)?;
         let c = match axis {
             FlipAxis::Horizontal => (rect.x0 + rect.x1) / 2.0,
@@ -469,7 +490,7 @@ pub fn flip_shapes(doc: &mut Document, page: u32, ids: &[u32], axis: FlipAxis) -
         };
         let mut writes = Vec::new();
         let mut count = 0_usize;
-        for t in &targets {
+        for t in targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)) {
             let planned = writes.len();
             if t.one_d {
                 plan_line(doc, page, &reader, t, &|p| mirror(axis, c, p), &mut writes);
@@ -478,14 +499,15 @@ pub fn flip_shapes(doc: &mut Document, page: u32, ids: &[u32], axis: FlipAxis) -
             }
             count = count.saturating_add(usize::from(writes.len() > planned));
         }
-        (writes, count, targets.iter().map(|t| t.id).collect::<Vec<u32>>())
+        let touched = targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)).map(|t| t.id).collect::<Vec<u32>>();
+        (writes, count, touched, locked)
     };
     if writes.is_empty() {
-        return Ok(0);
+        return Ok(Flipped { count: 0, locked });
     }
     apply(doc, writes)?;
     settle(doc, &before, page, &touched, &[])?;
-    Ok(count)
+    Ok(Flipped { count, locked })
 }
 
 /// The writes that flip a two-dimensional shape: its pin mirrored, its flip toggled, its angle negated.
@@ -671,12 +693,13 @@ impl Align {
 }
 
 /// Aligns shapes to the first one named. → how many moved: the first never does, a shape already there does not, and a connector
-/// with both ends glued has nothing to move; when none moves the document is not touched.
-pub fn align_shapes(doc: &mut Document, page: u32, ids: &[u32], how: Align) -> Result<usize, Problem> {
+/// with both ends glued has nothing to move; when none moves the document is not touched. A shape goes no further than its move locks let it, and those the locks held are
+/// listed.
+pub fn align_shapes(doc: &mut Document, page: u32, ids: &[u32], how: Align) -> Result<ShapesMoved, Problem> {
     let moves: Vec<(u32, P)> = {
         let reader = Reader::new(doc);
         let targets = targets(doc, &reader, page, ids)?;
-        let Some((first, rest)) = targets.split_first() else { return Ok(0) };
+        let Some((first, rest)) = targets.split_first() else { return Ok(ShapesMoved::default()) };
         let primary = Rect::of(page_points(&reader, first))?;
         // A shape inside another that is named moves with it, and so does the primary one when it is inside a shape that is named: neither is
         // moved on its own.
@@ -691,9 +714,9 @@ pub fn align_shapes(doc: &mut Document, page: u32, ids: &[u32], how: Align) -> R
         moves
     };
     if moves.is_empty() {
-        return Ok(0);
+        return Ok(ShapesMoved::default());
     }
-    move_each(doc, page, &moves)
+    move_each_held(doc, page, &moves)
 }
 
 #[cfg(test)]

@@ -1,6 +1,21 @@
 # The help map: place <TAB> target <TAB> note. A place is `ribbon:<ControlId>`, `group:<GroupId>`, `tab:<TabId>`, `dialog:<id>` or
 # `dialog:<id>/<tab>`, `pane:<word>`, `backstage:<page>`, `window:<area>` or `cmd:<command id>`. A target is a topic id, a topic id
 # and `#anchor`, or `none` with a note that says why the place has no topic yet. A group covers the controls of it that have no row of their own.
+cmd:theme.color_set	theme-colour-sets	
+ribbon:ThemeColorsGallery	theme-colour-sets	
+group:GroupClipboard	copy-and-paste	
+ribbon:PasteMenu	copy-and-paste#between	
+ribbon:PasteSpecialDialog	paste-special	
+dialog:paste-special	paste-special#choose	
+cmd:window.pasteSpecial	paste-special	
+ribbon:PasteAsHyperlink	paste-as-hyperlink	
+cmd:window.pasteAsHyperlink	paste-as-hyperlink	
+cmd:edit.paste_hyperlink	paste-as-hyperlink	
+ribbon:PasteDuplicate	copy-and-paste#copy	
+cmd:edit.copy	copy-and-paste#copy	
+cmd:edit.copy_drawio	copy-and-paste#diagram-text	
+cmd:edit.cut	copy-and-paste#copy	
+cmd:edit.paste	copy-and-paste#between	
 group:GroupZoom	zoom-and-pan	
 ribbon:ZoomDialog	zoom-and-pan#dialog	
 ribbon:ZoomFitToWindow	zoom-and-pan#fit	
@@ -11,11 +26,42 @@ cmd:view.zoom	zoom-and-pan
 cmd:view.zoomIn	zoom-and-pan#keys	
 cmd:view.zoomOut	zoom-and-pan#keys	
 ribbon:ShowGrid	use-the-grid	
+ribbon:RulerAndGridDialog	ruler-and-grid	
+dialog:ruler_grid	ruler-and-grid	
+cmd:window.rulerGrid	ruler-and-grid	
+cmd:page.ruler_grid	ruler-and-grid	
+cmd:page.ruler_grid_settings	ruler-and-grid	
+ribbon:BackgroundsGallery	page-backgrounds-and-borders	The page design topic.
+ribbon:BordersAndTitlesGallery	page-backgrounds-and-borders	The page design topic.
+cmd:page.design_background	page-backgrounds-and-borders	The page design topic.
+ribbon:BackgroundColor	page-backgrounds-and-borders#colour-the-background	The page design topic.
+cmd:page.design_background_color	page-backgrounds-and-borders#colour-the-background	The page design topic.
+cmd:format.backgroundColor	page-backgrounds-and-borders#colour-the-background	The page design topic.
+cmd:page.design_border	page-backgrounds-and-borders	The page design topic.
+cmd:page.design_title	page-backgrounds-and-borders#type-the-title	The page design topic.
+cmd:page.set_routing	none	the Layout and Routing tab has no topic yet
+cmd:window.reorderPages	none	the Reorder Pages dialog has no topic yet
+backstage:New	start-from-template	Featured, Templates and the choice of units
+dialog:template_setup	start-from-template#template-setup	Finish, return to the template, stop a supported scan, or cancel setup
+cmd:file.new	start-from-template	Start a blank drawing or a template variant
+cmd:template.list	start-from-template	The available drawings and units
+cmd:shape.actions	shape-menu-and-data#menu	
+cmd:shape.run_action	shape-menu-and-data#menu	
+cmd:shape.restore_default_size	shape-menu-and-data#menu	
+ribbon:ShapeDataWindowShowHide	shape-menu-and-data#data	
+ribbon:DecorativeBeginMenu	decorative-line-styles	
+ribbon:DecorativeEndMenu	decorative-line-styles	
+ribbon:DecorativeDashMenu	decorative-line-styles	
+cmd:shape.line_styles	decorative-line-styles	
 window:shapes	shapes-window	the pane
+window:status_bar	customize-the-status-bar	the bar and its Customize Status Bar menu
+cmd:window.statusBar	customize-the-status-bar#customize	the menu as a command
 ribbon:ShapesWindow	shapes-window	its ribbon control
 cmd:window.shapes	shapes-window	shows or hides the pane
 cmd:window.stencil	shapes-window#stencils	a title shows its stencil
+cmd:stencil.open	shapes-window#more	More Shapes
 cmd:shapes.openStencil	shapes-window#stencils	a stencil file
+cmd:stencil.close	shapes-window#stencils	checked built-in stencil in More Shapes
 cmd:shapes.closeStencil	shapes-window#stencils	Close on a title and reopen from the empty gallery
 cmd:shapes.moveStencil	shapes-window#stencils	the order of the titles
 cmd:shapes.insertSelected	shapes-window#place	Ctrl+Enter, up to 256 selected masters
@@ -25,6 +71,176 @@ cmd:stencil.add_quick	shapes-window#quick	Add to Quick Shapes
 cmd:stencil.remove_quick	shapes-window#quick	Remove from Quick Shapes
 cmd:window.shapesFloat	shapes-window#window	floating and docking
 cmd:window.shapesTips	shapes-window#window	the tile tips
+ribbon:OrgChartCardStyles	org-chart-styles	The org chart card styles topic.
+cmd:orgchart.change_style	org-chart-styles	The org chart style topic.
+cmd:orgchart.styles	org-chart-styles	The org chart style topic.
+cmd:window.insertPage	none	No page topic yet: the page tabs and Page Setup have none.
+ribbon:CalloutGallery	callouts	The gallery of callout tiles.
+cmd:callout.insert	callouts#add	The callouts topic.
+cmd:callout.styles	callouts#add	The callouts topic.
+cmd:callout.attach	callouts#tie	The callouts topic.
+cmd:callout.detach	callouts#tie	The callouts topic.
+cmd:callout.list	callouts#tie	The callouts topic.
+cmd:callout.fields	callouts#data	The callouts topic.
+cmd:window.calloutFields	callouts#data	The callouts topic.
+ribbon:DataGraphicCalloutsGallery	data-graphics	the sixteen styles
+cmd:data_graphic.designs	data-graphics	the list of styles
+cmd:data_graphic.apply	data-graphics#linked	apply a style
+cmd:data_graphic.remove	data-graphics#remove	No Data Graphic
+cmd:data_graphic.list	data-graphics	what the graphics of a page show
+ribbon:ContainerGallery	containers#add	The Container topic.
+ribbon:ContainerStyles	containers#change	The Container topic.
+ribbon:ContainerHeadingStyles	containers#change	The Container topic.
+group:GroupContainerStyles	containers#change	The Container topic.
+ribbon:ContainerMargins	containers#members	The Container topic.
+ribbon:AutomaticResize	containers#members	The Container topic.
+ribbon:FitToContents	containers#members	The Container topic.
+ribbon:ContainerLock	containers#members	The Container topic.
+ribbon:SelectContents	containers#members	The Container topic.
+ribbon:ContainerDisband	containers#members	The Container topic.
+cmd:list.info	containers#classifier-lists	The classifier lists section.
+cmd:list.insert	containers#classifier-lists	The classifier lists section.
+cmd:list.reorder	containers#classifier-lists	The classifier lists section.
+cmd:container.add	containers#add	The Container topic.
+cmd:container.style	containers#change	The Container topic.
+cmd:container.heading	containers#change	The Container topic.
+cmd:container.styles	containers	The Container topic.
+cmd:shape.controls	control-handles#sheet	the list of a shape's handles
+cmd:shape.move_control	control-handles#drag	the drag of a control handle
+cmd:shape.move	shapes-that-do-not-move#stops	a move of shapes, which leaves a locked shape on its locked axis
+cmd:shape.place	shapes-that-do-not-move#stops	the X and Y of Size & Position, which leave a locked shape on its locked axis
+cmd:shape.align	shapes-that-do-not-move#stops	Align, which leaves a locked shape on its locked axis
+cmd:edit.paste_external	copy-and-paste#from-other	
+ribbon:BlankPageInsertMenu	none	No help topic yet: the Insert tab Pages group is not covered
+ribbon:InsertPage	containers#swimlane-styles	the Cross-Functional Flowchart tab's Page
+ribbon:SwimlaneStyles	containers#swimlane-styles	the Style gallery of the Cross-Functional Flowchart tab
+cmd:swimlane.style	containers#swimlane-styles	
+ribbon:TextBoxInsertMenu	none	No help topic yet: the Insert tab Text group is not covered
+ribbon:NewBlankStencilUS	none	No help topic yet: the Developer tab Stencil group is not covered
+ribbon:NewBlankStencilMetric	none	No help topic yet: the Developer tab Stencil group is not covered
+ribbon:ObjectFormatDialog	none	No help topic yet: the Home tab's Shape Styles group is not covered
+ribbon:ShapeReports	shape-reports	the Reports dialog
+dialog:shapeReports	shape-reports	the Reports dialog
+cmd:window.shapeReports	shape-reports	opens the Reports dialog
+cmd:report.run	shape-reports	run a report
+cmd:report.list	shape-reports#list	the nine reports
+ribbon:OrgChartDataImport	start-from-template#template-setup	Map employee records and import an organization chart
+cmd:orgchart.import	start-from-template#template-setup	Build a reporting hierarchy from an employee file
+cmd:calendar.configure	calendars-gantt-timelines#calendars	The calendars of the Schedule stencils.
+cmd:gantt.chart	calendars-gantt-timelines#gantt	The Gantt charts of the Schedule stencils.
+cmd:gantt.task	calendars-gantt-timelines#gantt	The Gantt charts' task commands.
+cmd:timeline.configure	calendars-gantt-timelines#timelines	The timelines of the Schedule stencils.
+dialog:schedule	calendars-gantt-timelines	The Calendar, Gantt Chart and Timeline dialogs of a Schedule shape's drop.
+ribbon:OrgChartChangeStyle	org-chart-families	The org chart families topic.
+cmd:orgchart.change_family	org-chart-families	The org chart families topic.
+ribbon:LayoutApplyToShapeStyle	org-chart-families#change-family	Change the family of a chart: Apply Automatic Layouts to Shape Styles.
+cmd:window.orgChartAutoLayout	org-chart-families#change-family	Change the family of a chart: Apply Automatic Layouts to Shape Styles.
+ribbon:ShapeProtection	protect-shapes#dialog	the Protection dialog
+dialog:protection	protect-shapes#dialog	the Protection dialog
+cmd:window.protection	protect-shapes#dialog	opens the Protection dialog
+cmd:shape.protect	protect-shapes#boxes	sets the locks
+cmd:shape.protection	protect-shapes#boxes	lists the locks
+cmd:shape.resize	locked-shapes#size	a resize, which keeps what a size lock holds
+cmd:shape.size	locked-shapes#size	the Width and Height of Size & Position, which keep what a size lock holds
+cmd:shape.flip	locked-shapes#turn	a flip, which leaves a shape locked against turning
+cmd:shape.rotate	locked-shapes#turn	a turn, which leaves a shape locked against turning
+cmd:shape.delete	locked-shapes#delete	a delete, which leaves a shape locked against deletion
+cmd:select.by_type	locked-shapes#select	a selection by type, which passes over a shape locked against selection
+cmd:select.by_region	locked-shapes#select	a selection by region, which passes over a shape locked against selection
+cmd:shape.format	locked-shapes#format	a format, which leaves a shape locked against formatting
+cmd:text.format	format-text	
+cmd:shape.gradient	locked-shapes#format	a gradient, which leaves a shape locked against formatting
+cmd:shape.shadow	locked-shapes#format	a shadow, which leaves a shape locked against formatting
+cmd:shape.quick_style	locked-shapes#format	a Quick Style, which leaves a shape locked against formatting
+cmd:shapedata.define	locked-shapes#data	Define Shape Data, which leaves the fields of a locked shape
+cmd:shape.group	locked-shapes#groups	a group, which does not take parts out of a locked group
+cmd:shape.ungroup	locked-shapes#groups	an ungroup, which leaves a locked group
+cmd:connector.reconnect	locked-shapes#ends	a drag of a line's end, which leaves a locked end
+cmd:shape.set_end	locked-shapes#ends	an end typed in Size & Position, which leaves a locked end
+cmd:shape.set_length	locked-shapes#ends	a length typed in Size & Position, which leaves a locked end
+cmd:window.hyperlinks	add-hyperlinks	Link, Ctrl+K or the shape's Hyperlink... row, for one shape or more
+cmd:window.newComment	shape-menu-and-data#menu	New Comment, the shape's Add Comment row or the page's short menu
+cmd:window.ribbon	the-ribbon#fold	Collapse the Ribbon
+cmd:window.options	the-ribbon#customize	Customize the Ribbon...
+cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit Text row
+ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu
+ribbon:ConnectorShowLineJumps	connectors-and-line-jumps#jumps	Show Line Jumps
+cmd:connector.line_jumps	connectors-and-line-jumps#jumps	the page's line jumps
+ribbon:HyperlinkInsert	add-hyperlinks	
+cmd:hyperlink.add	add-hyperlinks#several	
+cmd:hyperlink.set	add-hyperlinks#one	
+cmd:window.followLink	add-hyperlinks#follow	
+ribbon:ViewFullScreenView	present-a-drawing	the View tab's Presentation Mode
+cmd:window.presentation	present-a-drawing	F5 and the status bar's button
+dialog:presentation_page	present-a-drawing#goto	the Page dialog of Go To's Page... (its Help button is quiet until the Help pane)
+ribbon:FontDialog	format-text#font	
+ribbon:ParagraphDialog	format-text#paragraph	
+cmd:window.textDialog	format-text	
+cmd:text.settings	format-text	
+dialog:text	format-text	
+dialog:text/font	format-text#font	
+dialog:text/character	format-text#character	
+dialog:text/paragraph	format-text#paragraph	
+dialog:text/text-block	format-text#text-block	
+dialog:text/tabs	format-text#tabs	
+dialog:text/bullets	format-text#bullets	
+backstage:Home	reopen-drawings#home	Home's Open section and its recent drawings
+backstage:Open	reopen-drawings#open-page	The Open page: Recent, This PC and Browse
+cmd:window.openView	reopen-drawings#open-page	
+cmd:window.recent	reopen-drawings#what	
+cmd:file.open	reopen-drawings#open-page	The Open dialog (Ctrl+F12)
+cmd:window.recentNumber	manage-the-recent-list#number	Options, Advanced, Show this number of Recent Documents
+cmd:window.newScreenOnLaunch	start-from-template#at-start	Options, Advanced, Show New screen on launch
+group:GroupFont	next-shape-formatting#controls	
+group:GroupParagraph	next-shape-formatting#controls	
+group:GroupShapeStyles	next-shape-formatting#controls	
+cmd:document.next_format	next-shape-formatting#set	
+cmd:document.next_formatting	next-shape-formatting#saving	
+cmd:format.shape	next-shape-formatting#controls	
+cmd:format.text	next-shape-formatting#controls	
+cmd:format.toggle	next-shape-formatting#controls	
+cmd:format.size	next-shape-formatting#controls	
 ribbon:TextTool	edit-text#add-a-text-box	
+ribbon:TextBlockTool	edit-text#move-or-turn-a-connector-label	drag a visible connector label or turn its text
+cmd:text.block_move	edit-text#move-or-turn-a-connector-label	move the block
+cmd:text.block_rotate	edit-text#move-or-turn-a-connector-label	turn the block
 cmd:text.box	edit-text#add-a-text-box	
 cmd:shape.set_text	edit-text#start-editing	start or replace a shape's label
+backstage:Print	print-a-drawing	What to print, the printer, copies, collation and the preview
+cmd:print.set	print-a-drawing#what	
+cmd:print.start	print-a-drawing#printer	
+cmd:file.print	print-a-drawing#programs	
+cmd:file.print_preview	print-a-drawing#programs	
+ribbon:DrawingToolsMenu	draw-shapes#button	
+ribbon:DeveloperDrawingTools	draw-shapes#button	
+ribbon:RectangleTool	draw-shapes#tools	
+ribbon:EllipseTool	draw-shapes#tools	
+ribbon:LineTool	draw-shapes#tools	
+ribbon:FreeformTool	draw-shapes#tools	
+ribbon:ArcTool	draw-shapes#tools	
+ribbon:PencilTool	draw-shapes#tools	
+ribbon:BackgroundPageInsert	page-backgrounds-and-borders#add-a-background-page	
+dialog:pageSetup/page-properties	page-backgrounds-and-borders#add-a-background-page	The Page Properties tab: Type, Background and the new page; its Measurement units list is in page-measurement-units.
+cmd:page.units	page-measurement-units	
+dialog:pagesetup/drawing-scale	drawing-scales	
+dialog:pagesetup/page-size	page-setup#size	
+dialog:pagesetup/print-setup	page-setup#paper	
+cmd:page.size	page-setup#size	
+cmd:page.auto_size	page-setup#size	
+cmd:page.orientation	page-setup#size	
+cmd:page.paper	page-setup#paper	
+ribbon:PageFitToDrawing	page-setup#fit	
+cmd:page.fit_to_drawing	page-setup#fit	
+cmd:page.scale	drawing-scales	
+cmd:shape.drop	connector-splitting	A drop on a connector splits it
+dialog:page_setup/layout_and_routing	connector-splitting#off	Enable connector splitting
+cmd:garden.repeat	raised-bed-gardens#repeat-plants	Place a block of plants one spacing apart
+dialog:repeat_plants	raised-bed-gardens#repeat-plants	the Repeat Plants card
+cmd:panel.inspect	electrical-panels#ask-a-program	Read an enclosure's spaces and circuit symbols
+cmd:file.save_as	save-drawio-diagrams#save-as	the Save As types, .drawio and the pictures holding a diagram among them
+cmd:file.export	save-drawio-diagrams#export	the Export types, .drawio and the pictures holding a diagram among them
+ribbon:PictureInsertFromFile	pictures#insert	Insert, Pictures
+cmd:insert.picture	pictures#insert	
+cmd:window.dropFiles	pictures#drop	does what a drop does
+cmd:shape.convert_to_group	pictures#convert	Convert to Group of an SVG picture
+ribbon:ObjectsConvertToGroup	pictures#convert	Home, Arrange, Group and the shape menu

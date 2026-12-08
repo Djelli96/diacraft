@@ -443,6 +443,53 @@ fn a_copy_of_a_template_with_times_of_its_own_gets_the_new_ones_and_keeps_every_
     assert!(text.contains("<dc:creator>An author</dc:creator>") && text.contains("<dc:title>Plan</dc:title>"), "{text}");
 }
 
+// ------------------------------------------------------------------------------------------------------------------ the creation date
+
+/// A creation date the drawing holds (the time it was made).
+const MADE: &str = "2030-04-05T12:00:00Z";
+/// [`NOW`] as the file says it: the save's own time.
+const SAVED: &str = "2023-11-14T22:13:20Z";
+
+fn created_in(bytes: &[u8]) -> Option<String> {
+    let core = text_of(&parts(bytes), "/docProps/core.xml");
+    let open = r#"<dcterms:created xsi:type="dcterms:W3CDTF">"#;
+    let rest = &core[core.find(open)? + open.len()..];
+    Some(rest[..rest.find('<')?].to_owned())
+}
+
+#[test]
+fn a_drawing_with_no_file_is_written_with_the_creation_date_it_holds_and_with_the_saves_only_when_it_holds_none() {
+    // Both writers of a drawing with no file: the skeleton (a model with no package data) and the model writer (a model that holds some).
+    let new_model = Document::new_blank();
+    let mut from_a_package = read_ok(&package("vstx")).0;
+    Arc::make_mut(&mut from_a_package.props).created = None;
+    for (what, doc, a_new_document_has_the_saves) in [("a new model", new_model, true), ("a model with package data", from_a_package, false)] {
+        for new_copy in [false, true] {
+            let options = WriteOptions { variant: Some(variant("vsdx")), new_copy, ..options() };
+            let mut held = doc.clone();
+            Arc::make_mut(&mut held.props).created = Some(MADE.into());
+            let written = write_with(&held, None, &options).unwrap();
+            assert_eq!(created_in(&written.bytes).as_deref(), Some(MADE), "{what}, new_copy {new_copy}: the date the drawing holds");
+            let written = write_with(&doc, None, &options).unwrap();
+            // A model with package data that is not a new document keeps none: its file said none.
+            let wanted = (new_copy || a_new_document_has_the_saves).then_some(SAVED);
+            assert_eq!(created_in(&written.bytes).as_deref(), wanted, "{what}, new_copy {new_copy}: it holds none");
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_a_template_that_has_a_creation_date_of_its_own_is_written_with_it() {
+    // The caller that made a drawing from a template has set the drawing's own date, which is not the one the file holds.
+    let core = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">2001-02-03T04:05:06Z</dcterms:created></cp:coreProperties>"#;
+    let original = VsdxBuilder::new().document_type(variant("vstx").content_type()).core(core).page(PageSpec::new(1, "A")).build();
+    let (mut doc, _) = read_ok(&original);
+    Arc::make_mut(&mut doc.props).created = Some(MADE.into());
+    let copy = save(&original, &doc, None, &WriteOptions { variant: Some(variant("vsdx")), new_copy: true, ..options() }).unwrap();
+    assert_eq!(created_in(&copy.bytes).as_deref(), Some(MADE));
+    assert!(text_of(&parts(&copy.bytes), "/docProps/core.xml").contains(SAVED), "modified is the save's");
+}
+
 // ------------------------------------------------------------------------------------------------------------------ odd packages
 
 #[test]

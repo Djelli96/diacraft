@@ -172,7 +172,7 @@ fn a_master_whose_every_shape_needs_a_style_or_colour_rewritten_copies_in_time()
         .more_styles(r#"<StyleSheet ID="3" NameU="Mine" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="LineWeight" V="0.05"/></StyleSheet>"#)
         .page(diacraft_testkit::package::PageSpec::new(1, "Page-1"))
         .build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("heavy.vssx", &stencil));
     let (_, _) = timed("drop and rewrite 40,000 shapes", || {
@@ -195,7 +195,7 @@ fn a_master_whose_every_shape_needs_a_style_or_colour_rewritten_copies_in_time()
     // The drawing saves and reads back with the 40,000 members of the master and its styles.
     let path = dir.path("heavy-out.vsdx");
     let (_, _) = timed("save", || run(&mut s, "file.save_as", json!({"path": path})));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let (_, _) = timed("reopen", || run(&mut t, "file.open", json!({"path": path})));
     let e = t.document().unwrap();
     assert_eq!(e.masters.iter().next().unwrap().shapes.get(0).unwrap().children.len(), 40_000);
@@ -280,7 +280,7 @@ fn a_chain_of_alike_named_styles_dropped_into_a_drawing_of_as_many_costs_a_hash_
     let master = MasterSpec::new(1, "Deep").shapes(&shape_with(5, r#" LineStyle="1" FillStyle="1" TextStyle="1""#, &box_cells(1.0, 1.0)));
     let stencil = VsdxBuilder::new().document_type(CT_STENCIL).more_styles(&chain).master(master).build();
     let target = VsdxBuilder::new().more_styles(&others).page(diacraft_testkit::package::PageSpec::new(1, "Page-1")).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("same.vssx", &stencil));
     let (r, _) = timed("drop a chain of 20,000 alike-named styles into 30,000", || {

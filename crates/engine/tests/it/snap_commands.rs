@@ -14,6 +14,8 @@ use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 
 use crate::{blank_session, check_session, run, snapshot};
 
+const DOCUMENT: &str = concat!("/vi", "sio/document.xml");
+
 /// A scratch folder under `TMPDIR`, removed on drop.
 struct Dir(PathBuf);
 
@@ -60,7 +62,7 @@ fn a_new_drawing_has_the_default_settings_and_the_words_a_vsdx_file_has() {
     // The defaults of the table, and `file.new` writes the four words at them (65847, 9, 34 and 1).
     // A document that holds no words reads as the defaults too (the unit tests of `snap/settings.rs`), and the model's own `Document::new_blank` holds none.
     assert_eq!(diacraft_doc::Document::new_blank().snap_words(), diacraft_doc::SnapWords::default());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let new = run(&mut s, "file.new", json!({}));
     assert!(new.is_object());
     let r = run(&mut s, "snap.settings", json!({}));
@@ -89,16 +91,16 @@ fn a_new_drawing_has_the_default_settings_and_the_words_a_vsdx_file_has() {
     }
     // The new drawing is not changed by being asked, and a template's drawing has the words too.
     assert_eq!(run(&mut s, "file.status", json!({}))["dirty"], json!(false));
-    let templated = run(&mut s, "file.new", json!({"template": "basic_diagram"}));
+    let templated = run(&mut s, "file.new", json!({"template": "c4_diagram"}));
     assert!(templated.is_object(), "{templated}");
     assert_eq!(run(&mut s, "snap.settings", json!({}))["words"]["SnapSettings"], json!("65847"));
 }
 
 #[test]
-fn a_new_drawing_saved_holds_the_four_words_and_no_part_and_opens_with_the_defaults() {
+fn a_new_drawing_saved_holds_the_four_words_and_opens_with_the_defaults() {
     let dir = Dir::new();
     let path = dir.path("new.vsdx");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "file.save_as", json!({"path": path}));
     let xml = part_text(&path, "/visio/document.xml");
@@ -112,10 +114,9 @@ fn a_new_drawing_saved_holds_the_four_words_and_no_part_and_opens_with_the_defau
     }
     // Between the extensions and the dynamic grid is the empty `SnapAngles` that every sample holds.
     assert!(xml.contains("<SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1</DynamicGridEnabled>"), "{xml}");
-    let bytes = std::fs::read(&path).unwrap();
-    let pkg = diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap();
-    assert!(pkg.parts().all(|p| !p.contains("solution")), "the defaults need no part: {:?}", pkg.parts().collect::<Vec<_>>());
-    let mut t = Session::new();
+    let solution = part_text(&path, "/visio/solutions/solution1.xml");
+    assert!(solution.contains("stencils") && !solution.contains("dc:snap"), "only the blank stencil list needs storage");
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let r = run(&mut t, "snap.settings", json!({}));
     for option in OPTIONS {
@@ -127,6 +128,56 @@ fn a_new_drawing_saved_holds_the_four_words_and_no_part_and_opens_with_the_defau
     run(&mut t, "file.save", json!({}));
     assert_eq!(part_text(&path, "/visio/document.xml"), xml.replace("<SnapExtensions>34<", "<SnapExtensions>98<"));
     assert_eq!(types_bytes(&path), types);
+}
+
+/// A blank drawing made with no template and the built-in Blank Drawing template's explicit unit variants are all written from the model
+/// writer's fresh path. Their document part gets the skeleton's `DocumentSettings` (its attributes, the four words and the empty `SnapAngles`), so the drawing
+/// opens on its first foreground page, and no Snap & Glue switch is put in DiaCraft's own part.
+#[test]
+fn a_fresh_blank_saves_the_skeletons_settings_and_opens_on_its_first_page() {
+    let dir = Dir::new();
+    let starts = [
+        ("plain", json!({})),
+        ("metric", json!({"template": "blank_drawing", "units": "metric"})),
+        ("us", json!({"template": "blank_drawing", "units": "us"})),
+    ];
+    for (name, params) in starts {
+        let path = dir.path(&format!("{name}.vsdx"));
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", params);
+        let first = s.document().unwrap().first_foreground_page().unwrap().id;
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let xml = part_text(&path, DOCUMENT);
+        assert!(
+            xml.contains(&format!(
+                r#"<DocumentSettings TopPage="{first}" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0">"#
+            )),
+            "{name}: the skeleton's attributes name the first foreground page: {xml}"
+        );
+        assert!(
+            xml.contains(
+                "<GlueSettings>9</GlueSettings><SnapSettings>65847</SnapSettings><SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1</DynamicGridEnabled>"
+            ),
+            "{name}: the words and the empty SnapAngles: {xml}"
+        );
+        // The defaults put no switch in DiaCraft's own part: a part the template's stencil list made holds no snap setting (the no-part assertion is).
+        let bytes = std::fs::read(&path).unwrap();
+        let pkg = diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap();
+        for part in pkg.parts().filter(|part| part.contains("solution")) {
+            let text = String::from_utf8(pkg.part(part).unwrap().to_vec()).unwrap();
+            assert!(!text.contains("dc:snap") && !text.contains("snap=") && !text.contains("glue="), "{name}: {part}: {text}");
+        }
+        // It opens with the defaults, and the page it opens on is the first foreground page of the file.
+        let mut t = Session::isolated();
+        run(&mut t, "file.open", json!({"path": path}));
+        assert_eq!(t.document().unwrap().first_foreground_page().unwrap().id, first, "{name}");
+        let r = run(&mut t, "snap.settings", json!({}));
+        assert_eq!(
+            r["words"],
+            json!({"SnapSettings": "65847", "GlueSettings": "9", "SnapExtensions": "34", "DynamicGridEnabled": "1"}),
+            "{name}: {r}"
+        );
+    }
 }
 
 /// The Snap & Glue options are View settings, "unsaved, not undo": `snap.set` makes no undo step, and Ctrl+Z leaves them as they are set.
@@ -196,13 +247,13 @@ fn the_settings_are_saved_in_the_file_and_come_back() {
     assert!(solution.contains("dc:snap") && solution.contains(r#"snap="0""#) && solution.contains(r#"glue="1""#), "{solution}");
     assert!(!solution.contains("dynamic_grid") && !solution.contains("guides"), "the part holds the switches only: {solution}");
     // A new session opens it and reads the same.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(run(&mut t, "snap.settings", json!({})), want);
     // And a second change, saved over it, is patched.
     run(&mut t, "snap.set", json!({"grid": true, "glue": false}));
     run(&mut t, "file.save", json!({}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": path}));
     assert_eq!(run(&mut u, "snap.settings", json!({}))["grid"], json!(true));
     assert_eq!(run(&mut u, "snap.settings", json!({}))["snap"], json!(false));
@@ -243,7 +294,7 @@ fn each_option_changes_its_flag_of_its_word_and_the_rest_of_the_document_part_by
     let words = [("SnapSettings", 65847i64), ("GlueSettings", 9), ("SnapExtensions", 34)];
     let mut tried = 0;
     for (index, option) in OPTIONS.iter().enumerate() {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": path}));
         let was = run(&mut s, "snap.settings", json!({}))[option.name].as_bool().unwrap();
         run(&mut s, "snap.set", json!({option.name: !was}));
@@ -286,14 +337,14 @@ fn each_option_changes_its_flag_of_its_word_and_the_rest_of_the_document_part_by
             let (before, now) = (String::from_utf8(types.clone()).unwrap(), String::from_utf8(types_bytes(&copy)).unwrap());
             assert!(now.starts_with(&before[..before.rfind("</Types>").unwrap()]), "{}: {now}", option.name);
         }
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({"path": copy}));
         assert_eq!(run(&mut t, "snap.settings", json!({}))[option.name], json!(!was), "{} (option {index}) comes back", option.name);
         tried += 1;
     }
     assert_eq!(tried, OPTIONS.len());
     // All of them at once, and then back: the document part is the original's byte for byte, and no choice, no part.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let was = run(&mut s, "snap.settings", json!({}));
     let flipped: serde_json::Map<String, Value> = OPTIONS.iter().map(|o| (o.name.to_owned(), json!(!was[o.name].as_bool().unwrap()))).collect();
@@ -329,7 +380,7 @@ fn unknown_bits_and_odd_words_are_kept_as_read_through_a_change() {
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).document_extra(settings).build()
     };
     std::fs::write(&path, build(settings)).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let r = run(&mut s, "snap.settings", json!({}));
     // 1099511693687 = 2^40 + 65847 + 64: the sample flags with an unknown one and a bit past 32.
@@ -352,7 +403,7 @@ fn unknown_bits_and_odd_words_are_kept_as_read_through_a_change() {
     assert!(xml.contains("<DynamicGridEnabled>0</DynamicGridEnabled>"), "{xml}");
     // Text is not touched.
     std::fs::write(&path, build(&settings.replace("1099511693687", "lots").replace("true", "perhaps"))).unwrap();
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(run(&mut t, "snap.settings", json!({}))["grid"], json!(true), "the default");
     let kept = unjournaled(&t);
@@ -373,7 +424,7 @@ fn a_file_from_m323_with_only_diacraft_s_part_reads_its_values_and_a_change_move
     let bytes =
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).solution("DiaCraft", solution).build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let r = run(&mut s, "snap.settings", json!({}));
     for (option, value) in [
@@ -398,7 +449,7 @@ fn a_file_from_m323_with_only_diacraft_s_part_reads_its_values_and_a_change_move
     run(&mut s, "file.save_as", json!({"path": copy}));
     let solution = part_text(&copy, "/visio/solutions/solution1.xml");
     assert!(solution.contains(r#"snap="0""#) && solution.contains(r#"glue="1""#) && !solution.contains("alignment_box"), "{solution}");
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": copy}));
     let after = run(&mut t, "snap.settings", json!({}));
     for (option, value) in [
@@ -432,7 +483,7 @@ fn a_file_with_both_the_part_and_the_words_reads_the_words_where_they_disagree()
         .solution("DiaCraft", solution)
         .build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let r = run(&mut s, "snap.settings", json!({}));
     for (option, value) in [
@@ -485,7 +536,7 @@ fn the_windows_part_s_copies_are_not_touched() {
         ))
         .build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(run(&mut s, "snap.settings", json!({}))["grid"], json!(false), "773 has no grid: the document's word is read, not the window's");
     run(&mut s, "snap.set", json!({"grid": true}));
@@ -507,7 +558,7 @@ fn data_of_another_version_in_the_file_reads_as_the_defaults_and_refuses_a_chang
     let bytes =
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).solution("DiaCraft", solution).build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(run(&mut s, "snap.settings", json!({}))["snap"], json!(true), "not interpreted");
     let kept = unjournaled(&s);
@@ -660,10 +711,11 @@ fn the_snap_parameter_is_checked() {
         assert!(matches!(err, EngineError::BadParams { .. }), "{snap}: {err}");
     }
     assert_eq!(snapshot(&s), before);
-    // A zoom is accepted, and a variable grid follows it: at 768 points to an inch (on a 100% display) the lines are a fiftieth of an inch apart.
+    // A zoom is accepted, and a variable grid follows it: at 768 points to an inch (on a 100% display) the lines of a new drawing, in fractional inches, are a sixty-fourth of an
+    // inch apart.
     run(&mut s, "snap.set", json!({"ruler": false}));
     let at = run(&mut s, "snap.at", json!({"page": 1, "x": 1.124, "y": 1.124, "zoom": 768}));
-    assert!(near(&at["x"], 1.12) && near(&at["y"], 1.12), "{at}");
+    assert!(near(&at["x"], 1.125) && near(&at["y"], 1.125), "{at}");
     let at = run(&mut s, "snap.at", json!({"page": 1, "x": 1.02, "y": 1.02}));
     assert!(near(&at["x"], 1.0) && near(&at["y"], 1.0), "{at}");
 }
@@ -698,12 +750,13 @@ fn snap_at_tells_where_a_place_or_a_box_would_land_and_changes_nothing() {
     let mut s = blank_session();
     run(&mut s, "snap.set", json!({"ruler": false}));
     let before = snapshot(&s);
-    // Lines a fifth of an inch apart at 100% on a 100% display.
+    // Lines an eighth of an inch apart at 100% on a 100% display: a new drawing is in fractional inches.
     let p = run(&mut s, "snap.at", json!({"page": 1, "x": 1.22, "y": 2.58}));
-    assert!(near(&p["x"], 1.2) && near(&p["y"], 2.6), "{p}");
+    assert!(near(&p["x"], 1.25) && near(&p["y"], 2.625), "{p}");
     assert_eq!(p["hits"].as_array().unwrap().len(), 2);
+    // The box's left side (1.12) is 0.005 from the line at 1.125, the nearest anything is: it moves on to it, and the right side with it.
     let b = run(&mut s, "snap.at", json!({"page": 1, "left": 1.12, "bottom": 1.0, "right": 2.17, "top": 1.6}));
-    assert!(near(&b["left"], 1.15) && near(&b["right"], 2.2), "{b}");
+    assert!(near(&b["left"], 1.125) && near(&b["right"], 2.175), "{b}");
     assert_eq!(snapshot(&s), before, "a query changes nothing and is not journaled");
     // Both a place and a box, or neither, or a missing page, are refused.
     for params in [
@@ -786,7 +839,7 @@ fn a_guide_is_saved_in_the_file_as_a_guide_shape_and_read_back_as_one() {
     let page = pkg.parts().find(|p| p.starts_with("/visio/pages/page") && !p.ends_with("pages.xml")).unwrap().to_owned();
     let xml = String::from_utf8(pkg.part(&page).unwrap().to_vec()).unwrap();
     assert!(xml.matches(r#"Type="Guide""#).count() == 2 && xml.contains("InfiniteLine"), "{xml}");
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(run(&mut t, "guide.list", json!({}))["guides"], run(&mut s, "guide.list", json!({}))["guides"]);
     // Snapping to the guide works in the reopened drawing.
@@ -824,6 +877,7 @@ fn a_guide_that_shapes_are_glued_to_is_not_deleted_and_moves_with_its_pin() {
             to_part: Some(1),
             raw: diacraft_doc::RawAttrs::new(),
             ext: Default::default(),
+            derived: false,
         });
         doc.pages.set(0, std::sync::Arc::new(page)).unwrap();
         Ok(())

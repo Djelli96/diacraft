@@ -64,7 +64,7 @@ fn drawing() -> (Session, Dir) {
         .build();
     let dir = Dir::new();
     let path = dir.write("find.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (s, dir)
 }
@@ -351,7 +351,7 @@ fn bad_params_are_refused_in_words_and_leave_the_document_alone() {
 
 #[test]
 fn a_find_needs_a_drawing() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     for (id, params) in [("edit.find", json!({"what": "x"})), ("edit.replace", json!({"what": "x", "with": "y"}))] {
         let message = s.execute(id, &params).unwrap_err().to_string();
         assert!(message.contains("no document open"), "{id}: {message}");
@@ -512,7 +512,7 @@ fn a_cell_that_reads_the_text_is_worked_out_again_after_a_replace() {
     );
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&echo)).build();
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("echo.vsdx", &bytes)}));
     replaced(&mut s, json!({"what": "old", "with": "new"}));
     assert_eq!(cell_of(&s, 1, 1, "User", "Echo").0.as_deref(), Some("new words"));
@@ -585,7 +585,7 @@ fn shared() -> (Session, Dir) {
         .build();
     let dir = Dir::new();
     let path = dir.write("shared.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (s, dir)
 }
@@ -788,7 +788,7 @@ fn assert_replaced(s: &Session, what: &str) {
 }
 
 fn reopened(path: &str) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": path }));
     again
 }

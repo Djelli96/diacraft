@@ -27,10 +27,12 @@ pub fn quarter_inch_grid(w: &mut Window) {
     );
 }
 
-/// A window of 1280 by 900 points on a new drawing at `ppp` device pixels to a point, at `percent` zoom.
+/// A window of 1280 by 900 points on a new drawing in decimal inches (the run's fixture A, which DiaCraft 0.2.4 made: a new drawing is in fractional inches)
+/// at `ppp` device pixels to a point, at `percent` zoom.
 fn scaled_window(ppp: f32, percent: f64) -> Window {
     // The harness's size is in the screen's pixels: the window is 1280 by 900 of its own points at any scale.
     let mut w = edit_window([1280.0 * ppp, 900.0 * ppp]);
+    run_command(&mut w, "page.units", json!({"units": "IN"}));
     w.set_pixels_per_point(ppp);
     w.rest();
     run_command(&mut w, "view.zoom", json!({"percent": percent}));

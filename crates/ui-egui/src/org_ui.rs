@@ -3,18 +3,26 @@
 //!
 //! **The window holds no chart state of its own.** What the tab shows is read from the engine with `orgchart.info` for the page on view and the shapes selected, once for each revision of
 //! the drawing, page and selection ([`DiacraftApp::refresh_org_view`]); and every press is a command of the engine (`orgchart.layout`, `orgchart.relayout`, `orgchart.arrange`,
-//! `orgchart.picture_set`, `orgchart.picture_delete`, `orgchart.picture_hide`) sent by the window command `window.orgChartDo`, which adds what only the window knows: the page on view and the
-//! position selected, and the chooser a picture file is picked with (the one Insert, Pictures uses, `insert_picture.rs`).
+//! `orgchart.change_style`, `orgchart.picture_set`, `orgchart.picture_delete`, `orgchart.picture_hide`) sent by the window command `window.orgChartDo`, which adds what only the window knows:
+//! the page on view and the position selected, and the chooser a picture file is picked with (the one Insert, Pictures uses, `insert_picture.rs`). The Card Styles gallery is `org_style_ui.rs`, and Change Style, the families' gallery, `org_family_ui.rs`.
+//!
+//! **A position may be a group**: the first click on it selects the group and a second click the member under the pointer (`SelectMode` 1, census G2;
+//! `edit/gesture.rs`), and **a member selected stands for its position**: the tab takes the `position_id` `orgchart.info` gives each shape selected, so its controls work on the
+//! position with the group or any member of it selected, and a group and its member selected together are one position.
 
 use std::path::Path;
 
 use diacraft_engine::EngineError;
+use diacraft_engine::draw::relayout::org_family;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 
 /// The most shapes the tab asks the engine about at once.
 const MAX_ASKED: usize = 1_024;
+
+/// What the status bar says of a picture put on a position whose picture frame has no size (the Vacancy's frame is 0 by 0).
+const HELD: &str = "The picture is kept and not shown: this position's picture frame has no size.";
 
 /// What the engine says of the shape selected.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -35,6 +43,11 @@ pub struct OrgView {
     pub(crate) present: bool,
     /// The layout the page holds (one of the six of `orgchart.layout`), if it holds one.
     pub(crate) layout: Option<String>,
+    /// The family of the page's chart: its own choice, else the family its positions share, else Outline; and whether the page holds a choice.
+    pub(crate) family: Option<String>,
+    pub(crate) chosen: bool,
+    /// The style family the page wears (an id of `orgchart.styles`, `default` or `mixed`).
+    pub(crate) style: Option<String>,
     /// The shapes selected that are positions.
     pub(crate) selected: Vec<Facts>,
 }
@@ -60,14 +73,28 @@ impl DiacraftApp {
             // `quick` stops looking for positions at the first page that holds one: the tab only needs to know there is a chart.
             match self.session.execute("orgchart.info", &json!({"page": page, "ids": selection, "quick": true})) {
                 Ok(answer) => {
-                    view.present = answer["document_positions"].as_u64().unwrap_or(0) > 0;
+                    // The tab shows on a drawing that holds a position, and on one whose open built-in stencils are all org chart families' (the Organization Chart
+                    // template, and a family's stencil a choice opened).
+                    let open = self.session.stencils().open_builtins();
+                    let org_only = !open.is_empty() && open.iter().all(|id| *id == "orgchart" || id.starts_with("orgchart-"));
+                    view.present = answer["document_positions"].as_u64().unwrap_or(0) > 0 || org_only;
                     view.layout = answer["layout"].as_str().map(str::to_owned);
+                    view.family = answer["family"].as_str().map(str::to_owned);
+                    view.chosen = answer["chosen"].as_bool().unwrap_or(false);
+                    view.style = answer["style"].as_str().map(str::to_owned);
                     for s in answer["selected"].as_array().into_iter().flatten() {
                         if s["position"].as_bool() != Some(true) {
                             continue;
                         }
+                        // A member of a position that is a group answers for its position: the tab serves the position, and the group and a member of it
+                        // selected together are the one position.
+                        let whole = |key: &str| s[key].as_u64().and_then(|n| u32::try_from(n).ok());
+                        let Some(id) = whole("position_id").or_else(|| whole("id")) else { continue };
+                        if view.selected.iter().any(|f| f.id == id) {
+                            continue;
+                        }
                         view.selected.push(Facts {
-                            id: s["id"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+                            id,
                             position: true,
                             arrangement: s["arrangement"].as_str().unwrap_or("inherit").to_owned(),
                             has_picture: s["picture"]["has"].as_bool().unwrap_or(false),
@@ -82,7 +109,7 @@ impl DiacraftApp {
         self.ui.org = view;
     }
 
-    /// What the window knows of the org chart, for the window state: whether the tab shows, the layout the page holds, and the positions selected.
+    /// What the window knows of the org chart, for the window state: whether the tab shows, the layout and the style family the page holds, and the positions selected.
     pub(crate) fn org_state(&self) -> Value {
         let selected: Vec<Value> = self
             .ui
@@ -91,7 +118,13 @@ impl DiacraftApp {
             .iter()
             .map(|f| json!({"id": f.id, "arrangement": f.arrangement, "picture": {"has": f.has_picture, "hidden": f.hidden_picture}}))
             .collect();
-        json!({"present": self.ui.org.present, "layout": self.ui.org.layout, "selected": selected})
+        json!({
+            "present": self.ui.org.present,
+            "layout": self.ui.org.layout,
+            "style": self.ui.org.style,
+            "autoLayout": self.ui.org_auto_layout,
+            "selected": selected,
+        })
     }
 
     /// Whether the drawing holds an org chart: what makes the Org Chart tab show.
@@ -135,6 +168,34 @@ impl DiacraftApp {
             "relayout" => {
                 self.execute("orgchart.relayout", &json!({"page": page}))?;
             }
+            "style" => {
+                let style = named("default or one of the ids of orgchart.styles")?;
+                let answer = self.execute("orgchart.change_style", &json!({"style": style, "page": page}))?;
+                // A family with no portrait slot keeps a picture and shows none of it, which the status bar says once the command is done.
+                self.ui.insert.note = match answer["pictures_not_shown"].as_u64().unwrap_or(0) {
+                    0 => None,
+                    1 => Some("1 picture is kept and not shown by this style.".to_owned()),
+                    n => Some(format!("{n} pictures are kept and not shown by this style.")),
+                };
+            }
+            "family" => {
+                let family = named("one of the ids of orgchart.change_family")?;
+                // Change Style's Apply Automatic Layouts to Shape Styles: checked, the chart is laid out again as a second undo step, "Layout".
+                let answer = self.execute("orgchart.change_family", &json!({"family": family, "page": page, "layout": self.ui.org_auto_layout}))?;
+                if let Some(why) = answer["layout_refused"].as_str() {
+                    self.ui.insert.note = Some(format!("The style is applied, and the chart was not laid out again: {why}"));
+                }
+                // The family's stencil opens in the Shapes window, and is the one shown, as the reference opens the stencil of the style chosen (
+                // provisional). The family is chosen already: a stencil that does not open is said and refuses nothing.
+                if let Some(stencil) = org_family::stencil_of(family) {
+                    match self.execute("stencil.open", &json!({"id": stencil})) {
+                        Ok(_) => {
+                            self.show_stencil(stencil);
+                        }
+                        Err(e) => self.ui.insert.note = Some(format!("The family's stencil did not open: {e}")),
+                    }
+                }
+            }
             "arrange" => {
                 let id = self.single_position(ID)?;
                 self.execute(
@@ -156,7 +217,10 @@ impl DiacraftApp {
                 self.execute("orgchart.picture_hide", &json!({"id": id, "hidden": !hidden, "page": page}))?;
             }
             other => {
-                return Err(refused(ID, &format!("no operation `{other}`: layout, relayout, arrange, picture, picture_delete or picture_hide")));
+                return Err(refused(
+                    ID,
+                    &format!("no operation `{other}`: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide"),
+                ));
             }
         }
         Ok(())
@@ -165,8 +229,9 @@ impl DiacraftApp {
     /// `window.orgChartDo` from a map of parameters.
     pub(crate) fn org_window_command(&mut self, p: &Map<String, Value>) -> diacraft_engine::Result<()> {
         let text = |key: &str| p.get(key).and_then(Value::as_str);
-        let op = text("op")
-            .ok_or_else(|| refused("window.orgChartDo", "missing `op`: layout, relayout, arrange, picture, picture_delete or picture_hide"))?;
+        let op = text("op").ok_or_else(|| {
+            refused("window.orgChartDo", "missing `op`: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide")
+        })?;
         self.org_do(op, text("value"), text("path"))
     }
 
@@ -190,10 +255,15 @@ impl DiacraftApp {
             map.insert("page".to_owned(), json!(page));
         }
         let answer = self.execute("orgchart.picture_set", &params)?;
-        self.ui.insert.note = answer.get("note").and_then(Value::as_str).map(|n| {
-            let mut chars = n.chars();
-            chars.next().map_or_else(String::new, |first| first.to_uppercase().collect::<String>() + chars.as_str() + ".")
-        });
+        self.ui.insert.note = if answer.get("held").and_then(Value::as_bool) == Some(true) {
+            // A frame of no size (the Vacancy's) keeps the picture and draws nothing of it. Said in the window's words, which name no shape number.
+            Some(HELD.to_owned())
+        } else {
+            answer.get("note").and_then(Value::as_str).map(|n| {
+                let mut chars = n.chars();
+                chars.next().map_or_else(String::new, |first| first.to_uppercase().collect::<String>() + chars.as_str() + ".")
+            })
+        };
         Ok(answer)
     }
 }

@@ -59,7 +59,7 @@ impl Editor<'_, '_> {
         ord: u32,
         edit: &PointsEdit,
     ) -> Result<Vec<(Ns, &'static str)>, WriteError> {
-        if !matches!(shape.kind, Kind::Custom | Kind::Rect | Kind::Ellipse | Kind::Circle) {
+        if !matches!(shape.kind, Kind::Custom | Kind::Rect | Kind::Ellipse | Kind::Circle | Kind::Line) {
             return Ok(Vec::new());
         }
         self.work.charge_steps(edit.now.len().saturating_add(edit.was.len()))?;
@@ -97,6 +97,7 @@ impl Editor<'_, '_> {
         let Some(mut frame) = edit.frame else { return Ok(None) };
         let (kind, ellipse) = match shape.kind {
             Kind::Custom => (Kindof::Custom, false),
+            Kind::Line => (Kindof::Line, false),
             Kind::Rect => (Kindof::Rect, false),
             Kind::Ellipse => (Kindof::Ellipse, true),
             _ => (Kindof::Circle, true),

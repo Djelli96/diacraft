@@ -161,15 +161,16 @@ fn obstacles(reader: &Reader<'_>, doc: &Document, page: u32, except: [u32; 2]) -
         .collect()
 }
 
-/// AutoConnect: makes a shape with `make` (given the source's centre, where it is made, and returning its `ID`), moves it beside shape `from` on the
-/// arrow `dir`, and glues a connector from `from` to it. `above` is the session's `ID` floor.
+/// AutoConnect: makes a shape with `make` (given the source's centre, where it is made, and returning its `ID` and whether it stands where it was made), moves it beside shape `from` on the
+/// arrow `dir`, and glues a connector from `from` to it. A shape that stands where it was made, a page-sized frame (its place `GUARD`ed), is
+/// not moved, and the connector goes to it there. `above` is the session's `ID` floor.
 pub fn autoconnect(
     doc: &mut Document,
     page: u32,
     from: u32,
     dir: Dir,
     above: u32,
-    make: impl FnOnce(&mut Document, P) -> Result<u32, Problem>,
+    make: impl FnOnce(&mut Document, P) -> Result<(u32, bool), Problem>,
 ) -> Result<AutoConnected, Problem> {
     require_page(doc, page)?;
     let before = doc.clone();
@@ -185,7 +186,7 @@ pub fn autoconnect(
         }
         (source, centre_of(source), gap(&reader, page, dir))
     };
-    let shape = make(doc, source_centre)?;
+    let (shape, stands) = make(doc, source_centre)?;
     let (now, size, blocked) = {
         let reader = Reader::new(doc);
         let at = reader.find(page, shape).ok_or_else(|| Problem::failed("the shape that was made is not on the page"))?;
@@ -200,8 +201,8 @@ pub fn autoconnect(
         let mine = (centre.0 - size.0 / 2.0, centre.1 - size.1 / 2.0, centre.0 + size.0 / 2.0, centre.1 + size.1 / 2.0);
         !blocked.iter().any(|b| overlap(mine, *b))
     };
-    let mut target = centre_for(source, dir, gap, size, 0.0);
-    if !free(target) {
+    let mut target = if stands { now } else { centre_for(source, dir, gap, size, 0.0) };
+    if !stands && !free(target) {
         for n in 1..=MAX_SLIDES {
             let k = n.div_ceil(2) as f64;
             let next = centre_for(source, dir, gap, size, if n % 2 == 1 { step * k } else { -step * k });
@@ -214,7 +215,9 @@ pub fn autoconnect(
     if !(target.0.is_finite() && target.1.is_finite()) {
         return Err(Problem::failed("the place beside the shape is not a place on the page"));
     }
-    move_shapes(doc, page, &[shape], target.0 - now.0, target.1 - now.1)?;
+    if !stands {
+        move_shapes(doc, page, &[shape], target.0 - now.0, target.1 - now.1)?;
+    }
     let (begin, end) = {
         let reader = Reader::new(doc);
         let from_at = reader.find(page, from).ok_or_else(|| Problem::failed("the shape went away"))?;

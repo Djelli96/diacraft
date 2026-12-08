@@ -13,6 +13,7 @@ mod composites;
 mod coverage;
 mod hostile;
 mod limits;
+mod pictures;
 mod real_faces;
 mod resolve;
 mod script;

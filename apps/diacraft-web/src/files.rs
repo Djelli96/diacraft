@@ -22,15 +22,31 @@ pub const MAX_HANDLES: usize = 16;
 const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
-/// lists them): what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 14] =
-    ["diacraft", "diacraft-template", "diacraft-stencil", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg", "drawio", "dio"];
+/// lists them), and the SVG types, which open as a new drawing holding one picture: what `file.open` takes (a test holds this to the engine's own list).
+const DRAWING_EXTENSIONS: [&str; 16] = [
+    "diacraft",
+    "diacraft-template",
+    "diacraft-stencil",
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+    "odg",
+    "otg",
+    "fodg",
+    "drawio",
+    "dio",
+    "svg",
+    "svgz",
+];
 
 /// The extensions of the stencil files `stencil.open` takes.
 const STENCIL_EXTENSIONS: [&str; 3] = ["diacraft-stencil", "vssx", "vssm"];
 
 /// The extensions of the pictures `insert.picture` takes (the engine tells a picture by its bytes: these are the usual names).
-const PICTURE_EXTENSIONS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "emf", "wmf"];
+const PICTURE_EXTENSIONS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "emf", "wmf", "svg", "svgz"];
 
 /// The extensions a chooser for `want` lists first (every file can still be chosen: the engine says plainly if it is not what was wanted).
 pub fn extensions(want: Want) -> &'static [&'static str] {
@@ -38,6 +54,7 @@ pub fn extensions(want: Want) -> &'static [&'static str] {
         Want::Drawing => &DRAWING_EXTENSIONS,
         Want::Stencil => &STENCIL_EXTENSIONS,
         Want::Picture => &PICTURE_EXTENSIONS,
+        Want::EmployeeTable => &["csv", "tsv", "txt", "xlsx"],
     }
 }
 
@@ -47,6 +64,7 @@ pub fn description(want: Want) -> &'static str {
         Want::Drawing => "Drawings, stencils and templates",
         Want::Stencil => "Stencils",
         Want::Picture => "Pictures",
+        Want::EmployeeTable => "Employee tables",
     }
 }
 
@@ -175,8 +193,10 @@ mod tests {
         for extension in extensions(Want::Stencil) {
             assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
         }
-        assert_eq!(extensions(Want::Drawing).len(), 14);
+        assert_eq!(extensions(Want::Drawing).len(), 16);
         assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
+        assert!(extensions(Want::Drawing).contains(&"svg") && extensions(Want::Drawing).contains(&"svgz"), "SVG-OPEN");
+        assert!(extensions(Want::Picture).contains(&"svg") && extensions(Want::Picture).contains(&"svgz"), "PICTURE-SVG-UI");
     }
 
     /// The browser's Open accepts draw.io diagrams as the desktop's dialog lists them: `.drawio` and `.dio`, and no `.xml` (owner, 2026-11-26: `file.open` reads
@@ -202,7 +222,7 @@ mod tests {
     #[test]
     fn the_accept_list_of_an_input_has_dots_and_commas() {
         assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
-        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio"));
+        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz"));
         assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
     }
 
@@ -220,7 +240,7 @@ mod tests {
         assert_eq!(mime_of("page.png"), "image/png");
         assert_eq!(mime_of("Page.SVG"), "image/svg+xml");
         assert_eq!(mime_of("print.pdf"), "application/pdf");
-        for other in ["plan.vsdx", "plan.diacraft", "plan.odg", "plan", ""] {
+        for other in ["plan.vsdx", "plan.diacraft", "plan.odg", "plan.drawio", "plan", ""] {
             assert_eq!(mime_of(other), "application/octet-stream", "{other}");
         }
     }

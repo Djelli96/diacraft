@@ -5,7 +5,7 @@
 //! that no ordinary build sees them. Nothing else compiles that code: `cargo clippy` and `cargo test` skip it (`cfg(kani)` is off), and
 //! Kani's own compiler ignores clippy's lints. So the gate has two parts.
 //!
-//! - **`ci` compiles the harnesses** (`cargo kani --only-codegen`, about 8 s warm and 1.5 minutes cold), so a harness that no longer builds
+//! - **`ci` compiles the harnesses** (`cargo kani --only-codegen`, measured 2026-12-03 on 16 crates: about 6 minutes cold, 35 s warm), so a harness that no longer builds
 //!   fails the gate. It is skipped, not failed, on a machine without Kani 0.68.0: the install is a download of a few hundred megabytes and a
 //!   nightly toolchain, and the licence and fuzz gates already show how an optional tool is handled. A machine that has the installer but never
 //!   ran `cargo kani setup` is skipped too, and is not asked its version: `cargo kani --version` would run the setup, 485 MB, itself

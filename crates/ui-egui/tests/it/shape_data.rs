@@ -95,12 +95,12 @@ fn typed() -> (Window, u32) {
 /// Data, Show/Hide, Shape Data Window and View, Task Panes, Shape Data open the pane, titled with the name of the shape selected; a click on the check box again closes it.
 #[test]
 fn the_data_tab_and_the_view_menu_open_the_pane_titled_with_the_shapes_name() {
-    let (mut w, id) = window_with_a_shape();
+    let (mut w, _) = window_with_a_shape();
     run_command(&mut w, "window.tab", json!({"tab": "Data"}));
     assert!(w.state().element("ribbon.Data.ShapeDataWindow").is_some_and(|e| e.enabled), "the check box works");
     press(&mut w, "ribbon.Data.ShapeDataWindow");
     assert_eq!(panes(&w), json!([["shape_data"]]));
-    w.get_by_label(&format!("Shape Data - Rectangle.{id}"));
+    w.get_by_label("Shape Data - Rectangle");
     press(&mut w, "ribbon.Data.ShapeDataWindow");
     assert_eq!(panes(&w), json!([]), "the same box closes it");
     run_command(&mut w, "window.tab", json!({"tab": "View"}));
@@ -269,6 +269,21 @@ fn define_shape_data_needs_one_shape_selected_and_opens_from_the_pane_and_the_me
     assert_eq!(panes(&w), json!([["shape_data"]]), "Shape Data... opens the pane");
 }
 
+/// Escape closes the innermost open thing first: an open Type list closes and the dialog stays, and a second Escape closes the dialog.
+#[test]
+fn escape_closes_the_open_type_list_before_the_define_dialog() {
+    let (mut w, _) = typed();
+    run_command(&mut w, "window.defineShapeData", json!({}));
+    click_on(&mut w, "data.field.0");
+    click_on(&mut w, "data.type");
+    assert!(egui::Popup::is_any_open(&w.ctx), "the Type list is open");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(!egui::Popup::is_any_open(&w.ctx), "the list is closed");
+    assert!(!w.state().window_state()["shapeData"]["define"].is_null(), "the dialog stays");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().window_state()["shapeData"]["define"].is_null(), "the second Escape closes the dialog");
+}
+
 /// New adds a field: its Label, Name and Type are typed and chosen, OK sends one `shapedata.define` (one undo step), and the field is there with the name made of the label.
 #[test]
 fn new_adds_a_field_and_ok_sends_one_define_in_one_undo_step() {
@@ -375,6 +390,22 @@ fn the_hidden_box_takes_a_field_out_of_the_pane() {
 }
 
 // ---- Ask on drop ----------------------------------------------------------------------------------------------------------------------------
+
+/// Escape closes the innermost open thing first: an open list of a field with choices closes and the card stays, and a second Escape closes the card.
+#[test]
+fn escape_closes_the_open_list_before_the_ask_card() {
+    let (mut w, id) = window_with_a_shape();
+    define(&mut w, id, json!([{"label": "Pick", "name": "Pick", "type": "fixed_list", "format": "Red;Green;Blue", "ask": true}]));
+    run_command(&mut w, "window.askShapeData", json!({"id": id}));
+    assert!(!w.state().window_state()["shapeData"]["ask"].is_null());
+    click_on(&mut w, "ask.Pick");
+    assert!(w.state().element("ask.Pick.item.0").is_some(), "the list is open");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().element("ask.Pick.item.0").is_none(), "the list is closed");
+    assert!(!w.state().window_state()["shapeData"]["ask"].is_null(), "the card stays");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().window_state()["shapeData"]["ask"].is_null(), "the second Escape closes the card");
+}
 
 /// A shape dropped from a master that holds a field with Ask on drop has the card asked: its editor is that of the type, OK sends one `shapedata.set` of the values typed and Cancel leaves the shape as it was dropped.
 #[test]

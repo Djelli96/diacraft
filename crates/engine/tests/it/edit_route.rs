@@ -144,8 +144,8 @@ fn places() -> Vec<P> {
 /// Two rectangles, A (1) at (4, 4) and B (2) at (9, 4), joined from A's point `p` to B's point `q`.
 fn joined(p: u32, q: u32) -> diacraft_engine::Session {
     let mut s = blank_session();
-    assert_eq!(drop_shape(&mut s, "rectangle", 4.0, 4.0), 1);
-    assert_eq!(drop_shape(&mut s, "rectangle", 9.0, 4.0), 2);
+    assert_eq!(drop_shape(&mut s, "legacy.rectangle", 4.0, 4.0), 1);
+    assert_eq!(drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0), 2);
     let r = run(&mut s, "connector.add", json!({"from": {"id": 1, "point": p}, "to": {"id": 2, "point": q}}));
     assert_eq!(id_of(&r), 3);
     s

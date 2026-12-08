@@ -265,6 +265,102 @@ fn new_connector_glued_to_new_shape_reads_back_glued() {
 }
 
 #[test]
+fn new_connector_label_offset_is_written_as_padding_and_reopens_as_the_authored_pin() {
+    let base = open(&Drawing::a4().page(""));
+    for (offset, rotation) in [(0.6, 0.0), (-0.6, 0.0), (0.0, 0.0), (0.6, 0.35)] {
+        let mut doc = base.doc.clone();
+        push_shape(&mut doc, rectangle(1, "A", (2.0, 7.0, 2.0, 2.0)));
+        push_shape(&mut doc, rectangle(2, "B", (12.2, 11.0, 2.0, 2.0)));
+        let mut edge = connector(3, (4.0, 21.7, 12.2, 17.7));
+        edge.text = Some(Arc::new(diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("N3 label"))], ..Default::default() }));
+        let sheet = Arc::make_mut(&mut edge.sheet);
+        let angle = (-4.0f64).atan2(8.2);
+        let (sin, cos) = angle.sin_cos();
+        let local = |x: f64, y: f64| (cm(x * cos + y * sin), cm(y * cos - x * sin));
+        let (x, y) = local(4.1 + offset, -2.0);
+        for (name, value, unit) in [
+            ("TxtPinX", x, "IN"),
+            ("TxtPinY", y, "IN"),
+            ("TxtAngle", rotation - angle, "DEG"),
+            ("EndArrow", 13.0, ""),
+            ("EndArrowSize", 2.0, ""),
+            ("LineWeight", 0.02, "IN"),
+        ] {
+            sheet.cells.insert(CellName::new(name), cell(None, value, (!unit.is_empty()).then_some(unit)));
+        }
+        let geometry = Arc::make_mut(sheet.sections.get_mut(0).unwrap());
+        geometry.rows.truncate(1);
+        for (i, (x, y)) in [(4.1, 0.0), (4.1, -4.0), (8.2, -4.0)].into_iter().enumerate() {
+            let (x, y) = local(x, y);
+            geometry.rows.push(row("LineTo", i as u32 + 2, &at(None, x, None, y)));
+        }
+        let expected = edge.sheet.clone();
+        push_shape(&mut doc, edge);
+        glue(&mut doc, 3, true, 1, 3);
+        glue(&mut doc, 3, false, 2, 1);
+        let saved = real(&doc, &base.bytes, &base.index).unwrap();
+        let content = part(&saved.bytes, "content.xml");
+        if offset > 0.0 && rotation == 0.0 {
+            let model_save = diacraft_odg::write_with(&doc, None, &diacraft_odg::WriteOptions::default()).unwrap();
+            let model_content = part(&model_save.bytes, "content.xml");
+            assert!(model_content.contains(r#"fo:padding-left="1.2cm""#), "{model_content}");
+        }
+        assert_eq!(content.matches("<draw:connector ").count(), 1, "{content}");
+        assert_eq!(content.matches("N3 label").count(), 1, "{content}");
+        assert!(content.contains("draw:start-shape=") && content.contains("draw:end-shape=") && content.contains("draw:marker-end="));
+        assert!(content.contains(r#"draw:textarea-horizontal-align="center""#), "{content}");
+        for (side, offset) in [("left", offset), ("right", -offset)] {
+            let attribute = format!("fo:padding-{side}=\"");
+            let padding = content.split_once(&attribute).map(|(_, tail)| tail.split('"').next().unwrap());
+            if offset > 0.0 && rotation == 0.0 {
+                let cm = padding.unwrap().strip_suffix("cm").unwrap().parse::<f64>().unwrap();
+                assert!((cm - 1.2).abs() < 1e-8, "{content}");
+            } else {
+                assert!(padding.is_none_or(|value| value == "0cm"), "{content}");
+            }
+        }
+        let back = open_bytes(saved.bytes);
+        if offset > 0.0 && rotation == 0.0 {
+            let rebuilt = diacraft_odg::write_with(&back.doc, None, &diacraft_odg::WriteOptions::default()).unwrap();
+            let rebuilt_content = part(&rebuilt.bytes, "content.xml");
+            assert!(rebuilt_content.contains(r#"fo:padding-left="1.2cm""#), "{rebuilt_content}");
+            assert!(rebuilt_content.contains(r#"draw:textarea-vertical-align="middle""#), "{rebuilt_content}");
+        }
+        let page = back.doc.pages.get(0).unwrap();
+        let edge = page.shapes.get(2).unwrap();
+        assert_eq!(page.shapes.len(), 3);
+        assert_eq!(page.connects.len(), 2);
+        for (begin, target, row) in [(true, "A", 3), (false, "B", 1)] {
+            let cell = if begin { "BeginX" } else { "EndX" };
+            let link = page.connects.iter().find(|c| c.from_cell.as_deref() == Some(cell)).unwrap();
+            assert_eq!(link.from_sheet, edge.id);
+            assert_eq!(link.to_part, Some(100 + row));
+            assert!(page.shapes.iter().any(|s| s.id == link.to_sheet && s.name_u.as_deref() == Some(target)));
+        }
+        for name in ["TxtPinX", "TxtPinY", "TxtAngle", "LeftMargin", "RightMargin", "VerticalAlign", "EndArrow"] {
+            assert_eq!(edge.sheet.cell(name), expected.cell(name), "{name}");
+        }
+    }
+}
+
+#[test]
+fn model_write_keeps_an_odg_connectors_explicit_text_style() {
+    let style = r#"<style:style style:name="label" style:family="graphic"><style:graphic-properties
+        draw:textarea-horizontal-align="left" draw:textarea-vertical-align="top" fo:padding-left="4.7cm"/>
+        <style:text-properties fo:font-size="12pt"/></style:style>"#;
+    let edge = r#"<draw:connector draw:style-name="label" svg:x1="4cm" svg:y1="8cm" svg:x2="12.2cm" svg:y2="12cm"
+        svg:d="M 4000 8000 h 4100 v 4000 h 4100" svg:viewBox="0 0 8201 4001"><text:p>N3 label</text:p></draw:connector>"#;
+    let original = open(&Drawing::a4().auto(style).page(edge));
+    let saved = diacraft_odg::write_with(&original.doc, None, &diacraft_odg::WriteOptions::default()).unwrap();
+    let content = part(&saved.bytes, "content.xml");
+    for attribute in
+        [r#"draw:textarea-horizontal-align="left""#, r#"draw:textarea-vertical-align="top""#, r#"fo:padding-left="4.7cm""#, r#"fo:font-size="12pt""#]
+    {
+        assert!(content.contains(attribute), "{attribute}: {content}");
+    }
+}
+
+#[test]
 fn echo_control_fails_every_new_shape_case() {
     crate::write_core::echo_control(&CASES);
 }
@@ -299,15 +395,8 @@ fn a_new_shape_that_cannot_be_written_is_refused_in_words_and_nothing_is_written
         },
         "16 MiB",
     );
-    // A shape that holds members is written as a group, and a group's own text is refused (it would be one more member, which is not written yet). (Its frame that is
-    // not the box of its members is no refusal: the group is written as its members and said in a note, `write_groups.rs`.)
-    refused(
-        &|s| {
-            s.children.push(Arc::new(Shape::new(99)));
-            s.text = Some(Arc::new(diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("x"))], ..Default::default() }));
-        },
-        "group",
-    );
+    // A shape that holds members is written as a group, and its own text in its face since ORG.GROUPS.ODG (`write_groups_face.rs`): no refusal. (Its frame that is not the box of its
+    // members is no refusal: the group is written as its members and said in a note, `write_groups.rs`.)
 }
 
 /// What a new shape holds that the file's own markup cannot say is tier 2: it is saved, the shape's own style carries it, and the file read
@@ -711,11 +800,11 @@ fn a_new_line_that_holds_what_a_draw_line_made_here_cannot_is_refused_each_by_it
     refused("a line style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.line = Some(2)));
     refused("a fill style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.fill = Some(2)));
     refused("a text style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.text = Some(2)));
-    // A group is refused before the line is looked at, as a new group (here for its text, which a group has no place for: a group's frame that is not the box of its
-    // members is no refusal and a line with a member would be written as a group).
+    // A line with a member is refused as a group that is a line (a group's text is written in its face since ORG.GROUPS.ODG, and its frame that is not the box of its members is no
+    // refusal).
     refused(
         "a child and a text",
-        "a new group",
+        "a new line or connector that is a group",
         try_line(&|s| {
             s.children.push(Arc::new(rectangle(9, "R", (1.0, 1.0, 1.0, 1.0))));
             s.text = Some(Arc::new(diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("x"))], ..Default::default() }));
@@ -791,9 +880,9 @@ fn a_new_shape_whose_name_or_universal_name_holds_a_character_xml_cannot_hold_is
     }
 }
 
-/// A formula of a new shape that names a shape of the file is refused, one that names a shape that is new or is nowhere is not.
+/// A formula of a new shape that names a shape of the file is saved, and the shape is given its `ID`; one that names a shape that is new or is nowhere is saved as before.
 #[test]
-fn a_formula_of_a_new_shape_that_names_a_shape_of_the_file_is_refused_and_one_that_names_no_such_shape_or_a_new_one_is_not() {
+fn a_formula_of_a_new_shape_that_names_a_shape_of_the_file_is_saved_and_gives_it_its_id_and_one_that_names_no_such_shape_or_a_new_one_is_too() {
     let save = |formula: &str, with_new: bool| {
         let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
         let file_id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
@@ -805,10 +894,8 @@ fn a_formula_of_a_new_shape_that_names_a_shape_of_the_file_is_refused_and_one_th
         let _ = with_new;
         real(&o.doc, &o.bytes, &o.index)
     };
-    match save("Sheet.FILE!Width", false) {
-        Err(WriteError::Unsupported(words)) => assert!(words.contains("names a shape of the file"), "{words}"),
-        other => panic!("a formula that names a shape of the file: {:?}", other.map(|w| w.edited)),
-    }
+    let written = save("Sheet.FILE!Width", false).unwrap_or_else(|e| panic!("a formula that names a shape of the file: {e}"));
+    assert!(part(&written.bytes, "content.xml").contains("diacraft:id=\""), "the shape the formula names carries its ID");
     assert!(save("Sheet.NEW!Width", true).is_ok(), "a formula that names the new shape itself");
     assert!(save("Sheet.999!Width", false).is_ok(), "a formula that names a shape nowhere");
     assert!(save("Width*2", false).is_ok(), "a formula that names none");

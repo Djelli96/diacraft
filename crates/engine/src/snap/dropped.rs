@@ -12,17 +12,19 @@
 //! **The copy's page holds no shapes** ([`bare_copy`]). What a drop reads of its page is the page's own sheet (its scale, its layers), never another shape, so the box and the places are
 //! the same on the page as it is and on the page with nothing on it; and the work does not grow with the page: a drop outside a session's edit has no kept index of the page's formulas,
 //! so its recalculation reads every cell of the page (46,896 steps on a page of 500 shapes and 300 connectors, where the bare page takes 3,144), and it walks the page for the new
-//! shape's `ID` and to find the shape again.
+//! shape's `ID` and to find the shape again. One read of the page is made for a position master of the ten org chart families on a page that holds no chosen family: the
+//! family the drop takes is the one the page's positions share, so the preview is of the master the drop makes.
 //!
 //! Where the shape goes changes nothing but where it is: the pin follows the middle of the box (`drop_scale`'s `recentre`), so a drop at another place has the same box and the same
 //! places, moved by the distance. A window works a preview out **once for a drag** (and again when the drawing changes) and moves it with the pointer ([`DropPreview::rect_at`],
 //! [`DropPreview::points_at`]). Every preview made on a copy is counted ([`super::Counts::drops`]), so that a test holds a drag to one.
 
 use diacraft_doc::{Connects, Document, ShapeList};
+use diacraft_units::Unit;
 
 use super::{MAX_OWN_POINTS, P, Rect, own_points};
 use crate::draw::{self, drop_scale, units_per_inch};
-use crate::stencil::{self, MasterSpec, OpenedStencil};
+use crate::stencil::{self, MasterSpec, OpenedStencil, PartKind};
 
 /// The master a drop is made of.
 #[derive(Clone, Copy)]
@@ -44,9 +46,19 @@ pub struct DropPreview {
     height: f64,
     /// The places, in paper inches, at most [`MAX_OWN_POINTS`], in the order of the `Connection` section.
     points: Vec<P>,
+    /// The words the new shape names in `User.msvShapeCategories`, as `draw::container::shape_categories` reads them.
+    categories: Vec<String>,
+    /// Whether the page sizes the new shape and stands it on its middle, whatever the place of the drop.
+    page_sized: bool,
 }
 
 impl DropPreview {
+    /// Whether the drop gives the shape the page's size and stands it on the page's middle (the title blocks' frames): its box is then the page's, no snap pulls it, and a
+    /// window's preview is not snapped either.
+    pub fn page_sized(&self) -> bool {
+        self.page_sized
+    }
+
     /// The width of the box the drop makes, in paper inches.
     pub fn width(&self) -> f64 {
         self.width
@@ -69,6 +81,12 @@ impl DropPreview {
         let shift = (centre.0 - self.centre.0, centre.1 - self.centre.1);
         self.points.iter().map(|p| (p.0 + shift.0, p.1 + shift.1)).collect()
     }
+
+    /// The categories the new shape names (`User.msvShapeCategories`), read off the shape the drop made on the copy: what `draw::container::list_place` takes while the master is dragged.
+    /// Empty for a master that names none, for one whose drop is a structure made by code (BPMN's Pool) and for a shape that is not in the page's own list.
+    pub fn categories(&self) -> &[String] {
+        &self.categories
+    }
 }
 
 /// The shape dropping `master` centred at `centre` (paper inches) on `page` of `doc` would make, found by the drop itself on a copy of the document, the copy dropped at the end
@@ -79,23 +97,75 @@ pub fn drop_preview(doc: &Document, page: u32, master: DropMaster<'_>, centre: P
         return None;
     }
     let k = units_per_inch(doc, page);
+    // What the new shape names as its categories, read off the shape the drop makes ([`DropPreview::categories`]).
+    let mut categories = Vec::new();
+    let mut page_sized = false;
     let ((width, height), points) = match master {
-        DropMaster::Stock(spec) if spec.makes_structure() => structure(spec, centre, k),
-        DropMaster::Stock(spec) => {
+        DropMaster::Stock(spec) if spec.part_kind() == Some(PartKind::Pool) => structure(spec, centre, k),
+        _ => {
             let mut scratch = bare_copy(doc, page)?;
+            let (info, built_in) = dropped_on(doc, &mut scratch, page, master, centre)?;
+            // A UML classifier is as tall as the items its drop makes, so the copy runs the drop's own hook, and the box and the places are those of the shape the drop makes.
+            let (mut width, mut height) = (info.width, info.height);
+            page_sized = info.page_sized;
+            if let Some(stock) = built_in
+                && !crate::stencil::uml_class::lists::on_drop(&mut scratch, page, info.id, stock, info.id).ok()?.is_empty()
+            {
+                let frame = draw::shape_frame(&scratch, page, info.id)?;
+                (width, height) = (frame.width, frame.height);
+            }
+            categories = draw::container::shape_categories(&scratch, page, info.id).unwrap_or_default();
+            ((width / k, height / k), own_points(&scratch, page, &[info.id], (0.0, 0.0)))
+        }
+    };
+    (width.is_finite() && height.is_finite()).then_some(DropPreview { centre, width, height, points, categories, page_sized })
+}
+
+/// The drop itself on `scratch`, a [`bare_copy`] of `doc`, centred at `centre` (paper inches), counted ([`super::Counts::drops`]): what it made, and the id of the built-in master it was made of
+/// (`None` for a stencil file's). `None` for a drop the command would refuse, for a master that is not in the stencil and for a structure made by code (BPMN's Pool), which is no one shape.
+fn dropped_on(
+    doc: &Document,
+    scratch: &mut Document,
+    page: u32,
+    master: DropMaster<'_>,
+    centre: P,
+) -> Option<(draw::DropInfo, Option<&'static str>)> {
+    let k = units_per_inch(scratch, page);
+    match master {
+        DropMaster::Stock(spec) if spec.part_kind() == Some(PartKind::Pool) => None,
+        DropMaster::Stock(spec) => {
+            // A position of the ten org chart families drops as its kind's master in the chart's family: the drop is of that master. Its rule reads the page's
+            // row, or the page's positions once when the page holds no choice, for such a master only.
+            let spec = draw::relayout::org_family::dropped_as(doc, page, spec).unwrap_or(spec);
             super::reads::count(|c| c.drops += 1);
-            let info = draw::drop_shape_above(&mut scratch, page, spec, centre.0 * k, centre.1 * k, 0).ok()?;
-            ((info.width / k, info.height / k), own_points(&scratch, page, &[info.id], (0.0, 0.0)))
+            let info = draw::drop_shape_above(scratch, page, spec, centre.0 * k, centre.1 * k, 0).ok()?;
+            Some((info, Some(spec.id)))
         }
         DropMaster::File { stencil, key } => {
             let entry = stencil.find(key)?;
-            let mut scratch = bare_copy(doc, page)?;
             super::reads::count(|c| c.drops += 1);
-            let done = stencil::drop_opened(&mut scratch, page, stencil, entry, centre.0 * k, centre.1 * k, 0).ok()?;
-            ((done.info.width / k, done.info.height / k), own_points(&scratch, page, &[done.info.id], (0.0, 0.0)))
+            let done = stencil::drop_opened(scratch, page, stencil, entry, centre.0 * k, centre.1 * k, 0).ok()?;
+            Some((done.info, None))
         }
-    };
-    (width.is_finite() && height.is_finite()).then_some(DropPreview { centre, width, height, points })
+    }
+}
+
+/// The drawing a drop makes on a copy, kept for a preview that draws the shape's figure: a copy of `doc` whose page `page` holds the shape dropping `master` centred at `centre` (paper
+/// inches) makes, and nothing else, and that shape's `ID`. With `square`, the copy's page is first made `square` paper inches a side at a drawing scale of 1 to 1: a page-sized master
+/// takes that size, so the copy holds its figure at that size, with the margins the master itself holds. `doc` is not changed. `None` where
+/// [`drop_preview`] gives none, for a `square` that is no page size, and for a structure made by code (BPMN's Pool), which is no one shape.
+pub fn drop_copy(doc: &Document, page: u32, master: DropMaster<'_>, centre: P, square: Option<f64>) -> Option<(Document, u32)> {
+    if !(centre.0.is_finite() && centre.1.is_finite()) || doc.page(page).is_none() {
+        return None;
+    }
+    let mut scratch = bare_copy(doc, page)?;
+    if let Some(side) = square {
+        let one = (1.0, Unit::Inch);
+        draw::set_scale(&mut scratch, page, draw::ScaleChoice::Custom { paper: one, drawing: one }).ok()?;
+        draw::set_size(&mut scratch, page, draw::SizeChoice::Custom { width: side, height: side }).ok()?;
+    }
+    let (info, _) = dropped_on(doc, &mut scratch, page, master, centre)?;
+    Some((scratch, info.id))
 }
 
 /// A copy of `doc` whose page `page` holds no shapes and no connects (its sheet is kept: the scale, the layers, the rest of what the page's cells say). `None` for a page that is not there.
@@ -141,4 +211,31 @@ pub fn dropped_points(doc: &Document, page: u32, spec: &MasterSpec, centre: P) -
 /// full, a master with no shape), a page that is not there and a place that is not a number.
 pub fn dropped_points_of_file(doc: &Document, page: u32, stencil: &OpenedStencil, key: &str, centre: P) -> Vec<P> {
     drop_preview(doc, page, DropMaster::File { stencil, key }, centre).map(|preview| preview.points_at(centre)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use diacraft_testkit::fixtures::blank_document;
+
+    use super::*;
+
+    /// The preview keeps what the new shape names, and its size and places are as they were before the words were kept.
+    #[test]
+    fn a_preview_keeps_the_categories_the_dropped_shape_names_and_its_size_and_places() {
+        let doc = blank_document();
+        let preview = |id: &str| drop_preview(&doc, 1, DropMaster::Stock(stencil::find_master(id).unwrap()), (4.0, 5.0)).unwrap();
+        const MM: f64 = 1.0 / 25.4;
+        let near = |a: f64, b: f64| (a - b).abs() < 1.0e-6;
+        let (member, separator, class) = (preview("uml-class.member"), preview("uml-class.separator"), preview("uml-class.class"));
+        assert_eq!(member.categories(), ["Member"]);
+        assert_eq!(separator.categories(), ["Separator"]);
+        assert!(class.categories().is_empty(), "{:?}", class.categories());
+        assert!(preview("rectangle").categories().is_empty());
+        assert!(near(member.width(), 48.0 * MM) && near(member.height(), 6.35 * MM), "{} {}", member.width(), member.height());
+        assert!(member.points_at((4.0, 5.0)).is_empty());
+        assert!(near(class.width(), 65.0 * MM) && near(class.height(), 26.7785 * MM), "{} {}", class.width(), class.height());
+        assert_eq!(class.points_at((4.0, 5.0)).len(), 4);
+    }
 }

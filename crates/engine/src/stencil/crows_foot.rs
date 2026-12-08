@@ -1,31 +1,23 @@
-//! Crow's Foot Database Notation (`crows-foot`, GUID series 20): eight masters drawn in code (section 6.5 of the second stencil batch's design, "Stencils: UML, BPMN, C4, network
-//! and database", and of the batch's notation spec, which win where they differ).
+//! Crow's Foot Database Notation (`crows-foot`, GUID series 20): the six masters of the reference stencil, whose
+//! descriptors, facts and figures are the family's (`family_software_notation`) but for the Relationship, which keeps its own here, and DiaCraft's extras beside them: the Note, One to
+//! One, One to Many, Many to Many and the Note Link. Entity with Keys is folded into Entity: its master stays, hidden, for the drawings that hold it.
 //!
-//! **Original figures.** An entity is a group of compartments (`kit::compartments`), a header band over its attributes, so that each is as tall as its text; a note is the kit's dog-eared note;
-//! a relationship is a connector whose two ends are the marks of the notation. The names are the generic ones of the notation and the inventory's sample list (Entity, Attribute, Relationship,
-//! Primary Key Attribute, Primary Key Separator: C77), and nothing is traced, measured or copied from a standard, an application or a sample file.
-//!
-//! * **The order** is the Shapes window's, and the Quick Shapes are the first four that are no line: Entity, Entity with Keys and Note.
-//! * **An entity** (`Entity`, `Entity with Keys`) is a header band, tinted with the theme's accent (`MSOTINT(THEMEVAL("AccentColor",RGB(58,127,192)),70)`: our default with no theme), over a compartment
-//!   of attributes, one per line; the keys variant has a compartment of keys between them. Each compartment is as tall as its text, the group as tall as its compartments, and `LockHeight` makes a
-//!   resize change the width only (an entity's width can be changed, its height follows its attributes). **The header is the member typing goes to** (it is last in the table, `IsTextEditTarget`
-//!   0), and the group is selected first (`SelectMode` 1).
 //! * **A relationship** is a right-angled connector whose **begin and end are formulas of two Shape Data fields**, `BeginCardinality` and `EndCardinality`: each a fixed list of the four words, and the
 //!   number a word gives is [`end_number`] (exactly one 25, zero or one 30, one or many 28, zero or many 29; a text that is none of the words draws no mark). A new relationship starts
 //!   with zero or many at the begin and exactly one at the end; the three shortcuts differ only in the words they start with. `Identifying` (a Boolean, true to start) makes the line
-//!   solid, and false makes it dashed (a convention of data modelling tools, ours here).
-//! * **Not built.** The reference app's Attribute, Primary Key Attribute and Primary Key Separator shapes (the compartments of the entity stand for them), a foreign key made by a relationship,
-//!   attribute types shown or hidden, and a menu on the relationship that sets its ends (right-click variants wait for the Actions of M4: the Shape Data window sets the same fields).
+//!   solid, and false makes it dashed (a convention of data modelling tools, ours here). Its menu's Set Begin Symbol and Set End Symbol write the same words.
+//! * **The entity with keys** (hidden) is a group of compartments (`kit::compartments`), a header band, tinted with the theme's accent, over its keys and its attributes, each as tall as its text.
 
+use super::family_software_notation::masters;
 use super::group_master::{MemberFrame, MemberSpec};
 use super::kit::{self, GRID3, SIDES};
-use super::{CharRow, ConnectorLook, Dress, FieldDef, FieldKind, Flag, LineEnd, MasterSpec, More, Outline, Route, TextBox, TextSpec};
+use super::{CharRow, ConnectorLook, Dress, FieldDef, FieldKind, Flag, LineEnd, MasterSpec, More, Outline, Route, TextBox, TextSpec, pt};
 
 #[cfg(test)]
 mod tests;
 
 /// The series of the stencil's masters in their GUIDs (`D1AC0014-...`).
-const SERIES: u8 = 20;
+const SERIES: u16 = 20;
 
 /// A cardinality: the minimum and the maximum of one side of a relationship, the four words of the fixed list. The masters name two of the four as the words they start with; the tests and the proof
 /// of the number table read the rest.
@@ -184,14 +176,8 @@ static KEYS_DRESS: Dress = Dress { text: TextSpec::Plain("PK  id"), chars: &LIST
 
 /// An entity is selected as a group first, its members hold the text (the header is typed on), and people join it (`ObjType` 1).
 static ENTITY_DRESS: Dress = Dress { select_mode: Some(1), text_edit_target: Some(false), obj_type: Some(1), ..Dress::NONE };
-static ENTITY_MORE: More = More { dress: Some(&ENTITY_DRESS), hidden: false, brings: &[] };
-
-/// The header (at least 0.4 inch tall) over the attributes (0.8): 1.2 inches in all.
-const ENTITY_FRAMES: [MemberFrame; 2] = kit::compartments([0.4, 0.8]);
-static ENTITY_MEMBERS: [MemberSpec; 2] = [
-    MemberSpec { name: "Attributes", frame: ENTITY_FRAMES[1], outline: Outline::Polygon(RECT), points: &[], dress: Some(&ATTRIBUTES_DRESS) },
-    MemberSpec { name: "Name", frame: ENTITY_FRAMES[0], outline: Outline::Polygon(RECT), points: &[], dress: Some(&HEADER_DRESS) },
-];
+/// Entity with Keys, folded into Entity: hidden, so no listing or search offers it, and the drawings that hold it keep it.
+static KEYS_MORE: More = More { dress: Some(&ENTITY_DRESS), hidden: true, brings: &[] };
 
 /// The header (0.4 inch), the keys (0.35) and the attributes (0.75): 1.5 inches in all.
 const KEYS_FRAMES: [MemberFrame; 3] = kit::compartments([0.4, 0.35, 0.75]);
@@ -201,27 +187,14 @@ static KEYS_MEMBERS: [MemberSpec; 3] = [
     MemberSpec { name: "Name", frame: KEYS_FRAMES[0], outline: Outline::Polygon(RECT), points: &[], dress: Some(&HEADER_DRESS) },
 ];
 
-pub(super) static MASTERS: [MasterSpec; 8] = [
-    MasterSpec {
-        identity: (SERIES, 1),
-        id: "crows-foot.entity",
-        name: super::names::master("crows-foot.entity"),
-        width: 2.0,
-        height: 1.2,
-        outline: Outline::Group { members: &ENTITY_MEMBERS, text: TextBox::FULL },
-        points: &GRID3,
-        more: &ENTITY_MORE,
-    },
-    MasterSpec {
-        identity: (SERIES, 2),
-        id: "crows-foot.entity-with-keys",
-        name: super::names::master("crows-foot.entity-with-keys"),
-        width: 2.0,
-        height: 1.5,
-        outline: Outline::Group { members: &KEYS_MEMBERS, text: TextBox::FULL },
-        points: &GRID3,
-        more: &ENTITY_MORE,
-    },
+/// The masters in the order the Shapes window lists them: the reference's six with DiaCraft's extras (Note after Primary Key Separator; One to One, One to Many, Many to Many
+/// and Note Link after Relationship), and Entity with Keys, hidden: folded into Entity, it stays for the drawings that hold it.
+pub(super) static MASTERS: [MasterSpec; 12] = [
+    masters::CROWS_FOOT_ENTITY,
+    masters::CROWS_FOOT_ENTITY_WITH_ATTRIBUTES,
+    masters::CROWS_FOOT_ATTRIBUTE,
+    masters::CROWS_FOOT_PRIMARY_KEY_ATTRIBUTE,
+    masters::CROWS_FOOT_PRIMARY_KEY_SEPARATOR,
     MasterSpec {
         identity: (SERIES, 3),
         id: "crows-foot.note",
@@ -236,10 +209,10 @@ pub(super) static MASTERS: [MasterSpec; 8] = [
         identity: (SERIES, 4),
         id: "crows-foot.relationship",
         name: super::names::master("crows-foot.relationship"),
-        width: 1.5,
+        width: 36.07 / 25.4,
         height: 0.0,
         outline: Outline::Connector(relationship::LOOK),
-        points: &[],
+        points: &[pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)],
         more: &relationship::MORE,
     },
     MasterSpec {
@@ -281,6 +254,16 @@ pub(super) static MASTERS: [MasterSpec; 8] = [
         outline: Outline::Connector(NOTE_LINK),
         points: &[],
         more: &More::NONE,
+    },
+    MasterSpec {
+        identity: (SERIES, 2),
+        id: "crows-foot.entity-with-keys",
+        name: super::names::master("crows-foot.entity-with-keys"),
+        width: 2.0,
+        height: 1.5,
+        outline: Outline::Group { members: &KEYS_MEMBERS, text: TextBox::FULL },
+        points: &GRID3,
+        more: &KEYS_MORE,
     },
 ];
 

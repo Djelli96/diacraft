@@ -60,7 +60,11 @@ fn pictures(doc: &Document) -> Vec<(u32, u32, Vec<u8>)> {
     doc.pages
         .iter()
         .map(|page| {
-            let view = diacraft_render::View::fit_page(doc, page.id, 40.0).expect("a page that can be drawn");
+            // A page grown round a shape metres long (a parking stall of its real size) is drawn at fewer pixels to the inch, the same for both drawings.
+            let view = [40.0, 10.0, 2.5]
+                .into_iter()
+                .find_map(|density| diacraft_render::View::fit_page(doc, page.id, density))
+                .expect("a page that can be drawn");
             let out = renderer.render(doc, page.id, &view);
             (out.width, out.height, out.rgba_premul)
         })
@@ -118,7 +122,7 @@ fn save_as_odg_from_diacraft_writes_with_the_model_writer() {
         // The file is the drawing's own now, and the drawing reads from it.
         assert_eq!(status(s), json!({ "dirty": false, "has_file": true, "format": "odg", "variant": "odg", "kind": "drawing" }), "{what}");
         assert!(s.source().is_some_and(|f| f.odg().is_some()), "{what}: the drawing stands on the `.odg` it wrote");
-        let mut file = Session::new();
+        let mut file = Session::isolated();
         run(&mut file, "file.open", json!({ "path": dir.path(name) }));
         assert_eq!(file.document().unwrap().pages.len(), 2, "{what}");
         assert_eq!(texts_of(file.document().unwrap()).len(), texts_of(s.document().unwrap()).len(), "{what}: the shapes of the first page");
@@ -145,7 +149,7 @@ fn an_edit_after_a_model_save_is_spliced_into_the_file_it_made() {
     let saved = run(&mut s, "file.save", json!({}));
     assert_eq!(saved["edited"], true, "{saved}");
     assert_ne!(dir.read("a.odg"), first);
-    let mut file = Session::new();
+    let mut file = Session::isolated();
     run(&mut file, "file.open", json!({ "path": dir.path("a.odg") }));
     let (before, after) = (texts_of(opened_len(&first).document().unwrap()).len(), texts_of(file.document().unwrap()).len());
     assert_eq!(after, before + 1, "the new rectangle is in the file");
@@ -156,7 +160,7 @@ fn an_edit_after_a_model_save_is_spliced_into_the_file_it_made() {
 fn opened_len(bytes: &[u8]) -> Session {
     let dir = Dir::new();
     let path = dir.write("x.odg", bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -169,7 +173,7 @@ fn a_new_drawing_saved_as_odg_reopens_equal() {
     let mut starts: Vec<Option<String>> = vec![None];
     starts.extend(listed["templates"].as_array().unwrap().iter().map(|t| Some(t["id"].as_str().unwrap().to_owned())));
     for (n, start) in starts.into_iter().enumerate() {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         s.pin_clock(Some(PINNED));
         match &start {
             None => run(&mut s, "file.new", json!({})),
@@ -183,7 +187,7 @@ fn a_new_drawing_saved_as_odg_reopens_equal() {
         run(&mut s, "shape.format", json!({ "ids": [b["id"]], "fill": "#2266aa", "weight": 2.0 }));
         let name = format!("n{n}.odg");
         run(&mut s, "file.save_as", json!({ "path": dir.path(&name) }));
-        let mut file = Session::new();
+        let mut file = Session::isolated();
         run(&mut file, "file.open", json!({ "path": dir.path(&name) }));
         let what = format!("{start:?}");
         assert_eq!(file.document().unwrap().pages.len(), s.document().unwrap().pages.len(), "{what}");
@@ -266,7 +270,7 @@ fn save_as_fodg_is_refused_in_words_pointing_to_odg() {
     run(&mut native, "file.save_as", json!({ "path": dir.path("n.diacraft") }));
     let mut new = pinned();
     made(&mut new);
-    let mut odg = Session::new();
+    let mut odg = Session::isolated();
     run(&mut odg, "file.open", json!({ "path": dir.write("o.odg", &source_with_thumbnail()) }));
     for (what, s) in [("a .diacraft drawing", &mut native), ("a new drawing", &mut new), ("an .odg", &mut odg)] {
         let before = (s.is_dirty(), s.path().map(std::path::Path::to_path_buf), status(s));
@@ -395,8 +399,8 @@ fn write_the_files_for_the_black_box_check() {
     run(&mut again, "file.save_as", json!({ "path": at("a_made.otg") }));
     run(&mut pinned(), "file.save_as", json!({ "path": at("b_blank.odg") }));
     // A drawing started from each built-in template, with a rectangle that holds a text.
-    for (name, id) in [("c_diagram", "basic_diagram"), ("d_flowchart", "basic_flowchart")] {
-        let mut s = Session::new();
+    for (name, id) in [("c_diagram", "c4_diagram"), ("d_flowchart", "basic_flowchart")] {
+        let mut s = Session::isolated();
         s.pin_clock(Some(PINNED));
         run(&mut s, "file.new", json!({ "template": id }));
         let page = s.document().unwrap().pages.iter().next().unwrap().id;
@@ -496,6 +500,58 @@ fn an_odg_visit_through_diacraft_has_the_same_content() {
     }
 }
 
+/// The master pages a package holds, and the master page each page names, both in document order: a `style:master-page`'s `style:name` and a `draw:page`'s `draw:master-page-name`.
+fn master_order(bytes: &[u8]) -> (Vec<String>, Vec<String>) {
+    fn names(part: &str, element: &str, attribute: &str) -> Vec<String> {
+        part.split(element)
+            .skip(1)
+            .filter_map(|rest| {
+                let tag = rest.split_once('>')?.0;
+                let value = &tag[tag.find(attribute)? + attribute.len()..];
+                Some(value[..value.find('"')?].to_owned())
+            })
+            .collect()
+    }
+    (
+        names(&part_of(bytes, "styles.xml"), "<style:master-page ", "style:name=\""),
+        names(&part_of(bytes, "content.xml"), "<draw:page ", "draw:master-page-name=\""),
+    )
+}
+
+/// **A second save keeps the master pages where the first wrote them**: a new drawing's package is made with the scaffold master page `Default`, and its first
+/// page, whose cells differ from that master page's layout, names a copy. The visit through `.diacraft` writes the kept master pages where the file held them, so the scaffold page the pages
+/// do not name stays ahead of the copy in the second save too, for two pages of one size and two of different sizes, in an `.odg` and an `.otg`.
+#[test]
+fn a_second_save_keeps_the_master_pages_where_the_first_wrote_them() {
+    for units in ["metric", "us"] {
+        for mixed in [false, true] {
+            for extension in ["odg", "otg"] {
+                let dir = Dir::new();
+                let mut s = pinned();
+                run(&mut s, "file.new", json!({ "units": units }));
+                let mut add = json!({ "name": "Second" });
+                if !mixed {
+                    add["like"] = json!(1);
+                }
+                run(&mut s, "page.add", add);
+                let first = format!("a.{extension}");
+                run(&mut s, "file.save_as", json!({ "path": dir.path(&first) }));
+                let mut reopened = opened(&dir.path(&first));
+                run(&mut reopened, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
+                let mut native = opened(&dir.path("b.diacraft"));
+                let second = format!("b.{extension}");
+                run(&mut native, "file.save_as", json!({ "path": dir.path(&second) }));
+                let what = format!("{units}, {} pages, .{extension}", if mixed { "two sizes" } else { "one size" });
+                let (first_masters, first_pages) = master_order(&dir.read(&first));
+                let (second_masters, second_pages) = master_order(&dir.read(&second));
+                assert!(first_masters.len() > 1, "{what}: the scaffold master page and a copy, in {first_masters:?}");
+                assert_eq!(first_masters, second_masters, "{what}: the master pages, in order");
+                assert_eq!(first_pages, second_pages, "{what}: the master page each page names");
+            }
+        }
+    }
+}
+
 /// What a visit of hand-built `.odg` files changes, by what the content check says (an `#[ignore]` measure: `cargo test -p diacraft-engine --test it -- --ignored --nocapture
 /// measure_the_visits_of_hand_built_odgs`). They are written like another program writes one, and the model writer says what it always says (ODF 1.4 on every part and
 /// row, `settings.xml`, no unused automatic style), so no vector of them is the same content yet.
@@ -542,7 +598,7 @@ fn a_drawing_with_window_settings_is_saved_as_an_odg_or_refused_in_words() {
     match s.execute("file.save_as", &json!({ "path": dir.path("w.odg") })) {
         Ok(_) => {
             // Written: the file holds the settings, read back as they were.
-            let mut t = Session::new();
+            let mut t = Session::isolated();
             run(&mut t, "file.open", json!({ "path": dir.path("w.odg") }));
             assert!(t.document().unwrap().window_flags().is_some(), "the window's settings are in the file");
         }
@@ -568,14 +624,14 @@ fn only_the_skeletons_own_vsdx_data_is_left_out_and_a_persons_is_refused_in_word
     assert!(words.contains("Nothing was written") && words.contains(".diacraft") && words.contains(".vsdx"), "{words}");
     assert!(!dir.files().contains(&"v.odg".to_owned()));
     // A built-in template's drawing: the skeleton data goes, the Snap & Glue words stay, and the file reads back as the same picture.
-    for id in ["basic_diagram", "basic_flowchart"] {
-        let mut s = Session::new();
+    for id in ["c4_diagram", "basic_flowchart"] {
+        let mut s = Session::isolated();
         s.pin_clock(Some(PINNED));
         run(&mut s, "file.new", json!({ "template": id }));
         run(&mut s, "snap.set", json!({ "grid": false }));
         let name = format!("{id}.odg");
         run(&mut s, "file.save_as", json!({ "path": dir.path(&name) }));
-        let mut file = Session::new();
+        let mut file = Session::isolated();
         run(&mut file, "file.open", json!({ "path": dir.path(&name) }));
         assert_eq!(pixels_apart(s.document().unwrap(), file.document().unwrap()), 0, "{id}");
         assert!(file.document().unwrap().snap_words().snap.is_some(), "{id}: the Snap & Glue words are in the file");

@@ -382,7 +382,7 @@ fn doc_tags(bytes: &[u8]) -> Vec<String> {
 /// Opens `name` in `dir` again and checks that each page has the layers `want` says and that a second save writes the same bytes.
 fn reopens_as(dir: &crate::odg_build::Dir, name: &str, pages: &[u32], want: &[Json]) {
     let bytes = std::fs::read(dir.path(name)).unwrap();
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path(name)}));
     let got: Vec<Json> = pages.iter().map(|p| run(&mut back, "layer.list", json!({"page": p}))["layers"].clone()).collect();
     assert_eq!(got, want, "each page has the layers it had");

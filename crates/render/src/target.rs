@@ -104,6 +104,12 @@ pub struct TextRun<'a> {
     pub size: f64,
     /// `FontScale`: the glyphs are this much wider than the face makes them, at the same height. Never 0 or negative.
     pub x_scale: f64,
+    /// A made-up bold (the face has none): the width of the stroke about every letter, in the block's frame (paper inches), with round joins,
+    /// over the fill, as the renderer draws it (`diacraft_text`'s `laid.rs`); 0 for none. Finite and never negative. A target writes it as
+    /// its format can, or declines the run.
+    pub embolden: f64,
+    /// A made-up slant (the face has no italic), as a slope: a point `y` above a glyph's origin moves right by `slant * y`; 0 for none. Finite.
+    pub slant: f64,
     /// Red, green and blue, and the alpha with the run's opacity folded in.
     pub color: Rgba,
     /// In visual order, left to right, in the block's frame: x right, y up (`diacraft_text`'s `laid.rs`).
@@ -200,7 +206,7 @@ pub trait Target {
     }
 
     /// Writes `run` as text and says `true`, or says `false` and writes nothing, when it cannot (a face that cannot be embedded, letters
-    /// that do not map to glyphs one by one, ...): the walk then draws the glyph outlines.
+    /// that do not map to glyphs one by one, a made-up weight or slant it has no way to draw, ...): the walk then draws the glyph outlines.
     fn text_run(&mut self, _run: &TextRun<'_>) -> bool {
         false
     }

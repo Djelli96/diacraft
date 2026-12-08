@@ -6,8 +6,8 @@ use diacraft_calc::{Budget, EvalOptions, commit};
 use diacraft_doc::{CellAddr, CellName, Document, FormulaSlot, Owner, Resolver, RowKey, SectionKey, ShapeRef, SheetRef};
 
 use super::{
-    FLOWCHART_ID, FLOWCHART_NAME, MASTER_SHAPE_ID, MasterSpec, STENCIL_ID, STENCIL_NAME, all_masters, ensure_master, find_master, list, masters,
-    stencils,
+    FLOWCHART_ID, FLOWCHART_NAME, MASTER_SHAPE_ID, MasterSpec, Points, STENCIL_ID, STENCIL_NAME, Sizes, Units, all_masters, ensure_master,
+    find_master, list, masters, stencils,
 };
 
 /// A document holding one master of the stencil.
@@ -37,32 +37,34 @@ fn path(doc: &Document, master: u32) -> Vec<(String, f64, f64)> {
         .collect()
 }
 
+/// The twelve masters Basic Shapes had before a change gave it the observed 58 (`family_general`, whose tests hold every one of them).
+const FIRST_TWELVE: [&str; 12] = [
+    "Rectangle",
+    "Square",
+    "Ellipse",
+    "Circle",
+    "Triangle",
+    "Right Triangle",
+    "Diamond",
+    "Pentagon",
+    "Hexagon",
+    "Octagon",
+    "Parallelogram",
+    "Trapezoid",
+];
+
 #[test]
-fn there_are_twelve_masters_with_distinct_ids_and_names() {
+fn basic_shapes_keeps_its_first_twelve_among_masters_of_distinct_ids_and_names() {
     let all = masters();
-    assert_eq!(all.len(), 12);
     let mut ids: Vec<&str> = all.iter().map(|m| m.id).collect();
     ids.sort_unstable();
     ids.dedup();
-    assert_eq!(ids.len(), 12);
-    let names: Vec<&str> = all.iter().map(|m| m.name).collect();
-    assert_eq!(
-        names,
-        [
-            "Rectangle",
-            "Square",
-            "Ellipse",
-            "Circle",
-            "Triangle",
-            "Right Triangle",
-            "Diamond",
-            "Pentagon",
-            "Hexagon",
-            "Octagon",
-            "Parallelogram",
-            "Trapezoid"
-        ]
-    );
+    assert_eq!(ids.len(), all.len());
+    let mut names: Vec<&str> = all.iter().map(|m| m.name).collect();
+    assert!(FIRST_TWELVE.iter().all(|name| names.contains(name)), "{names:?}");
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), all.len());
 }
 
 #[test]
@@ -74,13 +76,14 @@ fn a_master_is_found_by_its_id_or_its_name_in_any_case() {
     }
     assert_eq!(find_master("Right Triangle").map(|m| m.id), Some("right_triangle"));
     assert!(find_master("").is_none());
-    assert!(find_master("heptagon").is_none());
+    assert!(find_master("hendecagon").is_none());
     assert!(find_master(&"x".repeat(10_000)).is_none());
 }
 
 #[test]
 fn every_masters_geometry_is_a_closed_path_inside_its_box() {
-    for spec in masters() {
+    // The first twelve that fill their box (the pentagon and the hexagon of the observed figures keep their height and let their sides leave the box).
+    for spec in masters().iter().filter(|m| FIRST_TWELVE.contains(&m.name) && !["Pentagon", "Hexagon"].contains(&m.name)) {
         let (doc, id) = with_master(spec);
         let rows = path(&doc, id);
         let (first, last) = (rows.first().unwrap(), rows.last().unwrap());
@@ -105,19 +108,37 @@ fn every_masters_geometry_is_a_closed_path_inside_its_box() {
 
 #[test]
 fn every_master_has_four_or_more_connection_points_inside_its_box_with_a_direction() {
-    // The seven stencils of the first batches (a title or a key of the second batch has no connection point: the catalogue's invariants hold its masters to their own rule).
+    // The seven stencils of the first batches (a title or a key of the second batch has no connection point: the catalogue's invariants hold its masters to their own rule). A master whose
+    // source gives its points (`Points::Observed`) holds exactly that many, each a number; its family's tests hold their places.
     for spec in first_seven().into_iter().flat_map(|s| s.masters()).filter(|spec| !spec.is_connector()) {
         let (doc, id) = with_master(spec);
         let res = Resolver::new(&doc);
         let sheet = SheetRef::Shape(ShapeRef::top(Owner::Master(id), 0));
+        if let Some(Points::Observed(n)) = spec.catalog().map(|c| c.points) {
+            let rows = res.effective_rows(&sheet, &SectionKey::new("Connection", None)).unwrap_or_default();
+            assert_eq!(rows.len(), usize::from(n), "{}", spec.id);
+            for row in &rows {
+                for cell in ["X", "Y"] {
+                    assert!(number(&res, &sheet, &CellAddr::in_row("Connection", None, row.key.clone(), cell)).is_finite(), "{}", spec.id);
+                }
+            }
+            continue;
+        }
         let rows = res.effective_rows(&sheet, &SectionKey::new("Connection", None)).expect("a Connection section");
-        assert!(rows.len() >= 4, "{}: {} connection points", spec.name, rows.len());
+        // A master whose points a source observed has as many as it observed (Bent Arrow has two).
+        let observed = spec.catalog().is_some_and(|c| matches!(c.points, Points::Observed(_)));
+        assert!(observed || rows.len() >= 4, "{}: {} connection points", spec.name, rows.len());
         assert_eq!(rows.len(), spec.point_count());
         for (i, row) in rows.iter().enumerate() {
             assert_eq!(row.key, RowKey::Ix(u32::try_from(i).unwrap()), "{}: rows run from IX 0", spec.name);
             let at = |name: &str| number(&res, &sheet, &CellAddr::in_row("Connection", None, row.key.clone(), name));
             let (x, y, dx, dy) = (at("X"), at("Y"), at("DirX"), at("DirY"));
-            assert!((-1e-9..=spec.width + 1e-9).contains(&x) && (-1e-9..=spec.height + 1e-9).contains(&y), "{}: point {i}", spec.name);
+            if spec.id == "database" && i == 3 {
+                // The fourth point of the Database stands 0.075 of the width outside the box, as the observation records it.
+                assert!((x - spec.width * 1.075).abs() < 1e-8 && (y - spec.height * 0.5).abs() < 1e-8, "{}: point {i}", spec.name);
+            } else {
+                assert!((-1e-9..=spec.width + 1e-9).contains(&x) && (-1e-9..=spec.height + 1e-9).contains(&y), "{}: point {i}", spec.name);
+            }
             assert_eq!(dx.abs() + dy.abs(), 1.0, "{}: point {i} leaves along an axis", spec.name);
         }
     }
@@ -131,7 +152,9 @@ fn every_masters_saved_values_are_what_its_formulas_give() {
         let report = commit(&mut doc, &Budget::default(), EvalOptions::default());
         assert!(!report.budget_exhausted, "{}", spec.name);
         assert_eq!((report.written, report.refused), (0, 0), "{}: a saved value differs from its formula", spec.name);
-        assert!(report.unchanged > 10, "{}: the formulas were worked out ({} cells)", spec.name, report.unchanged);
+        // IDEF0's text block draws nothing: its frame and text block are its only formulas.
+        let least = if spec.id == "idef0.text-block-8pt" { 10 } else { 11 };
+        assert!(report.unchanged >= least, "{}: the formulas were worked out ({} cells)", spec.name, report.unchanged);
     }
 }
 
@@ -176,7 +199,7 @@ fn a_master_is_copied_in_once_and_found_again() {
     // The `BaseID` is the master's fixed identity and the `UniqueID` is one of its own.
     assert!(
         master.unique_id.is_some()
-            && master.raw.get("BaseID") == Some(rect.guid().as_str())
+            && master.raw.get("BaseID") == Some(rect.guid_for(Units::Us).as_str())
             && master.unique_id.as_deref() != master.raw.get("BaseID")
     );
     // Ids follow the highest one in use.
@@ -212,33 +235,32 @@ fn there_are_five_stencils_and_basic_shapes_keeps_its_twelve() {
             ("arrows", "Arrow Shapes"),
             ("gane-sarson", "Gane-Sarson"),
             ("cross-functional", "Cross-Functional Flowchart Shapes"),
-            ("orgchart", "Organization Chart Shapes")
+            ("orgchart", "Outline - Organization Chart Shapes")
         ]
     );
-    assert_eq!(all[0].masters().len(), 12);
-    assert_eq!(masters().len(), 12, "`masters()` is still Basic Shapes: the API grew and nothing changed");
-    assert_eq!(all[0].masters().as_ptr(), masters().as_ptr());
-    assert_eq!(
-        first_seven().iter().map(|s| s.masters().len()).sum::<usize>(),
-        58,
-        "the seven stencils of the first batches hold fifty-eight masters"
-    );
+    assert!(FIRST_TWELVE.iter().all(|name| all[0].masters().iter().any(|m| m.name == *name)), "Basic Shapes keep their first twelve");
+    assert_eq!(all[0].masters().as_ptr(), masters().as_ptr(), "`masters()` is still Basic Shapes");
+    // Basic Flowchart, Arrow Shapes, Gane-Sarson, the Cross-Functional Flowchart's and the Organization Chart's masters are the ones they were with what appended to Basic
+    // Flowchart (five), Arrow Shapes (twenty-seven) and Cross-Functional (five); adds to Basic and Decorative Shapes, whose family's tests hold their inventory.
+    let counts: Vec<usize> = first_seven().iter().map(|s| s.masters().len()).collect();
+    // The Organization Chart Shapes keep the ordinals of their six positions and gain the Outline family's nine other masters.
+    assert_eq!([counts[1], counts[3], counts[4], counts[5], counts[6]], [23, 35, 4, 7, 15]);
     assert!(all.iter().zip(first_seven()).all(|(a, b)| a.id == b.id), "the stencils of the second batch are shipped after the seven");
 }
 
 #[test]
-fn the_flowchart_stencil_holds_eighteen_symbols_in_the_order_of_the_shapes_window() {
+fn the_flowchart_stencil_holds_its_twenty_three_symbols_in_the_order_of_the_shapes_window() {
     let names: Vec<&str> = flowchart().iter().map(|m| m.name).collect();
     assert_eq!(
         names,
         [
             "Process",
             "Decision",
-            "Terminator",
+            "Start/End",
             "Data",
             "Document",
             "Multiple Documents",
-            "Predefined Process",
+            "Subprocess",
             "Manual Input",
             "Manual Operation",
             "Preparation",
@@ -249,7 +271,12 @@ fn the_flowchart_stencil_holds_eighteen_symbols_in_the_order_of_the_shapes_windo
             "Delay",
             "Display",
             "Summing Junction",
-            "Or"
+            "Or",
+            "External Data",
+            "Custom 1",
+            "Custom 2",
+            "Custom 3",
+            "Custom 4"
         ]
     );
 }
@@ -261,7 +288,10 @@ fn the_flowchart_stencil_holds_eighteen_symbols_in_the_order_of_the_shapes_windo
 fn each_built_in_stencil_has_a_series_of_its_own_in_its_masters_guids() {
     let mut seen = std::collections::BTreeMap::new();
     for stencil in stencils() {
-        let series: std::collections::BTreeSet<u8> = stencil.masters().iter().map(|m| m.identity.0).collect();
+        // A master that moved to another stencil keeps the series of the one it left (the two stars and the cross of series 4, in Basic Shapes).
+        let moved = ["decorative.star-5", "decorative.star-6", "decorative.cross"];
+        let series: std::collections::BTreeSet<u16> =
+            stencil.masters().iter().filter(|m| !(stencil.id == "basic" && moved.contains(&m.id))).map(|m| m.identity.0).collect();
         assert_eq!(series.len(), 1, "{}: one series for the stencil: {series:?}", stencil.id);
         let one = series.into_iter().next().unwrap();
         let before = seen.insert(one, stencil.id);
@@ -269,7 +299,8 @@ fn each_built_in_stencil_has_a_series_of_its_own_in_its_masters_guids() {
     }
     assert!(seen.keys().copied().collect::<Vec<_>>().starts_with(&[1, 2, 4, 5, 6, 7, 8]), "the first seven stencils keep their series: {seen:?}");
     assert_eq!(find_master("orgchart.executive").map(MasterSpec::guid).as_deref(), Some("{D1AC0008-0000-4000-8000-000000000001}"));
-    assert_eq!(find_master("xfunc.swimlane").map(MasterSpec::guid).as_deref(), Some("{D1AC0007-0000-4000-8000-000000000001}"));
+    // The Swimlane's own ordinal.
+    assert_eq!(find_master("xfunc.swimlane").map(MasterSpec::guid).as_deref(), Some("{D1AC0007-0000-4000-8000-000000000008}"));
 }
 
 #[test]
@@ -280,11 +311,59 @@ fn master_ids_and_guids_are_global_but_display_names_are_scoped() {
         for m in stencil.masters() {
             assert!(ids.insert(m.id), "duplicate id {}", m.id);
             assert!(names.insert(m.name), "duplicate name within {}", stencil.id);
-            assert_eq!(find_master(m.id).map(|found| found.id), Some(m.id));
+            // Crow's Foot's Entity with Keys is folded into Entity: its id finds Entity, and its hidden master stays for the drawings that hold it.
+            let folded = m.id == "crows-foot.entity-with-keys" && m.is_hidden();
+            assert_eq!(find_master(m.id).map(|found| found.id), Some(if folded { "crows-foot.entity" } else { m.id }));
             assert!(m.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b)));
-            // A master of the first seven stencils is at most 3 inches each way; one of the second batch (series 9 and up) at most 10, since a pool is 8 inches wide.
-            let most = if m.identity.0 >= 9 { 10.0 } else { 3.0 };
-            assert!(m.width > 0.0 && (m.height > 0.0 || m.is_connector()) && m.width <= most && m.height <= most);
+            // The nine page frames have measured metric sizes. The original size bounds still cover the other masters.
+            let frame_mm = match m.id {
+                "embellishments.polder-ladder" | "embellishments.reed-shuttle" => Some((186.0, 273.0)),
+                "embellishments.ledge-arcade"
+                | "embellishments.ink-comb"
+                | "embellishments.dune-keystone"
+                | "embellishments.vellum-turn"
+                | "embellishments.cairn-aperture"
+                | "embellishments.wren-tracks"
+                | "embellishments.frost-panes" => Some((185.0, 272.0)),
+                _ => None,
+            };
+            if let Some((width, height)) = frame_mm {
+                assert!((m.width * 25.4 - width).abs() < 1e-9 && (m.height * 25.4 - height).abs() < 1e-9, "{}", m.id);
+            } else {
+                // A master of the first seven stencils is at most 3 inches each way; one of the second batch (series 9 and up) at most 10, since a pool is 8 inches wide.
+                let most = if m.identity.0 >= 9 { 10.0 } else { 3.0 };
+                // A size a source gives stands past the limit as it is (IDEF0's title block frames a page).
+                let observed = match m.catalog().map(|c| c.sizes) {
+                    Some(Sizes::Variants { us, metric }) => vec![us, metric],
+                    Some(Sizes::Observed { us, metric }) => us.into_iter().chain(metric).collect(),
+                    _ => Vec::new(),
+                };
+                let sourced = observed.iter().any(|s| (s.width, s.height) == (m.width, m.height));
+                let given = m.catalog().is_some_and(|c| c.sizes != Sizes::Own);
+                // A Separator of the Cross-Functional Flowchart is a line: its source gives it no width (or no height). So are UML Activity's separators and the database stencils'
+                // primary key separators.
+                let line = given
+                    && (m.id.starts_with("xfunc.separator")
+                        || m.id.ends_with("separator-vertical")
+                        || m.id.ends_with(".primary-key-separator")
+                        || m.id == "uml-activity.separator");
+                // The perspective stencil's Vanishing point is a mark of no size, as its source gives it.
+                let nothing = (m.id == "blocks-perspective.vanishing-point" && (m.width, m.height) == (0.0, 0.0) && sourced)
+                    // Two engineering marks of no length or no width, as their sources give them.
+                    || crate::stencil::family_engineering_process::sizeless(m.id)
+                    // The Centerline of the dimensioning stencils is a mark of no size, as its source gives it.
+                    || crate::stencil::family_drawing_aids::sizeless(m.id);
+                // The Gantt chart's Milestone is a task of no duration, as its source gives it: no width.
+                let nothing = nothing || (m.id == "gantt.milestone" && m.width == 0.0 && m.height > 0.0 && sourced);
+                // An electrical mark observed with a side of no length (a label, a junction, a flat path) keeps it as its source gives it (F155).
+                let nothing = nothing || (m.id.starts_with("ee-") && sourced);
+                let within = m.width <= most && m.height <= most;
+                assert!(
+                    nothing || ((m.width > 0.0 || line) && (m.height > 0.0 || m.is_connector() || line) && (within || sourced || given)),
+                    "{}",
+                    m.id
+                );
+            }
         }
     }
     // Fixed GUIDs, all different: a master is found again in a document by its `UniqueID`.
@@ -293,7 +372,14 @@ fn master_ids_and_guids_are_global_but_display_names_are_scoped() {
     guids.dedup();
     assert_eq!(guids.len(), all_masters().count());
     assert!(flowchart().iter().all(|m| m.guid().starts_with("{D1AC0002-")));
-    assert!(masters().iter().all(|m| m.guid().starts_with("{D1AC0001-")), "Basic Shapes keep the GUIDs they had");
+    assert!(
+        masters().iter().filter(|m| !m.id.starts_with("decorative.")).all(|m| m.guid().starts_with("{D1AC0001-")),
+        "Basic Shapes keep the GUIDs they had"
+    );
+    assert!(
+        masters().iter().filter(|m| m.id.starts_with("decorative.")).all(|m| m.guid().starts_with("{D1AC0004-")),
+        "and a moved master keeps its own"
+    );
     assert_eq!(find_master("rectangle").map(MasterSpec::guid).as_deref(), Some("{D1AC0001-0000-4000-8000-000000000001}"));
     assert_eq!(find_master("process").map(MasterSpec::guid).as_deref(), Some("{D1AC0002-0000-4000-8000-000000000001}"));
 }
@@ -312,7 +398,12 @@ fn a_flowchart_master_is_found_by_its_id_or_its_name_in_any_case_and_basic_shape
     assert_eq!(find_master("off page reference").map(|m| m.id), Some("off_page_reference"));
     assert_eq!(find_master("diamond").map(|m| m.id), Some("diamond"));
     assert_eq!(find_master("Decision").map(|m| m.id), Some("decision"));
-    assert!(find_master("flowline").is_none() && find_master("start/end").is_none());
+    // The stencil shows Start/End and Subprocess; the ids and the names of earlier builds still find the masters.
+    assert_eq!(find_master("start/end").map(|m| m.id), Some("terminator"));
+    assert_eq!(find_master("Terminator").map(|m| m.id), Some("terminator"));
+    assert_eq!(find_master("subprocess").map(|m| m.id), Some("predefined_process"));
+    assert_eq!(find_master("Predefined Process").map(|m| m.id), Some("predefined_process"));
+    assert!(find_master("flowline").is_none());
 }
 
 #[test]
@@ -322,21 +413,28 @@ fn stencil_list_names_both_stencils_with_every_master_and_its_size() {
     assert_eq!(all.len(), 7);
     assert_eq!((all[0]["id"].as_str(), all[0]["name"].as_str()), (Some("basic"), Some("Basic Shapes")));
     assert_eq!((all[1]["id"].as_str(), all[1]["name"].as_str()), (Some("flowchart"), Some("Basic Flowchart")));
-    assert_eq!(all[0]["masters"].as_array().unwrap().len(), 12);
+    let basic: Vec<&str> = all[0]["masters"].as_array().unwrap().iter().filter_map(|m| m["name"].as_str()).collect();
+    assert!(FIRST_TWELVE.iter().all(|name| basic.contains(name)), "{basic:?}");
     let masters = all[1]["masters"].as_array().unwrap();
     assert_eq!(masters.len(), flowchart().len());
-    assert_eq!(masters[0], serde_json::json!({"id": "process", "name": "Process", "width": 1.5, "height": 0.8, "connection_points": 4}));
+    assert_eq!(
+        masters[0],
+        serde_json::json!({"id": "process", "name": "Process", "width": 1.0, "height": 0.75, "connection_points": 4, "units": "us",
+            "variants": {"us": {"width": 1.0, "height": 0.75}, "metric": {"width": 25.0 / 25.4, "height": 15.0 / 25.4}}})
+    );
     for (listed, spec) in masters.iter().zip(flowchart()) {
         assert_eq!(listed["id"], spec.id);
         assert_eq!(listed["name"], spec.name);
         assert_eq!((listed["width"].as_f64(), listed["height"].as_f64()), (Some(spec.width), Some(spec.height)));
         assert!(listed["connection_points"].as_u64().unwrap() >= 4);
     }
-    // What Basic Shapes listed before is listed as it was.
+    // The Rectangle is listed first and at its size as before; it has the observed five points and a metric size beside.
+    let first = &all[0]["masters"][0];
     assert_eq!(
-        all[0]["masters"][0],
-        serde_json::json!({"id": "rectangle", "name": "Rectangle", "width": 1.5, "height": 1.0, "connection_points": 4})
+        (&first["id"], &first["name"], &first["width"], &first["height"]),
+        (&"rectangle".into(), &"Rectangle".into(), &1.5.into(), &1.0.into())
     );
+    assert_eq!(first["connection_points"], 5);
 }
 
 /// A resolved row of a master's geometry: its type, end point and, for an arc, the point it passes through.
@@ -458,7 +556,8 @@ fn the_slants_and_round_ends_are_formulas_of_the_height_so_they_survive_a_wider_
     assert_eq!(formula("data", 3, "X"), "Height*0.25");
     assert_eq!(formula("decision", 1, "X"), "Width", "a share of 1 is the bare name");
     assert_eq!(formula("decision", 0, "X"), "Width*0.5");
-    assert_eq!(formula("database", 2, "D"), "(Width*0.5)/(Height*0.12)", "the rim stays a half-ellipse as the box is resized");
+    // Database is a cylinder lying on its side, its rim a half-ellipse an eighth of the box deep.
+    assert_eq!(formula("database", 2, "D"), "(Height*0.125)/(Height*0.5)", "the rim stays a half-ellipse as the box is resized");
 }
 
 #[test]

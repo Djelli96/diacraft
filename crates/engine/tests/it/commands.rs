@@ -3,11 +3,12 @@
 use diacraft_engine::{CommandInfo, EngineError, Session, command_specs, find_command, param_keys};
 use serde_json::{Value, json};
 
+use crate::stencil_open::refusal;
 use crate::{bad_params_msg, blank_session, page_names, run, session_with_history, snapshot};
 
 #[test]
 fn a_session_starts_without_a_document() {
-    let s = Session::new();
+    let s = Session::isolated();
     assert_eq!(s.document(), None);
     assert_eq!(s.revision(), 0);
     assert!(s.journal().is_empty());
@@ -18,12 +19,12 @@ fn a_session_starts_without_a_document() {
 #[test]
 fn a_session_can_move_to_another_thread() {
     fn needs_send<T: Send>(_: &T) {}
-    needs_send(&Session::new());
+    needs_send(&Session::isolated());
 }
 
 #[test]
 fn app_version_names_the_app_the_version_the_git_release_and_the_year_without_a_document() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let v = run(&mut s, "app.version", json!({}));
     // No application has told the engine its build here: the git release is `unknown` and the year the last resort, 2026.
     assert_eq!(v, json!({"app": "diacraft", "version": env!("CARGO_PKG_VERSION"), "git": "unknown", "year": "2026"}));
@@ -32,11 +33,15 @@ fn app_version_names_the_app_the_version_the_git_release_and_the_year_without_a_
 
 #[test]
 fn file_new_makes_a_blank_document() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.new", json!({}));
     // The blank document, with the four Snap & Glue words a new drawing is given.
-    assert_eq!(s.document(), Some(&diacraft_engine::snap::blank_drawing()));
-    assert_eq!(result["pages"], json!([{"id": 1, "name": "Page-1"}]));
+    let doc = s.document().unwrap();
+    assert_eq!(doc.snap_words(), diacraft_engine::snap::blank_drawing().snap_words());
+    assert!(doc.page(1).unwrap().shapes.is_empty() && doc.themes.is_empty());
+    assert_eq!(s.stencils().open_builtins(), ["basic"]);
+    assert_eq!(run(&mut s, "page.setup", json!({}))["orientation"], "portrait");
+    assert_eq!(result["pages"], json!([{"id": 1, "name": "Page-1", "background": false}]));
     assert_eq!(s.revision(), 1);
     assert_eq!((s.history().unwrap().undo_len(), s.history().unwrap().redo_len()), (0, 0));
 }
@@ -68,7 +73,7 @@ fn document_inspect_reports_the_title_pages_and_history() {
         json!({
             "title": "Untitled",
             "version": 1,
-            "pages": [{"id": 1, "name": "Baseline"}],
+            "pages": [{"id": 1, "name": "Baseline", "background": false}],
             "history": {"undo": 1, "redo": 1},
         })
     );
@@ -76,7 +81,7 @@ fn document_inspect_reports_the_title_pages_and_history() {
 
 #[test]
 fn document_inspect_needs_a_document_and_changes_nothing() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let e = s.execute("document.inspect", &json!({})).unwrap_err();
     assert_eq!(e, EngineError::Disabled { cmd: "document.inspect".into(), reason: "no document open".into() });
     let mut s = session_with_history();
@@ -180,7 +185,7 @@ fn params_that_are_not_an_object_are_refused_and_null_means_none() {
 
 #[test]
 fn command_info_lists_every_command_with_its_enablement() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let info = s.commands();
     assert_eq!(info.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), command_specs().iter().map(|c| c.id).collect::<Vec<_>>());
 
@@ -201,7 +206,7 @@ fn command_info_lists_every_command_with_its_enablement() {
 
 #[test]
 fn command_info_serializes_with_the_reason_only_when_disabled() {
-    let s = Session::new();
+    let s = Session::isolated();
     let info = s.commands();
     let find = |id: &str| serde_json::to_value(info.iter().find(|c| c.id == id).unwrap()).unwrap();
     let new = find("file.new");
@@ -227,20 +232,50 @@ fn param_keys_reads_a_params_doc() {
     }
 }
 
-/// The params docs of `file.new` and `stencil.open` name every template and every built-in stencil there is (they named the first two of each after a change
-/// had added theirs), so a program that reads the registry learns of all of them.
+/// Then the params doc of `file.new` sends a program to `template.list` (and names the `units:` choice), which lists every template there is, so a
+/// program that reads the registry learns of all of them.
 #[test]
-fn the_params_of_file_new_and_stencil_open_name_every_template_and_every_built_in_stencil() {
+fn the_params_of_file_new_send_a_program_to_template_list_which_lists_every_template() {
     let new = find_command("file.new").unwrap().params;
-    for t in diacraft_engine::template::templates() {
-        assert!(new.contains(t.id), "file.new does not name the template {}: {new}", t.id);
-    }
+    assert!(new.contains("template.list") && new.contains("units:"));
+    let mut s = Session::isolated();
+    let entries = run(&mut s, "template.list", json!({}));
+    assert_eq!(entries["templates"].as_array().unwrap().len(), diacraft_engine::template::templates().len());
+}
+
+/// The built-in catalogue grows by families, so the params doc of `stencil.open` holds no copy of it: it sends a program to `stencil.list`, with examples. What `stencil.list` answers is the
+/// catalogue a listing offers, every id of it opens, and an id it does not give is refused in words that name `stencil.list`, with nothing changed.
+#[test]
+fn the_params_of_stencil_open_send_a_program_to_stencil_list_whose_ids_all_open() {
     let open = find_command("stencil.open").unwrap().params;
-    for st in diacraft_engine::stencil::stencils() {
-        assert!(
-            open.contains(&format!(" {},", st.id)) || open.contains(&format!(" {} ", st.id)) || open.contains(&format!(" {})", st.id)),
-            "stencil.open does not name {}: {open}",
-            st.id
-        );
+    assert!(open.contains("stencil.list"), "{open}");
+    let mut s = blank_session();
+    let list = run(&mut s, "stencil.list", json!({}));
+    let ids = |key: &str| -> Vec<String> {
+        list[key].as_array().unwrap().iter().filter(|e| e["builtin"] == true).map(|e| e["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let (shown, available) = (ids("stencils"), ids("available"));
+    let mut said: Vec<&str> = shown.iter().chain(&available).map(String::as_str).collect();
+    let mut offered: Vec<&str> = diacraft_engine::stencil::stencils().iter().filter(|st| st.offered()).map(|st| st.id).collect();
+    // The bundled stencils are listed as built in too, and open by their ids.
+    offered.extend(diacraft_engine::stencil::bundled::BUNDLED.iter().map(|row| row.id));
+    said.sort_unstable();
+    offered.sort_unstable();
+    assert_eq!(said, offered, "stencil.list gives each offered built-in stencil once");
+    // The examples of the doc: one that is open in a new drawing and two that are not.
+    for (example, already) in [("flowchart", true), ("uml-class", false), ("network", false)] {
+        assert!(open.contains(example), "{example}: {open}");
+        let answer = run(&mut s, "stencil.open", json!({ "id": example }));
+        assert_eq!((answer["id"].as_str(), answer["already_open"].as_bool()), (Some(example), Some(already)), "{answer}");
+    }
+    for id in shown.iter().chain(&available) {
+        let answer = run(&mut s, "stencil.open", json!({ "id": id }));
+        assert_eq!(answer["id"].as_str(), Some(id.as_str()), "{answer}");
+    }
+    // An id that is in neither list: one nobody registered, and the stencils registered with no masters yet, while they have none.
+    let unshipped = ["uml-activity", "uml-state", "uml-component", "cloud"].into_iter().filter(|id| !offered.contains(id));
+    for id in std::iter::once("no-such-stencil").chain(unshipped) {
+        let said = refusal(&mut s, "stencil.open", json!({ "id": id }));
+        assert!(said.contains(id) && said.contains("stencil.list"), "{said}");
     }
 }

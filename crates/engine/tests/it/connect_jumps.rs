@@ -239,8 +239,8 @@ fn a_curved_connector_neither_jumps_nor_is_jumped_and_a_connector_with_a_code_of
 #[test]
 fn moving_a_shape_rebuilds_the_jumps_of_the_connectors_it_moves_and_of_those_they_crossed_and_no_others() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let level = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     // An upright connector across it, and a far-away one nothing of this touches.
     let up = connect(&mut s, (5.0, 1.0), (5.0, 7.0));
@@ -267,8 +267,8 @@ fn moving_a_shape_rebuilds_the_jumps_of_the_connectors_it_moves_and_of_those_the
 #[test]
 fn a_neighbour_a_rebuild_reaches_that_has_no_hop_and_needs_none_keeps_its_rows_in_the_session_and_the_vsdx() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let level = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let up = connect(&mut s, (5.0, 1.0), (5.0, 7.0));
     assert_eq!(kinds(doc(&s), level).len(), 4, "the level one jumps over the upright one, which is plain");
@@ -294,7 +294,7 @@ fn a_neighbour_a_rebuild_reaches_that_has_no_hop_and_needs_none_keeps_its_rows_i
     let dir = crate::edit_foreign::Dir::new();
     let path = dir.path("kept.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let saved = rows(doc(&t), up);
     assert_eq!(saved.len(), 2);
@@ -309,6 +309,45 @@ fn a_connector_that_the_upright_one_jumped_over_loses_the_jump_when_the_other_go
     assert_eq!(kinds(doc(&s), 1), ["MoveTo", "LineTo"], "the connector it crossed is plain again");
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(kinds(doc(&s), 1).len(), 4, "and undo brings the jump with the connector");
+}
+
+fn write_root(s: &mut Session, name: &str, value: f64) {
+    s.edit("root cell", |d| {
+        d.write_cell(&SheetRef::Style(0), &CellAddr::direct(name), CellEdit::Value(Value::from_text(&value.to_string())), WriteOrigin::Drawing)
+            .map(|_| ())
+            .map_err(|e| diacraft_engine::EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
+    })
+    .unwrap();
+}
+
+/// Show Line Jumps: off writes the page's no-jumps code 0 in one undo step and the jump goes; on gives back the
+/// drawing's own code, the one its root style holds, when that is a code of jumps (here Vertical Lines, so the upright connector jumps), and 1 when it is not;
+/// a page that jumps keeps its code.
+#[test]
+fn show_line_jumps_on_gives_back_the_drawings_own_code() {
+    let mut s = crossing();
+    let code = |s: &Session| line_jump_settings(doc(s), 1).code;
+    let jumps = |s: &Session, id: u32| kinds(doc(s), id).iter().any(|k| k == "ArcTo");
+    assert_eq!(code(&s), 1, "a new drawing jumps horizontal lines");
+    write_root(&mut s, "LineJumpCode", 2.0);
+    let steps = snapshot(&s).undo_steps;
+    run(&mut s, "connector.line_jumps", json!({"show": false}));
+    assert_eq!(code(&s), 0, "off is no jumps");
+    assert_eq!(snapshot(&s).undo_steps, steps + 1, "one undo step");
+    assert!(!jumps(&s, 1) && !jumps(&s, 2), "and no connector jumps");
+    run(&mut s, "connector.line_jumps", json!({"show": true}));
+    assert_eq!(code(&s), 2, "on gives back the drawing's own code, Vertical Lines, and not 1");
+    assert!(jumps(&s, 2) && !jumps(&s, 1), "the upright connector jumps");
+    run(&mut s, "connector.line_jumps", json!({"code": 4}));
+    let again = run(&mut s, "connector.line_jumps", json!({"show": true}));
+    assert_eq!(again["changed"], json!(false), "a page that jumps is left as it is");
+    assert_eq!(code(&s), 4);
+    for (root, back) in [(0.0, 1), (7.0, 1), (2.5, 1), (5.0, 5), (1.0, 1)] {
+        write_root(&mut s, "LineJumpCode", root);
+        run(&mut s, "connector.line_jumps", json!({"show": false}));
+        run(&mut s, "connector.line_jumps", json!({"show": true}));
+        assert_eq!(code(&s), back, "a root holding {root}");
+    }
 }
 
 #[test]
@@ -360,7 +399,7 @@ fn jumps_curves_and_a_hand_edited_route_are_saved_and_read_back_row_for_row() {
     let dir = crate::edit_foreign::Dir::new();
     let path = dir.path("rows.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for id in [1, 2, curve_ends.0, curve_ends.1] {
         let (a, b) = (rows(doc(&s), id), rows(doc(&t), id));

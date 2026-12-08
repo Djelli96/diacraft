@@ -209,18 +209,24 @@ fn the_editing_commands_draw_a_diagram_through_command_run() {
         call(5, "command_run", json!({"id": "shape.move", "params": {"ids": [2], "dx": 1, "dy": 0}})),
         call(6, "command_run", json!({"id": "shape.set_text", "params": {"id": 1, "text": "Hi"}})),
         call(7, "command_run", json!({"id": "stencil.list"})),
-        call(8, "command_run", json!({"id": "shape.drop", "params": {"master": "Heptagon", "page": 1, "x": 1, "y": 1}})),
+        call(8, "command_run", json!({"id": "shape.drop", "params": {"master": "Chiliagon", "page": 1, "x": 1, "y": 1}})),
         call(9, "doc_inspect", json!({})),
     ]);
     for reply in &replies[..7] {
         assert_eq!(reply["result"]["isError"], false, "{reply}");
     }
-    assert_eq!(tool_json(&replies[3])["begin"], json!({"id": 1, "point": 3}));
-    assert_eq!(tool_json(&replies[3])["end"], json!({"id": 2, "point": 1}));
-    assert_eq!(tool_json(&replies[6])["stencils"][0]["masters"].as_array().map(Vec::len), Some(12));
+    // The Rectangle's right point and the Ellipse's left one, by their observed numbers.
+    assert_eq!(tool_json(&replies[3])["begin"], json!({"id": 1, "point": 1}));
+    assert_eq!(tool_json(&replies[3])["end"], json!({"id": 2, "point": 2}));
+    let list = tool_json(&replies[6]);
+    // A blank drawing has Basic Shapes open and nothing else built in.
+    let open = list["stencils"].as_array().unwrap();
+    assert_eq!(open.iter().map(|entry| entry["id"].as_str().unwrap()).collect::<Vec<_>>(), ["basic"]);
+    assert_eq!(open[0]["masters"].as_array().unwrap().len(), 58);
+    assert!(list["available"].as_array().unwrap().iter().all(|entry| entry["id"] != "basic"));
     // An unknown master is the engine's error, not a protocol one.
     assert_eq!(replies[7]["result"]["isError"], true, "{:?}", replies[7]);
-    assert!(tool_text(&replies[7]).contains("Heptagon"), "{:?}", replies[7]);
+    assert!(tool_text(&replies[7]).contains("Chiliagon"), "{:?}", replies[7]);
     assert_eq!(tool_json(&replies[8])["history"]["undo"], 5, "two drops, a connector, a move and a text");
 }
 
@@ -836,7 +842,7 @@ fn reverse_ends_is_reached_through_command_run_and_command_list_and_a_refusal_is
     let done = tool_json(&replies[4]);
     assert_eq!(
         (&done["reversed"], &done["ids"], &done["begin"], &done["end"]),
-        (&json!(1), &json!([3]), &json!({"id": 2, "point": 1}), &json!({"id": 1, "point": 3})),
+        (&json!(1), &json!([3]), &json!({"id": 2, "point": 2}), &json!({"id": 1, "point": 1})),
         "{done}"
     );
     assert!(done["says"].as_str().is_some_and(|words| words.contains("Reversed shape 3")), "{done}");
@@ -848,4 +854,18 @@ fn reverse_ends_is_reached_through_command_run_and_command_list_and_a_refusal_is
     assert_eq!(entry["shortcut"], "Cmd+Alt+R", "{entry}");
     assert!(entry["params"].as_str().is_some_and(|p| p.contains("ids:") && p.contains("page:")), "{entry}");
     assert_eq!(tool_json(&replies[7])["history"]["undo"], 4, "two drops, a connector and the reversal; the refusal made no step");
+}
+
+/// A command a lock refuses whole is a failed `command_run` result (`isError`) in the lock's words.
+#[test]
+fn command_run_of_a_delete_of_only_a_locked_shape_is_an_error_result_in_the_locks_words() {
+    let replies = talk(&[
+        call(1, "command_run", json!({"id": "file.new"})),
+        call(2, "command_run", json!({"id": "shape.drop", "params": {"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}})),
+        call(3, "command_run", json!({"id": "shape.protect", "params": {"ids": [1], "locks": {"delete": true}}})),
+        call(4, "command_run", json!({"id": "shape.delete", "params": {"ids": [1], "page": 1}})),
+    ]);
+    assert_eq!(replies[3]["result"]["isError"], true, "{}", replies[3]);
+    let said = tool_text(&replies[3]);
+    assert!(said.contains("is locked against deletion, so it was not deleted"), "{said}");
 }

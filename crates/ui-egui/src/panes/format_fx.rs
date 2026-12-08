@@ -25,6 +25,7 @@ use crate::ribbon::controls::Cx;
 use crate::ribbon::palette::{WIDTH as PALETTE_WIDTH, colour_menu};
 use crate::ribbon::pickers;
 use crate::ribbon::spec::{self, Caption, Ctl, Palette};
+use crate::stencils::{Kind as StencilKind, MasterInfo, PatternUse};
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, label_colour, paint_button_bg};
 
@@ -550,6 +551,7 @@ impl DiacraftApp {
             });
             ui.add_space(2.0);
         }
+        self.pattern_masters(ui, t, enabled, columns, cell);
         self.colour_swatch(ui, t, "Foreground", "pane.format.fill.colour", enabled, ("FillColorGallery", "format.shape", "fill", None));
         self.colour_swatch(
             ui,
@@ -560,6 +562,59 @@ impl DiacraftApp {
             ("FillColorGallery", "format.shape", "fill_background", None),
         );
         self.transparency_row(ui, t, "Transparency", "pane.format.fill.transparency", self.fill_transparency_mix(), enabled, "fill_transparency");
+    }
+
+    /// The pattern masters of `kind` of the open stencils of DiaCraft's own, in the order of the Shapes window's list, each once (the Extras specs' S-R7: the patterns of an
+    /// open stencil join the end of the list, and leave it when the stencil is closed), and after each stencil's masters its patterns that are no shape to drop (the
+    /// garden tiles). A stencil opened from a file is not offered: `format.shape` names a built-in master.
+    pub(crate) fn open_patterns(&mut self, kind: PatternUse) -> Vec<MasterInfo> {
+        let list = self.stencil_list();
+        let mut seen = std::collections::HashSet::new();
+        list.iter()
+            .filter(|s| s.kind == StencilKind::Normal && s.builtin)
+            .flat_map(|s| s.masters.iter().chain(s.patterns.iter()))
+            .filter(|m| m.pattern == Some(kind) && m.stencil.is_none() && seen.insert(m.id.clone()))
+            .cloned()
+            .collect()
+    }
+
+    /// The fill patterns of the open stencils, after the grid of numbered ones: a tile for each, drawn from the master, which `format.shape` puts on the shapes by its id.
+    /// The tile of the pattern every shape selected has is marked.
+    fn pattern_masters(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool, columns: usize, cell: f32) {
+        let masters = self.open_patterns(PatternUse::Fill);
+        if masters.is_empty() {
+            return;
+        }
+        let now = match self.pattern_master_mix(GradientTarget::Fill) {
+            Mix::One(Some(name)) => Some(name),
+            _ => None,
+        };
+        for row in masters.chunks(columns) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for master in row {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(cell, cell), if enabled { Sense::click() } else { Sense::hover() });
+                    let marked = now.as_deref() == Some(master.name.as_str());
+                    widgets::name_toggle(&resp, enabled, marked, &master.name);
+                    let art = self.art_of(ui.ctx(), master);
+                    let painter = ui.painter();
+                    painter.rect_filled(rect.shrink(1.0), CornerRadius::same(2), t.stencil_fill);
+                    crate::shapes_window::paint_art(painter, rect.shrink(1.0), &art, t, enabled);
+                    painter.rect_stroke(
+                        rect,
+                        CornerRadius::same(2),
+                        Stroke::new(if marked { 2.0 } else { 1.0 }, if marked { t.accent } else { t.input_border }),
+                        StrokeKind::Inside,
+                    );
+                    self.note(format!("pane.format.fill.pattern.master.{}", master.id), rect, enabled);
+                    let resp = resp.on_hover_text(&master.name);
+                    if resp.clicked() && enabled {
+                        self.pane_send("format.shape", json!({"fill_pattern_master": master.id}));
+                    }
+                }
+            });
+            ui.add_space(2.0);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------- shadow

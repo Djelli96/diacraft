@@ -827,6 +827,7 @@ impl<'b> Dec<'b> {
             parts: parts.into_iter().collect(),
             vsdx,
             comments,
+            stand_ins: diacraft_doc::standin::StandIns::default(),
         })
     }
 
@@ -1205,7 +1206,7 @@ impl<'b> Dec<'b> {
             if local == el::ATTR { d.rest_child(&mut rest, child, csc) } else { Ok(false) }
         })?;
         set_native(&mut ext, native);
-        Ok(Connect { from_sheet, from_cell, from_part, to_sheet, to_cell, to_part, raw: rest.raw, ext })
+        Ok(Connect { from_sheet, from_cell, from_part, to_sheet, to_cell, to_part, raw: rest.raw, ext, derived: false })
     }
 
     // ------------------------------------------------------------------------------------------------------------ shapes

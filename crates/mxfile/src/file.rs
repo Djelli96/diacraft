@@ -13,6 +13,7 @@ use diacraft_container::xml::{El, Node};
 
 use crate::cells::{self, Graph, PageReading, warn};
 use crate::decode::{self, Page, warn as file_warn};
+use crate::embed;
 use crate::error::{self, DrawioError, ErrorKind, class, size_words};
 use crate::geom::parse_px;
 use crate::limits::{MAX_PAGE_SCALE, MIN_PAGE_PX, MIN_PAGE_SCALE};
@@ -45,6 +46,8 @@ pub struct PageSettings {
     pub math: bool,
     /// `shadow="1"`.
     pub shadow: bool,
+    /// The paper: `pageWidth` and `pageHeight` in px as the file gives them, when it gives both and both were read with no repair; `None` otherwise.
+    pub paper: Option<(f64, f64)>,
 }
 
 impl Default for PageSettings {
@@ -57,6 +60,7 @@ impl Default for PageSettings {
             background_image_src: None,
             math: false,
             shadow: false,
+            paper: None,
         }
     }
 }
@@ -70,6 +74,8 @@ pub struct PageSource {
     pub id: String,
     /// The page's `name` as the file has it; `None` when it has none.
     pub name: Option<String>,
+    /// The code of DiaCraft's units attribute, one of [`PAGE_UNIT_CODES`]; `None` when the page has none or its value is no code.
+    pub units: Option<&'static str>,
     /// The settings of its model: the defaults for an empty page.
     pub settings: PageSettings,
     /// The `data` of each `def` of the model's `defs`, in order: `image=def(n)` and `shape=def(n)` name the `n`-th. Held as the tree held them, never expanded here.
@@ -80,8 +86,8 @@ pub struct PageSource {
 
 /// Reads the file in `bytes` page by page, within the read's limits, and hands each page to `each` as it is read, with the file's own properties (they are read from the `mxfile`
 /// element's start tag when the first page is reached, so that a page's placeholders can look them up), so that what is held is one page. This is the front of
-/// [`read`](crate::read): the size of the file, the sniff (a library, an image and anything else are refused or declined in words), the encoding, and the
-/// walk. It gives the file's own properties, after its pages. **A page with no model is a [`PageSource`] with the defaults and no cell.**
+/// [`read`](crate::read): the size of the file, the sniff (a library and anything else are refused or declined in words, and an image is unwrapped to the text of
+/// the diagram in it or declined), the encoding, and the walk. It gives the file's own properties, after its pages. **A page with no model is a [`PageSource`] with the defaults and no cell.**
 ///
 /// # Errors
 /// A refusal, with its class, as [`read`](crate::read) gives it; and any error `each` gives.
@@ -100,8 +106,11 @@ pub fn read_sources(
     }
     let (kind, looked) = sniff::sniff_counted(bytes);
     reading.charge(Unit::SniffBytes, looked)?;
-    let kind = match kind {
-        Some(kind @ (Kind::Document | Kind::Page)) => kind,
+    // An image is unwrapped first: the text of the diagram in it is then read as a `.drawio` file of that text.
+    let held;
+    let mut image = None;
+    let (bytes, kind) = match kind {
+        Some(kind @ (Kind::Document | Kind::Page)) => (bytes, kind),
         Some(Kind::Library) => {
             return Err(DrawioError::new(
                 ErrorKind::Refused,
@@ -109,8 +118,12 @@ pub fn read_sources(
                 "This file is a library of shapes, not a drawing, and DiaCraft does not open shape libraries yet.",
             ));
         }
-        // An image that may hold a drawing: reads it. Until it does, it is not a drawing of this reader's.
-        Some(Kind::Svg | Kind::Png) | None => return Err(DrawioError::not_a_drawing()),
+        Some(kind @ (Kind::Svg | Kind::Png)) => {
+            held = embed::unwrap(bytes, kind, reading)?;
+            image = Some(held.form);
+            (held.text.as_bytes(), held.kind)
+        }
+        None => return Err(DrawioError::not_a_drawing()),
     };
     if let Some(declared) = sniff::declared_encoding(bytes).filter(|declared| !sniff::encoding_supported(declared)) {
         return Err(DrawioError::new(
@@ -131,12 +144,34 @@ pub fn read_sources(
         let source = page_source(page, reading)?;
         each(reading, file.as_ref().unwrap_or(&none), source)
     })?;
+    // The form of an image's drawing is the image's, whatever form its pages had inside.
+    if let Some(form) = image {
+        reading.report.form = form;
+    }
     match file {
         Some(file) => Ok(file),
         // A file with no page: its properties are still its own.
         None => mxfile_of(walked.head.as_ref(), reading),
     }
 }
+
+/// What `diacraftUnits` may hold (the owner's ruling of 2026-12-06, Q-DRAWIOUNITS2): the `U` code of every unit a page can measure in, a length or a unit of time. First the
+/// twenty of Page Properties' Measurement units list, in its order, then the rest: the nautical mile, the drawing, page, type and
+/// duration default units and the two typographic compounds. A test of the engine holds the list to the units the engine measures pages in.
+pub const PAGE_UNIT_CODES: [&str; 27] = [
+    "IN_F", "F_I", "YD", "MI_F", "IN", "FT", "MI", "MM", "CM", "M", "KM", "P", "PT", "C", "D", "EW", "ED", "EH", "EM", "ES", "NM", "DL", "DP", "DT",
+    "DE", "C_D", "P_PT",
+];
+
+/// The code a value of `diacraftUnits` names: one of [`PAGE_UNIT_CODES`] in any case of letters, with white space at its ends left out. `None` for anything else, an empty
+/// value included.
+pub fn page_unit_code(text: &str) -> Option<&'static str> {
+    let text = text.trim();
+    PAGE_UNIT_CODES.iter().copied().find(|code| code.eq_ignore_ascii_case(text))
+}
+
+/// The `diagram` attribute that holds a page's measurement units, DiaCraft's own.
+pub const UNITS_ATTRIBUTE: &str = "diacraftUnits";
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------ the file
 
@@ -164,10 +199,10 @@ fn mxfile_of(head: Option<&El>, reading: &mut Reading<'_>) -> Result<Mxfile, Dra
 
 /// One page of the walk as a [`PageSource`]: its settings, its `defs` and its cells.
 fn page_source(page: Page, reading: &mut Reading<'_>) -> Result<PageSource, DrawioError> {
-    let Page { position, id, name, model } = page;
+    let Page { position, id, name, units, model } = page;
     let label = decode::page_label(name.as_deref(), position);
     let mut pr = PageReading::new(reading, label);
-    let mut source = PageSource { position, id, name, settings: PageSettings::default(), defs: Vec::new(), graph: Graph::default() };
+    let mut source = PageSource { position, id, name, units, settings: PageSettings::default(), defs: Vec::new(), graph: Graph::default() };
     if let Some(model) = model {
         read_model(model, &mut source, &mut pr)?;
     }
@@ -228,10 +263,11 @@ fn read_model(model: El, source: &mut PageSource, pr: &mut PageReading<'_, '_>) 
 /// The settings of a model from its attributes.
 fn settings_of(attrs: Vec<(String, String)>, pr: &mut PageReading<'_, '_>) -> Result<PageSettings, DrawioError> {
     let mut s = PageSettings::default();
+    let (mut width_given, mut height_given) = (false, false);
     for (k, v) in attrs {
         match k.as_str() {
-            "pageWidth" => s.page_width = page_size(&v, s.page_width, pr),
-            "pageHeight" => s.page_height = page_size(&v, s.page_height, pr),
+            "pageWidth" => (s.page_width, width_given) = page_size(&v, s.page_width, pr),
+            "pageHeight" => (s.page_height, height_given) = page_size(&v, s.page_height, pr),
             "pageScale" => s.page_scale = page_scale(&v, pr),
             "background" => s.background = Some(v).filter(|v| !v.trim().is_empty()),
             "backgroundImage" => s.background_image_src = background_src(&v, pr)?,
@@ -240,21 +276,24 @@ fn settings_of(attrs: Vec<(String, String)>, pr: &mut PageReading<'_, '_>) -> Re
             _ => {}
         }
     }
+    // Only a paper the file chose, whole and as it gave it, says anything of the units.
+    s.paper = (width_given && height_given).then_some((s.page_width, s.page_height));
     Ok(s)
 }
 
-/// A page size in px: a decimal number held to 1 and the limits' `max_page_px`; anything else is `default`; each repair is counted.
-fn page_size(text: &str, default: f64, pr: &mut PageReading<'_, '_>) -> f64 {
+/// A page size in px: a decimal number held to 1 and the limits' `max_page_px`; anything else is `default`; each repair is counted. → the size, and whether it is the file's
+/// own number, read with no repair.
+fn page_size(text: &str, default: f64, pr: &mut PageReading<'_, '_>) -> (f64, bool) {
     let limits = pr.reading.limits;
     let Some(n) = parse_px(text, limits.max_number_bytes) else {
         pr.bad_number();
-        return default;
+        return (default, false);
     };
     let held = n.clamp(MIN_PAGE_PX, limits.max_page_px.max(MIN_PAGE_PX));
     if held != n {
         pr.bad_number();
     }
-    held
+    (held, held == n)
 }
 
 /// A page scale: a decimal number held to `MIN_PAGE_SCALE` and `MAX_PAGE_SCALE`; anything else is 1; each repair is counted.

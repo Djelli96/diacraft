@@ -628,7 +628,7 @@ fn a_connector_glued_to_the_group_itself_is_left_with_a_plain_end_when_it_is_ung
     let dir = Dir::new();
     let path = dir.path("in.vsdx");
     std::fs::write(&path, drawing_with_a_group()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let d = doc(&s);
     assert_eq!(d.page(1).unwrap().connects.len(), 1);
@@ -664,7 +664,7 @@ fn a_group_of_shapes_joined_by_a_connector_is_saved_and_read_back_where_it_was()
     let dir = Dir::new();
     let path = dir.path("grouped.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let (a, b) = (doc(&s), doc(&t));
     assert_eq!(members(b, g), [1, 2, c]);
@@ -680,7 +680,7 @@ fn a_group_of_shapes_joined_by_a_connector_is_saved_and_read_back_where_it_was()
     // And a drawing saved again after it holds the members on the page.
     let again = dir.path("again.vsdx");
     run(&mut t, "file.save_as", json!({"path": again}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": again}));
     assert_eq!(top(doc(&u)), [3, 1, 2, c], "the members stand where the group stood, after the shape that was before it");
 }
@@ -739,7 +739,7 @@ fn a_file_with_a_group_is_saved_and_read_back_with_the_groups_it_was_given() {
     let g = group(&mut s, &[10, 11, 20]);
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     assert_eq!(members(doc(&t), g), [10, 11, 20]);
     for id in [10, 11, 12, 13] {
@@ -792,7 +792,7 @@ fn a_member_whose_formula_names_the_group_that_is_taken_apart_keeps_the_value_an
     let dir = Dir::new();
     let path = dir.path("names.vsdx");
     std::fs::write(&path, drawing_whose_members_name_their_group()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(cell_of(doc(&s), 11, "Width").unwrap().0.as_deref(), Some("Sheet.10!Width*0.25"));
     run(&mut s, "shape.ungroup", json!({"ids": [10]}));
@@ -808,7 +808,7 @@ fn a_member_whose_formula_names_the_group_that_is_taken_apart_keeps_the_value_an
     // Saved and read again, no member names a group that is not there.
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     let d = doc(&t);
     assert_eq!(cell_of(d, 11, "Width"), Some((None, Some("1".to_owned()), None)));
@@ -851,7 +851,7 @@ fn a_group_inside_an_instance_of_a_master_is_not_taken_apart_either() {
     let dir = Dir::new();
     let path = dir.path("master.vsdx");
     std::fs::write(&path, drawing_with_a_master_group_of_groups()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let before = snapshot(&s);
     for (id, words) in [(10, "instance of a master"), (11, "made from a master")] {
@@ -884,7 +884,7 @@ fn a_page_that_holds_an_id_twice_has_the_members_found_by_where_they_went_and_no
     let dir = Dir::new();
     let path = dir.path("twice.vsdx");
     std::fs::write(&path, VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{other}{group}"))).build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let r = run(&mut s, "shape.ungroup", json!({"ids": [2]}));
     assert_eq!(r["ids"], json!([3, 4]));
@@ -935,7 +935,7 @@ fn a_member_cell_made_its_value_by_an_ungroup_has_no_error_keeps_its_formula_wit
     let dir = Dir::new();
     let path = dir.path("freeze.vsdx");
     std::fs::write(&path, drawing_whose_members_freeze_badly()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(cell_of(doc(&s), 11, "Width"), Some((Some("Sheet.10!Width*0.25".to_owned()), Some("1".to_owned()), Some("#REF!".to_owned()))));
     run(&mut s, "shape.ungroup", json!({"ids": [10]}));

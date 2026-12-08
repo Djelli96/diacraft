@@ -51,6 +51,8 @@ pub struct Scaled {
     /// The shapes left alone by their locks (both size locks, one with `LockAspect`, or either on a connector), in the order they were named. A shape sized along one axis only
     /// because the other is locked is not one of them.
     pub locked: Vec<u32>,
+    /// The same shapes with the lock that passed each over, for the words of the answer.
+    pub passed: Vec<super::protect::Passed>,
 }
 
 /// The factor that takes a length of `old` to `new`: `None` when `old` is too short to stretch (under a billionth) or either is not a number.
@@ -111,6 +113,22 @@ fn held_factors(sizing: Sizing, (fx, fy): (f64, f64)) -> (f64, f64) {
     }
 }
 
+/// What a stretch does to the own width and height of one shape of a set: the factors they are scaled by, for a shape whose size locks are
+/// `locks` and which is turned by `angle` radians (`one_d`: a one-dimensional shape), when the page is stretched by `sx` along x and `sy` along y. `None` when its locks leave the
+/// shape alone, neither sized nor moved. The rule of [`resize_shapes`], for a window that shows the stretch as the release leaves it. A kept axis has the factor 1 and a shape locked
+/// in proportion the geometric mean of the two; the shape's middle goes where the stretch puts it whatever the factors.
+pub fn set_factors(one_d: bool, locks: super::protect::SizeLocks, angle: f64, (sx, sy): (f64, f64)) -> Option<(f64, f64)> {
+    match sizing(one_d, locks.width, locks.height, locks.aspect) {
+        Sizing::Alone => None,
+        how => Some(held_factors(how, size_factors(angle, sx, sy))),
+    }
+}
+
+/// Whether the locks of a shape leave it alone in any stretch of a set: both size locks, or one with `LockAspect`, or either on a one-dimensional shape.
+pub fn left_alone(one_d: bool, locks: super::protect::SizeLocks) -> bool {
+    sizing(one_d, locks.width, locks.height, locks.aspect) == Sizing::Alone
+}
+
 /// A shape of the set that is sized: where it is and what it comes to.
 struct Sized {
     at: ShapeRef,
@@ -138,6 +156,7 @@ pub fn resize_shapes(doc: &mut Document, page: u32, ids: &[u32], to: (f64, f64, 
     let mut sized: Vec<Sized> = Vec::new();
     let mut line_writes: Vec<Write> = Vec::new();
     let mut locked: Vec<u32> = Vec::new();
+    let mut passed: Vec<super::protect::Passed> = Vec::new();
     let mut lines = 0_usize;
     let mut touched: Vec<u32> = Vec::new();
     {
@@ -161,6 +180,9 @@ pub fn resize_shapes(doc: &mut Document, page: u32, ids: &[u32], to: (f64, f64, 
             let how = sizing(t.one_d, is_on("LockWidth"), is_on("LockHeight"), is_on("LockAspect"));
             if how == Sizing::Alone {
                 locked.push(t.id);
+                let locks = super::protect::SizeLocks { width: is_on("LockWidth"), height: is_on("LockHeight"), aspect: is_on("LockAspect") };
+                let why = super::protect::Why::Own(locks.named());
+                passed.push(super::protect::Passed { id: t.id, name: super::protect::name_of(doc, &t.at, t.id), why });
                 continue;
             }
             touched.push(t.id);
@@ -243,10 +265,10 @@ pub fn resize_shapes(doc: &mut Document, page: u32, ids: &[u32], to: (f64, f64, 
     apply(doc, line_writes)?;
     let count = sized.len().saturating_add(lines);
     if count == 0 {
-        return Ok(Scaled { resized: 0, locked });
+        return Ok(Scaled { resized: 0, locked, passed });
     }
     settle(doc, &before, page, &touched, &member_lines)?;
-    Ok(Scaled { resized: count, locked })
+    Ok(Scaled { resized: count, locked, passed })
 }
 
 /// The factor of one page axis: the new length over the old, or the words that say the shapes have none along it.

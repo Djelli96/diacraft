@@ -10,8 +10,11 @@ use crate::edit::id_of;
 use crate::native_common::{Dir, PINNED};
 use crate::{blank_session, run};
 
+/// A drawing of the six 0.2.5 single-shape positions (the fixture; its executive, shape 1, holds a picture).
+const OLD_SIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/org_families/old-six.diacraft");
+
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
@@ -180,17 +183,24 @@ fn a_chart_saved_across_formats_is_checked_and_loses_no_class() {
 }
 
 #[test]
-fn an_odg_is_not_written_while_a_position_holds_a_picture_and_the_words_say_what_to_do() {
-    // A position's picture and its text are one shape, and an `.odg` has no place for the text of a picture frame (the save refuses it, as for any picture with a text on it).
-    // `.diacraft` and VSDX hold it; delete the picture and the chart saves as an `.odg`.
+fn an_odg_holds_a_group_positions_picture_and_refuses_a_single_shapes_in_words() {
+    // A group position's picture is on its frame member, which holds no text, so a chart with a picture saves as an `.odg`. The single
+    // shape holds its picture and its text in one shape, which an `.odg` has no place for (U46): its save is refused in words and nothing is written; `.diacraft` and VSDX hold it,
+    // and with the picture deleted the drawing saves as an `.odg`.
     let dir = Dir::new();
     let mut s = blank_session();
     s.pin_clock(Some(PINNED));
-    let ids = made(&mut s, &dir, true);
-    let e = s.execute("file.save_as", &json!({ "path": dir.path("pic.odg") })).unwrap_err().to_string();
-    assert!(e.contains("a text on a picture") && e.contains("Nothing was written") && e.contains(".diacraft"), "{e}");
-    assert!(!dir.files().contains(&"pic.odg".to_owned()), "nothing was written");
-    run(&mut s, "orgchart.picture_delete", json!({"id": ids[2]}));
+    made(&mut s, &dir, true);
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("pic.odg") }));
+    assert_nothing_differs(&saved);
+    // The single form: the 0.2.5 drawing (the fixture), whose executive (shape 1) holds a picture.
+    let mut old = blank_session();
+    old.pin_clock(Some(PINNED));
+    run(&mut old, "file.open", json!({ "path": OLD_SIX }));
+    let e = old.execute("file.save_as", &json!({ "path": dir.path("old.odg") })).unwrap_err().to_string();
+    assert!(e.contains("a text on a picture") && e.contains("Nothing was written") && e.contains(".diacraft"), "{e}");
+    assert!(!dir.files().contains(&"old.odg".to_owned()), "nothing was written");
+    run(&mut old, "orgchart.picture_delete", json!({"id": 1}));
+    let saved = run(&mut old, "file.save_as", json!({ "path": dir.path("old.odg") }));
     assert_nothing_differs(&saved);
 }

@@ -251,6 +251,104 @@ fn a_face_whose_licence_forbids_embedding_is_written_as_outlines_and_counted() {
     assert_eq!(out.count(SkipKind::TextAsOutlines), 0);
 }
 
+/// A renderer with, beside the bundled faces, `Plain Sans` in a regular face only and `Duo Sans` in a regular and a bold face.
+fn renderer_with_families() -> Renderer {
+    let mut db = FontDb::bundled();
+    for font in [SynthFont::new("Plain Sans").ascii(500), SynthFont::new("Duo Sans").ascii(500), SynthFont::new("Duo Sans").styled("Bold").ascii(560)]
+    {
+        assert_eq!(db.add_font_data(font.build()).added, 1, "{}", font.family);
+    }
+    Renderer::with_fonts(db)
+}
+
+/// A label 0.3 inch high in green, in `font` with `Char.Style` `style` (1 bold, 2 italic, 3 both), its block paper x 0.5 to 3.5 and y `y` to `y + 1`.
+fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
+    rect(id, 0.5, y, 3.0, 1.0)
+        .cell("FillPattern", "0")
+        .cell("LinePattern", "0")
+        .text(text)
+        .row_cell("Character", None, RowKey::Ix(0), "Size", "0.3")
+        .row_cell("Character", None, RowKey::Ix(0), "Color", "#00AA00")
+        .row_cell("Character", None, RowKey::Ix(0), "Font", font)
+        .row_cell("Character", None, RowKey::Ix(0), "Style", &style.to_string())
+}
+
+/// "Plain words" (`Char.Style` 0) above and "Bold words" (`style`) below, both in `font`.
+fn plain_and_styled(font: &str, style: u32) -> diacraft_doc::Document {
+    one_page(vec![styled(2, 2.5, "Plain words", font, 0), styled(3, 0.5, "Bold words", font, style)])
+}
+
+#[test]
+fn a_made_up_bold_is_text_in_the_regular_face_filled_then_stroked_as_wide_as_the_renderers_stroke() {
+    // `Plain Sans` has no bold face. The bold run is text in the embedded regular face, so its words are in the file's text, drawn
+    // with the render mode fill-then-stroke and a stroke 0.03 of the size wide: 0.03 x 21.6 points is 0.648 points. Wrong (DiaCraft at
+    // 7a8988b53): "Plain words" only, the bold run as outlines, and the note.
+    let (out, seen) = export_with(&mut renderer_with_families(), &plain_and_styled("Plain Sans", 1), &plain());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    assert_eq!(seen.text(), "Plain wordsBold words");
+    assert!(seen.glyphs.iter().all(|g| g.embedded && g.rgba == [0, 170, 0, 255]), "{:?}", seen.glyphs);
+    assert!(seen.with_colour([0, 170, 0]).is_empty(), "no letter is drawn as outlines");
+    // The bold run's glyphs, and only those, are also stroked as text.
+    let stroked: String = seen.glyph_strokes.iter().map(|g| g.text.as_str()).collect();
+    assert_eq!(stroked, "Bold words");
+    for g in &seen.glyph_strokes {
+        assert!((g.width - 0.648).abs() < 1e-3, "{g:?}");
+        assert_eq!(g.rgba, [0, 170, 0, 255]);
+        assert!(g.join.contains("Round"), "{g:?}");
+    }
+    // The plain run's glyphs and the bold run's stand upright: no lean.
+    assert!(seen.glyphs.iter().all(|g| g.matrix[2].abs() < 1e-9), "{:?}", seen.glyphs.iter().map(|g| g.matrix).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_made_up_slant_is_text_whose_matrix_leans_as_the_renderer_shears() {
+    // A slant `Plain Sans` lacks shears the text's matrix by the renderer's slant (tan 12 degrees): a glyph's outline leans, a unit up
+    // moving 0.2126 of a unit right, and its origin stays where the layout put it.
+    let one = |style: u32| {
+        let (out, seen) = export_with(&mut renderer_with_families(), &one_page(vec![styled(3, 0.5, "Lean words", "Plain Sans", style)]), &plain());
+        assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+        assert_eq!(seen.text(), "Lean words");
+        seen
+    };
+    let (upright, leaning) = (one(0), one(2));
+    assert!(leaning.glyph_strokes.is_empty(), "no made-up weight");
+    let tan = 12f64.to_radians().tan();
+    for (a, b) in upright.glyphs.iter().zip(&leaning.glyphs) {
+        assert!(close(a.origin.x, b.origin.x) && close(a.origin.y, b.origin.y), "{a:?} {b:?}");
+        // Device y runs down, so a unit up the glyph is -d in y and c in x: the lean is c over -d.
+        let lean = b.matrix[2] / -b.matrix[3];
+        assert!((lean - tan).abs() < 1e-4 && a.matrix[2].abs() < 1e-9, "{:?} {:?}", a.matrix, b.matrix);
+    }
+    // Bold and italic both made up: stroked and leaning.
+    let both = one(3);
+    assert_eq!(both.glyph_strokes.iter().map(|g| g.text.as_str()).collect::<String>(), "Lean words");
+    assert!(both.glyphs.iter().all(|g| (g.matrix[2] / -g.matrix[3] - tan).abs() < 1e-4));
+}
+
+#[test]
+fn a_made_up_bold_that_is_not_opaque_is_filled_once_as_text_and_its_stroke_drawn_as_outlines() {
+    // The renderer strokes over the fill, each with the run's alpha; one text object of fill-then-stroke would be stroked apart by the writer,
+    // which then filled the letters a second time. The words stay the file's text, filled once.
+    let doc = one_page(vec![styled(3, 0.5, "Bold words", "Plain Sans", 1).row_cell("Character", None, RowKey::Ix(0), "ColorTrans", "0.5")]);
+    let (out, seen) = export_with(&mut renderer_with_families(), &doc, &plain());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    assert_eq!(seen.text(), "Bold words");
+    assert!(seen.glyphs.iter().all(|g| g.rgba[..3] == [0, 170, 0] && (126..=129).contains(&g.rgba[3])), "{:?}", seen.glyphs);
+    assert!(seen.glyph_strokes.is_empty(), "no stroked text: {:?}", seen.glyph_strokes);
+    let green: Vec<_> = seen.with_colour([0, 170, 0]);
+    assert!(!green.is_empty() && green.iter().all(|p| p.stroked && (f64::from(p.width) - 0.648).abs() < 1e-3), "{green:?}");
+    assert!(green.iter().all(|p| p.rgba.is_some_and(|c| (126..=129).contains(&c[3]))), "{green:?}");
+}
+
+#[test]
+fn a_family_with_a_bold_face_of_its_own_writes_that_face_with_no_stroke() {
+    // Control: `Duo Sans` has a bold face, so the bold run is text in it, filled only.
+    let (out, seen) = export_with(&mut renderer_with_families(), &plain_and_styled("Duo Sans", 1), &plain());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    assert_eq!(seen.text(), "Plain wordsBold words");
+    assert!(seen.glyph_strokes.is_empty(), "{:?}", seen.glyph_strokes);
+}
+
 fn quadrants_png() -> Vec<u8> {
     let mut out = Vec::new();
     {

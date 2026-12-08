@@ -8,6 +8,10 @@
 //! `existing` (the nearest neighbour in that direction, else a copy), a master sends `master`, a drag sends `to`. **There is no circle handle and no "Glue to Shape"
 //! tip**: the connectors page describes them under its Web tab, which is the reference app's web version, and the desktop app's tab and published pictures show the arrows alone (took out what had built from the other reading).
 //!
+//! **A page-sized master** is known by the engine's drop on a copy of the drawing, as the dragged tile knows it. **Let go on an
+//! arrow it is dropped on the page and joined to nothing** (`tiles.rs`); **pointed at in the flyout it is previewed at the page's size on the page's middle**, with its figure at that size; clicked,
+//! it is made there and joined, as any master is.
+//!
 //! **Where the specifications are silent, and what is chosen** (each is on the check list):
 //! * **The delays.** No specification gives one. The arrows show once the pointer has rested on a shape for [`ARROWS_DELAY`], so that a pointer going across the page flashes none;
 //!   the flyout opens once the pointer has rested on an arrow for [`FLYOUT_DELAY`], and stays [`FLYOUT_GRACE`] after the pointer leaves the arrow and the flyout, so that it
@@ -26,6 +30,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use diacraft_engine::draw::route::Dir;
+use diacraft_engine::snap::{drop_copy, drop_preview};
 use egui::{Context, CornerRadius, Key, Modifiers, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -216,11 +221,20 @@ fn paint_ghost(painter: &Painter, t: &Tokens, rect: Rect, outline: Option<&Arc<F
     }
 }
 
-/// The preview of the master under the pointer: where the shape would be on the page and how big, in paper inches.
-#[derive(Clone, Copy, Debug)]
+/// The preview of the master under the pointer: where the shape would be on the page and how big, in paper inches, and the figure it is drawn with (a box where there is none).
+#[derive(Clone, Debug)]
 struct Ghost {
     centre: P,
     size: (f64, f64),
+    outline: Option<Arc<Figure>>,
+}
+
+/// What the engine's drop of a master of the flyout showed, for the drawing as it was: its ghost where it is page-sized, and `None` for any other master.
+struct Asked {
+    tile: usize,
+    /// The drawing's generation and revision.
+    drawing: (u64, u64),
+    ghost: Option<Ghost>,
 }
 
 /// What a flyout offers: the masters, the figure each tile shows and the outline each preview is drawn with.
@@ -259,6 +273,8 @@ struct Flyout {
     /// The master that has the pointer or the keyboard.
     current: Option<usize>,
     ghost: Option<Ghost>,
+    /// The masters the pointer or the keyboard has been on, and what the engine's drop of each showed: asked once for each tile and drawing, never for a frame.
+    asked: Vec<Asked>,
 }
 
 /// What the window remembers of AutoConnect: the shape the pointer rests on and the flyout open.
@@ -332,7 +348,12 @@ impl DiacraftApp {
 
     /// Where the preview of the master under the pointer is, in paper inches: the middle of the shape the arrow would make.
     pub fn autoconnect_ghost(&self) -> Option<(f64, f64)> {
-        self.ui.edit.auto.flyout.as_ref().filter(|f| f.open && f.current.is_some()).and_then(|f| f.ghost).map(|g| g.centre)
+        self.ui.edit.auto.flyout.as_ref().filter(|f| f.open && f.current.is_some()).and_then(|f| f.ghost.as_ref()).map(|g| g.centre)
+    }
+
+    /// How big the preview of the master under the pointer is, in paper inches: the size of the shape the arrow would make.
+    pub fn autoconnect_ghost_size(&self) -> Option<(f64, f64)> {
+        self.ui.edit.auto.flyout.as_ref().filter(|f| f.open && f.current.is_some()).and_then(|f| f.ghost.as_ref()).map(|g| g.size)
     }
 
     /// The shape a drag from an arrow would join if the button came up now.
@@ -523,6 +544,7 @@ impl DiacraftApp {
                     tiles: Vec::new(),
                     current: None,
                     ghost: None,
+                    asked: Vec::new(),
                 });
             }
             (None, Some((_, _, false))) => {
@@ -627,15 +649,53 @@ impl DiacraftApp {
         }
     }
 
-    /// The preview of master `i` of the open flyout: where `connector.autoconnect` would put its shape, which the engine's `autoconnect_centre` says.
-    fn auto_ghost(&self, page: u32, from: u32, side: Side, i: usize) -> Option<Ghost> {
-        let master = self.ui.edit.auto.flyout.as_ref()?.masters.get(i)?;
+    /// The preview of master `i` of the open flyout: where `connector.autoconnect` would put its shape, which the engine's `autoconnect_centre` says, or for a page-sized master the page
+    /// ([`Self::page_sized_ghost`]).
+    fn auto_ghost(&mut self, page: u32, from: u32, side: Side, i: usize) -> Option<Ghost> {
+        let (master, outline) = {
+            let f = self.ui.edit.auto.flyout.as_ref()?;
+            (f.masters.get(i)?.clone(), f.outlines.get(i).cloned().flatten())
+        };
+        if let Some(ghost) = self.page_sized_ghost(page, i, &master) {
+            return Some(ghost);
+        }
         let doc = self.session.document()?;
         let per_inch = self.ui.edit.scene.as_ref().filter(|s| s.page == page)?.per_inch;
         let (w, h) = (master.width.max(0.0), master.height.max(0.0));
         let centre = diacraft_engine::draw::autoconnect_centre(doc, page, from, side.dir(), (w, h))?;
-        let ghost = Ghost { centre: (centre.0 / per_inch, centre.1 / per_inch), size: (w / per_inch, h / per_inch) };
+        let ghost = Ghost { centre: (centre.0 / per_inch, centre.1 / per_inch), size: (w / per_inch, h / per_inch), outline };
         (ghost.centre.0.is_finite() && ghost.centre.1.is_finite()).then_some(ghost)
+    }
+
+    /// The preview of master `i` of the open flyout where it is page-sized: the page's size on its middle, where the click makes it, with the master's figure at that size
+    /// `None` for any other master. The engine's drop on a copy of the drawing says which it is; it is asked once for each tile and drawing, and what it showed is
+    /// kept with the flyout.
+    fn page_sized_ghost(&mut self, page: u32, i: usize, master: &MasterInfo) -> Option<Ghost> {
+        let drawing = (self.ui.generation, self.session.revision());
+        let known = self.ui.edit.auto.flyout.as_ref()?.asked.iter().find(|a| a.tile == i && a.drawing == drawing);
+        if let Some(known) = known {
+            return known.ghost.clone();
+        }
+        let ghost = self.ask_page_sized_ghost(page, master);
+        let f = self.ui.edit.auto.flyout.as_mut()?;
+        f.asked.retain(|a| a.tile != i);
+        f.asked.push(Asked { tile: i, drawing, ghost: ghost.clone() });
+        ghost
+    }
+
+    /// What [`Self::page_sized_ghost`] keeps, asked of the engine.
+    fn ask_page_sized_ghost(&self, page: u32, master: &MasterInfo) -> Option<Ghost> {
+        let (width, height) = self.page_settings_now(page)?.size;
+        let middle = (width / 2.0, height / 2.0);
+        let preview = self.ask_of_master(master, |doc, made| drop_preview(doc, page, made, middle))?;
+        if !preview.page_sized() {
+            return None;
+        }
+        let outline = self.ask_of_master(master, |doc, made| {
+            let (copy, id) = drop_copy(doc, page, made, middle, None)?;
+            crate::stencils::figure_of_shape(&copy, page, id).map(Arc::new)
+        });
+        Some(Ghost { centre: middle, size: (preview.width(), preview.height()), outline })
     }
 
     /// Master `i` of the open flyout is chosen: it is dropped beside shape `from` on the arrow `side`, joined to it, in one `connector.autoconnect`, and the new shape is selected.
@@ -672,6 +732,10 @@ impl DiacraftApp {
         let created = answer.get("created").and_then(Value::as_bool).unwrap_or(true);
         self.keep_preview(page, &[shape, connector]);
         self.select(&[if created { shape } else { connector }]);
+        // A master that was dropped on an arrow is a drop a person made; a join or a copy of a shape drops none.
+        if created && params.get("master").is_some() {
+            self.after_user_drop(page, &[shape]);
+        }
     }
 
     /// A master from the Shapes window let go over a shape's arrow: it is placed and joined, as a tile of the flyout is. → whether it was let go on an arrow.
@@ -749,6 +813,7 @@ impl DiacraftApp {
             tiles,
             current: Some(0),
             ghost: None,
+            asked: Vec::new(),
         });
         ctx.request_repaint();
     }
@@ -774,11 +839,11 @@ impl DiacraftApp {
         }
         let Some(f) = flyout else { return };
         // The preview of the master under the pointer: a faint shape where it would be, and the connector that would join it.
-        if let (Some(g), Some(item)) = (f.ghost.filter(|_| f.current.is_some()), scene.get(f.from)) {
+        if let (Some(g), Some(item)) = (f.ghost.as_ref().filter(|_| f.current.is_some()), scene.get(f.from)) {
             let size = vec2((g.size.0 * cx.view.scale()) as f32, (g.size.1 * cx.view.scale()) as f32);
             let rect = Rect::from_center_size(cx.screen_at(g.centre), size);
             if rect.min.x.is_finite() && rect.max.x.is_finite() && rect.min.y.is_finite() && rect.max.y.is_finite() {
-                paint_ghost(painter, t, rect, f.current.and_then(|i| f.outlines.get(i)).and_then(Option::as_ref));
+                paint_ghost(painter, t, rect, g.outline.as_ref());
                 let near = self.arrows_for(item, cx).into_iter().find(|a| a.side == f.side).map(|a| a.tri[2]);
                 if let Some(from) = near {
                     painter.line_segment([from, rect.clamp(from)], Stroke::new(1.0, t.edit_line));

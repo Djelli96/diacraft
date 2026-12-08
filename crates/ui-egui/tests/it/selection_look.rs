@@ -543,3 +543,154 @@ fn escape_drops_the_net_and_selects_nothing() {
     assert!(w.state().selection().is_empty(), "and the net took nothing");
     assert_eq!(marks_of_selection(&w, &t), 0);
 }
+
+// ---- a shape locked against turning has no rotation handle ---------------------------------------------------------------------------
+
+/// The stems and the rings of the rotation handle the last frame drew.
+fn rotation_marks(w: &Window) -> (usize, usize) {
+    let t = Tokens::light();
+    let all = painted(w);
+    let stems = all
+        .iter()
+        .filter(
+            |s| matches!(s, Shape::LineSegment { stroke, .. } if stroke.color == t.select_box && (stroke.width - select::ROTATE_STEM).abs() < 1e-3),
+        )
+        .count();
+    let rings = all
+        .iter()
+        .filter(|s| matches!(s, Shape::Path(p) if !p.closed && solid(&p.stroke.color) == Some(t.select_box) && (p.stroke.width - select::ROTATE_RING).abs() < 1e-3))
+        .count();
+    (stems, rings)
+}
+
+fn lock_rotate(w: &mut Window, id: u32, on: u8) {
+    run_command(w, "sheet.set_cell", json!({"id": id, "cell": "LockRotate", "formula": on.to_string()}));
+    w.rest();
+}
+
+/// Where the rotation handle of an upright box is on the screen: 36 points above the middle of its top edge.
+fn handle_above(w: &Window, id: u32) -> Pos2 {
+    let (x, y, width, height) = frame_of(w, id);
+    at(w, x + width / 2.0, y + height) - egui::vec2(0.0, select::ROTATE_CENTRE)
+}
+
+fn cursor_at(w: &mut Window, p: Pos2) -> egui::CursorIcon {
+    for _ in 0..3 {
+        move_to(w, p);
+    }
+    w.output().platform_output.cursor_icon
+}
+
+/// Presses at `from` and drags to `from + by`, leaving the button down.
+fn press_drag(w: &mut Window, from: Pos2, by: egui::Vec2) {
+    for _ in 0..3 {
+        move_to(w, from);
+    }
+    button(w, from, true);
+    for step in 1..=5 {
+        move_to(w, from + by * (step as f32 / 5.0));
+    }
+}
+
+fn undo_steps(w: &Window) -> usize {
+    w.state().session().history().map_or(0, |h| h.undo_len())
+}
+
+fn angle_degrees(w: &Window, id: u32) -> f64 {
+    let doc = w.state().session().document().unwrap();
+    diacraft_engine::draw::shape_frame(doc, doc.pages.get(0).unwrap().id, id).unwrap().angle.to_degrees()
+}
+
+/// V16 (census): a rectangle with `LockRotate` 1 shows no rotation handle (the eight sizing handles stay); the pointer at the handle's place is the plain
+/// arrow; a press there over empty paper starts a net that clears the selection, and no command is sent. With the lock off the handle is back and turns the shape.
+#[test]
+fn a_shape_locked_against_turning_has_no_rotation_handle_and_a_press_there_is_empty_paper() {
+    let t = Tokens::light();
+    let (mut w, ids) = three();
+    crate::editing::click_at(&mut w, 3.0, 6.0);
+    assert_eq!(w.state().selection(), &ids[..1]);
+    assert_eq!(rotation_marks(&w), (1, 1), "the handle of an unlocked rectangle");
+    lock_rotate(&mut w, ids[0], 1);
+    assert_eq!(rotation_marks(&w), (0, 0), "no rotation handle on a locked rectangle");
+    assert_eq!(handles(&w).len(), 8, "its sizing handles stay: LockRotate locks turning only");
+    let spot = handle_above(&w, ids[0]);
+    assert_eq!(cursor_at(&mut w, spot), egui::CursorIcon::Default, "the plain arrow where the handle would be");
+    let (revision, steps) = (w.state().session().revision(), undo_steps(&w));
+    press_drag(&mut w, spot, egui::vec2(60.0, -40.0));
+    assert!(net(&w, &t).is_some(), "the press is on empty paper: a net");
+    assert_eq!(w.state().drag_preview().and_then(|d| d.turned), None, "no turn is previewed");
+    button(&mut w, spot + egui::vec2(60.0, -40.0), false);
+    w.rest();
+    assert!(w.state().selection().is_empty(), "the net cleared the selection: {:?}", w.state().selection());
+    assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "no command, no undo step");
+    assert!(angle_degrees(&w, ids[0]).abs() < 1e-9);
+    // The lock off: the handle is there, the pointer is the grab hand, and a drag turns the rectangle.
+    lock_rotate(&mut w, ids[0], 0);
+    crate::editing::click_at(&mut w, 3.0, 6.0);
+    assert_eq!(rotation_marks(&w), (1, 1), "the handle is back");
+    let spot = handle_above(&w, ids[0]);
+    assert_eq!(cursor_at(&mut w, spot), egui::CursorIcon::Grab);
+    let revision = w.state().session().revision();
+    press_drag(&mut w, spot, egui::vec2(100.0, 80.0));
+    button(&mut w, spot + egui::vec2(100.0, 80.0), false);
+    w.rest();
+    assert_eq!(w.state().session().revision(), revision + 1, "one command");
+    assert!(angle_degrees(&w, ids[0]).abs() > 1.0, "the shape turned: {}", angle_degrees(&w, ids[0]));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Where the handle of a locked shape would be, a press with another shape under it selects that shape.
+#[test]
+fn a_press_where_the_handle_of_a_locked_shape_would_be_selects_the_shape_under_it() {
+    let (mut w, ids) = three();
+    // A second rectangle over the place of the handle (3, 6.875 inches), clear of the first rectangle (y 5.5 to 6.5).
+    let under =
+        w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 7.3})).unwrap()["id"].as_u64().unwrap() as u32;
+    w.rest();
+    lock_rotate(&mut w, ids[0], 1);
+    w.state_mut().select(&ids[..1]);
+    w.rest();
+    let spot = handle_above(&w, ids[0]);
+    assert!(Rect::from_two_pos(on_screen(&w, under).min, on_screen(&w, under).max).contains(spot), "the fixture puts the other rectangle there");
+    let steps = undo_steps(&w);
+    crate::support::click(&mut w, spot);
+    w.rest();
+    assert_eq!(w.state().selection(), [under], "the shape under the place is selected");
+    assert_eq!(undo_steps(&w), steps, "no command");
+}
+
+/// R46 for several shapes (ours; a multiple selection was not read): the one box keeps its rotation handle while a shape in it can turn, and turns the shapes that can;
+/// with every shape locked there is no handle, and a press where it would be is a press on empty paper.
+#[test]
+fn the_combined_box_keeps_its_rotation_handle_while_a_shape_in_it_can_turn() {
+    let t = Tokens::light();
+    let (mut w, ids) = three();
+    let (_, b) = hold_net(&mut w, AROUND_TWO.0, AROUND_TWO.1);
+    button(&mut w, b, false);
+    w.rest();
+    lock_rotate(&mut w, ids[0], 1);
+    assert_eq!(rotation_marks(&w), (1, 1), "one shape can still turn");
+    let r = outlines(&w, t.select_box, select::BOX_LINE)[0];
+    let glyph = r.center_top() - egui::vec2(0.0, select::ROTATE_CENTRE);
+    assert_eq!(cursor_at(&mut w, glyph), egui::CursorIcon::Grab);
+    press_drag(&mut w, glyph, egui::vec2(200.0, 150.0));
+    button(&mut w, glyph + egui::vec2(200.0, 150.0), false);
+    w.rest();
+    assert!(angle_degrees(&w, ids[0]).abs() < 1e-9, "the locked shape is left as it was");
+    assert!(angle_degrees(&w, ids[1]).abs() > 1.0, "the other turned: {}", angle_degrees(&w, ids[1]));
+    run_command(&mut w, "edit.undo", json!({}));
+    lock_rotate(&mut w, ids[1], 1);
+    assert_eq!(rotation_marks(&w), (0, 0), "every shape locked: no handle");
+    assert_eq!(handles(&w).len(), 8, "the sizing handles of the box stay");
+    let r = outlines(&w, t.select_box, select::BOX_LINE)[0];
+    let glyph = r.center_top() - egui::vec2(0.0, select::ROTATE_CENTRE);
+    assert_eq!(cursor_at(&mut w, glyph), egui::CursorIcon::Default);
+    let (revision, steps) = (w.state().session().revision(), undo_steps(&w));
+    press_drag(&mut w, glyph, egui::vec2(60.0, -20.0));
+    assert!(net(&w, &t).is_some(), "the press is on empty paper");
+    button(&mut w, glyph + egui::vec2(60.0, -20.0), false);
+    w.rest();
+    assert!(w.state().selection().is_empty());
+    assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "no command, no undo step");
+    assert_eq!(w.state().ui_panics(), 0);
+}

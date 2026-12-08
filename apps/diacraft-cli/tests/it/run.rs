@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use diacraft_engine::command_specs;
 use serde_json::{Value, json};
 
-use crate::{BIN, TempDir, cli, json_lines, s, text};
+use crate::{BIN, TempDir, cli, cli_env, json_lines, s, text};
 
 #[test]
 fn run_prints_one_line_per_step() {
@@ -24,6 +24,28 @@ fn run_prints_one_line_per_step() {
     assert_eq!(pages, ["Page-1", "A"]);
     assert_eq!(lines[2]["result"]["history"]["undo"], 1);
     assert!(text(&out.stderr).is_empty(), "stderr: {}", text(&out.stderr));
+}
+
+/// The command line's blank drawing has Basic Shapes open and nothing else built in, and `file.new` is answered as it always was.
+#[test]
+fn run_a_new_blank_drawing_has_basic_shapes_alone() {
+    let out = cli(&["run", "--cmd", "file.new", "--cmd", "stencil.list"], None);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let lines = json_lines(&out.stdout);
+    let made: Vec<&str> = lines[0]["result"].as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(made, ["history", "pages", "title", "version"], "no new key");
+    let open: Vec<&str> = lines[1]["result"]["stencils"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert_eq!(open, ["basic"]);
+}
+
+/// A session with no window starts with no drawing, as before the window's start on a blank one: no `file.new` is run for it.
+#[test]
+fn run_starts_with_no_drawing_and_runs_no_file_new() {
+    let out = cli(&["run", "--cmd", "document.inspect"], None);
+    assert!(!out.status.success());
+    let said = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(said.contains("no document open"), "{said}");
+    assert!(!said.contains("file.new"), "{said}");
 }
 
 /// `app.version` answers the git release and the year the binary was built at (`build.rs`), which the command line hands the engine at its start. What they say
@@ -532,7 +554,7 @@ fn stencil_search_runs_as_a_step() {
 #[test]
 fn the_connector_path_commands_run_as_steps() {
     let steps = [
-        r#"{"command":"file.new"}"#,
+        r#"{"command":"file.new","params":{"units":"us"}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":3.0,"y":4.0}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":9.0,"y":6.0}}"#,
         r#"{"command":"connector.add","params":{"from":{"id":1,"point":3},"to":{"id":2,"point":1}}}"#,
@@ -566,7 +588,7 @@ fn the_page_routing_commands_run_as_steps() {
         r#"{"command":"file.new"}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":3.0,"y":4.0}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":9.0,"y":6.0}}"#,
-        r#"{"command":"connector.add","params":{"from":{"id":1,"point":3},"to":{"id":2,"point":1}}}"#,
+        r#"{"command":"connector.add","params":{"from":{"id":1,"point":1},"to":{"id":2,"point":3}}}"#,
         r#"{"command":"connector.path","params":{"id":3}}"#,
         r#"{"command":"page.set_routing","params":{"style":"straight","connector_to_shape":{"x":0.25,"y":0.3}}}"#,
         r#"{"command":"connector.path","params":{"id":3}}"#,
@@ -670,7 +692,7 @@ fn the_layer_commands_run_as_steps() {
 #[test]
 fn the_relayout_commands_run_as_steps() {
     let steps = [
-        r#"{"command":"file.new"}"#,
+        r#"{"command":"file.new","params":{"template":"c4_diagram"}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":2.0,"y":4.0}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":5.0,"y":4.0}}"#,
         r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":8.0,"y":4.0}}"#,
@@ -715,18 +737,20 @@ fn the_relayout_commands_run_as_steps() {
 /// and `orgchart.arrange` write the choices into the cells, `orgchart.relayout` keeps them, `orgchart.link` moves a position to another manager, and a reporting loop is refused in words.
 #[test]
 fn the_org_chart_commands_run_as_steps() {
+    // Each position is a group of four IDs, the group, the band, the name member the band holds and the frame: the Executive is 1, the managers 5 and 10, each connector
+    // the ID after its report's.
     let steps = [
         r#"{"command":"file.new","params":{"template":"organization_chart"}}"#,
         r#"{"command":"orgchart.info"}"#,
         r#"{"command":"shape.drop","params":{"master":"orgchart.manager","page":1,"x":5.5,"y":7.5}}"#,
         r#"{"command":"shape.drop","params":{"master":"orgchart.manager","page":1,"x":5.5,"y":7.5}}"#,
-        r#"{"command":"orgchart.info","params":{"ids":[1,2,4]}}"#,
+        r#"{"command":"orgchart.info","params":{"ids":[1,5,10]}}"#,
         r#"{"command":"orgchart.layout","params":{"layout":"left_to_right","spacing":0.5}}"#,
         r#"{"command":"orgchart.arrange","params":{"id":1,"arrangement":"vertical_right"}}"#,
         r#"{"command":"orgchart.relayout"}"#,
         r#"{"command":"page.layout"}"#,
-        r#"{"command":"orgchart.link","params":{"id":4,"manager":2}}"#,
-        r#"{"command":"orgchart.link","params":{"id":2,"manager":4}}"#,
+        r#"{"command":"orgchart.link","params":{"id":10,"manager":5}}"#,
+        r#"{"command":"orgchart.link","params":{"id":5,"manager":10}}"#,
     ]
     .join("\n");
     let out = cli(&["run", "--commands", "-"], Some(steps.as_bytes()));
@@ -743,7 +767,7 @@ fn the_org_chart_commands_run_as_steps() {
     assert_eq!(lines[6]["result"]["arrangement"], "vertical_right");
     assert_eq!(lines[7]["result"]["positions"], 3);
     assert_eq!(lines[8]["result"]["place_style"], 23, "Re-Layout kept the page's layout");
-    assert_eq!(lines[9]["result"]["manager"], 2, "{}", lines[9]);
+    assert_eq!(lines[9]["result"]["manager"], 5, "{}", lines[9]);
 }
 
 /// The callout commands run as steps. `callout.styles` lists the gallery, `callout.insert` adds a callout tied to a shape (or one tied to nothing at a place), `callout.list` says the
@@ -769,7 +793,10 @@ fn the_callout_commands_run_as_steps() {
     assert!(out.status.success(), "{}", text(&out.stderr));
     let lines = json_lines(&out.stdout);
     assert_eq!(lines.len(), 12, "{lines:?}");
-    assert_eq!(lines[2]["result"]["styles"].as_array().map(Vec::len), Some(14));
+    // The fourteen basic tiles and the eighteen decorative designs, each saying which set it is of.
+    let tiles = lines[2]["result"]["styles"].as_array().expect("the tiles");
+    let of = |collection: &str| tiles.iter().filter(|t| t["collection"] == collection).count();
+    assert_eq!((tiles.len(), of("basic"), of("decorative")), (32, 14, 18));
     assert_eq!(lines[3]["result"]["ids"], serde_json::json!([2]));
     assert_eq!(lines[3]["result"]["targets"], serde_json::json!([1]));
     assert_eq!(lines[4]["result"]["callouts"], serde_json::json!([2]), "the shape names its callout");
@@ -838,7 +865,9 @@ fn shape_change_runs_as_a_step() {
     let lines = json_lines(&out.stdout);
     assert_eq!(lines.len(), 6, "{lines:?}");
     let answer = &lines[5]["result"];
-    assert_eq!(answer["changed"], json!([1]), "{answer}");
+    // The shape takes the next free ID, and the answer names it beside the old one.
+    assert_eq!(answer["changed"], json!([4]), "{answer}");
+    assert_eq!(answer["renumbered"], json!([{"was": 1, "now": 4}]), "{answer}");
     assert_eq!(answer["name"], "Decision");
     assert_eq!(answer["skipped"][0]["id"], 3, "{answer}");
     assert!(answer["skipped"][0]["why"].as_str().unwrap().contains("one-dimensional"), "{answer}");
@@ -1163,4 +1192,57 @@ fn run_reverses_the_ends_of_a_connector_and_refuses_a_box_in_words() {
         "{}",
         text(&out.stderr)
     );
+}
+
+/// With `SOURCE_DATE_EPOCH` set to a whole number of seconds (the reproducible-builds convention), the times a new drawing holds and its save writes come
+/// from it, so two runs of the same commands give the same file byte for byte.
+#[test]
+fn source_date_epoch_makes_a_new_drawing_save_the_same_bytes() {
+    let dir = TempDir::new("source-date-epoch");
+    let save = |name: &str| {
+        let out = dir.path(name);
+        let params = json!({ "path": s(&out) }).to_string();
+        let printed =
+            cli_env(&["run", "--cmd", "file.new", "--cmd", "file.save_as", "--params", &params], None, &[("SOURCE_DATE_EPOCH", "1700000000")]);
+        assert!(printed.status.success(), "{}", text(&printed.stderr));
+        std::fs::read(&out).unwrap()
+    };
+    let first = save("first.diacraft");
+    // A second on, so that the system's clock is a different second: a run that reads the system's clock and not the variable cannot make the same file twice.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let second = save("second.diacraft");
+    assert_eq!(first, second, "the same commands with SOURCE_DATE_EPOCH gave different files");
+}
+
+/// A `SOURCE_DATE_EPOCH` that is not a whole number of seconds is ignored, with no crash: the run saves the drawing by the system's clock.
+#[test]
+fn a_source_date_epoch_that_is_not_a_number_is_ignored() {
+    let dir = TempDir::new("source-date-epoch-bad");
+    let out = dir.path("clock.diacraft");
+    let params = json!({ "path": s(&out) }).to_string();
+    let printed =
+        cli_env(&["run", "--cmd", "file.new", "--cmd", "file.save_as", "--params", &params], None, &[("SOURCE_DATE_EPOCH", "not-a-number")]);
+    assert!(printed.status.success(), "{}", text(&printed.stderr));
+    assert!(out.is_file(), "the drawing was not saved");
+}
+
+/// A step a lock refuses whole fails, so the run stops there with exit status 1 and the lock's words on standard error. The Cut of the same shape answers.
+#[test]
+fn a_delete_of_only_a_locked_shape_stops_the_run_with_status_1() {
+    let steps = [
+        r#"{"command":"file.new"}"#,
+        r#"{"command":"shape.drop","params":{"master":"rectangle","page":1,"x":3.0,"y":3.0}}"#,
+        r#"{"command":"shape.protect","params":{"ids":[1],"locks":{"delete":true}}}"#,
+        r#"{"command":"edit.cut","params":{"ids":[1],"page":1}}"#,
+        r#"{"command":"shape.delete","params":{"ids":[1],"page":1}}"#,
+        r#"{"command":"document.inspect"}"#,
+    ]
+    .join("\n");
+    let out = cli(&["run", "--commands", "-"], Some(steps.as_bytes()));
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    let stderr = text(&out.stderr);
+    assert!(stderr.contains("step 4 (shape.delete)") && stderr.contains("is locked against deletion, so it was not deleted"), "{stderr}");
+    let lines = json_lines(&out.stdout);
+    assert_eq!(lines.len(), 4, "the steps before it answered, and none after it ran: {lines:?}");
+    assert_eq!(lines[3]["result"]["cut"], 0, "{}", lines[3]);
 }

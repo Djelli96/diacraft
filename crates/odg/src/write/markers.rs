@@ -33,6 +33,9 @@ use crate::read::props::{BAND_SUFFIX, MARKER_PREFIX, SIZE_BASES, diamond_width, 
 
 pub(crate) use crate::read::props::DIAMOND;
 
+/// The XLink namespace, by which a tile's fill image names its picture.
+const XLINK_URI: &str = "http://www.w3.org/1999/xlink";
+
 /// The prefix of DiaCraft's own marker names.
 pub(crate) const PREFIX: &str = MARKER_PREFIX;
 
@@ -274,11 +277,27 @@ impl Editor<'_, '_> {
                     }
                     text.push_str(&made);
                 }
+                // A tile's fill image names its picture by XLink, whose prefix is found where the element goes; the picture is the save's to add (`tiles.rs`).
+                Def::Fx(super::fx::Fx::Tile(tile)) => {
+                    for _ in 0..6 {
+                        self.work.charge_attribute(self.limits)?;
+                    }
+                    let (xlink, declare_xlink) = match self.scopes.prefix_for(common.scope, XLINK_URI, self.work) {
+                        Some(p) => (p, String::new()),
+                        None => {
+                            let fresh = self.scopes.fresh_prefix("xlink", self.work);
+                            let declare = format!(" xmlns:{fresh}=\"{XLINK_URI}\"");
+                            (fresh, declare)
+                        }
+                    };
+                    text.push_str(&tile.element(&pfx.draw, &xlink, &format!("{}{declare_xlink}", pfx.declare)));
+                }
                 Def::Fx(fx) => {
                     // Up to ten stops and a dozen attributes: charged before the element is made.
                     let attributes = match fx {
                         super::fx::Fx::Gradient(g) => 12usize.saturating_add(usize::from(g.n).saturating_mul(3)),
                         super::fx::Fx::Hatch(_) => 6,
+                        super::fx::Fx::Tile(_) => 6,
                     };
                     for _ in 0..attributes {
                         self.work.charge_attribute(self.limits)?;

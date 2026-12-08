@@ -179,7 +179,7 @@ fn a_page_added_without_a_name_is_called_page_n_for_the_first_n_no_page_has_and_
         assert_eq!(page_names(&back).last().map(String::as_str), Some(wanted), "{names:?}");
         assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     }
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.new", json!({}));
     let first = s.document().unwrap().pages.get(0).unwrap().name.to_string();
     let added = run(&mut s, "page.add", json!({}));

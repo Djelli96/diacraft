@@ -42,7 +42,7 @@ fn drawing(name: &str) -> Vec<u8> {
 fn opened_and_edited(dir: &Dir) -> (Session, String) {
     let path = dir.path("plan.vsdx");
     std::fs::write(&path, drawing("First")).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "page.add", json!({"name": "Second"}));
     (s, path)
@@ -77,7 +77,7 @@ fn a_file_that_changed_on_the_disk_since_it_was_opened_is_not_replaced_without_f
     assert!(!s.is_dirty());
     run(&mut s, "page.add", json!({}));
     run(&mut s, "file.save", json!({}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(opened["pages"].as_array().unwrap().len(), 3);
 }
@@ -146,7 +146,7 @@ fn file_save_judges_the_extension_as_save_as_does() {
     let dir = Dir::new();
     let path = dir.path("plan.dat");
     std::fs::write(&path, drawing("First")).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "page.add", json!({}));
     let before = snapshot(&s);
@@ -157,7 +157,7 @@ fn file_save_judges_the_extension_as_save_as_does() {
     // A name with a drawing extension in any case is fine, and the file keeps the kind it was.
     let upper = dir.path("PLAN.VSDX");
     std::fs::write(&upper, drawing("First")).unwrap();
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": upper}));
     run(&mut t, "page.add", json!({}));
     assert_eq!(run(&mut t, "file.save", json!({}))["variant"], "vsdx");
@@ -172,7 +172,7 @@ fn a_drawing_opened_through_a_link_saves_to_the_file_the_link_led_to_when_it_was
     std::fs::write(&real, drawing("Real")).unwrap();
     std::fs::write(&other, drawing("Other")).unwrap();
     symlink(&real, &link).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": link}));
     run(&mut s, "page.add", json!({"name": "Added"}));
     // The link is pointed at another drawing meanwhile.
@@ -180,7 +180,7 @@ fn a_drawing_opened_through_a_link_saves_to_the_file_the_link_led_to_when_it_was
     symlink(&other, &link).unwrap();
     run(&mut s, "file.save", json!({}));
     assert_eq!(std::fs::read(&other).unwrap(), drawing("Other"), "the file the link leads to now is not written");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": real}));
     assert_eq!(opened["pages"].as_array().unwrap().len(), 2, "the file the link led to when the drawing was opened is");
     assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
@@ -195,7 +195,7 @@ fn a_file_changed_on_the_disk_is_noticed_through_a_link_too() {
     let (real, link) = (dir.path("real.vsdx"), dir.path("link.vsdx"));
     std::fs::write(&real, drawing("Real")).unwrap();
     symlink(&real, &link).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": link}));
     run(&mut s, "page.add", json!({}));
     std::fs::write(&real, drawing("Changed")).unwrap();

@@ -143,10 +143,14 @@ fn a_replace_on_a_page_of_many_lists_that_are_formulas_works_each_out_once_with_
     })
     .unwrap();
     reset_counts();
-    let r = run(&mut s, "edit.replace", json!({"what": "Alpha", "with": "Omega", "scope": "page"}));
+    // Every match is on the locked layer, so the replace fails; what it cost to find that out is the same.
+    let words = s
+        .execute("edit.replace", &json!({"what": "Alpha", "with": "Omega", "scope": "page"}))
+        .expect_err("every match is on a locked layer")
+        .to_string();
     let c = counts();
     eprintln!("a replace over {SHAPES} locked lists: {c:?}");
-    assert_eq!((r["replaced"].clone(), r["locked"].clone()), (json!(0), json!(SHAPES)), "{}", r["skipped_total"]);
+    assert!(words.contains(&format!("{SHAPES} matches are in shapes on a locked layer")), "{words}");
     assert_eq!(c.worked_out, u64::from(SHAPES), "each list was worked out once: {c:?}");
     assert!(c.evaluators <= 2 && c.unanswered == 0, "one evaluator for the walk, not one for each shape: {c:?}");
     assert!(c.steps <= WORKED_STEPS, "{c:?}");
@@ -223,8 +227,9 @@ fn frozen_container() -> (Session, [u32; 3]) {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
     let d = drop_shape(&mut s, "rectangle", 9.0, 9.0);
-    let k = id_of(&run(&mut s, "container.add", json!({"ids": [a]})));
+    // `Frozen` is the page's first layer, so that the formula twin's `1-1` names it: a container of a gallery style makes the layer Container after it.
     run(&mut s, "layer.add", json!({"name": "Frozen"}));
+    let k = id_of(&run(&mut s, "container.add", json!({"ids": [a]})));
     run(&mut s, "layer.assign", json!({"ids": [k], "layers": ["Frozen"]}));
     run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": true}));
     (s, [a, d, k])

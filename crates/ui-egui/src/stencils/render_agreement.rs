@@ -60,14 +60,15 @@ impl Target for Recorder {
     fn rewind(&mut self, _: usize) {}
 }
 
-/// Every master of every stencil the engine has, the ones a drawing has not opened too (`stencil.list`'s `available`): the Shapes window shows each of them on a drawing that opens it.
+/// Every master of every built-in stencil, the ones a drawing has not opened too (`stencil.list`'s `available`): the Shapes window shows each of them on a drawing that opens it. A
+/// bundled stencil's masters are a file's, dropped by the stencil's id and drawn from their own part or icon, and are none of these.
 pub(crate) fn every_builtin_master() -> Vec<MasterInfo> {
     let mut session = Session::new();
     let list = session.execute("stencil.list", &json!({})).unwrap();
-    for entry in list["available"].as_array().unwrap() {
+    for entry in list["available"].as_array().unwrap().iter().filter(|e| e["bundled"] != json!(true)) {
         session.execute("stencil.open", &json!({"id": entry["id"]})).unwrap();
     }
-    parse(&session.execute("stencil.list", &json!({})).unwrap()).into_iter().flat_map(|s| s.masters).collect()
+    parse(&session.execute("stencil.list", &json!({})).unwrap()).into_iter().flat_map(|s| s.masters).filter(|m| m.stencil.is_none()).collect()
 }
 
 /// The distance from `p` to the segment `a` to `b`.
@@ -123,7 +124,16 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     let mut session = Session::new();
     session.execute("file.new", &json!({})).unwrap();
     let page = session.document().unwrap().pages.iter().next().unwrap().id;
-    let dropped = session.execute("shape.drop", &json!({"master": master.id, "page": page, "x": 5.0, "y": 4.0})).unwrap();
+    // Keep the whole master on the recording page, including a page frame's separate corner marks and shapes turned on drop.
+    let (paper_w, paper_h) = diacraft_render::page_paper_size(session.document().unwrap(), page).unwrap();
+    // A master drawn to scale is listed at its size in drawing units, up to hundreds of metres (a stadium); on this 1:1 page it drops at its size on paper, so the page grows
+    // no further than a page may.
+    let span = (master.width.hypot(master.height) + 1.0).min(9_999.0);
+    let (w, h) = (paper_w.max(span), paper_h.max(span));
+    if w > paper_w || h > paper_h {
+        session.execute("page.size", &json!({"page": page, "width": w, "height": h})).unwrap();
+    }
+    let dropped = session.execute("shape.drop", &json!({"master": master.id, "page": page, "x": w/2.0, "y": h/2.0})).unwrap();
     let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
@@ -171,7 +181,20 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
 fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shape_and_nothing_else() {
     let masters = every_builtin_master();
     assert!(masters.len() > 150, "the engine's stencils hold {} masters", masters.len());
-    let failed: Vec<String> = masters.iter().filter_map(|m| disagreement(m).map(|why| format!("{}: {why}", m.id))).collect();
+    // A Separator on a bare page is refused: its tile is its master's own figure, which no drop on a page draws. A Swimlane
+    // dropped there makes the structure, whose frame and phase the page draws beside the lane its tile is.
+    let failed: Vec<String> = masters
+        .iter()
+        // A report master places no shape of its own but a report's table: its tile is its own figure.
+        .filter(|m| {
+            !m.id.starts_with("xfunc.separator")
+                && !m.id.starts_with("xfunc.swimlane")
+                && !crate::stencils::runs_report(m)
+                && !diacraft_engine::schedule::follows_another(&m.id)
+                && !diacraft_engine::schedule::builds_on_drop(&m.id)
+        })
+        .filter_map(|m| disagreement(m).map(|why| format!("{}: {why}", m.id)))
+        .collect();
     assert!(failed.is_empty(), "{} of {} masters disagree:\n{}", failed.len(), masters.len(), failed.join("\n"));
 }
 

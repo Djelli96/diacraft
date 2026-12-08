@@ -18,6 +18,8 @@ const MAX_PATH_BYTES: usize = 32 * 1024;
 #[derive(Debug, PartialEq)]
 enum Request {
     Open(PathBuf),
+    /// A file dropped on the window: a drawing opens and a picture is placed. Only a drop is placed: a file the system hands over is an open.
+    Drop(PathBuf),
     Refused(String),
     Full,
 }
@@ -38,17 +40,27 @@ impl DocumentOpens {
     /// One path beyond capacity is enough to queue the overflow notice, regardless of the batch size.
     pub(crate) fn take_dropped_files(&self, input: &mut egui::RawInput) {
         for file in input.dropped_files.drain(..).take(MAX_PENDING + 1) {
-            self.push(file.path());
+            self.push_dropped(file.path());
         }
+    }
+
+    /// Queue one file dropped on the window: a drawing among them opens and a picture is placed on the drawing.
+    pub fn push_dropped(&self, path: &Path) {
+        self.push_as(path, Request::Drop);
     }
 
     /// Queue one local path in delivery order. Overflow keeps the earlier requests and leaves a
     /// message in their order. Never inspect the filesystem on the native callback thread.
     pub fn push(&self, path: &Path) {
+        self.push_as(path, Request::Open);
+    }
+
+    /// [`DocumentOpens::push`] as the request `made` makes of the path.
+    fn push_as(&self, path: &Path, made: fn(PathBuf) -> Request) {
         self.enqueue(|| {
             let bytes = path.as_os_str().as_encoded_bytes();
             if bytes.len() <= MAX_PATH_BYTES && path.is_absolute() && !bytes.contains(&0) {
-                Request::Open(path.to_owned())
+                made(path.to_owned())
             } else {
                 Request::Refused("The desktop sent a file path DiaCraft cannot open.".to_owned())
             }
@@ -79,6 +91,11 @@ impl DocumentOpens {
         }
     }
 
+    /// Whether a request is waiting to be taken.
+    pub(crate) fn waiting(&self) -> bool {
+        !self.0.lock().unwrap_or_else(PoisonError::into_inner).requests.is_empty()
+    }
+
     fn next(&self) -> Option<Request> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).requests.pop_front()
     }
@@ -91,6 +108,12 @@ impl DiacraftApp {
         self.opening.desktop = Some(opens);
         ctx.request_repaint();
         self
+    }
+
+    /// Says why a request was not taken, with the File view closed: the message is drawn only then, and one that stands unseen holds back the requests after it.
+    fn refuse_request(&mut self, message: String) {
+        self.ui.backstage = None;
+        self.opening.banner = Some(message);
     }
 
     /// Give the next request to the window only when it can actually take it. A previous file's
@@ -110,8 +133,11 @@ impl DiacraftApp {
         }
         match opens.next() {
             Some(Request::Open(path)) => self.ask_then(ctx, Then::Open(path)),
-            Some(Request::Refused(message)) => self.opening.banner = Some(message),
-            Some(Request::Full) => self.opening.banner = Some("Too many files were waiting to open. Choose the remaining files again.".to_owned()),
+            Some(Request::Drop(path)) => {
+                self.drop_for_person(ctx, &path, None);
+            }
+            Some(Request::Refused(message)) => self.refuse_request(message),
+            Some(Request::Full) => self.refuse_request("Too many files were waiting to open. Choose the remaining files again.".to_owned()),
             None => return,
         }
         // If taking the path failed synchronously, a later request still gets a turn.

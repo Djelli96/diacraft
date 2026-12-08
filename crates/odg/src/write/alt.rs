@@ -152,25 +152,9 @@ impl super::frame::Editor<'_, '_> {
     /// Writes the title and the description of a shape of the file (see the module documentation): an element of a text that changed has its content replaced, a text that is now empty
     /// has its element taken out, and a text with no element has one put where the schema puts it. A shape written empty is opened for them.
     pub(crate) fn alt_text(&mut self, shape: &super::scan::ScanShape, edit: &AltEdit) -> Result<(), WriteError> {
-        edit.charge(self.work, self.limits)?;
-        if [&edit.title, &edit.description].into_iter().flatten().any(|text| has_bad_char(text)) {
-            return Err(WriteError::Unsupported(WORDS_XML_CHAR));
-        }
         let kids: Vec<super::scan::Kid> = (shape.kids.0..shape.kids.1).filter_map(|i| self.kids.get(usize::try_from(i).ok()?).cloned()).collect();
         let found = Found::of(&kids);
-        let pfx = super::emit::Pfx::of(&mut self.scopes, shape.scope, self.work);
-        let declare = svg_declaration(&pfx);
-        // The elements to make: a text that is not empty and has no element yet.
-        let made: Vec<(bool, String)> = [(false, &edit.title), (true, &edit.description)]
-            .into_iter()
-            .filter_map(|(desc, text)| {
-                let text = text.as_deref().filter(|t| !t.is_empty())?;
-                found.of_kind(desc).is_none().then(|| {
-                    let local = if desc { "desc" } else { "title" };
-                    (desc, format!("<{p}:{local}{declare}>{}</{p}:{local}>", content(text), p = pfx.svg))
-                })
-            })
-            .collect();
+        let made = self.made_alt(shape, edit, &found)?;
         // A shape written empty has no place to put an element in: its tag is opened, with the elements it needs and its end tag.
         if shape.end == shape.open.1 && shape.close_start == shape.open.1 {
             self.open_with(shape, &made);
@@ -190,6 +174,32 @@ impl super::frame::Editor<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// The `svg:title` and `svg:desc` the edit makes for `shape`, each with whether it is the description: a text that is not empty and has no element (`found`). The edit is checked and
+    /// charged.
+    fn made_alt(&mut self, shape: &super::scan::ScanShape, edit: &AltEdit, found: &Found) -> Result<Vec<(bool, String)>, WriteError> {
+        edit.charge(self.work, self.limits)?;
+        if [&edit.title, &edit.description].into_iter().flatten().any(|text| has_bad_char(text)) {
+            return Err(WriteError::Unsupported(WORDS_XML_CHAR));
+        }
+        let pfx = super::emit::Pfx::of(&mut self.scopes, shape.scope, self.work);
+        let declare = svg_declaration(&pfx);
+        Ok([(false, &edit.title), (true, &edit.description)]
+            .into_iter()
+            .filter_map(|(desc, text)| {
+                let text = text.as_deref().filter(|t| !t.is_empty())?;
+                found.of_kind(desc).is_none().then(|| {
+                    let local = if desc { "desc" } else { "title" };
+                    (desc, format!("<{p}:{local}{declare}>{}</{p}:{local}>", content(text), p = pfx.svg))
+                })
+            })
+            .collect())
+    }
+
+    /// [`alt_text`](Self::alt_text) for a shape written empty whose tag is opened by another edit: the elements, which that edit puts first.
+    pub(crate) fn first_alt(&mut self, shape: &super::scan::ScanShape, edit: &AltEdit) -> Result<String, WriteError> {
+        Ok(self.made_alt(shape, edit, &Found::of(&[]))?.into_iter().map(|(_, text)| text).collect())
     }
 
     /// Opens the tag of a shape written empty (`<draw:rect .../>`) round the elements `made`: the end of the tag is `>` and the end tag follows them. Nothing is done for none.

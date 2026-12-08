@@ -32,9 +32,15 @@ fn a_start_failure_escapes_and_bounds_the_reason() {
     assert!(start_failed("").first().is_some_and(|l| l.starts_with("DiaCraft could not start")));
 }
 
+/// And -12: the page's window starts on a new, untitled, empty, unsaved drawing with no File view over it, and it holds nothing of its own: one
+/// `file.new` with no parameters, the command of Ctrl+N.
 #[test]
-fn the_shell_starts_the_window_with_no_document_open() {
-    assert_eq!(new_app().status_text(), "No document open");
+fn the_shell_starts_the_window_on_a_new_blank_drawing() {
+    let app = new_app();
+    assert_eq!(app.status_text(), "Drawing1 · 1 page");
+    assert!(app.window_state()["backstage"].is_null(), "no File view over the start");
+    assert!(!app.is_dirty() && app.session().path().is_none());
+    assert_eq!(app.session().journal().to_vec(), [("file.new".to_owned(), serde_json::json!({}))]);
 }
 
 /// The web page starts with the splash popup, and says the same git release and year as the build it is made from: this crate's build script gave them, and the

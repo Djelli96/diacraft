@@ -645,5 +645,24 @@ pub(super) fn fx_look(r: &Reader<'_, '_>, sheet: &SheetRef, page: u32) -> super:
         gradient: gradient_of(r, sheet, GradientTarget::Fill),
         line_gradient: if stroked { gradient_of(r, sheet, GradientTarget::Line) } else { None },
         shadow: if filled || stroked { shadow_of(r, sheet, page) } else { None },
+        fill_pattern_master: if pattern == 254 { pattern_master(r, sheet, "FillPattern") } else { None },
+        line_pattern_master: if stroked { pattern_master(r, sheet, "LinePattern") } else { None },
     }
+}
+
+/// The `NameU` of the master a pattern cell (`FillPattern`, `LinePattern`) names by `USE` while it reads 254, found as the renderer finds it (by `NameU` or `UniqueID`);
+/// `None` for any other cell, and for a master the drawing does not hold.
+fn pattern_master(r: &Reader<'_, '_>, sheet: &SheetRef, cell: &str) -> Option<String> {
+    let found = r.res.resolve(sheet, &CellAddr::direct(cell))?;
+    if found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number) != Some(254.0) {
+        return None;
+    }
+    let diacraft_doc::FormulaSlot::Local(formula) = &found.formula.cell?.formula else { return None };
+    let diacraft_formula::Expr::Call(call) = formula.ast.as_ref().ok()? else { return None };
+    if !call.is("USE") {
+        return None;
+    }
+    let Some(Some(diacraft_formula::Expr::Str(name) | diacraft_formula::Expr::Guid(name))) = call.args.first() else { return None };
+    let master = r.doc().masters.iter().find(|m| m.name_u.as_deref() == Some(&**name) || m.unique_id.as_deref() == Some(&**name))?;
+    master.name_u.as_deref().map(str::to_owned)
 }

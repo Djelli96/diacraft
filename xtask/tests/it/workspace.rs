@@ -10,6 +10,73 @@ fn the_lockfile_has_no_unused_patch() {
     assert_eq!(unused, 0, "{unused} [patch] entries are used by no crate: remove them or add the dependency that uses them");
 }
 
+/// Where every Git dependency comes from (the owner's ruling of 2026-11-29): the forks and the shared libraries are repositories of the `intergrado`
+/// organisation, so none is taken from another account's copy.
+const GIT_HOME: &str = "https://github.com/intergrado/";
+
+/// The `git = "..."` URLs a manifest names, wherever they are: dependencies, `[workspace.dependencies]`, `[patch.*]` and target tables. The key of a
+/// `[patch."<url>"]` table is the source that is replaced, not one that is taken, so it is no value here.
+fn git_urls(value: &toml::Value) -> Vec<String> {
+    match value {
+        toml::Value::Table(table) => table
+            .iter()
+            .flat_map(|(key, value)| match value {
+                toml::Value::String(url) if key == "git" => vec![url.clone()],
+                _ => git_urls(value),
+            })
+            .collect(),
+        toml::Value::Array(items) => items.iter().flat_map(git_urls).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The manifests that can name a Git source: the root's, every member's and every fuzz workspace's (those of `crates/*/fuzz`, and `xtask/fuzz`).
+fn manifests_with_sources() -> Vec<(String, String)> {
+    let root = xtask::root();
+    let mut manifests = vec![("Cargo.toml".to_owned(), std::fs::read_to_string(root.join("Cargo.toml")).unwrap())];
+    manifests.extend(member_manifests().into_iter().enumerate().map(|(n, text)| (format!("member manifest {n}"), text)));
+    let mut fuzz_manifests: Vec<_> = std::fs::read_dir(root.join("crates")).unwrap().flatten().map(|e| e.path().join("fuzz/Cargo.toml")).collect();
+    fuzz_manifests.retain(|fuzz| fuzz.is_file());
+    // Not under `crates/`: named, so that it cannot be left out in silence.
+    fuzz_manifests.push(root.join("xtask/fuzz/Cargo.toml"));
+    for fuzz in fuzz_manifests {
+        manifests.push((fuzz.display().to_string(), std::fs::read_to_string(&fuzz).unwrap()));
+    }
+    manifests
+}
+
+#[test]
+fn every_git_dependency_comes_from_the_intergrado_organisation() {
+    let lock: toml::Table = std::fs::read_to_string(xtask::root().join("Cargo.lock")).unwrap().parse().expect("Cargo.lock is TOML");
+    let packages = lock.get("package").and_then(toml::Value::as_array).expect("Cargo.lock has [[package]] entries");
+    let sources: Vec<&str> = packages.iter().filter_map(|p| p.get("source")?.as_str()).filter(|s| s.starts_with("git+")).collect();
+    assert!(!sources.is_empty(), "the lock names no Git source: the check reads nothing");
+    let elsewhere: Vec<&&str> = sources.iter().filter(|s| !s.starts_with(&format!("git+{GIT_HOME}"))).collect();
+    assert!(elsewhere.is_empty(), "Cargo.lock takes these Git packages from outside {GIT_HOME}: {elsewhere:#?}");
+
+    let mut read = 0;
+    for (name, text) in manifests_with_sources() {
+        let manifest: toml::Value = toml::Value::Table(text.parse().unwrap_or_else(|e| panic!("{name} is TOML: {e}")));
+        for url in git_urls(&manifest) {
+            read += 1;
+            assert!(url.starts_with(GIT_HOME), "{name} names the Git source {url}, outside {GIT_HOME}");
+        }
+    }
+    assert!(read > 20, "only {read} Git sources were read from the manifests");
+}
+
+#[test]
+fn the_git_source_check_reads_dependencies_and_patches_and_not_the_replaced_source() {
+    let manifest: toml::Table =
+        "[workspace.dependencies]\na = { git = \"u1\", rev = \"r\" }\n\n[patch.\"https://old.example\"]\nb = { git = \"u2\" }\n\n\
+                                 [target.'cfg(windows)'.dependencies]\nc = { git = \"u3\" }\n"
+            .parse()
+            .unwrap();
+    let mut urls = git_urls(&toml::Value::Table(manifest));
+    urls.sort();
+    assert_eq!(urls, ["u1", "u2", "u3"]);
+}
+
 /// The desktop app's Copy and Cut, and every text field, must reach the system clipboard: without eframe's `clipboard` feature
 /// egui keeps a private clipboard, so a copy or a paste never leaves DiaCraft. This holds the app to turning it on (public issue:
 /// copy and paste with other programs).

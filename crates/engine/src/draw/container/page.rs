@@ -192,6 +192,36 @@ impl Rect {
     }
 }
 
+/// The most categories a row is read for.
+pub(super) const MAX_CATEGORIES: usize = 32;
+
+/// The bytes of a category row one step of the budget pays for: the words are split and parsed by their bytes.
+const CATEGORY_BYTES_PER_STEP: usize = 16;
+
+/// The text of a `User` row of the sheet: `None` for a row it lacks or one with no value.
+fn category_text(reader: &Reader<'_>, sheet: &SheetRef, row: &str) -> Option<String> {
+    let addr = CellAddr::in_row("User", None, RowKey::name(row), "Value");
+    let found = reader.resolver().resolve(sheet, &addr)?;
+    reader.worked().text_of(sheet, &addr, &found)
+}
+
+/// The words of a category row: its `;`-separated words that are no number, at most [`MAX_CATEGORIES`] of them, and `DoNotContain` after those if it comes later (a shape that says it
+/// joins no container however long its list).
+fn category_words(text: &str) -> Vec<String> {
+    let mut words = text.split(';').map(str::trim).filter(|word| !word.is_empty() && word.parse::<f64>().is_err());
+    let mut out: Vec<String> = words.by_ref().take(MAX_CATEGORIES).map(str::to_owned).collect();
+    out.extend(words.find(|word| word.eq_ignore_ascii_case("DoNotContain")).map(str::to_owned));
+    out
+}
+
+/// The categories a `User` row of the sheet names ([`category_words`]); a row it lacks, an empty one or a number names none. The read is charged by the row's bytes.
+pub(super) fn categories_of(reader: &Reader<'_>, work: &Work, sheet: &SheetRef, row: &str) -> Result<Vec<String>, Problem> {
+    work.charge(1)?;
+    let Some(text) = category_text(reader, sheet, row) else { return Ok(Vec::new()) };
+    work.charge(text.len() / CATEGORY_BYTES_PER_STEP)?;
+    Ok(category_words(&text))
+}
+
 /// What a candidate container is, looked at once for the page read: its box, whether it is locked, whether it takes members, whether its ties are a list that can be
 /// rewritten, and whether its own list names a locked layer (it is then left as it is).
 #[derive(Clone, Copy, Debug)]
@@ -327,7 +357,33 @@ impl<'a> Page<'a> {
         self.container_set.contains(&id)
     }
 
-    /// Whether the shape is a container that takes new members: typed `Container` (a list holds the members it is given as a sequence, by `swimlane.insert`, and takes none by a drop), and
+    /// The categories a `User` row of the shape `id` names ([`category_words`]); a row it lacks, an empty one or a number names none. The read is charged by the row's bytes.
+    pub(super) fn categories(&self, id: u32, row: &str) -> Result<Vec<String>, Problem> {
+        let Some(sheet) = self.sheet(id) else { return Ok(Vec::new()) };
+        categories_of(&self.reader, &self.work, &sheet, row)
+    }
+
+    /// Whether the structure `id` takes the shape `member` by the categories each names (S-R7 saw an ordinary shape
+    /// refused by a list that requires a category, and taken by a container and a list that require none): a shape that says `DoNotContain` joins none; one that names none of the
+    /// categories a structure requires (its `msvSDListRequiredCategories` for a list, `msvSDContainerRequiredCategories` for a container), or one it excludes, is not taken by it.
+    pub(super) fn admits(&self, id: u32, member: u32) -> Result<bool, Problem> {
+        let own = self.categories(member, "msvShapeCategories")?;
+        let names = |words: &[String]| words.iter().any(|word| own.iter().any(|o| o.eq_ignore_ascii_case(word)));
+        if own.iter().any(|o| o.eq_ignore_ascii_case("DoNotContain")) {
+            return Ok(false);
+        }
+        let (required, excluded) = match self.typed(id) {
+            Some("List") => ("msvSDListRequiredCategories", "msvSDListExcludedCategories"),
+            _ => ("msvSDContainerRequiredCategories", "msvSDContainerExcludedCategories"),
+        };
+        let required = self.categories(id, required)?;
+        if !required.is_empty() && !names(&required) {
+            return Ok(false);
+        }
+        Ok(!names(&self.categories(id, excluded)?))
+    }
+
+    /// Whether the shape is a container that takes new members: typed `Container` (a list holds the members it is given as a sequence: a classifier list takes its own by `items`' steps, the lanes' by `swimlane.insert`), and
     /// not a phase (a phase is a band across the lanes, and a shape dropped over it goes to the lane under it).
     pub(super) fn takes_members(&self, id: u32) -> Result<bool, Problem> {
         self.work.charge(2)?;

@@ -6,6 +6,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod book_glue;
 pub mod build;
 pub mod door;
 pub mod fixtures;
@@ -13,5 +14,6 @@ pub mod model;
 pub mod mxfile;
 pub mod old_namespace;
 pub mod package;
+pub mod picture;
 pub mod strategies;
 pub mod theme;

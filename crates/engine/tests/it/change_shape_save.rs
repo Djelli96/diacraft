@@ -4,7 +4,7 @@
 use diacraft_doc::{Document, Owner, TextPart};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shape_corners;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use crate::edit::{doc, drop_shape, id_of, num};
 use crate::stencil_open::Dir;
@@ -44,8 +44,14 @@ fn connects(d: &Document) -> Vec<(u32, String, u32)> {
     d.page(1).unwrap().connects.iter().map(|c| (c.from_sheet, c.from_cell.as_deref().unwrap_or("").to_owned(), c.to_sheet)).collect()
 }
 
-/// A process with a text, resized, joined by a connector to a rectangle, and the process changed to a decision and the rectangle to a hexagon.
-fn changed() -> Session {
+/// The `ID` a changed shape has now: the first of the answer's `changed`.
+fn new_id(r: &Json) -> u32 {
+    u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap()
+}
+
+/// A process with a text, resized, joined by a connector to a rectangle, and the process changed to a decision and the rectangle to a hexagon. → the session and the `ID`s the
+/// decision and the hexagon took.
+fn changed() -> (Session, [u32; 2]) {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "process", 3.0, 2.0);
     run(&mut s, "shape.set_text", json!({"id": a, "text": "Check"}));
@@ -53,13 +59,14 @@ fn changed() -> Session {
     let b = drop_shape(&mut s, "rectangle", 7.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     assert_eq!((a, b, c), (1, 2, 3));
-    run(&mut s, "shape.change", json!({"ids": [a], "master": "decision"}));
-    run(&mut s, "shape.change", json!({"ids": [b], "master": "hexagon"}));
-    s
+    let a = new_id(&run(&mut s, "shape.change", json!({"ids": [a], "master": "decision"})));
+    let b = new_id(&run(&mut s, "shape.change", json!({"ids": [b], "master": "hexagon"})));
+    assert_eq!((a, b), (4, 5), "each takes the next free ID");
+    (s, [a, b])
 }
 
 fn reopened(path: &str) -> Session {
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": path }));
     assert_eq!(check_session(&t), Ok(()));
     t
@@ -68,8 +75,8 @@ fn reopened(path: &str) -> Session {
 #[test]
 fn a_changed_drawing_is_saved_and_read_back_in_each_format() {
     let dir = Dir::new();
-    let mut s = changed();
-    let was: Vec<Seen> = [1, 2].iter().map(|id| seen(doc(&s), *id)).collect();
+    let (mut s, ids) = changed();
+    let was: Vec<Seen> = ids.iter().map(|id| seen(doc(&s), *id)).collect();
     assert_eq!(was[0].text, "Check");
     let glue = connects(doc(&s));
     assert_eq!(glue.len(), 2);
@@ -79,7 +86,7 @@ fn a_changed_drawing_is_saved_and_read_back_in_each_format() {
         run(&mut s, "file.save_as", json!({ "path": path }));
         let t = reopened(&path);
         let d = doc(&t);
-        let got: Vec<Seen> = [1, 2].iter().map(|id| seen(d, *id)).collect();
+        let got: Vec<Seen> = ids.iter().map(|id| seen(d, *id)).collect();
         assert_eq!(got, was, "{name}: the shapes are where and as big as they were, with their text");
         assert_eq!(connects(d), glue, "{name}: the connector is still glued to the same shapes");
         for (cell, want) in [("BeginX", end.0), ("BeginY", end.1), ("EndX", end.2), ("EndY", end.3)] {
@@ -87,8 +94,8 @@ fn a_changed_drawing_is_saved_and_read_back_in_each_format() {
         }
         if name != "out.odg" {
             // An OpenDocument drawing has no masters: the shape is drawn as the master draws it and the file says nothing of the master's name.
-            assert_eq!(master_name(d, 1).as_deref(), Some("Decision"), "{name}");
-            assert_eq!(master_name(d, 2).as_deref(), Some("Hexagon"), "{name}");
+            assert_eq!(master_name(d, ids[0]).as_deref(), Some("Decision"), "{name}");
+            assert_eq!(master_name(d, ids[1]).as_deref(), Some("Hexagon"), "{name}");
         }
     }
 }
@@ -96,18 +103,20 @@ fn a_changed_drawing_is_saved_and_read_back_in_each_format() {
 #[test]
 fn a_shape_changed_in_a_drawing_opened_from_a_vsdx_file_is_spliced_into_it_and_read_back() {
     let dir = Dir::new();
-    let mut s = changed();
+    let (mut s, ids) = changed();
     let first = dir.path("first.vsdx");
     run(&mut s, "file.save_as", json!({ "path": first }));
     // Open the file, change the decision to an ellipse, and save into the same file.
     let mut t = reopened(&first);
-    run(&mut t, "shape.change", json!({"ids": [1], "master": "ellipse"}));
-    let was = seen(doc(&t), 1);
+    let e = new_id(&run(&mut t, "shape.change", json!({"ids": [ids[0]], "master": "ellipse"})));
+    assert!(e > ids[1], "the next free ID, above the file's: {e}");
+    let was = seen(doc(&t), e);
     let steps = connects(doc(&t));
     run(&mut t, "file.save", json!({}));
     let u = reopened(&first);
-    assert_eq!(master_name(doc(&u), 1).as_deref(), Some("Ellipse"));
-    assert_eq!(seen(doc(&u), 1), was);
+    assert_eq!(master_name(doc(&u), e).as_deref(), Some("Ellipse"));
+    assert_eq!(seen(doc(&u), e), was);
     assert_eq!(connects(doc(&u)), steps);
-    assert_eq!(seen(doc(&u), 1).text, "Check");
+    assert_eq!(seen(doc(&u), e).text, "Check");
+    assert!(doc(&u).find_shape(Owner::Page(1), ids[0]).is_none(), "the old shape is not in the file");
 }

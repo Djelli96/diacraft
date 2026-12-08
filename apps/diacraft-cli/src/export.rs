@@ -49,9 +49,9 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
     let bytes = read_file(Path::new(&args.file), max).map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
     let cannot = |e: &dyn std::fmt::Display| Failure::Message(format!("cannot open the drawing: {}", shown(&e.to_string(), MOST_SHOWN)));
     // The file's own bytes decide, as for `file.open`, and in its order: a `.diacraft` file is read by its own reader (within what the process leaves of the memory budget), then an
-    // OpenDocument drawing, then a draw.io file (finished as `file.open` finishes it), then a VSDX package.
+    // OpenDocument drawing, then a draw.io file (finished as `file.open` finishes it), then an SVG or SVGZ (the new drawing `file.open` makes of it), then a VSDX package.
     let name = Path::new(&args.file).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let (doc, input) = if diacraft_engine::nativefile::sniff(&bytes).is_some() {
+    let (mut doc, input) = if diacraft_engine::nativefile::sniff(&bytes).is_some() {
         let limits = diacraft_engine::nativefile::Limits::beside(diacraft_engine::memory::held());
         let read = diacraft_engine::nativefile::read_native(&bytes, &limits).map_err(|e| cannot(&e))?;
         (read.doc, Some(diacraft_engine::nativefile::variant_word(read.opened.kind)))
@@ -60,19 +60,20 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         (doc, Some("odg"))
     } else if let Some((doc, _imported)) = diacraft_engine::drawiofile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
         (doc, Some("drawio"))
+    } else if let Some(doc) = diacraft_engine::svgfile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
+        (doc, Some("svg"))
     } else {
         let (doc, report) = diacraft_vsdx::read(&bytes, &limits).map_err(|e| cannot(&e))?;
         (doc, report.variant.map(|variant| variant.extension()))
     };
     drop(bytes);
+    // An SVG or WebP picture is drawn through the PNG that stands for it, which a session makes at its open.
+    diacraft_engine::draw_stand_ins(&mut doc);
     let count = doc.pages.len();
-    // A page that is not asked for is the first one that is not a background: a file lists its background pages first, and the picture of a drawing is not the picture of its frame. `--page N`
-    // is the page's place in the drawing as the file lists it, so `--page 1` is the background page such a file lists first.
-    let page = match args.page {
-        None => doc.first_foreground_page(),
-        Some(place) => place.checked_sub(1).and_then(|at| doc.pages.get(at)),
-    }
-    .ok_or_else(|| {
+    // `--page N` is the page's number (public issue #19): the foreground pages first, in the order the file lists them, then the background pages, as the tabs show them and
+    // `document.inspect` lists them. A file lists its background pages first, so the place in the file's list would draw the frame for `--page 1`. A page not asked for is page 1, the first
+    // that is not a background: the picture of a drawing is not the picture of its frame.
+    let page = doc.page_numbered(args.page.unwrap_or(1)).ok_or_else(|| {
         let pages = if count == 1 { "1 page".to_owned() } else { format!("{count} pages") };
         Failure::Message(format!("the drawing has {pages}: there is no page {}", args.page.unwrap_or(1)))
     })?;

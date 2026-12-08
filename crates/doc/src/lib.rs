@@ -44,6 +44,7 @@ mod cell;
 mod comments;
 mod diacraft_data;
 mod document;
+pub mod formula_glue;
 pub mod lang;
 mod name;
 pub mod odf;
@@ -60,6 +61,7 @@ mod sheet;
 mod sheet_ref;
 mod snap_words;
 pub mod stamp;
+pub mod standin;
 mod string_unit;
 pub use string_unit::units_are_ours_to_state;
 mod theme_data;
@@ -81,8 +83,8 @@ pub use comments::{
     Comment, CommentAuthor, CommentError, Comments, MAX_COMMENT_AUTHORS, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS, MAX_COMMENTS_TEXT_BYTES, NewComment,
 };
 pub use diacraft_data::{
-    DIACRAFT_URN, DIACRAFT_URN_LEGACY, DIACRAFT_VERSION, PAGE_BREAKS_CHILD, current_namespace, declare_inherited_namespace, is_diacraft_urn,
-    use_current_namespace,
+    DIACRAFT_URN, DIACRAFT_URN_LEGACY, DIACRAFT_VERSION, DataChild, PAGE_BREAKS_CHILD, current_namespace, declare_inherited_namespace,
+    is_diacraft_urn, use_current_namespace,
 };
 pub use diacraft_formula::Formula;
 pub use document::{ColorEntry, DocProps, Document, FaceName};
@@ -112,7 +114,7 @@ pub use stamp::{
     Digest, Stamp, stamp_all, stamp_cells, stamp_row, stamp_rows_named, stamp_section, stamp_sections, stamp_text_group, stamp_text_row,
 };
 pub use theme_data::{
-    ColourVariant, EffectEntry, FillEntry, FillProps, FontProps, GradientEntry, GradientKind, LineEntry, LineEx, MAX_THEME_ENTRIES,
+    ColourVariant, EffectEntry, FillEntry, FillProps, FillToRect, FontProps, GradientEntry, GradientKind, LineEntry, LineEx, MAX_THEME_ENTRIES,
     MAX_THEME_MODIFIERS, MAX_THEME_STOPS, ShadowEntry, StyleLists, StyleVariant, ThemeBase, ThemeColour, ThemeEntries, ThemeStop, VarStyle,
 };
 pub use value::{Reading, Value, ValueKind};

@@ -151,7 +151,7 @@ fn doubled_rectangle() -> (Session, u32) {
 /// A new Ellipse, 2 by 1 inches, doubled on its one closed edge (4 points become 8, the new ones in path form), and a connector glued to a new point.
 fn doubled_ellipse() -> (Session, u32) {
     let mut s = pinned();
-    let id = drop_shape(&mut s, "ellipse", 1.0, 0.5);
+    let id = drop_shape(&mut s, "legacy.ellipse", 1.0, 0.5);
     run(&mut s, "shape.resize", json!({"id": id, "x": 0.0, "y": 0.0, "width": 2.0, "height": 1.0}));
     act(&mut s, id, "double", json!({}));
     connect_from(&mut s, id, 5, (5.0, 3.0));
@@ -847,9 +847,9 @@ fn a_whole_shape_end_on_a_shape_with_its_own_glue_points_lands_on_the_middle_of_
     // A right triangle's connection points are not the four side middles (its rows are a corner, two side middles and the slope's), so it is written with them as its own glue points
     // and its rows 0 to 3 are no standard points: LibreOffice puts an end glued to the whole of it on a middle of its frame's side, and the session places it there.
     let mut s = pinned();
-    let t = drop_shape(&mut s, "right_triangle", 1.0, 5.5);
+    let t = drop_shape(&mut s, "legacy.right_triangle", 1.0, 5.5);
     run(&mut s, "shape.resize", json!({"id": t, "x": 0.0, "y": 5.0, "width": 2.0, "height": 1.0}));
-    let b = drop_shape(&mut s, "rectangle", 6.0, 5.5);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 5.5);
     run(&mut s, "shape.resize", json!({"id": b, "x": 5.0, "y": 5.0, "width": 2.0, "height": 1.0}));
     let connector = run(&mut s, "connector.add", json!({"from": {"id": b}, "to": {"id": t}}));
     let c = u32::try_from(connector["id"].as_u64().expect("an id")).expect("an id that fits");
@@ -865,7 +865,7 @@ fn a_whole_shape_end_on_a_shape_with_its_own_glue_points_lands_on_the_middle_of_
     });
     assert!(!whole.contains("glue-point=\"3\""), "{whole}");
     let mut again = opened(&dir.write("whole.odg", &with_content(&bytes, &whole)));
-    let b = the_shape_named(&again, "Rectangle");
+    let b = the_shape_named(&again, "Legacy Rectangle");
     // A move of the rectangle makes the session place the ends as LibreOffice will.
     run(&mut again, "shape.move", json!({"ids": [b], "dx": 0.5, "dy": 0.0}));
     let c = doc(&again).pages.get(0).expect("a page").shapes.iter().find(|x| x.sheet.cell("BeginX").is_some()).map_or(c, |x| x.id);
@@ -1012,7 +1012,7 @@ fn without_sections(shape: &str, names: &[&str]) -> String {
 fn a_vsdx_saved_in_place_differs_from_the_file_only_in_the_changed_shapes_sections_and_the_renumbered_cells_and_connect_rows() {
     // The file: V21 (b) (the top doubled, then every edge) with a connector glued to row 14, and another shape beside it, saved as VSDX and opened.
     let (mut made, a, c) = sequence();
-    let other = drop_shape(&mut made, "ellipse", 6.0, 3.0);
+    let other = drop_shape(&mut made, "legacy.ellipse", 6.0, 3.0);
     let dir = Dir::new();
     let path = dir.path("in_place.vsdx");
     run(&mut made, "file.save_as", json!({"path": path}));
@@ -1122,7 +1122,7 @@ fn write_the_files_for_libreoffice() {
     put("a_new_rectangle_doubled", &mut s);
     // 2. A new Ellipse, 3 by 2 inches, doubled (its four points become eight, the new ones from their values): a connector on each of three new points.
     let mut s = pinned();
-    let e = drop_shape(&mut s, "ellipse", 1.5, 1.0);
+    let e = drop_shape(&mut s, "legacy.ellipse", 1.5, 1.0);
     run(&mut s, "shape.resize", json!({"id": e, "x": 0.0, "y": 0.0, "width": 3.0, "height": 2.0}));
     lift(&mut s, e);
     act(&mut s, e, "double", json!({}));

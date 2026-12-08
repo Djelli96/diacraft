@@ -17,7 +17,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
-use crate::editing::{at, edit_window, edit_window_with, frame_of, key, shape_ids, type_text};
+use crate::editing::{at, edit_window, edit_window_with, frame_of, key, legacy_drop, shape_ids, type_text};
 use crate::support::{Rest, TempDir, Window, click, move_to, press, run_command};
 
 /// Ctrl+Alt and Ctrl+Alt+Shift, as egui reports them on Windows and Linux.
@@ -27,7 +27,11 @@ const CTRL_ALT_SHIFT: Modifiers = Modifiers { alt: true, ctrl: true, shift: true
 /// A wide window, so that no group of the Home tab is folded.
 const WIDE: [f32; 2] = [2400.0, 900.0];
 
+/// A drop by the command; `rectangle` is the legacy box of four points (`legacy_drop`).
 fn drop_at(w: &mut Window, master: &str, x: f64, y: f64) -> u32 {
+    if master == "rectangle" {
+        return legacy_drop(w, master, x, y);
+    }
     w.state_mut().execute("shape.drop", &json!({"master": master, "page": 1, "x": x, "y": y})).unwrap()["id"].as_u64().unwrap() as u32
 }
 

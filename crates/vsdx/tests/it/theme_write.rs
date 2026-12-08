@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
 use diacraft_doc::{
-    ColourVariant, Document, EffectEntry, FillEntry, FillProps, FontProps, GradientEntry, GradientKind, LineEntry, LineEx, MAX_THEME_ENTRIES,
-    SchemeId, ShadowEntry, StyleLists, StyleVariant, Theme, ThemeBase, ThemeColour, ThemeEntries, ThemeStop, VarStyle,
+    ColourVariant, Document, EffectEntry, FillEntry, FillProps, FillToRect, FontProps, GradientEntry, GradientKind, LineEntry, LineEx,
+    MAX_THEME_ENTRIES, SchemeId, ShadowEntry, StyleLists, StyleVariant, Theme, ThemeBase, ThemeColour, ThemeEntries, ThemeStop, VarStyle,
 };
 use diacraft_opc::{Limits as OpcLimits, Package};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
@@ -50,6 +50,8 @@ fn shadow(blur: i64, dist: i64, alpha: i32) -> EffectEntry {
             dir: 2_700_000,
             scale_x: 1.0,
             scale_y: 1.0,
+            skew_x: 0,
+            skew_y: 0,
             colour: ThemeColour { base: ThemeBase::Rgb(Rgba::BLACK), modifiers: vec![ColorTransform::Alpha(alpha)] },
         }),
         has_inner_shadow: false,
@@ -197,6 +199,49 @@ fn write_then_read_gives_the_definition() {
         assert_eq!(id.scheme_enum, 1234);
         assert_eq!(id.scheme_guid.as_deref(), Some("{11111111-2222-3333-4444-555555555555}"));
     }
+}
+
+#[test]
+fn a_theme_written_again_writes_the_shadow_skew_and_the_gradient_focus_it_holds() {
+    // A theme DiaCraft writes says the skew of a shadow and the focus of a path gradient the model holds, not identity
+    // and the centre, so the theme read again answers the shadow cells and the gradient's origin as before.
+    let mut def = composed("Skewed", 77);
+    let path = |kind: GradientKind| {
+        FillEntry::Gradient(GradientEntry {
+            stops: vec![ThemeStop { pos: 0.0, colour: ph(vec![]) }, ThemeStop { pos: 1.0, colour: ph(vec![ColorTransform::Shade(50000)]) }],
+            kind,
+            rotate_with_shape: Some(true),
+        })
+    };
+    let corner = FillToRect { l: 100_000, t: 100_000, r: 0, b: 0 };
+    let above = FillToRect { l: 50_000, t: -80_000, r: 50_000, b: 180_000 };
+    def.entries.effect.fills[0] = Some(path(GradientKind::Rect { focus: Some(corner) }));
+    def.entries.effect.fills[1] = Some(path(GradientKind::Circle { focus: Some(above) }));
+    def.entries.effect.fills[3] = Some(path(GradientKind::Circle { focus: None }));
+    let mut skewed = shadow(38100, 0, 70000);
+    if let Some(s) = skewed.outer_shadow.as_mut() {
+        s.dir = 0;
+        s.skew_x = 1_200_000;
+        s.skew_y = -300_000;
+        s.scale_y = 0.5;
+    }
+    def.entries.effect.effects[2] = Some(skewed);
+    let mut flipped = shadow(0, 0, 50000);
+    if let Some(s) = flipped.outer_shadow.as_mut() {
+        s.scale_y = -1.0;
+    }
+    def.entries.effect.effects[3] = Some(flipped);
+    let bytes = theme_part_bytes(&def).unwrap();
+    let text = String::from_utf8(bytes.clone()).unwrap();
+    assert!(text.contains("sy=\"50000\" kx=\"1200000\" ky=\"-300000\""), "the skews and the vertical scale: {text}");
+    assert!(text.contains("sy=\"-100000\""), "a flipped shadow keeps its sign");
+    assert!(text.contains("<a:path path=\"rect\"><a:fillToRect l=\"100000\" t=\"100000\" r=\"0\" b=\"0\"/></a:path>"), "the corner focus");
+    assert!(text.contains("<a:fillToRect l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"/>"), "a focus outside the box");
+    assert!(text.contains("<a:path path=\"circle\"/>"), "a path read with no focus rectangle is written with none");
+    // No shadow of the other entries says a skew it does not have.
+    assert_eq!(text.matches(" kx=").count(), 1);
+    let t = read_theme_part("/visio/theme/theme1.xml", &bytes);
+    assert_eq!(t.entries, def.entries, "read again, the theme is the one written");
 }
 
 #[test]
@@ -554,14 +599,26 @@ mod generated {
         (base, prop::collection::vec(arb_modifier(), 0..4)).prop_map(|(base, modifiers)| ThemeColour { base, modifiers })
     }
 
+    /// A path gradient's `a:fillToRect`, or none: insets inside and outside the box, negative ones too.
+    fn arb_focus() -> impl Strategy<Value = Option<FillToRect>> {
+        prop::option::of(
+            (-300_000_i64..300_000, -300_000_i64..300_000, -300_000_i64..300_000, -300_000_i64..300_000).prop_map(|(l, t, r, b)| FillToRect {
+                l,
+                t,
+                r,
+                b,
+            }),
+        )
+    }
+
     fn arb_fill() -> impl Strategy<Value = FillEntry> {
         let stops = prop::collection::vec((0_u32..=100_000, arb_colour()), 1..4)
             .prop_map(|v| v.into_iter().map(|(pos, colour)| ThemeStop { pos: f64::from(pos) / 100_000.0, colour }).collect::<Vec<_>>());
         let kind = prop_oneof![
             (-21_600_000_i32..21_600_000).prop_map(|a| GradientKind::Linear { degrees: f64::from(a) / 60_000.0 }),
-            Just(GradientKind::Circle),
-            Just(GradientKind::Rect),
-            Just(GradientKind::Shape),
+            arb_focus().prop_map(|focus| GradientKind::Circle { focus }),
+            arb_focus().prop_map(|focus| GradientKind::Rect { focus }),
+            arb_focus().prop_map(|focus| GradientKind::Shape { focus }),
             Just(GradientKind::Unstated),
         ];
         prop_oneof![
@@ -587,13 +644,17 @@ mod generated {
     }
 
     fn arb_effect() -> impl Strategy<Value = EffectEntry> {
-        let shadow = (0_i64..500_000, 0_i64..500_000, 0_i64..21_600_000, 0_u32..300_000, 0_u32..300_000, arb_colour()).prop_map(
-            |(blur, dist, dir, sx, sy, colour)| ShadowEntry {
+        // The skews and a negative vertical scale too, which make an oblique shadow.
+        let skews = (-5_400_000_i64..5_400_000, -5_400_000_i64..5_400_000);
+        let shadow = (0_i64..500_000, 0_i64..500_000, 0_i64..21_600_000, 0_i32..300_000, -300_000_i32..300_000, skews, arb_colour()).prop_map(
+            |(blur, dist, dir, sx, sy, (kx, ky), colour)| ShadowEntry {
                 blur_emu: blur,
                 dist_emu: dist,
                 dir,
                 scale_x: f64::from(sx) / 100_000.0,
                 scale_y: f64::from(sy) / 100_000.0,
+                skew_x: kx,
+                skew_y: ky,
                 colour,
             },
         );

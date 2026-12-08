@@ -83,7 +83,7 @@ fn save_as(s: &mut Session, dir: &Dir, name: &str) -> Vec<u8> {
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -100,7 +100,7 @@ fn assert_clean(what: &str, bytes: &[u8]) {
 
 /// The org chart template with three positions dropped and their names and titles filled in.
 fn org_chart() -> (Session, Vec<u32>) {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({"template": "organization_chart"}));
     let mut ids = Vec::new();
     for (i, (master, name, title)) in
@@ -148,7 +148,7 @@ fn an_org_chart_edited_in_its_file_says_str_in_the_save_into_the_file() {
     // The file is opened, a name is changed, a shape is dropped and named, and the file is saved into: the splice writes the cells the edit made.
     let mut back = opened(&dir.path("org.vsdx"));
     run(&mut back, "shapedata.set", json!({"id": ids[1], "row": "Name", "value": "Bo Chang"}));
-    run(&mut back, "shapedata.set", json!({"id": ids[2], "row": "E_mail", "value": "cy@example.org"}));
+    run(&mut back, "shapedata.set", json!({"id": ids[2], "row": "Email", "value": "cy@example.org"}));
     let fresh = id_of(&run(&mut back, "shape.drop", json!({"master": "orgchart.assistant", "page": 1, "x": 9.0, "y": 3.0})));
     run(&mut back, "shapedata.set", json!({"id": fresh, "row": "Name", "value": "Di Eng"}));
     run(&mut back, "shapedata.set", json!({"id": fresh, "row": "Title", "value": "Assistant to the Head"}));
@@ -212,7 +212,7 @@ fn an_unedited_save_is_the_file_it_read_and_a_files_own_cells_keep_what_they_had
 
 /// A drawing with one box, every kind of field inserted into it. → the session, the box.
 fn fields_everywhere() -> (Session, u32) {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let id = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 5.0})));
     run(
@@ -348,7 +348,7 @@ fn a_blank_format_is_not_a_format_and_a_given_one_is_kept() {
 /// The cells of the stencils' masters and the shapes dropped from them: every master of the stencil `id` dropped on a new page, and saved.
 fn dropped_from(stencil: &str, masters: &[&str]) -> Vec<u8> {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let _ = s.execute("stencil.open", &json!({"id": stencil}));
     for (i, master) in masters.iter().enumerate() {
@@ -361,9 +361,20 @@ fn dropped_from(stencil: &str, masters: &[&str]) -> Vec<u8> {
 #[test]
 fn the_network_c4_and_uml_stencils_label_their_shapes_in_text_cells_that_say_str() {
     for (stencil, masters, label) in [
-        ("network", vec!["network.router", "network.switch", "network.firewall", "network.cloud"], "Manufacturer"),
+        // DiaCraft's own network masters show their name through a field (gave the spec's masters no text on drop).
+        ("network", vec!["network.cloud", "network.load-balancer", "network.internet"], "Manufacturer"),
         ("c4", vec!["c4.person", "c4.container", "c4.component", "c4.boundary"], "Description"),
-        ("uml-class", vec!["uml-class.class", "uml-class.interface", "uml-class.enumeration", "uml-class.package", "uml-class.object"], "Abstract"),
+        (
+            "uml-class",
+            vec![
+                "legacy.uml-class.class",
+                "legacy.uml-class.interface",
+                "legacy.uml-class.enumeration",
+                "legacy.uml-class.package",
+                "uml-class.object",
+            ],
+            "Abstract",
+        ),
     ] {
         let bytes = dropped_from(stencil, &masters);
         assert_clean(&format!("the {stencil} stencil's masters"), &bytes);
@@ -382,7 +393,7 @@ fn every_master_of_every_shipped_stencil_says_str_on_its_text_cells() {
     for stencil in diacraft_engine::stencil::stencils() {
         let masters: Vec<&str> = stencil.masters().iter().filter(|m| !m.is_hidden()).map(|m| m.id).collect();
         let dir = Dir::new();
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({}));
         let _ = s.execute("stencil.open", &json!({"id": stencil.id}));
         for (i, master) in masters.iter().enumerate() {
@@ -436,7 +447,7 @@ fn text_kind_problems(bytes: &[u8]) -> Vec<String> {
 #[test]
 fn a_drawing_made_with_the_commands_that_write_text_cells_says_str_on_each() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 5.0})));
     let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 5.0})));
@@ -475,7 +486,7 @@ fn a_drawing_made_with_the_commands_that_write_text_cells_says_str_on_each() {
     let pages = part(&bytes, "/pages/pages.xml");
     assert!(pages.contains(r#"<Cell N="Name" V="Notes" U="STR""#), "{pages}");
     // And the same commands after the file is opened: the splice writes them.
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("commands.vsdx")}));
     let c = id_of(&run(&mut back, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9.0, "y": 7.0})));
     run(&mut back, "hyperlink.set", json!({"id": c, "links": [{"description": "Home", "address": "https://example.org"}]}));
@@ -511,6 +522,9 @@ fn write_the_files_for_libreoffice() {
     keep("c4.vsdx", &dropped_from("c4", &["c4.person", "c4.container", "c4.component", "c4.boundary"]));
     keep(
         "uml.vsdx",
-        &dropped_from("uml-class", &["uml-class.class", "uml-class.interface", "uml-class.enumeration", "uml-class.package", "uml-class.object"]),
+        &dropped_from(
+            "uml-class",
+            &["legacy.uml-class.class", "legacy.uml-class.interface", "legacy.uml-class.enumeration", "legacy.uml-class.package", "uml-class.object"],
+        ),
     );
 }

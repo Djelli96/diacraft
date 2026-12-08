@@ -130,13 +130,13 @@ fn a_long_name_a_file_holds_is_saved_and_opened_again_as_it_is_in_each_format() 
         let dir = Dir::new();
         let path = dir.path(&format!("long.{ext}"));
         run(&mut s, "file.save_as", json!({ "path": path }));
-        let mut back = Session::new();
+        let mut back = Session::isolated();
         run(&mut back, "file.open", json!({ "path": path }));
         assert_eq!(page_names(&back), [name.as_str()], "{ext}: the name is as it was");
         // The drawing opened from the file takes other edits, and saves again with the name as it was.
         run(&mut back, "page.add", json!({"name": "Second"}));
         run(&mut back, "file.save", json!({}));
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         run(&mut again, "file.open", json!({ "path": path }));
         assert_eq!(page_names(&again), [name.as_str(), "Second"], "{ext}");
         assert!(doc(&again).validate().is_ok(), "{ext}");

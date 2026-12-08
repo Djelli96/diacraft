@@ -251,7 +251,10 @@ fn a_connectors_free_end_snaps_where_its_preview_showed_and_alt_leaves_it() {
     let (from, to) = (at(&w, 3.0, 4.0), at(&w, 6.04, 2.21));
     press_and_drag(&mut w, from, to);
     let end = w.state().drag_preview().unwrap().end.expect("the free end's landing is shown");
-    assert!(near(end.0, 6.0, 1e-6) && near(end.1, 2.2, 1e-6), "the end is pulled to the grid (a fifth of an inch apart at 100%): {end:?}");
+    assert!(
+        near(end.0, 6.0, 1e-6) && near(end.1, 2.25, 1e-6),
+        "the end is pulled to the grid (an eighth of an inch apart at 100% on a new drawing): {end:?}"
+    );
     release(&mut w, to);
     let connector = *shape_ids(&w).last().unwrap();
     let landed = end_of(&w, connector, true);
@@ -270,13 +273,13 @@ fn a_connectors_free_end_snaps_where_its_preview_showed_and_alt_leaves_it() {
     // The first connector's end dragged elsewhere (`connector.reconnect`): snapped as the preview showed.
     run_command(&mut w, "tool.pointer", json!({}));
     run_command(&mut w, "edit.select", json!({"ids": [connector]}));
-    let (from, to) = (at(&w, 6.0, 2.2), at(&w, 8.04, 2.79));
+    let (from, to) = (at(&w, 6.0, 2.25), at(&w, 8.04, 2.79));
     press_and_drag(&mut w, from, to);
     let end = w.state().drag_preview().unwrap().end.unwrap();
-    assert!(near(end.0, 8.0, 1e-6) && near(end.1, 2.8, 1e-6), "{end:?}");
+    assert!(near(end.0, 8.0, 1e-6) && near(end.1, 2.75, 1e-6), "{end:?}");
     release(&mut w, to);
     let landed = end_of(&w, connector, true);
-    assert!(near(landed.0, 8.0, 1e-3) && near(landed.1, 2.8, 1e-3), "connector.reconnect snapped it as the preview did: {landed:?}");
+    assert!(near(landed.0, 8.0, 1e-3) && near(landed.1, 2.75, 1e-3), "connector.reconnect snapped it as the preview did: {landed:?}");
 }
 
 /// A Ctrl copy-drag lines up with its originals: they stay where they are and are targets of the copy's snap, so a copy let go just past the

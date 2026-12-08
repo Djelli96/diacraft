@@ -133,7 +133,7 @@ fn starts(dir: &Dir) -> Vec<(String, Start<'_>)> {
     out.push(("a new drawing of two rectangles and a connector".to_owned(), Box::new(|| new_drawing(true))));
     out.push(("a new drawing with a preset page size".to_owned(), Box::new(|| new_sized(json!({ "preset": "letter" })))));
     out.push(("a new drawing with a page size of its own".to_owned(), Box::new(|| new_sized(json!({ "width": 10.0, "height": 7.0 })))));
-    for template in ["basic_diagram", "basic_flowchart", "cross_functional_flowchart", "organization_chart"] {
+    for template in ["c4_diagram", "basic_flowchart", "cross_functional_flowchart", "organization_chart"] {
         out.push((format!("a drawing made from the built-in template {template}"), Box::new(move || from_template(template))));
     }
     out.push(("an .odg of two rectangles and a connector".to_owned(), Box::new(|| opened(dir, "connected.odg", &odg_connected()))));

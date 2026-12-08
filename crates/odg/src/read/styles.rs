@@ -299,7 +299,16 @@ pub(crate) struct Dia {
     /// `diacraft:glue="own"`: the rows of the `Connection` section of a custom shape that names the style start at 0 with its
     /// first listed glue point.
     pub glue_own: bool,
+    /// `diacraft:face`: a custom shape that names the style is a group's face, its own figure (`1`) or its words alone (`text`,
+    /// ORG.GROUPS.ODG), which the reader folds into the group and makes no shape of.
+    pub face: Option<crate::write::groups::FaceMark>,
+    /// `diacraft:box`, `diacraft:frame` and `diacraft:turn`, as the attributes have them: the frame a flat drawing keeps for a group on the group's own style, read as an
+    /// entry's attributes are. Each at most [`MOST_FRAME_TEXT`] bytes; a longer one reads as none.
+    pub group_frame: [Option<String>; 3],
 }
+
+/// The longest text of a kept frame's attribute on a group's own style: eight numbers of the longest decimals a save writes are far shorter.
+const MOST_FRAME_TEXT: usize = 256;
 
 /// A style of a family the reader maps.
 pub(crate) struct OdfStyle {
@@ -325,6 +334,8 @@ pub(crate) struct OdfStyle {
     pub templates: Vec<super::held::Template>,
     /// The held values an automatic paragraph or text style gives each paragraph or run that names it (`held.rs`); empty for any other style.
     pub text_templates: Vec<super::held::TextTemplate>,
+    /// The mirrors its `style:graphic-properties` `style:mirror` says (a picture's), as (`FlipX`, `FlipY`): `None` when it sets none.
+    pub mirror: Option<(bool, bool)>,
     /// Whether a reference found the style (a shape, a paragraph or a run of the drawing named it, or a style whose parent it is): an automatic style that none found is **unused** and
     /// is held whole once the part is read ([`StyleSet::hold_unused`]).
     pub named: std::cell::Cell<bool>,
@@ -380,6 +391,13 @@ impl OdfStyle {
     pub(crate) fn props(&self, kind: Kind) -> &[(P, Prop)] {
         self.props.get(kind.at()).map_or(&[], Vec::as_slice)
     }
+}
+
+/// What a `style:mirror` value says as (`FlipX`, `FlipY`) (ODF 1.4 Part 3 §20.321): `horizontal` and `vertical`, alone or together; `none`, `horizontal-on-odd` and
+/// `horizontal-on-even` are no flip.
+pub(crate) fn mirrors_said(value: &str) -> (bool, bool) {
+    let has = |word: &str| value.split_ascii_whitespace().any(|t| t == word);
+    (has("horizontal"), has("vertical"))
 }
 
 /// A length or a share of the stroke width: a run of a dash.
@@ -628,7 +646,16 @@ fn props_of<'t>(
     let holder = el.name.rsplit(':').next().unwrap_or_default();
     let mut out = Vec::new();
     let mut dia = dia;
+    // **A size DiaCraft wrote as the size of a text that states none**: the size is no row's, so it is held as written and no cell is made of it.
+    let default_size = holder == "text-properties"
+        && attrs.iter().any(|a| a.ns == Ns::Diacraft && a.local == crate::ext::names::DEFAULT_SIZE_ATTR && a.value == "true");
     for a in attrs.iter() {
+        if default_size && a.ns == Ns::Fo && a.local == "font-size" {
+            if let Some(c) = collect.as_deref_mut() {
+                c.unmapped(names, el.name.as_str(), a.name, a.value);
+            }
+            continue;
+        }
         if let Some((_, _, p)) = table.iter().find(|(ns, local, _)| *ns == a.ns && *local == a.local) {
             if !out.iter().any(|(q, _)| q == p) {
                 // The value the file's writer carried for a value ODF 1.4 lists no such value for, while the attribute is the one it wrote for it.
@@ -657,6 +684,11 @@ fn props_of<'t>(
             // attribute it stood for, so that the style is the one that was read from the file written first.
             r.keep("property");
             c.unmapped(names, el.name.as_str(), original, a.value);
+        } else if a.ns == Ns::Diacraft && holder == "text-properties" && a.local == crate::ext::names::DEFAULT_SIZE_ATTR {
+            // The mark of the size above: held with the attributes no cell reads, so that a style written again says it as it did.
+            if let Some(c) = collect.as_deref_mut() {
+                c.unmapped(names, el.name.as_str(), a.name, a.value);
+            }
         } else if a.ns == Ns::Diacraft && holder == "text-properties" && crate::ext::odf14::is_value_carrier(a.local) {
             // The exact value of the attribute it stands for, read with that attribute above: no attribute of the style, and no mark of a carrier another program outdated.
         } else if a.ns == Ns::Diacraft {
@@ -670,6 +702,21 @@ fn props_of<'t>(
                     }
                 }
                 ("glue", Some(d)) if a.value == "own" => d.glue_own = true,
+                (local @ (crate::write::groups::ATTR_MEMBERS_BOX | crate::write::groups::ATTR_FRAME | crate::write::groups::ATTR_TURN), Some(d))
+                    if a.value.len() <= MOST_FRAME_TEXT =>
+                {
+                    let at = match local {
+                        crate::write::groups::ATTR_MEMBERS_BOX => 0,
+                        crate::write::groups::ATTR_FRAME => 1,
+                        _ => 2,
+                    };
+                    if let Some(slot) = d.group_frame.get_mut(at) {
+                        *slot = Some(a.value.to_owned());
+                    }
+                }
+                (crate::write::groups::FACE_ATTR, Some(d)) if crate::write::groups::FaceMark::of(a.value).is_some() => {
+                    d.face = crate::write::groups::FaceMark::of(a.value);
+                }
                 (local, Some(d)) if crate::ext::names::owned(local) => {
                     if d.tier2.len() < crate::ext::payload::MOST_ATTRIBUTES {
                         d.tier2.push((local.to_owned(), a.value.to_owned()));
@@ -1024,6 +1071,7 @@ impl StyleSet {
             named: std::cell::Cell::new(false),
             remainder_at: None,
             spelled: Vec::new(),
+            mirror: None,
         };
         let mut tabs: Option<Vec<Tab>> = None;
         let (mut graphic_el, mut paragraph_el, mut text_el): (Option<&'t El>, Option<&'t El>, Option<&'t El>) = (None, None, None);
@@ -1034,6 +1082,7 @@ impl StyleSet {
                 (Ns::Style, "graphic-properties") => {
                     graphic_el.get_or_insert(child);
                     style.props[0] = props_of(r, names, child, GRAPHIC, Some(&mut style.dia), (is_sheet || automatic).then_some(&mut collect));
+                    style.mirror = style.mirror.or_else(|| names.attrs(child).peek(Ns::Style, "mirror").map(mirrors_said));
                     if is_sheet || automatic {
                         collect.children.extend(child.elements().map(|inner| (child, inner)));
                     }
@@ -1598,6 +1647,21 @@ impl StyleSet {
             r.warn("style_not_found", || "a style's parent names no style; the chain ends there".to_owned());
         }
         None
+    }
+
+    /// The mirrors the graphic style at `at` gives a picture (`style:mirror`), from it or the nearest parent that says any: none when none does. The walk is at most
+    /// [`MAX_CHAIN`] styles.
+    pub(crate) fn mirror_of(&self, r: &mut Reader, at: usize) -> (bool, bool) {
+        let mut next = Some(at);
+        for _ in 0..MAX_CHAIN {
+            let Some(at) = next else { break };
+            r.style_step();
+            if let Some(mirrors) = self.list.get(at).and_then(|s| s.mirror) {
+                return mirrors;
+            }
+            next = self.parent(r, at);
+        }
+        (false, false)
     }
 
     /// The default style of `family`.

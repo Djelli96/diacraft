@@ -94,6 +94,12 @@ pub(crate) enum Value {
     /// The element the shape was read from, for the shapes whose outline the element does not give (a line, a connector, a custom shape, a picture or object frame): **no stamp**, the
     /// element is what the file said. The shapes whose outline is the element's own hold [`Value::PlainOutline`] instead.
     Element,
+    /// **The element of a callout, a dimension line or a 3-D scene** (the bullet on objects written again, item 1): the element name alone, **stamped by the
+    /// `Geometry` sections** as a plain shape's outline is, so that a writer writes the element again while the shape has none (a callout, a dimension line and a scene have no outline of their own).
+    ObjectElement,
+    /// **The turn and the flips the reader gave a callout, a dimension line or a 3-D scene** (item 1): `Angle` in radians and `FlipX` and `FlipY` as 0 or 1, beside the held frame. The element says no flips
+    /// of its own, so the writer toggles what the model has now against these. Not stamped: it says what was read.
+    Pose,
 }
 
 impl Value {
@@ -105,7 +111,7 @@ impl Value {
             Value::ForeignMarker(_) | Value::OwnMarkerWidth(_) => HeldGroup::LineEnds,
             Value::Shadow => HeldGroup::Shadow,
             Value::TextJustify | Value::TextPadding | Value::TextWriting | Value::TabStops => HeldGroup::Text,
-            Value::Frame2d | Value::CircleCentre | Value::Frame1d | Value::Layer => HeldGroup::Frame,
+            Value::Frame2d | Value::CircleCentre | Value::Frame1d | Value::Layer | Value::Pose => HeldGroup::Frame,
             Value::EnhancedGeometry
             | Value::Route
             | Value::ConnectorType
@@ -113,7 +119,8 @@ impl Value {
             | Value::PlainOutline
             | Value::ViewBox
             | Value::PathData
-            | Value::Element => HeldGroup::Geometry,
+            | Value::Element
+            | Value::ObjectElement => HeldGroup::Geometry,
         }
     }
 
@@ -148,7 +155,9 @@ impl Value {
             | Value::PlainOutline
             | Value::ViewBox
             | Value::PathData
-            | Value::Element => &[],
+            | Value::Element
+            | Value::ObjectElement
+            | Value::Pose => &[],
         }
     }
 
@@ -157,7 +166,7 @@ impl Value {
         match self {
             Value::FillStyle | Value::HatchFill => &["FillGradient"],
             // A connector's route is judged by its rows too: the model writer writes the file's path only while the rows are as they were read.
-            Value::EnhancedGeometry | Value::PlainOutline | Value::PathData | Value::Route => &["Geometry"],
+            Value::EnhancedGeometry | Value::PlainOutline | Value::PathData | Value::Route | Value::ObjectElement => &["Geometry"],
             _ => &[],
         }
     }
@@ -528,6 +537,24 @@ pub(crate) fn from_element(r: &mut Reader, shared: &mut Shared, src: &Source<'_,
             }
         }
         _ => {}
+    }
+    // A callout, a dimension line and a 3-D scene: the element they were read from, stamped by the `Geometry` sections, and the turn and the flips the reader gave them, which the writer toggles
+    // what the model has now against (the bullet on objects written again, item 1). A form control is none of these: a copy never writes it again.
+    if matches!(src.kind, Kindof::Object("caption" | "measure" | "scene_3d")) && !src.geometry_carried {
+        let kept = intern_outline(r, shared, src.el.name.as_str(), &[], false)?;
+        put(r, shared, out, Value::ObjectElement, Vec::new(), kept)?;
+        let number = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number());
+        let flip = |name: &str| if number(name) == Some(1.0) { "1" } else { "0" };
+        let angle = number("Angle").unwrap_or(0.0).to_string();
+        let (width, height) = (number("Width").unwrap_or(0.0).to_string(), number("Height").unwrap_or(0.0).to_string());
+        let pairs = vec![
+            ("Angle", angle.as_str()),
+            ("FlipX", flip("FlipX")),
+            ("FlipY", flip("FlipY")),
+            ("Width", width.as_str()),
+            ("Height", height.as_str()),
+        ];
+        put(r, shared, out, Value::Pose, pairs, Passthrough::new())?;
     }
     // The element the shape was read from: a plain shape's own element and the attributes beside its frame that give its outline (stamped by the `Geometry` sections:
     // a polygon, polyline or path, a rectangle, a circle or ellipse, a regular polygon and a text frame have the outline the element implies), and for any other shape the element alone.

@@ -28,6 +28,7 @@ use crate::odg_build::{Drawing, rect};
 use diacraft_testkit::package::{PageSpec, Pkg, VsdxBuilder, shape};
 
 use crate::run;
+use crate::save_check_splice::names_nothing;
 
 /// The VBA project of [`crate::across::vsdm_with_vba`].
 const VBA: &[u8] = b"not code, never run";
@@ -219,6 +220,9 @@ fn saved_again_as_it_was(s: &mut Session, dir: &Dir, name: &str, first: &[u8]) -
     }
     if dir.read(name) != first {
         return Err("the save after it wrote other bytes than the save as".to_owned());
+    }
+    if !again["checked"].is_null() {
+        names_nothing(&again)?;
     }
     Ok(())
 }

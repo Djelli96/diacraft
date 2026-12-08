@@ -2,23 +2,38 @@
 //!
 //! Our rule, a project rule; give the cells it writes. A connector's label
 //!
-//! * stays **upright**: `TxtAngle` turns the text block against the connector's `Angle` so that they net to nothing (the sum, or the
-//!   difference under one flip, of the two);
-//! * is **centred on the route's middle leg**: of an odd number of legs the one in the middle, of an even number the longer of the two in the middle
-//!   (the first if they are as long), and the text block's centre is the middle of that leg (`TxtPinX`, `TxtPinY` are that point in the
-//!   connector's own frame, and `TxtLocPinX`, `TxtLocPinY` the middle of the block, the defaults);
+//! * starts upright. A native Text Block handle turn keeps its heading on reroute. An explicit local angle turns with the shape's frame;
+//! * starts halfway along the native route. Dragging its pin records the fraction along the route and signed distance left of the supporting leg.
+//!   `TxtPinX/Y` hold that position in the connector frame. A file's unanchored label uses the middle leg (the longer central leg for an even count);
 //! * has a **text background that hides the line under it**: `TextBkgnd` white (`#FFFFFF`) where the connector has none, painted as a rectangle
 //!   hugging the text. White is the page colour of a new drawing; a background of another colour that the file chose is left.
 //!
-//! It is written for a connector DiaCraft made, whenever it is routed, and for a connector of a file only when it is routed again and has text
+//! An explicit imported anchor replaces the middle-leg position with its share of the new route, signed distance and page offsets.
+//! A file connector with a text-angle formula or a nonzero local angle keeps that setting when its route changes.
+//!
+//! **A pin that a formula drives keeps the formula**.
+//! The number for `TxtPinX` or `TxtPinY` goes to the cell a `SETATREF` names, or to the control cell a plain reference reads (a connector master drives the pin from
+//! its `TextPosition` control), so that the yellow handle goes with the text. Only a pin with no formula, or with the formula it is created with (`Width*0.5`,
+//! `Height*0.5`), is written over. Any other formula, the file's or a person's, is kept and places the text.
+//! **A cell that drives a pin is the handle a person drags**, so places it only when the route takes another shape in the connector's frame,
+//! and never when the edit itself wrote it. A handle off the automatic places keeps its share of the route's length and its offset to the left of the way, as a label
+//! dragged on a connector DiaCraft made does; one on an automatic place goes to the new one.
+//! Is written for a connector DiaCraft made, whenever it is routed, and for a connector of a file only when it is routed again and has text
 //! The text cells of a connector of a file that is not routed are not touched. A cell that already holds the value is not
 //! written, and a cell a `GUARD` protects is left as it is.
 
-use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, ShapeRef, SheetRef, Value, WriteOrigin};
+use std::sync::Arc;
+
+use diacraft_doc::{
+    CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Lookup, OdfShape, Owner, RowKey, SectionKey, ShapeRef, Sheet, SheetRef, Value, WriteOrigin,
+};
+use diacraft_formula::{Expr, Formula};
+pub(crate) use diacraft_mxfile::Anchor as Anchored;
 
 use super::Problem;
 use super::connectors::Routed;
 use super::read::Reader;
+use super::reroute::SAME_ROUTE;
 use super::route::P;
 use crate::stencil::number_text;
 
@@ -27,6 +42,9 @@ const LABEL_BACKGROUND: &str = "#FFFFFF";
 
 /// How far a cell may be from the value wanted and be left as it is.
 const SAME: f64 = 1.0e-9;
+
+/// How many `SETATREF` calls a pin is followed through (the page gives ten).
+const MAX_PASSES: usize = 10;
 
 /// The middle leg of a route and the middle of it, or the point itself for a route of no length.
 pub(crate) fn middle_of(points: &[P]) -> Option<P> {
@@ -56,6 +74,55 @@ fn upright(angle: f64, flipped_once: bool) -> f64 {
     wrapped(if flipped_once { angle } else { -angle })
 }
 
+/// The `TxtAngle` to request on reroute. The importer's page-angle formula follows the connector by itself.
+fn routed_label_angle(formula: Option<&str>, angle: f64, flipped_once: bool) -> Option<f64> {
+    let page_angle = formula
+        .and_then(|source| source.strip_prefix("IF(FlipX=FlipY,1,-1)*("))
+        .and_then(|source| source.strip_suffix(" deg-Angle)"))
+        .is_some_and(|degrees| degrees.parse::<f64>().is_ok_and(f64::is_finite));
+    (!page_angle).then(|| upright(angle, flipped_once))
+}
+
+/// A file's explicit text angle belongs to the text block. Its formula can cancel the shape's turn
+/// to give a page angle, or its local value can turn with the frame. Only the default (no setting
+/// or a bare zero) adopts. Give that default a live upright formula so the next edit and a
+/// save/reopen can distinguish it from a local constant. Native automatic angles keep their rule.
+fn angle_edit(formula: Option<&str>, held: f64, routed: &Routed, ours: bool) -> Option<CellEdit> {
+    if !ours && (formula.is_some() || held != 0.0) {
+        return None;
+    }
+    let angle = routed_label_angle(formula, routed.pose.angle, routed.pose.flip_x != routed.pose.flip_y)?;
+    if !held.is_finite() || !angle.is_finite() || wrapped(held - angle).abs() <= SAME {
+        return None;
+    }
+    let value = Value::from_text(&number_text(angle));
+    if ours {
+        Some(CellEdit::Value(value))
+    } else {
+        Some(CellEdit::Formula { formula: diacraft_formula::parse("IF(FlipX=FlipY,1,-1)*(0 deg-Angle)").into(), value: Some(value) })
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum NativeAngle {
+    Automatic,
+    Authored,
+    /// A numeric angle from before the local-angle marker existed. Record its intent once.
+    LegacyLocal,
+}
+
+/// A handle turn installs a live heading formula. An explicit local turn sets the marker.
+/// Consult the pre-edit frame only if neither records how the native label was turned.
+fn native_angle_on_reroute(marker: Option<f64>, formula: Option<&str>, old_upright_delta: impl FnOnce() -> Option<f64>) -> NativeAngle {
+    if marker == Some(1.0) || formula.is_some() {
+        NativeAngle::Authored
+    } else if old_upright_delta().is_some_and(|delta| delta.abs() > 1e-7) {
+        NativeAngle::LegacyLocal
+    } else {
+        NativeAngle::Automatic
+    }
+}
+
 /// Whether a `TextBkgnd` value paints nothing: absent, 0 or 255. A `#RRGGBB` and any other number is a colour.
 fn paints_nothing(text: Option<&str>) -> bool {
     match text.map(str::trim) {
@@ -67,11 +134,18 @@ fn paints_nothing(text: Option<&str>) -> bool {
 
 /// Places the label of connector `id`, whose route has just been written. Nothing happens for a connector of a file without text. → the cells it wrote, for the caller to work out what
 /// reads them.
-pub(crate) fn place(doc: &mut Document, page: u32, id: u32, routed: &Routed, ours: bool) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+pub(crate) fn place(
+    doc: &mut Document,
+    page: u32,
+    id: u32,
+    routed: &Routed,
+    ours: bool,
+    before: &Document,
+) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
     let writes = {
         let reader = Reader::new(doc);
         let Some(at) = reader.find(page, id) else { return Ok(Vec::new()) };
-        writes_for(&reader, &at, routed, ours)
+        writes_for(&reader, &at, routed, ours, Some(&Reader::new(before)))
     };
     let cells = writes.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).collect();
     write(doc, writes)?;
@@ -81,73 +155,309 @@ pub(crate) fn place(doc: &mut Document, page: u32, id: u32, routed: &Routed, our
 /// The cells the label of the connector at `at` is to be given for its route `routed`: none for a connector of a file without text, and none a cell holds
 /// already. Read before anything is written, so that the labels of every connector an edit routed are worked out on one reading of the page (a label
 /// reads its connector's own cells, which no other connector's route or label writes).
-pub(crate) fn writes_for(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, ours: bool) -> Vec<(SheetRef, CellWrite)> {
-    let has_text = reader.doc().shape(at).is_some_and(|s| s.text.is_some());
-    if !ours && !has_text {
+pub(crate) fn writes_for(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, ours: bool, before: Option<&Reader<'_>>) -> Vec<(SheetRef, CellWrite)> {
+    let Some(shape) = reader.doc().shape(at) else { return Vec::new() };
+    if !ours && shape.text.is_none() {
         return Vec::new();
     }
-    let Some(centre) = middle_of(&routed.points) else { return Vec::new() };
     let sheet = SheetRef::Shape(at.clone());
-    let local = routed.pose.down(centre);
-    let mut wanted: Vec<(&str, f64)> = vec![("TxtPinX", local.0), ("TxtPinY", local.1)];
-    wanted.push(("TxtAngle", upright(routed.pose.angle, routed.pose.flip_x != routed.pose.flip_y)));
-    let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
-    let mut put = |name: &str, edit: CellEdit| {
-        writes.push((sheet.clone(), CellWrite { addr: CellAddr::direct(name), edit, origin: WriteOrigin::Drawing }));
+    let native = ours && native_text(reader, at, &sheet);
+    let mut writes = Vec::new();
+    let pins = PINS.map(|(name, creation)| (CellAddr::direct(name), pin_cell(reader, &sheet, name, creation)));
+    let handles: Vec<&CellAddr> = pins.iter().filter_map(|(pin, to)| to.as_ref().filter(|to| *to != pin)).collect();
+    let handle_stays = !handles.is_empty() && before.is_some_and(|old| handle_stays(old, reader, at, &sheet, routed, &handles));
+    let centre = if !handles.is_empty() {
+        // The handle's place is a person's or the file's: it goes with the route, and no anchor of the label's is read or recorded.
+        match before.and_then(|old| legacy_position(old, &sheet)) {
+            Some((fraction, left)) => native_point(&routed.points, fraction, left),
+            None if native => native_point(&routed.points, 0.5, 0.0),
+            None => middle_of(&routed.points),
+        }
+    } else if let Some(anchor) = Anchored::from_sheet(&shape.sheet) {
+        anchor_in_parent(reader, at, routed, &anchor)
+    } else if native {
+        let ((fraction, left), record) =
+            native_position_on_reroute(saved_position(&shape.sheet), shape.text.is_some(), || before.and_then(|old| legacy_position(old, &sheet)));
+        if record {
+            for (name, n) in [(FRACTION, fraction), (LEFT, left)] {
+                writes.push((sheet.clone(), user_write(name, n)));
+            }
+        }
+        native_point(&routed.points, fraction, left)
+    } else {
+        middle_of(&routed.points)
     };
-    for (name, value) in wanted {
-        let held = reader.number(&sheet, name);
-        let differs = if name == "TxtAngle" { wrapped(held - value).abs() > SAME } else { (held - value).abs() > SAME };
-        if value.is_finite() && differs {
-            put(name, CellEdit::Value(Value::from_text(&number_text(value))));
+    let Some(centre) = centre else { return Vec::new() };
+    let local = routed.pose.down(centre);
+    let formula =
+        reader.resolver().resolve(&sheet, &CellAddr::direct("TxtAngle")).and_then(|found| found.formula.cell).and_then(|cell| cell.formula.text());
+    let angle = if native {
+        native_angle_on_reroute(user_number(&shape.sheet, LOCAL_ANGLE), formula, || {
+            before.map(|old| {
+                let pose = old.pose(&sheet);
+                let automatic = upright(pose.angle, pose.flip_x != pose.flip_y);
+                wrapped(old.number(&sheet, "TxtAngle") - automatic)
+            })
+        })
+    } else {
+        NativeAngle::Automatic
+    };
+    if angle == NativeAngle::LegacyLocal {
+        writes.push((sheet.clone(), user_write(LOCAL_ANGLE, 1.0)));
+    }
+    let mut put = |addr: CellAddr, edit: CellEdit| {
+        writes.push((sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing }));
+    };
+    // A native Text Block turn installs either a live heading formula or an explicitly local angle.
+    if angle == NativeAngle::Automatic
+        && let Some(edit) = angle_edit(formula, reader.number(&sheet, "TxtAngle"), routed, ours)
+    {
+        put(CellAddr::direct("TxtAngle"), edit);
+    }
+    for ((pin, to), value) in pins.iter().zip([local.0, local.1]) {
+        let Some(addr) = to.clone().filter(|to| to == pin || !handle_stays) else { continue };
+        if value.is_finite() && (reader.addr_number(&sheet, &addr) - value).abs() > SAME {
+            put(addr, CellEdit::Value(Value::from_text(&number_text(value))));
         }
     }
     // The block's turning centre is its middle, so that the pin above is where the text is centred.
     for (name, size) in [("TxtLocPinX", "TxtWidth"), ("TxtLocPinY", "TxtHeight")] {
         let half = reader.number(&sheet, size) / 2.0;
         if half.is_finite() && (reader.number(&sheet, name) - half).abs() > SAME {
-            put(name, CellEdit::Value(Value::from_text(&number_text(half))));
+            put(CellAddr::direct(name), CellEdit::Value(Value::from_text(&number_text(half))));
         }
     }
     // A background that is a formula and no saved value is what the formula works out to, so one that paints is kept and not written over.
     let addr = CellAddr::direct("TextBkgnd");
     let background = reader.resolver().resolve(&sheet, &addr).and_then(|found| reader.worked().text_of(&sheet, &addr, &found));
     if paints_nothing(background.as_deref()) {
-        put("TextBkgnd", CellEdit::Value(Value::from_text(LABEL_BACKGROUND)));
+        put(CellAddr::direct("TextBkgnd"), CellEdit::Value(Value::from_text(LABEL_BACKGROUND)));
     }
     writes
+}
+
+/// Whether leaves the cells `handles`, which drive the pins of the connector at `at`, as they are: the edit wrote one of them itself (a drag
+/// of the handle, a cell write), or the route has the shape it had in the connector's frame, so that the handle, a place of that frame, is still on the same spot of it.
+/// `old` reads the document as the command found it. A connector that was not there is placed.
+fn handle_stays(old: &Reader<'_>, reader: &Reader<'_>, at: &ShapeRef, sheet: &SheetRef, routed: &Routed, handles: &[&CellAddr]) -> bool {
+    old.doc().shape(at).is_some() && (handles.iter().any(|addr| rewritten(old, reader, sheet, addr)) || same_course(old, sheet, routed))
+}
+
+/// Whether the cell at `addr` was written between `old` and `reader`: its formula is another, or, with none, its number. A recalculation changes neither.
+fn rewritten(old: &Reader<'_>, reader: &Reader<'_>, sheet: &SheetRef, addr: &CellAddr) -> bool {
+    match (held_formula(old, sheet, addr), held_formula(reader, sheet, addr)) {
+        (None, None) => old.addr_number(sheet, addr).to_bits() != reader.addr_number(sheet, addr).to_bits(),
+        (was, is) => was.as_ref().map(|f| &f.source) != is.as_ref().map(|f| &f.source),
+    }
+}
+
+/// Whether `routed` is the route `old` has, each in its own frame: unchanged, or moved or turned as a whole. For a path that is not read as lines, whether the frame is
+/// the one it was.
+fn same_course(old: &Reader<'_>, sheet: &SheetRef, routed: &Routed) -> bool {
+    let pose = old.pose(sheet);
+    let Ok(Some(was)) = super::hand::base_route_within(old, sheet, &pose, super::hand::MAX_ROWS) else { return pose == routed.pose };
+    let now = super::route::tidy_all(routed.points.clone());
+    was.len() == now.len()
+        && was.iter().zip(&now).all(|(a, b)| {
+            let (a, b) = (pose.down(*a), routed.pose.down(*b));
+            (a.0 - b.0).abs() < SAME_ROUTE && (a.1 - b.1).abs() < SAME_ROUTE
+        })
+}
+
+/// The two cells of the text block's pin, across and up, each with the formula it is created with.
+pub(super) const PINS: [(&str, &str); 2] = [("TxtPinX", "Width*0.5"), ("TxtPinY", "Height*0.5")];
+
+/// The cell that takes the number for the pin `name` (`TxtPinX` or `TxtPinY`) of `sheet`, or `None` when the pin's formula is left to place the text.
+///
+/// The pin itself when it has no formula or the formula it is created with, `creation`. The cell a `SETATREF` names, followed through, and the control cell a plain
+/// reference reads: either is written as a drag of the handle writes it. `None` for any other formula of the pin, and for a cell reached that holds `BOUND`, which is
+/// kept whole.
+pub(super) fn pin_cell(reader: &Reader<'_>, sheet: &SheetRef, name: &str, creation: &str) -> Option<CellAddr> {
+    let pin = CellAddr::direct(name);
+    let mut addr = pin.clone();
+    for _ in 0..=MAX_PASSES {
+        let Some(formula) = held_formula(reader, sheet, &addr) else { return Some(addr) };
+        match &formula.ast {
+            Ok(Expr::Call(call)) if call.qualifiers.is_empty() && call.is("SETATREF") => addr = own_cell(call.args.first()?.as_ref()?)?,
+            Ok(target @ Expr::Ref(_)) if addr == pin => {
+                addr = own_cell(target).filter(|cell| cell.section == Some(SectionKey::new("Control", None)))?;
+            }
+            _ if addr == pin => return (formula.source.trim() == creation).then_some(addr),
+            Ok(Expr::Call(call)) if call.qualifiers.is_empty() && call.is("BOUND") => return None,
+            _ => return Some(addr),
+        }
+    }
+    None
+}
+
+/// The formula the cell at `addr` of `sheet` has, its own or inherited.
+fn held_formula(reader: &Reader<'_>, sheet: &SheetRef, addr: &CellAddr) -> Option<Arc<Formula>> {
+    match &reader.resolver().resolve(sheet, addr)?.formula.cell?.formula {
+        FormulaSlot::Local(formula) => Some(formula.clone()),
+        _ => None,
+    }
+}
+
+/// The cell of the same shape that a reference names; `None` for anything else, a cell of another sheet too.
+fn own_cell(expr: &Expr) -> Option<CellAddr> {
+    match expr {
+        Expr::Ref(_) => diacraft_calc::cell_address(&diacraft_formula::print(expr)).ok(),
+        _ => None,
+    }
+}
+
+const FRACTION: &str = "DiaCraftTextFraction";
+const LEFT: &str = "DiaCraftTextLeft";
+pub(super) const LOCAL_ANGLE: &str = "DiaCraftTextLocalAngle";
+
+pub(super) fn user_value(name: &str) -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(name), "Value")
+}
+
+fn user_write(name: &str, n: f64) -> CellWrite {
+    CellWrite { addr: user_value(name), edit: CellEdit::Value(Value::from_text(&n.to_string())), origin: WriteOrigin::Drawing }
+}
+
+/// Older native files contain the pin but no drag inputs. A pin at either automatic position
+/// has no distinguishable manual offset. Otherwise project the saved pin on the pre-edit route.
+fn legacy_position(old: &Reader<'_>, sheet: &SheetRef) -> Option<(f64, f64)> {
+    let pose = old.pose(sheet);
+    let pin = pose.up((old.number(sheet, "TxtPinX"), old.number(sheet, "TxtPinY")));
+    let Ok(Some(route)) = super::hand::base_route_within(old, sheet, &pose, super::hand::MAX_ROWS) else { return None };
+    if [middle_of(&route), native_point(&route, 0.5, 0.0)].into_iter().flatten().any(|p| (p.0 - pin.0).hypot(p.1 - pin.1) < 1e-7) {
+        return None;
+    }
+    project_pin(&route, pin)
+}
+
+fn user_number(sheet: &Sheet, name: &str) -> Option<f64> {
+    let Lookup::Found(cell) = sheet.lookup(&user_value(name)) else { return None };
+    cell.value.as_ref()?.number().filter(|v| cell.error.is_none() && v.is_finite())
+}
+
+/// The writes that turn the saved places of a label over for a shape whose ends are swapped: a dragged label's (native gestures)
+/// and an imported one's anchor are a fraction of the route's length from the begin and an offset to the
+/// left of the way, so the fraction `f` becomes `1 - f` and the offset changes its sign, and the next reroute puts the label where it was along the route. The anchor's move
+/// on the page is no part of the way and stays. None for a shape with no saved place, and none a cell holds already.
+pub(super) fn turned_over(sheet: &SheetRef, shape: &Sheet) -> Vec<(SheetRef, CellWrite)> {
+    let [anchor_fraction, anchor_left, ..] = Anchored::ROWS;
+    let dragged = saved_position(shape).map(|(fraction, left)| ([FRACTION, LEFT], fraction, left));
+    let imported = Anchored::from_sheet(shape).map(|anchor| ([anchor_fraction, anchor_left], anchor.t, anchor.d));
+    dragged
+        .into_iter()
+        .chain(imported)
+        .flat_map(|([fraction_row, left_row], fraction, left)| [(fraction_row, fraction, 1.0 - fraction), (left_row, left, -left)])
+        .filter(|(_, was, now)| (was - now).abs() > SAME)
+        .map(|(name, _, now)| (sheet.clone(), user_write(name, now)))
+        .collect()
+}
+
+fn saved_position(sheet: &Sheet) -> Option<(f64, f64)> {
+    let t = user_number(sheet, FRACTION)?;
+    (0.0..=1.0).contains(&t).then_some((t, user_number(sheet, LEFT)?))
+}
+
+/// Select the route fraction and side offset, and whether to record them. Read the old route
+/// only for a label without a saved anchor. A later route can have a different closest leg.
+fn native_position_on_reroute(saved: Option<P>, has_text: bool, legacy: impl FnOnce() -> Option<P>) -> (P, bool) {
+    const MIDPOINT: P = (0.5, 0.0);
+    if let Some(anchor) = saved {
+        return (anchor, false);
+    }
+    if has_text { (legacy().unwrap_or(MIDPOINT), true) } else { (MIDPOINT, false) }
+}
+
+/// The connector.add chord frame, including drawings saved before native label anchors existed.
+/// The draw.io chord has a degree unit and ODF connectors carry their source description.
+/// The route marker alone also occurs on both kinds of imported connector.
+pub(super) fn native_text(reader: &Reader<'_>, at: &ShapeRef, sheet: &SheetRef) -> bool {
+    let Owner::Page(page) = at.owner else { return false };
+    let Some(shape) = reader.doc().shape(at) else { return false };
+    reader.is_routed(sheet)
+        && shape.sheet.cell("Angle").is_some_and(|cell| cell.unit.is_none() && cell.formula.text() == Some("ATAN2(EndY-BeginY,EndX-BeginX)"))
+        && !shape.ext.get().is_some_and(|ext| ext.odf != OdfShape::default())
+        && super::style::path_style(reader, page, sheet) != super::style::PathStyle::Curved
+}
+
+/// Project the pin onto the nearest leg of the existing route in parent coordinates. Keep the
+/// first leg on an equal distance, as point_on_route does at a vertex. Skip zero-length legs.
+fn project_pin(points: &[P], pin: P) -> Option<(f64, f64)> {
+    let mut walked = 0.0;
+    let mut nearest = f64::INFINITY;
+    let mut projection = None;
+    for leg in points.windows(2) {
+        let &[a, b] = leg else { continue };
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy);
+        if length == 0.0 {
+            continue;
+        }
+        if !length.is_finite() {
+            return None;
+        }
+        let (ux, uy) = (dx / length, dy / length);
+        let (x, y) = (pin.0 - a.0, pin.1 - a.1);
+        let along = (x * ux + y * uy).clamp(0.0, length);
+        let gap = (x - along * ux).hypot(y - along * uy);
+        if gap < nearest {
+            nearest = gap;
+            projection = Some((walked + along, ux * y - uy * x));
+        }
+        walked += length;
+    }
+    let (along, left) = projection?;
+    (walked.is_finite() && left.is_finite()).then_some((along / walked, left))
+}
+
+pub(super) fn position_after_drag(reader: &Reader<'_>, at: &ShapeRef, sheet: &SheetRef, pin: P) -> Option<[(CellAddr, f64); 2]> {
+    if !native_text(reader, at, sheet) {
+        return None;
+    }
+    let pose = reader.pose(sheet);
+    let Ok(Some(route)) = super::hand::base_route_within(reader, sheet, &pose, super::hand::MAX_ROWS) else { return None };
+    let (t, d) = project_pin(&route, pose.up(pin))?;
+    Some([(user_value(FRACTION), t), (user_value(LEFT), d)])
 }
 
 /// How many of draw.io's pixels make an inch: a label's distance along a route is a whole number of them (the mapping spec).
 const PX_PER_INCH: f64 = 100.0;
 
-/// Where the own label of an imported connector sits along its route (the design's 5.3; `Report::to_route`'s `Anchor`): the share `t` of the way's length (0 to 1), the distance
-/// `d` to the **left** of the way's direction in inches, and `offset`, added on the page after, in inches.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Anchored {
-    pub t: f64,
-    pub d: f64,
-    pub offset: P,
+/// The route is in the connector's parent frame. Carry page offsets into those axes and reverse the
+/// signed left distance if the groups between that frame and the page mirror it.
+fn anchor_in_parent(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, anchor: &Anchored) -> Option<P> {
+    let (flip_x, flip_y) = reader.group_flips(at);
+    let local = Anchored { t: anchor.t, d: if flip_x != flip_y { -anchor.d } else { anchor.d }, offset: reader.vector_from_page(at, anchor.offset) };
+    anchored_point(&routed.points, &local)
 }
 
 /// The point of the polyline `points` that `anchor` names, and nothing for a route with no point. The distance along is `t` of the length **rounded to a whole px**, as the reader puts a
 /// label where the file does; the point is `d` to the left of the leg that holds it, then `offset`. A route of no length has its label at its first point; a number that is not
 /// finite is 0, and `t` is 0.5.
 pub(crate) fn anchored_point(points: &[P], anchor: &Anchored) -> Option<P> {
+    point_on_route(points, anchor, |length| (length * PX_PER_INCH).round() / PX_PER_INCH)
+}
+
+fn native_point(points: &[P], t: f64, d: f64) -> Option<P> {
+    point_on_route(points, &Anchored { t, d, offset: (0.0, 0.0) }, |length| length)
+}
+
+fn point_on_route(points: &[P], anchor: &Anchored, distance: impl FnOnce(f64) -> f64) -> Option<P> {
     let first = *points.first()?;
-    let legs: Vec<(P, P, f64)> = points
-        .windows(2)
-        .filter_map(|w| Some((*w.first()?, *w.get(1)?)))
-        .map(|(a, b)| (a, b, (b.0 - a.0).hypot(b.1 - a.1)))
-        .filter(|leg| leg.2 > 0.0)
-        .collect();
-    let total: f64 = legs.iter().map(|leg| leg.2).sum();
+    let legs = points.windows(2).filter_map(|leg| {
+        let &[a, b] = leg else { return None };
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        (len > 0.0).then_some((a, b, len))
+    });
+    let total: f64 = legs.clone().map(|leg| leg.2).sum();
     let t = if anchor.t.is_finite() { anchor.t.clamp(0.0, 1.0) } else { 0.5 };
-    let wanted = ((t * total * PX_PER_INCH).round() / PX_PER_INCH).clamp(0.0, total);
+    if !total.is_finite() {
+        return None;
+    }
+    let wanted = distance(t * total).clamp(0.0, total);
     // The first leg that reaches `wanted` holds the place (the corner between two belongs to the leg that ends there, and the start to the first). Every leg has a length.
     let mut walked = 0.0;
     let mut placed: Option<(P, P)> = None;
-    for (a, b, len) in &legs {
+    for (a, b, len) in legs {
         if walked + len >= wanted {
             let f = ((wanted - walked) / len).clamp(0.0, 1.0);
             placed = Some(((a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f), ((b.0 - a.0) / len, (b.1 - a.1) / len)));
@@ -162,23 +472,15 @@ pub(crate) fn anchored_point(points: &[P], anchor: &Anchored) -> Option<P> {
     Some((x - direction.1 * d + ox, y + direction.0 * d + oy))
 }
 
-/// The cells the own label of the connector at `at` is given at its anchor along `routed`: `TxtPinX` and `TxtPinY`, the point `anchor` names in the connector's own frame, and
-/// `TxtAngle`, which keeps the text upright. **Nothing else is written**: the block's size, its pin's place in it and its background are what the file says (an import's `TxtLocPinX` is
-/// a formula of `TxtWidth`, and a label the file gave no background gets none, where gives white). None for a route with no point.
+/// Places an imported label at its anchor along `routed` by writing `TxtPinX` and `TxtPinY` in the connector's frame.
+/// The import supplies the text angle formula, size, local pin and background. None for a route with no point.
 pub(crate) fn anchored_writes(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, anchor: &Anchored) -> Vec<(SheetRef, CellWrite)> {
-    let Some(place) = anchored_point(&routed.points, anchor) else { return Vec::new() };
+    let Some(place) = anchor_in_parent(reader, at, routed, anchor) else { return Vec::new() };
     let sheet = SheetRef::Shape(at.clone());
     let local = routed.pose.down(place);
-    let wanted = [
-        ("TxtPinX", local.0, false),
-        ("TxtPinY", local.1, false),
-        ("TxtAngle", upright(routed.pose.angle, routed.pose.flip_x != routed.pose.flip_y), true),
-    ];
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
-    for (name, value, angle) in wanted {
-        let held = reader.number(&sheet, name);
-        let differs = if angle { wrapped(held - value).abs() > SAME } else { (held - value).abs() > SAME };
-        if value.is_finite() && differs {
+    for (name, value) in [("TxtPinX", local.0), ("TxtPinY", local.1)] {
+        if value.is_finite() && (reader.number(&sheet, name) - value).abs() > SAME {
             let write = CellWrite {
                 addr: CellAddr::direct(name),
                 edit: CellEdit::Value(Value::from_text(&number_text(value))),
@@ -200,14 +502,158 @@ pub(crate) fn write(doc: &mut Document, writes: Vec<(SheetRef, CellWrite)>) -> R
     Ok(())
 }
 
+/// For every finite connector angle and all four flip states, rerouting keeps the imported formulas, including the plain child rotations.
+/// An absent formula, an unrelated formula and a non-finite degree literal request a replacement. The 22-byte prefix comparison fits in 24 unwinds.
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(24)]
+fn rerouting_preserves_imported_label_angle_formulas() {
+    let angle: f64 = kani::any();
+    kani::assume(angle.is_finite());
+    let flip_x: bool = kani::any();
+    let flip_y: bool = kani::any();
+    let flipped_once = flip_x != flip_y;
+    let preserves = |formula| routed_label_angle(Some(formula), angle, flipped_once).is_none();
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(0 deg-Angle)"));
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(-30 deg-Angle)"));
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(12.5 deg-Angle)"));
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(-75 deg-Angle)"));
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(-40 deg-Angle)"));
+    assert!(preserves("IF(FlipX=FlipY,1,-1)*(32.5 deg-Angle)"));
+
+    assert!(!preserves("Angle/2"));
+    assert!(!preserves("IF(FlipX=FlipY,1,-1)*(NaN deg-Angle)"));
+    assert!(routed_label_angle(None, angle, flipped_once).is_some());
+    kani::cover!(flipped_once && angle < 0.0, "a reflected connector with a negative rotation");
+    kani::cover!(!flipped_once && angle > 0.0, "a connector with matching flips and a positive rotation");
+}
+
+#[cfg(kani)]
+mod native_label_proofs;
+
+#[cfg(kani)]
+mod angle_edit_proofs {
+    use super::*;
+    use crate::draw::read::Pose;
+    use std::cell::Cell;
+
+    // A thread-local bit observes the stub call independently of its return value. With an atomic
+    // bit, Kani 0.68 with debug info gave Ordering::Relaxed the same address as the writable bit.
+    thread_local! {
+        static AUTOMATIC: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn observe_automatic_rule(_: Option<&str>, _: f64, _: bool) -> Option<f64> {
+        AUTOMATIC.set(true);
+        None
+    }
+
+    /// The imported cell remains in its own frame. Its eventual page angle depends on the frame and the formula.
+    #[kani::proof]
+    #[kani::stub(routed_label_angle, observe_automatic_rule)]
+    #[kani::unwind(2)]
+    fn rerouting_keeps_explicit_imported_text_angles() {
+        let held = f64::from_bits(kani::any());
+        let angle = f64::from_bits(kani::any());
+        kani::assume(held.is_finite() && angle.is_finite());
+        let pose = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle, flip_x: kani::any(), flip_y: kani::any() };
+        let routed = Routed { points: Vec::new(), pose, ours: kani::any() };
+        let source = if kani::any() { "-40 deg-Angle" } else { "Angle/2" };
+        let formula = kani::any::<bool>().then_some(source);
+        let edit = angle_edit(formula, held, &routed, routed.ours);
+        let automatic = AUTOMATIC.get();
+        if routed.ours || (formula.is_none() && held == 0.0) {
+            assert!(automatic);
+        } else {
+            assert!(!automatic);
+            assert!(edit.is_none());
+        }
+        std::mem::forget(edit);
+        let imported = !routed.ours;
+        kani::cover!(imported & formula.is_some() & (held.to_bits() == 0), "formula with a positive zero cache");
+        kani::cover!(imported & formula.is_some() & (held.to_bits() == (-0.0f64).to_bits()), "formula with a negative zero cache");
+        kani::cover!(imported & formula.is_none() & (held < 0.0) & (angle == 0.0), "negative local constant in a level frame");
+        kani::cover!(imported & formula.is_none() & (held > 0.0) & (angle != 0.0), "positive local constant in a turned frame");
+        kani::cover!(imported & formula.is_none() & (held.to_bits() == 1), "smallest positive local constant");
+        kani::cover!(imported & automatic & (held.to_bits() == 0), "bare positive zero takes the automatic rule");
+        kani::cover!(imported & automatic & (held.to_bits() == (-0.0f64).to_bits()), "bare negative zero takes the automatic rule");
+        // writes_for admits native labels here only after its separate automatic/authored decision.
+        kani::cover!(routed.ours & formula.is_none() & automatic & (held != 0.0), "an automatic native label with a nonzero cached angle");
+        kani::cover!(!automatic & pose.flip_x & !pose.flip_y, "horizontal flip only");
+        kani::cover!(!automatic & !pose.flip_x & pose.flip_y, "vertical flip only");
+        kani::cover!(!automatic & pose.flip_x & pose.flip_y, "both flips");
+        kani::cover!(!automatic & !pose.flip_x & !pose.flip_y, "neither flip");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
 
+    #[test]
+    fn rerouting_selects_the_automatic_text_angle_edit() {
+        use crate::draw::read::Pose;
+        for (flip_x, flip_y) in [(false, false), (true, false), (false, true), (true, true)] {
+            for angle in [0.0, 1.0] {
+                let pose = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle, flip_x, flip_y };
+                for ours in [false, true] {
+                    let routed = Routed { points: Vec::new(), pose, ours };
+                    for held in [-0.0, 0.0, 0.25] {
+                        let edit = angle_edit(None, held, &routed, ours);
+                        if (!ours && held != 0.0) || (angle == 0.0 && held == 0.0) {
+                            assert!(edit.is_none());
+                            continue;
+                        }
+                        let expected = if flip_x != flip_y { angle } else { -angle };
+                        let value = match edit {
+                            Some(CellEdit::Value(value)) if ours => value,
+                            Some(CellEdit::Formula { formula, value: Some(value) }) if !ours => {
+                                assert!(formula.is_parsed());
+                                assert_eq!(formula.source.as_ref(), "IF(FlipX=FlipY,1,-1)*(0 deg-Angle)");
+                                value
+                            }
+                            other => panic!("unexpected angle edit for {ours:?}, {pose:?}, {held}: {other:?}"),
+                        };
+                        assert_eq!(value.text().parse::<f64>().unwrap(), expected);
+                    }
+                }
+            }
+        }
+    }
+
     fn near(a: Option<P>, b: P) -> bool {
         a.is_some_and(|a| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9)
+    }
+
+    #[test]
+    fn native_midpoint_uses_half_of_the_unrounded_total_length() {
+        let route = [(0.0, 0.0), (1.0, 0.0), (1.0, 4.0), (6.003, 4.0)];
+        assert!(near(native_point(&route, 0.5, 0.0), (1.0015, 4.0)));
+    }
+
+    #[test]
+    fn a_displaced_pin_follows_the_normal_of_its_new_supporting_leg() {
+        // Rounded measurements from the clean native gesture vectors, in inches.
+        let source = (3.750, 6.100);
+        let bend = |y| [source, (3.897638, source.1), (3.897638, y), (7.150, y)];
+        let initial = bend(4.300);
+        let (t, d) = project_pin(&initial, (4.885900, 4.602163)).unwrap();
+        assert!((t - 0.564596).abs() < 1e-6 && (d - 0.302163).abs() < 1e-6);
+        for (points, expected) in [
+            (bend(5.000).to_vec(), (5.190683, 5.302163)),
+            (vec![source, (7.150, 6.100)], (5.669627, 6.402163)),
+            (bend(1.100).to_vec(), (4.199800, 1.505030)),
+            (initial.to_vec(), (4.885900, 4.602163)),
+        ] {
+            let pin = native_point(&points, t, d).unwrap();
+            assert!((pin.0 - expected.0).hypot(pin.1 - expected.1) < 3e-6, "{pin:?} {expected:?}");
+        }
+        let target = (7.150, 4.300);
+        let (t, d) = project_pin(&[source, target], (5.807087, 5.487989)).unwrap();
+        let pin = native_point(&[source, (target.0, 5.000)], t, d).unwrap();
+        assert!((pin.0 - 5.739603).hypot(pin.1 - 5.899419) < 3e-6, "{pin:?}");
     }
 
     #[test]

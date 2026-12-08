@@ -52,7 +52,7 @@ fn drawing(within: Within) -> Drawing {
 
 /// One convert, as the crossing runs it: a session of its own opens `from`, and saves as `to`. → the error's message when the save is refused.
 fn convert(dir: &Dir, from: &str, to: &str) -> Result<(), String> {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path(from) }));
     match s.execute("file.save_as", &json!({ "path": dir.path(to) })) {
         Ok(_) => Ok(()),
@@ -71,7 +71,7 @@ fn crossing(dir: &Dir) -> Result<(), String> {
 
 /// The model of the file `name`: a session of its own reads it.
 fn model(dir: &Dir, name: &str) -> Document {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path(name) }));
     s.document().unwrap().clone()
 }

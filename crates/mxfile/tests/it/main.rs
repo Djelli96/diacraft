@@ -7,20 +7,27 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![forbid(unsafe_code)]
 
+mod counting;
 mod door;
 mod edge_hostile;
 mod edge_vectors;
+mod embed_vectors;
+mod embed_write;
 mod file_vectors;
 mod fuzz;
 mod hostile;
+mod html_document;
 mod label_fuzz;
 mod label_hostile;
 mod label_table;
 mod mapping_hostile;
 mod mapping_vectors;
+mod memory_counted;
 mod page_fuzz;
+mod picture_vectors;
 mod props;
 mod sniff;
+mod stencil_vectors;
 mod steps;
 mod style_hostile;
 mod style_props;
@@ -28,6 +35,13 @@ mod style_vectors;
 mod text_direction;
 mod text_hostile;
 mod text_vectors;
+mod write_file;
+mod write_html;
+mod write_stencil;
+
+/// The allocator of this binary: the system's, with a count of what is asked for and given back, for `memory_counted`. Every call goes on to the system's unchanged.
+#[global_allocator]
+static GLOBAL: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INSTRUMENTED_SYSTEM;
 
 /// The name of the first page of a drawing.
 pub(crate) fn name0(doc: &diacraft_doc::Document) -> String {

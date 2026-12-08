@@ -293,5 +293,5 @@ fn an_ordinary_panic_message_is_shown_whole() {
 #[test]
 fn a_session_can_be_shared_between_threads_for_listing() {
     fn needs_send_and_sync<T: Send + Sync>(_: &T) {}
-    needs_send_and_sync(&Session::new());
+    needs_send_and_sync(&Session::isolated());
 }

@@ -99,6 +99,7 @@ pub fn a_master(id: u32) -> Master {
         to_part: Some(3),
         raw: RawAttrs::from_pairs([("Extra", "1")]),
         ext: Default::default(),
+        derived: false,
     }]);
     m
 }

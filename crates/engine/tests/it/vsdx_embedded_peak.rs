@@ -108,7 +108,7 @@ fn said<T>(result: &Result<T, diacraft_engine::EngineError>) -> String {
 fn embedded_peak_child() {
     let path = std::env::var(SCENARIO).expect("the path of the file");
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let open = s.execute("file.open", &serde_json::json!({ "path": path }));
     println!("OPEN {}: VmPeak {} MiB", said(&open), status_kib("VmPeak") >> 10);
     if open.is_err() {

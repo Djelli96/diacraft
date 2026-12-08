@@ -1,0 +1,2 @@
+{"command": "file.new", "params": {"units": "metric"}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.class", "x": 4.0, "y": 6.0, "page": 1}}

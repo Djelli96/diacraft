@@ -84,8 +84,8 @@ fn web_window(host: &Arc<Fake>, size: [f32; 2]) -> Window {
 }
 
 fn no_splash_window(host: &Arc<Fake>) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    // The drawing the edit windows of the tests open, with the stencils they read: a blank `file.new {}` takes the system's measurement region and opens the template's stencils.
+    let session = diacraft_testkit::fixtures::landscape_session();
     window(DiacraftApp::new(session, None).with_asset_host(host.clone()), [1280.0, 800.0])
 }
 
@@ -293,6 +293,21 @@ fn the_cover_is_asked_for_when_the_file_view_shows_it_and_waits_in_a_placeholder
     assert_eq!(host.taken(Asset::Cover), 1, "the cover was made into a texture and the host let go of the bytes");
     assert!(w.state().notice().is_none_or(|n| !n.contains("artwork")), "no complaint");
     assert_eq!(w.state().element("backstage.cover").unwrap().rect, cover);
+}
+
+/// Home's empty list of recent drawings has the empty-start illustration under its words, asked for when Home first shows the empty list, and not before; the
+/// Open section of keeps it.
+#[test]
+fn an_empty_recent_list_on_home_paints_the_empty_start_illustration() {
+    let host = Arc::new(Fake::default());
+    host.answer(Asset::EmptyStart, file("assets/illustrations/empty-start.png"));
+    let mut w = no_splash_window(&host);
+    w.rest();
+    assert_eq!(host.wanted(Asset::EmptyStart), 0, "the window does not ask for what it does not show");
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    w.rest();
+    assert!(w.state().element("home.recent.empty").is_some(), "the Recent tab is empty and says so");
+    assert!(painted(&w, Asset::EmptyStart), "the empty Recent tab paints the empty-start illustration");
 }
 
 #[test]

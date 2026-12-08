@@ -72,7 +72,7 @@ impl DiacraftApp {
             }
             if !magnifying {
                 self.edit_canvas(ui, &response, &cx);
-                // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, Group, Ungroup (`ribbon/spec.rs`, `CANVAS_MENU`).
+                // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
                 egui::Popup::context_menu(&response).show(|ui| self.canvas_menu_rows(ui));
             }
             magnifier::cursor(ui, &response);
@@ -167,7 +167,7 @@ impl DiacraftApp {
 
     /// Takes the pictures the render worker has finished, and asks it for one if the view needs one. → the message of a drawing that
     /// failed, if one did.
-    fn update_picture(&mut self, ctx: &egui::Context, want: &picture::Want) -> Option<String> {
+    pub(crate) fn update_picture(&mut self, ctx: &egui::Context, want: &picture::Want) -> Option<String> {
         let failure = self.ui.pictures.update(ctx, &self.session, want, self.clock.now());
         // A panic the renderer or its worker caught is a panic of this window: `ui.inspect` counts it, so a page that drew blank is never
         // reported as one with no panics.

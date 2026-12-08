@@ -33,9 +33,9 @@ pub(crate) use native::half_of;
 use std::path::Path;
 
 use diacraft_doc::{Document, Master, Owner, Page, Resolver, Shape, ShapeList, ShapeRef, Sheet, SheetRef, alt_text};
+use diacraft_engine::EngineError;
 use diacraft_engine::file::{package_file_cap, read_file};
 use diacraft_engine::memory::{self, Hold};
-use diacraft_engine::{EngineError, Session};
 use diacraft_opc::{Limits as OpcLimits, Package};
 use diacraft_vsdx::{Limits, part_label};
 use serde_json::{Value, json};
@@ -97,7 +97,7 @@ pub fn run(args: RoundtripArgs) -> Result<(), Failure> {
     report["opened"] = json!(true);
     report["read_warning_count"] = json!(read_report.warning_counts.values().sum::<u64>());
 
-    let mut session = Session::new();
+    let mut session = crate::new_session();
     // A template is opened as the file itself: a round trip is about the file, not about a new drawing made from it.
     if let Err(e) = session.execute("file.open", &json!({ "path": args.file, "edit_template": true })) {
         report["opened"] = json!(false);
@@ -492,7 +492,7 @@ fn sheet_diff(a: &Sheet, b: &Sheet) -> (Vec<String>, Vec<String>, Vec<String>) {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use diacraft_engine::OpenProblem;
+    use diacraft_engine::{OpenProblem, Session};
 
     use super::*;
 

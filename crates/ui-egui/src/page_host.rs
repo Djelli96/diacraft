@@ -260,7 +260,10 @@ impl DiacraftApp {
         let now = host.full_screen();
         let before = self.page.was_full.unwrap_or(None);
         if before != now {
-            if let Some(locked) = now {
+            // The full screen Presentation Mode asked for has its own way out (Esc), and the status bar is not shown in it: the Full Screen box's words are not said.
+            if let Some(locked) = now
+                && !self.presentation_owns_full_screen()
+            {
                 self.set_notice(if locked { LEAVE_WORDS } else { UNLOCKED_WORDS });
             }
             ctx.request_repaint();

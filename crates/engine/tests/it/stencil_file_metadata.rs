@@ -279,7 +279,7 @@ fn a_new_drawing_saved_as_a_stencil_has_no_title_and_neither_untitled_nor_the_fi
         run(&mut s, "file.save", json!({}));
         assert_eq!(title_of(&path), None);
         // Opened again and saved again.
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         open(&mut t, &path);
         assert_eq!(doc_title(&t), "");
         unrelated_edit(&mut t);
@@ -293,7 +293,7 @@ fn a_named_drawing_gives_a_stencil_its_name_by_every_route() {
     let name = "Valves & <Pumps> – Ünïcode 日本";
     let dir = Dir::new();
     let drawing = dir.write("d.vsdx", &drawing_file(Some("Valves &amp; &lt;Pumps> – Ünïcode 日本"), vec![master(1, "Box", "")]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &drawing);
     // The splice route, from the drawing's own file.
     let path = dir.path("Another name.vssx");
@@ -302,12 +302,12 @@ fn a_named_drawing_gives_a_stencil_its_name_by_every_route() {
     assert!(part_text(&path, "/docProps/core.xml").contains("<dc:title>Valves &amp; &lt;Pumps&gt; – Ünïcode 日本</dc:title>"), "escaped once");
     // The model route, from DiaCraft's own stencil.
     save_as(&mut s, &dir.path("own.diacraft-stencil"));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &dir.path("own.diacraft-stencil"));
     let out = dir.path("Out.vssx");
     save_as(&mut t, &out);
     assert_eq!(title_of(&out).as_deref(), Some(name));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     open(&mut u, &out);
     assert_eq!(doc_title(&u), name);
     unrelated_edit(&mut u);
@@ -336,7 +336,7 @@ fn check_odg_stencil_adoption(drop_macros: bool) {
     if drop_macros {
         drawing = drawing.file(MODULE, b"<script/>");
     }
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &dir.write("source.odg", &drawing.bytes()));
     let id = u32::try_from(drop_master(&mut s, "rectangle", 2.0)).unwrap();
     describe(&mut s, u64::from(id), "Original description");
@@ -403,13 +403,13 @@ fn an_unnamed_stencil_is_written_without_untitled_from_every_drawing_and_a_drawi
     let mut t = blank_session();
     drop_master(&mut t, "rectangle", 2.0);
     save_as(&mut t, &dir.path("own.diacraft-stencil"));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     open(&mut u, &dir.path("own.diacraft-stencil"));
     save_as(&mut u, &dir.path("Out.vssx"));
     assert_eq!(title_of(&dir.path("Out.vssx")), None);
     // A drawing whose title element is empty has no name either: a Save As of the file leaves its element as it was (package V9).
     let drawing = dir.write("empty.vsdx", &drawing_file(Some(""), vec![master(1, "Box", "")]));
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     open(&mut v, &drawing);
     save_as(&mut v, &dir.path("Empty.vssx"));
     assert_eq!(title_of(&dir.path("Empty.vssx")).as_deref(), Some(""));
@@ -419,7 +419,7 @@ fn an_unnamed_stencil_is_written_without_untitled_from_every_drawing_and_a_drawi
 fn a_title_a_file_holds_is_kept_by_every_save() {
     let dir = Dir::new();
     let path = dir.write("given.vssx", &stencil_file(Some("Authored &amp; Kept"), vec![master(1, "Box", "")]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     unrelated_edit(&mut s);
     run(&mut s, "file.save", json!({}));
@@ -436,7 +436,7 @@ fn a_stencil_saved_back_into_itself_keeps_what_it_holds_and_a_new_file_of_it_omi
     for (held, name) in [(Some("Untitled"), "untitled"), (Some(""), "empty"), (None, "absent")] {
         let dir = Dir::new();
         let path = dir.write(&format!("{name}.vssx"), &stencil_file(held, vec![master(1, "Box", "")]));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         open(&mut s, &path);
         unrelated_edit(&mut s);
         run(&mut s, "file.save", json!({}));
@@ -449,7 +449,7 @@ fn a_stencil_saved_back_into_itself_keeps_what_it_holds_and_a_new_file_of_it_omi
         // An empty element is no name; a stencil that was given none has none, and `Untitled` goes.
         assert_eq!(title_of(&renamed), if held == Some("") { Some(String::new()) } else { None }, "{name}: save_as to a new name");
         assert_eq!(title_of(&path).as_deref(), held, "{name}: the old file is left as it was");
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         open(&mut t, &renamed);
         assert_eq!(doc_title(&t), "", "{name}: reopened");
     }
@@ -482,7 +482,7 @@ fn saving_a_stencil_uses_the_dublin_core_title_in_either_order() {
                 .page(PageSpec::new(1, "Front"))
                 .build();
             let path = dir.write(&format!("{dc}-{dc_first}.vsdx"), &bytes);
-            let mut s = Session::new();
+            let mut s = Session::isolated();
             open(&mut s, &path);
             assert_eq!(doc_title(&s), dc);
             run(&mut s, "file.save", json!({}));
@@ -507,7 +507,7 @@ fn each_masters_own_description_becomes_its_prompt() {
     let dir = Dir::new();
     let drawing =
         dir.write("d.vsdx", &drawing_file(None, vec![master(1, "Valve", ""), master(2, "Pump", ""), master(3, "Tank", ""), master(4, "Blank", "")]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &drawing);
     let valve = "Stops <flow> & \"holds\" it – Ventil\nzweite Zeile\ttab";
     let pump = "Moves liquid – 泵 'quoted'";
@@ -528,7 +528,7 @@ fn each_masters_own_description_becomes_its_prompt() {
     let xml = part_text(&path, MASTERS);
     assert!(xml.contains("&lt;flow> &amp; &quot;holds&quot;") && xml.contains("&#10;zweite") && xml.contains("&#9;tab"), "{xml}");
     // Opened again, edited and saved again, and saved again with no edit: each master keeps its own.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &path);
     unrelated_edit(&mut t);
     run(&mut t, "file.save", json!({}));
@@ -556,7 +556,7 @@ fn a_prompt_a_file_gives_wins_over_the_description_and_survives_every_save() {
     );
     let wanted: BTreeMap<String, Option<String>> =
         [("Told".to_owned(), Some("Authored tip & more".to_owned())), ("Emptied".to_owned(), Some(String::new()))].into_iter().collect();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     unrelated_edit(&mut s);
     run(&mut s, "file.save", json!({}));
@@ -569,7 +569,7 @@ fn a_prompt_a_file_gives_wins_over_the_description_and_survives_every_save() {
     let out = dir.path("out.vssx");
     save_as(&mut s, &out);
     assert_eq!(prompts_of(&out), wanted);
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &out);
     run(&mut t, "file.save", json!({}));
     assert_eq!(prompts_of(&out), wanted);
@@ -579,7 +579,7 @@ fn a_prompt_a_file_gives_wins_over_the_description_and_survives_every_save() {
 fn a_prompt_made_from_a_description_stays_once_a_stencil_holds_it() {
     let dir = Dir::new();
     let drawing = dir.write("d.vsdx", &drawing_file(None, vec![master(1, "Valve", ""), master(2, "Pump", "")]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &drawing);
     describe(&mut s, 1, "first words");
     let path = dir.path("s.vssx");
@@ -601,7 +601,7 @@ fn a_prompt_made_from_a_description_stays_once_a_stencil_holds_it() {
     run(&mut s, "file.save", json!({}));
     assert_eq!(prompts_of(&path), wanted, "undone");
     // Opened again in another session, edited and saved, and saved as another stencil.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &path);
     describe(&mut t, 1, "third words");
     run(&mut t, "file.save", json!({}));
@@ -617,7 +617,7 @@ fn a_stencil_keeps_its_saved_prompt_after_a_legacy_master_id_is_repaired() {
     let base = "{D1AC0001-0000-4000-8000-000000000001}";
     let rectangle = master(1, "Rectangle", "").attrs(&format!(r#" UniqueID="{base}" BaseID="{base}""#));
     let drawing = dir.write("old.vsdx", &drawing_file(None, vec![rectangle]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &drawing);
     describe(&mut s, 1, "Original cabinet");
     let path = dir.path("cabinet.vssx");
@@ -647,13 +647,13 @@ fn a_prompt_a_file_holds_that_equals_the_name_or_the_description_stays_as_it_is(
     );
     let wanted: BTreeMap<String, Option<String>> =
         [("Named", "Named"), ("Described", "old words")].into_iter().map(|(n, p)| (n.to_owned(), Some(p.to_owned()))).collect();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     describe(&mut s, 1, "new words");
     describe(&mut s, 2, "newer words");
     run(&mut s, "file.save", json!({}));
     assert_eq!(prompts_of(&path), wanted);
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &path);
     assert_eq!(run(&mut t, "master.alt_text", json!({ "id": 2 }))["description"], "newer words");
     describe(&mut t, 2, "newest words");
@@ -680,7 +680,7 @@ fn an_edited_save_into_a_stencil_gives_every_master_that_lacks_one_a_prompt_and_
     builder = builder.with(unknown);
     let bytes = builder.build();
     let path = dir.write("s.vssx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     // A save with no change writes the file as it was.
     run(&mut s, "file.save", json!({}));
@@ -729,7 +729,7 @@ fn an_edited_save_into_a_stencil_gives_every_master_that_lacks_one_a_prompt_and_
 fn a_repeated_master_id_of_a_hostile_file_takes_no_description_of_the_first() {
     let dir = Dir::new();
     let path = dir.write("twice.vsdx", &drawing_file(None, vec![master(1, "First", &described("only the first's")), master(1, "Second", "")]));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     let out = dir.path("s.vssx");
     save_as(&mut s, &out);
@@ -745,7 +745,7 @@ fn a_repeated_master_id_never_takes_the_prompt_the_file_gives_the_first() {
     let dir = Dir::new();
     // A stencil that is saved with no change keeps its rows; an edit gives the second its own name.
     let stencil = dir.write("own.vssx", &stencil_file(Some("Kept"), twice()));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &stencil);
     run(&mut s, "file.save", json!({}));
     assert_eq!(rows_of(&stencil), rows(None), "no change");
@@ -754,7 +754,7 @@ fn a_repeated_master_id_never_takes_the_prompt_the_file_gives_the_first() {
     assert_eq!(rows_of(&stencil), rows(Some("Second")), "edited");
     // A drawing saved as a stencil, saved again with no change and after an edit.
     let drawing = dir.write("twice.vsdx", &drawing_file(None, twice()));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     open(&mut t, &drawing);
     let path = dir.path("made.vssx");
     save_as(&mut t, &path);
@@ -779,7 +779,7 @@ fn a_generated_stencil_of_built_in_masters_with_no_description_gives_each_its_na
         }
         if ext == "diacraft-stencil" {
             save_as(&mut s, &dir.path("own.diacraft-stencil"));
-            s = Session::new();
+            s = Session::isolated();
             open(&mut s, &dir.path("own.diacraft-stencil"));
         }
         let path = dir.path("made.vssx");
@@ -788,7 +788,7 @@ fn a_generated_stencil_of_built_in_masters_with_no_description_gives_each_its_na
             ["Rectangle", "Diamond", "Process"].into_iter().map(|name| (name.to_owned(), Some(name.to_owned()))).collect();
         assert_eq!(prompts_of(&path), wanted, "{ext}");
         assert!(!master_parts(&path).contains("visAltDescription"), "a name is no alt text");
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         open(&mut t, &path);
         unrelated_edit(&mut t);
         run(&mut t, "file.save", json!({}));
@@ -823,7 +823,7 @@ fn a_master_dropped_into_an_existing_stencil_is_saved_with_its_name_and_old_rows
         .page(PageSpec::new(1, "Page-1").shapes(&shape(5, &cell("PinX", "1"))))
         .build();
     let path = dir.write("old.vssx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     assert_eq!(run(&mut s, "file.status", json!({}))["kind"], "stencil");
     drop_master(&mut s, "diamond", 5.0);
@@ -880,7 +880,7 @@ fn a_stencil_file_holds_no_quick_shapes_and_every_other_save_and_the_session_kee
             assert_eq!(parts_holding(&path, "quick_shapes"), Vec::<String>::new(), "{n}: edited");
             assert!(chosen(session), "{n}");
             // A copy saved from the reopened stencil has none either, and the drawing saved from the session has the choice.
-            let mut t = Session::new();
+            let mut t = Session::isolated();
             open(&mut t, &path);
             assert!(!chosen(&mut t), "{n}: no registry keeps a stencil's choice");
             let copy = dir.path(&format!("copy{n}.{ext}"));
@@ -894,7 +894,7 @@ fn a_stencil_file_holds_no_quick_shapes_and_every_other_save_and_the_session_kee
         let mut u = with_choices();
         save_as(&mut u, &dir.path("first.vssx"));
         save_as(&mut u, &native);
-        let mut v = Session::new();
+        let mut v = Session::isolated();
         open(&mut v, &native);
         assert!(chosen(&mut v), "DiaCraft's own stencil keeps them");
     }
@@ -912,7 +912,7 @@ fn a_choice_made_in_an_open_stencil_is_left_out_of_the_save_into_it() {
         .with(unknown)
         .build();
     let path = dir.write("s.vssx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     run(&mut s, "stencil.add_quick", json!({ "stencil": "basic", "master": "trapezoid", "at": 0 }));
     assert!(s.is_dirty());
@@ -933,7 +933,7 @@ fn a_stencil_that_holds_quick_shapes_is_left_by_a_save_with_no_edit_and_loses_th
     let bytes = diacraft_vsdx::write_with(&made, None, &options).unwrap().bytes;
     let path = dir.write("old.vssx", &bytes);
     assert!(!parts_holding(&path, "quick_shapes").is_empty());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     assert!(chosen(&mut s));
     run(&mut s, "file.save", json!({}));

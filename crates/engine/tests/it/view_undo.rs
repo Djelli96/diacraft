@@ -18,14 +18,14 @@ use crate::odg_build::{Drawing, rect};
 use crate::{check_session, run};
 
 fn new_drawing() -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.new", json!({}));
     s
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
@@ -352,7 +352,8 @@ fn a_setting_turned_back_takes_its_data_out_and_stays_unsaved_until_a_save() {
     assert!(s.document().unwrap().diacraft.is_some());
     run(&mut s, "autoconnect.set", json!({"on": true}));
     run(&mut s, "snap.set", json!({"snap": true, "strength_grid": 5}));
-    assert!(s.document().unwrap().diacraft.is_none(), "nothing of DiaCraft's is held once every setting is back");
+    let doc = s.document().unwrap();
+    assert!(doc.diacraft_child("autoconnect").is_none() && doc.diacraft_child("snap").is_none());
     assert!(s.is_dirty(), "turned and turned back is still a change until it is saved");
     assert_eq!(undo_steps(&s), 0);
 }

@@ -3,6 +3,10 @@
 //! of the default scale, where they are the cells' own. Each test names the row of
 //! it holds to.
 
+mod designs;
+mod format_tab;
+mod odg_title_fit;
+
 use diacraft_doc::{Document, Owner};
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
@@ -42,6 +46,10 @@ pub(crate) fn assert_box(what: &str, got: (f64, f64, f64, f64), want: (f64, f64,
     assert!(near(got.0, want.0) && near(got.1, want.1) && near(got.2, want.2) && near(got.3, want.3), "{what}: got {got:?}, want {want:?}");
 }
 
+/// The margin of the default style `strip` round its members in a US drawing, as a blank one is: 0.125 in, the margin of the reference style it is nearest to (3 mm in
+/// a metric drawing, `stencil/container/reference_tests.rs`).
+pub(crate) const MARGIN: f64 = 0.125;
+
 /// The order of the page's own list, back to front.
 pub(crate) fn order(d: &Document) -> Vec<u32> {
     d.pages.iter().find(|p| p.id == 1).unwrap().shapes.iter().map(|s| s.id).collect()
@@ -74,9 +82,9 @@ fn a_container_added_round_shapes_holds_them_and_is_the_box_that_holds_them_with
     assert_eq!(made["members"], json!([a, b]));
     assert_eq!(made["style"], "strip");
     let d = doc(&s);
-    // The margin is a quarter inch all round and the strip adds 0.3 inch on the heading's side (the top).
+    // The margin is the style's all round and the strip adds 0.3 inch on the heading's side (the top).
     let (x0, y0, x1, y1) = (ba.0.min(bb.0), ba.1.min(bb.1), ba.2.max(bb.2), ba.3.max(bb.3));
-    assert_box("the container", boxed(d, c), (x0 - 0.25, y0 - 0.25, x1 + 0.25, y1 + 0.25 + 0.3));
+    assert_box("the container", boxed(d, c), (x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN + 0.3));
     // Both sides of the tie are written, and a call this code does not own is not made.
     assert_eq!(ties(d, c), format!("SUM(DEPENDSON(1,Sheet.{a}!SheetRef(),Sheet.{b}!SheetRef()))"));
     assert_eq!(ties(d, a), format!("SUM(DEPENDSON(4,Sheet.{c}!SheetRef()))"));
@@ -312,4 +320,38 @@ fn cut_and_paste_a_container_brings_it_back_with_its_members() {
     let all = order(doc(&s));
     let holder = *all.iter().find(|id| ties(doc(&s), **id).contains("DEPENDSON(1,")).unwrap();
     assert_eq!(members(&mut s, holder).len(), 2);
+}
+
+/// The heading's words stay in the heading's strip when the box is resized by a way that does not make its outline again (a cell written in the ShapeSheet), the
+/// strip on any side.
+#[test]
+fn the_headings_words_stay_in_its_strip_when_a_cell_resizes_the_box() {
+    use diacraft_doc::{CellAddr, CellName, Resolver, RowKey, SectionKey, SheetRef};
+    for side in ["top", "bottom", "left", "right"] {
+        let mut s = blank_session();
+        let c = add_container(&mut s, json!({"x": 4.25, "y": 5.5, "width": 3.0, "height": 3.0, "heading": "Stage"}));
+        run(&mut s, "container.heading", json!({"ids": [c], "side": side}));
+        let across = matches!(side, "left" | "right");
+        let size = if across { "Width" } else { "Height" };
+        run(&mut s, "sheet.set_cell", json!({"id": c, "cell": size, "formula": "1 in"}));
+        let d = doc(&s);
+        let at = d.find_shape(Owner::Page(1), c).unwrap();
+        let sheet = SheetRef::Shape(at);
+        let res = Resolver::new(d);
+        // The divider of the strip is the last `Geometry` section: its first point's `Y` (or `X`).
+        let last = res.effective_sections(&sheet, "Geometry").unwrap_or_default().into_iter().max_by_key(|k| k.ix).expect("a divider");
+        let cell = CellName::new(if across { "X" } else { "Y" });
+        let found = res.resolve(&sheet, &CellAddr { section: Some(SectionKey::new("Geometry", last.ix)), row: Some(RowKey::Ix(1)), cell }).unwrap();
+        let divider: f64 = found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap();
+        let (pin, high) = (num(d, c, if across { "TxtPinX" } else { "TxtPinY" }), num(d, c, "TxtHeight"));
+        // The block is centred on its pin; with a side heading the block is turned, so its height lies along x.
+        let (from, to) = (pin - high / 2.0, pin + high / 2.0);
+        let (strip_from, strip_to) = match side {
+            "top" => (divider, 1.0),
+            "bottom" => (0.0, divider),
+            "left" => (0.0, divider),
+            _ => (divider, 1.0),
+        };
+        assert!(from >= strip_from - 1e-6 && to <= strip_to + 1e-6, "{side}: the words lie {from}..{to}, the strip {strip_from}..{strip_to}");
+    }
 }

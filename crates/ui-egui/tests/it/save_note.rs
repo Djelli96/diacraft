@@ -291,9 +291,8 @@ fn no_note_when_carried_is_empty() {
     save_as(&mut o);
     assert!(dir.file("defs.diacraft").exists());
     assert!(o.state().save_note().is_none(), "what an `.odg` holds is the model's: nothing is carried into a .diacraft");
-    // A new drawing saved as an `.odg`.
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    // A model with no package or window settings to carry.
+    let session = diacraft_testkit::fixtures::landscape_session();
     let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_save_picker(picker_answering(vec![dir.file("new.odg")]));
     let mut n = fast_window(app, [1280.0, 900.0]);
     n.rest();
@@ -631,8 +630,7 @@ fn write_the_files_of_the_screenshots() {
 
 // ------------------------------------------------------------------------------------------------------------------------------- the check after the save
 
-/// A VSDX drawing whose formulas an `.odg` cannot give back: the places of the members of a group, which the reader works out from the group's frame (a shape's own `RGB()` and
-/// `Sheet.N!` come back).
+/// A VSDX drawing with a group whose two members' places are formulas of the group. An `.odg` keeps them, so the loss the card says is planted in what the check reads back.
 fn vsdx_with_formulas() -> Vec<u8> {
     let member = |id: u32, x: f64, k: f64| {
         format!(
@@ -645,6 +643,15 @@ fn vsdx_with_formulas() -> Vec<u8> {
         member(3, 3.0, 0.75)
     );
     VsdxBuilder::new().page(PageSpec::new(1, "Plan").sheet(PAGE_SIZE).shapes(&shapes)).build()
+}
+
+/// The loss the card is shown for: the first member of the group has its place as a constant in what the check reads back, where the drawing has `Sheet.1!Width*0.25`.
+fn a_members_place_as_a_constant(doc: &mut diacraft_doc::Document) {
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+    let member = Arc::make_mut(group.children.get_mut(0).unwrap());
+    let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1"));
+    Arc::make_mut(&mut member.sheet).cells.insert(diacraft_doc::CellName::new("PinX"), cell);
 }
 
 /// [`vsdx_with_formulas`] with the arrows of a line on a third shape: a line end is lost in an `.odg` as well.
@@ -666,17 +673,19 @@ fn engine_check_words(source: &Path, target: &Path) -> Vec<String> {
     diacraft_engine::check::words(&outcome)
 }
 
-/// **The card says what the file read back differs in**, after the note's own sentences: a VSDX drawing saved as an `.odg` loses formulas (its group members' places), and the card names the class
-/// with its count, in the engine's words, once for the save, and says the values group.
+/// **The card says what the file read back differs in**, after the note's own sentences: a VSDX drawing saved as an `.odg` whose check finds a formula lost (planted in what it reads back: an `.odg` keeps
+/// the places of the members of a group) shows the card with the class and its count, in the engine's words, once for the save, and says the values group.
 #[test]
 fn the_card_names_what_the_file_read_back_differs_in_after_the_notes_sentences() {
     let dir = TempDir::new("note-checked");
     let out = dir.file("out.odg");
     let mut w = window_of(&dir, "plan.vsdx", &vsdx_with_formulas(), vec![out.clone()], [1280.0, 900.0]);
-    save_as(&mut w);
+    let expected = diacraft_engine::check::with_tamper(a_members_place_as_a_constant, || {
+        save_as(&mut w);
+        engine_check_words(&dir.file("plan.vsdx"), &dir.file("oracle.odg"))
+    });
     assert!(out.exists(), "the file was written");
-    let expected = engine_check_words(&dir.file("plan.vsdx"), &dir.file("oracle.odg"));
-    assert!(expected.iter().any(|part| part == "formulas: 2 formulas are lost"), "{expected:?}");
+    assert!(expected.iter().any(|part| part == "formulas: 1 formula is lost"), "{expected:?}");
     let shown_parts = note(&w);
     assert!(shown_parts.ends_with(&expected), "the card ends with the engine's words for `checked`: {shown_parts:?}");
     for part in &expected {
@@ -705,4 +714,93 @@ fn a_diacraft_file_that_differs_has_a_card_of_the_check_alone_and_one_that_does_
     // The next save, with nothing planted, finds nothing, and the card goes.
     save_as(&mut w);
     assert!(w.state().save_note().is_none(), "nothing differs: no card");
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------- a save into the drawing's own VSDX file
+
+/// **A save into the drawing's own VSDX file is checked after writing** and the card says what the file lacks, in the engine's words: Ctrl+S on a VSDX drawing that loses nothing
+/// leaves no card, and one that loses something (planted in the file read back) shows the card, once. The picture of the card is written when `OWNVSDXCHECK_EVIDENCE` names a folder.
+#[test]
+fn a_save_into_the_drawings_own_vsdx_file_says_what_the_file_lacks_on_the_card() {
+    use diacraft_engine::check::{Checked, Class, Differs, Outcome, with_tamper, words as check_words};
+    let dir = TempDir::new("note-own-vsdx");
+    let textures = crate::stencils::Textures::default();
+    let path = fixture::write(dir.path(), "plan.vsdx", &fixture::labelled_vsdx());
+    let mut session = Session::new();
+    session.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+    let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer());
+    let mut w = crate::support::fast_window_with(app, [1280.0, 900.0], textures.clone());
+    w.rest();
+    crate::support::run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 0.5, "dy": 0.0}));
+    key(&mut w, Key::S, ctrl());
+    w.rest();
+    assert!(w.state().notice().is_some_and(|n| n.starts_with("Saved plan.vsdx.")), "{:?}", w.state().notice());
+    assert!(w.state().save_note().is_none(), "a save that loses nothing leaves no card: {:?}", note(&w));
+    crate::support::run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 0.5, "dy": 0.0}));
+    with_tamper(
+        |doc| doc.title = "Another".into(),
+        || {
+            key(&mut w, Key::S, ctrl());
+            w.rest();
+        },
+    );
+    let expected = check_words(&Outcome::Checked(Checked { classes: vec![Differs { class: Class::Properties, count: 1 }], as_values: false }));
+    assert_eq!(note(&w), expected, "the card is the engine's words for the save's `checked` field");
+    assert!(expected[0].starts_with("DiaCraft read the file back and compared it with the drawing, and the file differs in 1 way."), "{expected:?}");
+    for part in &expected {
+        assert_eq!(shown(&w, part), 1, "each part is on the screen once: {part}");
+    }
+    if let Some(evidence) = std::env::var_os("OWNVSDXCHECK_EVIDENCE").map(PathBuf::from) {
+        std::fs::create_dir_all(&evidence).unwrap();
+        crate::stencils::save_png(&evidence.join("own-vsdx-save-card.png"), crate::stencils::paint(&w, &textures));
+    }
+    press(&mut w, "save-note.dismiss");
+    assert!(w.state().save_note().is_none(), "dismissed");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------- a save into the drawing's own .odg file
+
+/// **A save into the drawing's own `.odg` file is checked after writing** and the card says what the file lacks, in the engine's words, as it does for a VSDX file: Ctrl+S on an
+/// `.odg` drawing that loses nothing leaves no card, and one that loses something (planted in the file read back) shows the card, once. The picture of the card is written when
+/// `OWNODGCHECK_EVIDENCE` names a folder.
+#[test]
+fn a_save_into_the_drawings_own_odg_file_says_what_the_file_lacks_on_the_card() {
+    use diacraft_engine::check::{Checked, Class, Differs, Outcome, with_tamper, words as check_words};
+    let dir = TempDir::new("note-own-odg");
+    let textures = crate::stencils::Textures::default();
+    let path = fixture::write(dir.path(), "plan.odg", &odg("", "", &[]));
+    let mut session = Session::new();
+    session.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+    let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer());
+    let mut w = crate::support::fast_window_with(app, [1280.0, 900.0], textures.clone());
+    w.rest();
+    let id = w.state().session().document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
+    crate::support::run_command(&mut w, "shape.move", json!({"ids": [id], "dx": 0.5, "dy": 0.0}));
+    key(&mut w, Key::S, ctrl());
+    w.rest();
+    assert!(w.state().notice().is_some_and(|n| n.starts_with("Saved plan.odg.")), "{:?}", w.state().notice());
+    assert!(w.state().save_note().is_none(), "a save that loses nothing leaves no card: {:?}", note(&w));
+    crate::support::run_command(&mut w, "shape.move", json!({"ids": [id], "dx": 0.5, "dy": 0.0}));
+    // The file read back has two of the five layers the file holds.
+    with_tamper(
+        |doc| doc.ext.make_mut().odf.layers.truncate(2),
+        || {
+            key(&mut w, Key::S, ctrl());
+            w.rest();
+        },
+    );
+    let expected = check_words(&Outcome::Checked(Checked { classes: vec![Differs { class: Class::Layers, count: 3 }], as_values: false }));
+    assert_eq!(note(&w), expected, "the card is the engine's words for the save's `checked` field");
+    assert!(expected[0].starts_with("DiaCraft read the file back and compared it with the drawing, and the file differs in 1 way."), "{expected:?}");
+    for part in &expected {
+        assert_eq!(shown(&w, part), 1, "each part is on the screen once: {part}");
+    }
+    if let Some(evidence) = std::env::var_os("OWNODGCHECK_EVIDENCE").map(PathBuf::from) {
+        std::fs::create_dir_all(&evidence).unwrap();
+        crate::stencils::save_png(&evidence.join("own-odg-save-card.png"), crate::stencils::paint(&w, &textures));
+    }
+    press(&mut w, "save-note.dismiss");
+    assert!(w.state().save_note().is_none(), "dismissed");
+    assert_eq!(w.state().ui_panics(), 0);
 }

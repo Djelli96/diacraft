@@ -29,6 +29,9 @@ pub enum PageSource {
 /// The `Master` and `MasterShape` of a shape's link to a master.
 pub(crate) type MasterLink = (Option<u32>, Option<u32>);
 
+/// A Character section and row in which the source held a local colour expression.
+type RunColourRow = (Option<u32>, Option<u32>);
+
 /// The shapes of one page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageShapes {
@@ -40,6 +43,9 @@ pub struct PageShapes {
     pub(crate) marked_groups: std::collections::HashSet<u32>,
     /// The ordinals of the elements kept unmodelled, in document order.
     kept: Vec<u32>,
+    /// The elements that are a group's own figure (a custom shape of a group whose own style carries `diacraft:face`), in document order: each as its ordinal
+    /// and the ordinal of the group it stands in. Numbered as every shape element is, folded into the group, and no shape of the model. A save writes each again, or takes it out, with its group.
+    faces: Vec<(u32, u32)>,
     /// Drawing shape elements numbered on the page.
     elements: u32,
     /// The largest `ID` the page holds or reserved.
@@ -50,6 +56,10 @@ pub struct PageShapes {
     /// The `ID`s of the shapes that carry tier 2: their own style holds attributes of DiaCraft's extension that the reader put over the markup. A save
     /// looks in the style of a shape it edits only for these, so that the edit of a shape with none costs what it did.
     tier2: std::collections::HashSet<u32>,
+    /// Local line and fill expressions accepted from the file or carried by the last save. The source text is shared with the sheet.
+    shape_colour_formulas: HashMap<(u32, &'static str), Arc<str>>,
+    /// Sorted row keys, shared by successive saves of shapes whose text did not change.
+    run_colour_rows: HashMap<u32, Arc<[RunColourRow]>>,
     /// The keys of the tier-2 items of each shape that tier 3 found stale (the native outputs they rested on changed) and the reader dropped, by the shape's `ID`
     /// A save that rewrites such a shape's extension takes these items out of what the style carries, so that an edit of the shape cannot bring a stale
     /// item back as a current one.
@@ -83,6 +93,9 @@ pub struct PageShapes {
     comment_places: Vec<u32>,
     /// How many annotation children the page has: the places above are among them.
     comment_total: u32,
+    /// The glue ids of the four first rows of each group of the page whose entry in DiaCraft's document file says them (`sides`), by the group's `ID`: the numbering the file's
+    /// connectors are written by. A save compares it with the numbering it writes now and writes the ends glued to the group again when they differ.
+    sides: HashMap<u32, [u32; 4]>,
 }
 
 /// The model's page as a save saw it: held by the pointer it was given, so that two are the same when they are the same page.
@@ -104,10 +117,13 @@ impl PageShapes {
             source,
             ordinals: HashMap::new(),
             kept: Vec::new(),
+            faces: Vec::new(),
             elements: 0,
             high_water: 0,
             copies: Vec::new(),
             tier2: Default::default(),
+            shape_colour_formulas: HashMap::new(),
+            run_colour_rows: HashMap::new(),
             stale: Default::default(),
             stale_links: Vec::new(),
             natives: Default::default(),
@@ -118,6 +134,7 @@ impl PageShapes {
             own_layers: false,
             comment_places: Vec::new(),
             comment_total: 0,
+            sides: HashMap::new(),
         }
     }
 
@@ -164,13 +181,34 @@ impl PageShapes {
         self
     }
 
+    /// The glue ids of the four first rows of the group `group`, when the file's entry for it says them (the field's note).
+    pub(crate) fn sides(&self, group: u32) -> Option<[u32; 4]> {
+        self.sides.get(&group).copied()
+    }
+
+    /// How many groups of the page have their glue ids said.
+    pub(crate) fn sides_count(&self) -> usize {
+        self.sides.len()
+    }
+
+    /// Whether any group of the page has its glue ids said.
+    pub(crate) fn has_sides(&self) -> bool {
+        !self.sides.is_empty()
+    }
+
+    /// These shapes, with `sides` as the glue ids the file's connectors name the first four rows of each group by.
+    pub(crate) fn with_sides(mut self, sides: HashMap<u32, [u32; 4]>) -> PageShapes {
+        self.sides = sides;
+        self
+    }
+
     /// The corners of the route the file holds of the connector `id`, where a save kept it (the field's note): `None` when no save did.
     pub(crate) fn kept_route(&self, id: u32) -> Option<Vec<(f64, f64)>> {
         self.kept_routes.get(&id).map(|corners| corners.iter().map(|(x, y)| (f64::from_bits(*x), f64::from_bits(*y))).collect())
     }
 
     /// The `ID`s of the connectors whose route a save kept, in no order.
-    pub(crate) fn kept_route_ids(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn kept_route_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.kept_routes.keys().copied()
     }
 
@@ -189,10 +227,13 @@ impl PageShapes {
             source,
             ordinals,
             kept,
+            faces: Vec::new(),
             elements,
             high_water,
             copies: Vec::new(),
             tier2: Default::default(),
+            shape_colour_formulas: HashMap::new(),
+            run_colour_rows: HashMap::new(),
             stale: Default::default(),
             stale_links: Vec::new(),
             natives: Default::default(),
@@ -203,6 +244,7 @@ impl PageShapes {
             own_layers: false,
             comment_places: Vec::new(),
             comment_total: 0,
+            sides: HashMap::new(),
         }
     }
 
@@ -248,6 +290,13 @@ impl PageShapes {
         }
     }
 
+    /// Whether the file's own markup for `name` of the shape `id` is the value the constant `cell` holds: the fingerprint the cell's tier-2 item rests on is
+    /// the one that constant makes. A caller that would replace a formula of the model with the constant it works out to (the engine's flattening of a colour a
+    /// person chose) asks this first: when the file already says that value, the formula is the file's own, and replacing it would lose it.
+    pub fn native_cell_is(&self, id: u32, name: &str, cell: &diacraft_doc::Cell) -> bool {
+        self.natives.get(&id).and_then(|n| n.cells.get(name)).is_some_and(|fp| *fp == crate::ext::fingerprint::cell_fp(name, Some(cell)))
+    }
+
     /// The fingerprint of the formatting of the text of each shape of the page whose natives hold one, by the shape's `ID`: the shapes whose carried text a save stamps with it.
     pub(crate) fn formats(&self) -> Vec<(u32, crate::ext::fingerprint::Fp)> {
         self.natives.iter().filter_map(|(id, n)| n.format.map(|f| (*id, f))).collect()
@@ -266,6 +315,84 @@ impl PageShapes {
     /// The links to a master that tier 3 found stale, by the shape's `ID`, in document order.
     pub(crate) fn stale_links(&self) -> &[(u32, MasterLink)] {
         &self.stale_links
+    }
+
+    /// Whether this shape colour still holds the expression accepted from the file or carried by the last save.
+    pub fn matches_shape_colour_formula(&self, id: u32, name: &str, cell: &diacraft_doc::Cell) -> bool {
+        let diacraft_doc::FormulaSlot::Local(formula) = &cell.formula else { return false };
+        self.shape_colour_formulas.get(&(id, name)) == Some(&formula.source)
+    }
+
+    pub(crate) fn note_shape_colour_formulas<E>(
+        &mut self,
+        id: u32,
+        sheet: &diacraft_doc::Sheet,
+        mut charge: impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for name in ["LineColor", "FillForegnd"] {
+            match sheet.cell(name).map(|c| &c.formula) {
+                Some(diacraft_doc::FormulaSlot::Local(formula)) => {
+                    charge(2)?;
+                    self.shape_colour_formulas.insert((id, name), Arc::clone(&formula.source));
+                }
+                _ => {
+                    self.shape_colour_formulas.remove(&(id, name));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn keep_shape_colour_formulas<E>(&mut self, old: &PageShapes, mut charge: impl FnMut(usize) -> Result<(), E>) -> Result<(), E> {
+        for (&key, source) in &old.shape_colour_formulas {
+            if self.ordinals.contains_key(&key.0) {
+                charge(2)?;
+                self.shape_colour_formulas.insert(key, Arc::clone(source));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether this character row of `id` already held a colour expression in the file.
+    pub fn has_run_colour_formula(&self, id: u32, section: Option<u32>, row: Option<u32>) -> bool {
+        self.run_colour_rows.get(&id).is_some_and(|rows| rows.binary_search(&(section, row)).is_ok())
+    }
+
+    /// Index only local expressions. Pay for the row keys and the shape's map entry before allocating them.
+    pub(crate) fn note_run_colour_rows<E>(
+        &mut self,
+        id: u32,
+        sheet: &diacraft_doc::Sheet,
+        mut charge: impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut rows = Vec::new();
+        for section in sheet.sections.iter().filter(|s| s.name.as_str() == "Character") {
+            for row in &section.rows {
+                if row.cells.get("Color").is_some_and(|c| matches!(c.formula, diacraft_doc::FormulaSlot::Local(_))) {
+                    charge(if rows.is_empty() { 4 } else { 1 })?;
+                    rows.push((section.ix, row.ix));
+                }
+            }
+        }
+        if rows.is_empty() {
+            self.run_colour_rows.remove(&id);
+        } else {
+            rows.sort_unstable();
+            rows.dedup();
+            self.run_colour_rows.insert(id, rows.into());
+        }
+        Ok(())
+    }
+
+    /// Keep the rows of surviving shapes when their elements are renumbered.
+    pub(crate) fn keep_run_colour_rows<E>(&mut self, old: &PageShapes, mut charge: impl FnMut(usize) -> Result<(), E>) -> Result<(), E> {
+        for (&id, rows) in &old.run_colour_rows {
+            if self.ordinals.contains_key(&id) {
+                charge(2)?;
+                self.run_colour_rows.insert(id, Arc::clone(rows));
+            }
+        }
+        Ok(())
     }
 
     /// Whether the shape `id` carried tier 2 when the file was read.
@@ -294,12 +421,36 @@ impl PageShapes {
         }
     }
 
-    /// Whether the ordinals the page holds, modelled and kept together, are the numbers 1 to the number of elements, each once: every element
-    /// the reader numbers is a shape of the model or one kept unmodelled.
+    /// Notes an element numbered `ordinal` that is the own figure of the group numbered `group`: no shape of the model, and no element kept unmodelled either.
+    pub(crate) fn note_face(&mut self, ordinal: u32, group: u32) {
+        self.elements = self.elements.max(ordinal);
+        self.faces.push((ordinal, group));
+    }
+
+    /// These shapes, with `faces` as the elements that are a group's own figure (each its ordinal and its group's), sorted into document order.
+    pub(crate) fn with_faces(mut self, mut faces: Vec<(u32, u32)>) -> PageShapes {
+        faces.sort_unstable();
+        self.faces = faces;
+        self
+    }
+
+    /// The elements that are a group's own figure, in document order: each its ordinal and the ordinal of its group.
+    pub fn faces(&self) -> &[(u32, u32)] {
+        &self.faces
+    }
+
+    /// The ordinal of the element of the own figure of the group numbered `group`, when it has one.
+    pub fn face_of_group(&self, group: u32) -> Option<u32> {
+        self.faces.iter().find(|(_, g)| *g == group).map(|(face, _)| *face)
+    }
+
+    /// Whether the ordinals the page holds, modelled, kept and a group's own figures together, are the numbers 1 to the number of elements, each once: every element
+    /// the reader numbers is a shape of the model, one kept unmodelled, or a group's own figure.
     pub(crate) fn ordinals_fit(&self) -> bool {
         let mut seen = std::collections::HashSet::new();
         let within = |o: &u32| (1..=self.elements).contains(o);
-        self.ordinals.values().chain(self.kept.iter()).all(|o| within(o) && seen.insert(*o)) && seen.len() == self.elements as usize
+        self.ordinals.values().chain(self.kept.iter()).chain(self.faces.iter().map(|(face, _)| face)).all(|o| within(o) && seen.insert(*o))
+            && seen.len() == self.elements as usize
     }
 
     /// The ordinal of the element of the shape `id`, from 1 in document order.
@@ -325,6 +476,153 @@ impl PageShapes {
     /// The largest `ID` the page holds or reserved.
     pub fn high_water(&self) -> u32 {
         self.high_water
+    }
+}
+
+/// The map constructor reads a thread-local `Cell<(u64, u64)>` seeded by the OS.
+/// Supply its zero seeds to this harness and run the actual hasher and map operations.
+#[cfg(kani)]
+struct FixedHashSeed<T>(std::marker::PhantomData<T>);
+
+#[cfg(kani)]
+impl<T: From<(u64, u64)> + 'static> FixedHashSeed<T> {
+    fn with<F, R>(_: &'static std::thread::LocalKey<T>, f: F) -> R
+    where
+        F: FnOnce(&T) -> R,
+    {
+        f(&T::from((0, 0)))
+    }
+}
+
+#[test]
+fn shape_colour_records_follow_the_sheet_and_surviving_shapes() {
+    use diacraft_doc::{Cell, CellAddr, FormulaSlot, Sheet};
+
+    const LINE: &str = "LineColor";
+    const FILL: &str = "FillForegnd";
+    const LITERAL: &str = "#123456";
+    const EXPRESSION: &str = "RGB(18,52,86)";
+    let sheet = |line: Option<Cell>, fill: Option<Cell>| {
+        let mut sheet = Sheet::default();
+        for (name, cell) in [(LINE, line), (FILL, fill)] {
+            if let Some(cell) = cell {
+                sheet.set_cell(&CellAddr::direct(name), cell).unwrap();
+            }
+        }
+        sheet
+    };
+    let local = |source| Some(Cell::with_formula(source, None));
+    let check = |page: &PageShapes, id, name, expected: Option<&str>| {
+        for source in [LITERAL, EXPRESSION] {
+            let probe = Cell::with_formula(source, None);
+            assert_eq!(page.matches_shape_colour_formula(id, name, &probe), expected == Some(source), "{id} {name} {source}");
+        }
+        assert!(!page.matches_shape_colour_formula(id, name, &Cell::inherited(None)));
+    };
+    let charge = |_: usize| Ok::<(), ()>(());
+    let mut original = PageShapes::new(PageSource::Page(0));
+    original.note(1, 7, true);
+    original.note(2, 11, true);
+    original.note_shape_colour_formulas(7, &sheet(local(LITERAL), local(EXPRESSION)), charge).unwrap();
+    original.note_shape_colour_formulas(11, &sheet(local(EXPRESSION), local(LITERAL)), charge).unwrap();
+    check(&original, 7, LINE, Some(LITERAL));
+    check(&original, 7, FILL, Some(EXPRESSION));
+    check(&original, 11, LINE, Some(EXPRESSION));
+    check(&original, 11, FILL, Some(LITERAL));
+
+    // Clearing a single line by any non-local slot (or a missing cell) leaves the fill and the second shape alone.
+    for cleared in [None, Some(Cell::new()), Some(Cell::inherited(None)), Some(Cell { formula: FormulaSlot::NoFormula, ..Cell::new() })] {
+        let mut old = original.clone();
+        old.note_shape_colour_formulas(7, &sheet(cleared, local(EXPRESSION)), charge).unwrap();
+        check(&old, 7, LINE, None);
+        check(&old, 7, FILL, Some(EXPRESSION));
+        check(&old, 11, LINE, Some(EXPRESSION));
+        check(&old, 11, FILL, Some(LITERAL));
+
+        for (keep_first, keep_second) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut next = PageShapes::new(PageSource::Page(0));
+            if keep_second {
+                next.note(1, 11, true);
+            }
+            if keep_first {
+                next.note(1 + u32::from(keep_second), 7, true);
+            }
+            next.keep_shape_colour_formulas(&old, charge).unwrap();
+            check(&next, 7, LINE, None);
+            check(&next, 7, FILL, keep_first.then_some(EXPRESSION));
+            check(&next, 11, LINE, keep_second.then_some(EXPRESSION));
+            check(&next, 11, FILL, keep_second.then_some(LITERAL));
+        }
+    }
+}
+
+/// An accepted local expression is matched by its exact source, cell name and shape ID.
+#[cfg(kani)]
+#[kani::proof]
+#[kani::stub(std::thread::LocalKey::with, FixedHashSeed::with)]
+#[kani::unwind(3)]
+fn shape_colour_lookup_matches_separately_allocated_source() {
+    use diacraft_doc::{Cell, FormulaSlot};
+    use diacraft_formula::{Formula, ParseError, ParseErrorKind};
+    use std::mem::ManuallyDrop;
+
+    let mut page = ManuallyDrop::new(PageShapes::new(PageSource::Page(0)));
+    page.shape_colour_formulas = HashMap::with_capacity(1);
+    let recorded: Arc<str> = Arc::from("1+2");
+    page.shape_colour_formulas.insert((7, "LineColor"), Arc::clone(&recorded));
+
+    let same_shape: bool = kani::any();
+    let line: bool = kani::any();
+    let expression: bool = kani::any();
+    let source: Arc<str> = Arc::from(if expression { "1+2" } else { "003" });
+    assert!(!Arc::ptr_eq(&recorded, &source));
+    let probe = ManuallyDrop::new(Cell {
+        formula: FormulaSlot::Local(Arc::new(Formula { source, ast: Err(ParseError { kind: ParseErrorKind::TooManyNodes, offset: 0 }) })),
+        ..Cell::new()
+    });
+    let matched = page.matches_shape_colour_formula(if same_shape { 7 } else { 11 }, if line { "LineColor" } else { "FillForegnd" }, &probe);
+    assert_eq!(matched, same_shape && line && expression);
+    kani::cover!(matched, "equal content in separate allocations matches");
+    kani::cover!(same_shape & line & !expression & !matched, "a different source with the same byte length is rejected");
+    kani::cover!(!same_shape & line & expression & !matched, "the other shape does not match");
+    kani::cover!(same_shape & !line & expression & !matched, "the other cell does not match");
+}
+
+/// Membership in an already indexed page. `Character.Color` is the only cell role in this index.
+#[cfg(kani)]
+#[kani::proof]
+#[kani::stub(std::thread::LocalKey::with, FixedHashSeed::with)]
+#[kani::unwind(3)]
+fn run_colour_lookup_matches_recorded_rows() {
+    // Keep setup within the proof budget. Page destruction is outside the lookup.
+    let mut page = std::mem::ManuallyDrop::new(PageShapes::new(PageSource::Page(0)));
+    page.run_colour_rows = HashMap::with_capacity(1);
+    page.run_colour_rows.insert(7, Arc::from([(None, Some(3)), (Some(0), None)]));
+
+    let section: Option<u32> = kani::any();
+    let row: Option<u32> = kani::any();
+    let shape = if kani::any() { 7 } else { 11 };
+    let expected = matches!((shape, section, row), (7, None, Some(3)) | (7, Some(0), None));
+    let found = page.has_run_colour_formula(shape, section, row);
+    assert_eq!(found, expected);
+    kani::cover!(found, "a recorded row is accepted");
+    kani::cover!(!found, "an unrecorded row is rejected");
+}
+
+/// Exercise two simultaneously recorded shapes with different rows and a third, unrecorded ID.
+#[test]
+fn run_colour_lookup_separates_two_recorded_shapes() {
+    let mut page = PageShapes::new(PageSource::Page(0));
+    page.run_colour_rows.insert(7, Arc::from([(None, Some(3)), (Some(0), None)]));
+    page.run_colour_rows.insert(11, Arc::from([(None, Some(0))]));
+
+    for shape in [7, 11, 19] {
+        for section in [None, Some(0), Some(1)] {
+            for row in [None, Some(0), Some(1), Some(3), Some(u32::MAX)] {
+                let expected = matches!((shape, section, row), (7, None, Some(3)) | (7, Some(0), None) | (11, None, Some(0)));
+                assert_eq!(page.has_run_colour_formula(shape, section, row), expected, "shape {shape}, section {section:?}, row {row:?}");
+            }
+        }
     }
 }
 
@@ -513,6 +811,26 @@ pub struct OriginalPackage<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The native value of a cell the file carries is the fingerprint of the constant it says, so a caller that would replace a formula with
+    /// the constant it works out to can ask whether the file already says that value.
+    #[test]
+    fn a_native_cell_is_the_constant_its_fingerprint_rests_on() {
+        use crate::ext::fingerprint::cell_fp;
+        use crate::ext::tier3::Natives;
+        use diacraft_doc::Cell;
+        let constant = Cell::read(None, Some("#112233"), None, None, &mut 1_000);
+        let other = Cell::read(None, Some("#445566"), None, None, &mut 1_000);
+        let mut page = PageShapes::new(PageSource::Page(0));
+        page.note_natives(
+            1,
+            Natives { cells: [("FillForegnd".to_owned(), cell_fp("FillForegnd", Some(&constant)))].into_iter().collect(), ..Natives::default() },
+        );
+        assert!(page.native_cell_is(1, "FillForegnd", &constant), "the file says the value");
+        assert!(!page.native_cell_is(1, "FillForegnd", &other), "another value is not the file's");
+        assert!(!page.native_cell_is(1, "LineColor", &constant), "a cell the file does not carry is not the file's");
+        assert!(!page.native_cell_is(2, "FillForegnd", &constant), "a shape the index does not hold is not the file's");
+    }
 
     /// The natives of a shape are kept in the map of their own, or, when they are no more than the fingerprint of `draw:name`, as that fingerprint alone (eight bytes for
     /// each shape of a drawing); either way the shape's natives are what was noted, the first of an `ID` wins, and a shape with none has none.

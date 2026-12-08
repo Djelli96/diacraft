@@ -1,5 +1,5 @@
-//! The web app manifest and the page's offer of a window of its own: what lets Chrome and Edge open the app (the root of its own site, `/`) in a window with no tabs, where the keys a tab keeps (Ctrl+N, Ctrl+W)
-//! go to the page. The build tool (`cargo xtask site --web`, `xtask/src/site/web_manifest.rs`) holds the built folder to the same; these tests hold the sources, so that a change that the
+//! The web app manifest and the page's offer of a window of its own: what lets Chrome and Edge open the app (the folder the manifest is in: the root of its own site, or a folder of a server of the
+//! person's own) in a window with no tabs, where the keys a tab keeps (Ctrl+N, Ctrl+W) go to the page. The build tool (`cargo xtask site --web`, `xtask/src/site/web_manifest.rs`) holds the built folder to the same; these tests hold the sources, so that a change that the
 //! tool would refuse is seen without a build.
 
 use diacraft_ui_egui::theme::Tokens;
@@ -22,15 +22,18 @@ fn the_manifest_names_the_app_its_scope_and_a_window_with_no_tabs() {
     let m = manifest();
     assert_eq!(m["name"], "DiaCraft");
     assert_eq!(m["short_name"], "DiaCraft");
-    for key in ["id", "start_url", "scope"] {
-        assert_eq!(m[key], "/", "{key}");
+    // The app works from any folder: its start page and its scope are the folder the manifest is in, as a path relative to the manifest's own address. A `/` would be the
+    // root of the site, which a copy in `/tools/diacraft/` is not, and an `id` is read from the root of the site whatever it says (the page's own address is the id without one).
+    for key in ["start_url", "scope"] {
+        assert_eq!(m[key], "./", "{key}");
     }
+    assert!(m.get("id").is_none(), "an id is resolved from the root of the site: without one the browser takes the start page");
     assert_eq!(m["display"], "standalone", "a window with no tabs is where the browser passes its keys to the page");
     // Nothing that asks the browser for more: no worker, no handlers, no shortcuts, no related apps.
     let keys: Vec<&str> = m.as_object().unwrap().keys().map(String::as_str).collect();
     for key in &keys {
         assert!(
-            ["id", "name", "short_name", "description", "start_url", "scope", "display", "background_color", "theme_color", "icons"].contains(key),
+            ["name", "short_name", "description", "start_url", "scope", "display", "background_color", "theme_color", "icons"].contains(key),
             "the manifest has `{key}`"
         );
     }
@@ -119,4 +122,31 @@ fn the_page_takes_keys_before_the_web_runner_and_stops_nothing() {
     for banned in ["stop_propagation", "stop_immediate_propagation"] {
         assert!(!page.contains(banned), "the key must reach eframe's handler: `{banned}`");
     }
+}
+
+/// The app works from any folder of a server: the page, the loader and the program name each file they fetch by a path from the page's own address (`./name`, or the bare name),
+/// and none by a path from the root of the site (`/name`), which would be another site's file, or none, in a folder that is not the root.
+#[test]
+fn no_file_of_the_app_is_named_by_a_path_from_the_root_of_the_site() {
+    let html = read("index.html");
+    for attribute in ["href", "src"] {
+        for quote in ['"', '\''] {
+            let rooted = format!("{attribute}={quote}/");
+            assert!(!html.contains(&rooted), "index.html has {rooted}...: a path from the root of the site");
+        }
+    }
+    // The loader fetches the manifest, the parts and the assets by `./`, and imports the glue by a URL made from the page's address.
+    let loader = read("loader.js");
+    for rooted in ["download('/", "download(\"/", "fetch('/", "fetch(\"/", "import('/", "import(\"/"] {
+        assert!(!loader.contains(rooted), "loader.js has {rooted}: a path from the root of the site");
+    }
+    for relative in
+        ["download('./manifest.json'", "download('./' + part.info.file", "fetch('./' + entry.file", "new URL(manifest.glue, location.href)"]
+    {
+        assert!(loader.contains(relative), "loader.js does not have {relative}");
+    }
+    // The program fetches the data it does not carry from the page's own folder, too (`web_assets.rs`).
+    let assets = read("src/web_assets.rs");
+    assert!(assets.contains("let url = format!(\"./{}\", entry.file);"), "the program's fetch is not relative to the page");
+    assert!(!assets.contains("format!(\"/{}\""), "the program fetches by a path from the root of the site");
 }

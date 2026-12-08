@@ -992,7 +992,7 @@ fn subtract_keeps_the_first_shapes_text_data_glue_and_place_in_the_drawing() {
 
 #[test]
 fn subtract_on_an_instance_that_inherits_sections_it_keeps_replaces_only_the_one_that_takes_the_fill() {
-    // Predefined Process: a box (section 0) and two lines (section 1, `NoFill` 1), all the master's. B covers its right half.
+    // Subprocess (Predefined Process): a box (section 0) and two lines (section 1, `NoFill` 1), all the master's. B covers its right half.
     let mut s = blank_session();
     let a = id_of(&run(&mut s, "shape.drop", json!({"master": "predefined_process", "page": 1, "x": 3, "y": 3})));
     let b = instance(&mut s, (3.0, 2.0, 4.0, 4.0));
@@ -1009,8 +1009,11 @@ fn subtract_on_an_instance_that_inherits_sections_it_keeps_replaces_only_the_one
     let effective = Resolver::new(d).effective_sections(&SheetRef::Shape(at(d, a)), "Geometry").unwrap();
     assert_eq!(effective.iter().map(|k| k.ix).collect::<Vec<_>>(), [Some(1), Some(2)], "the master's lines and the new box");
     // The frame is kept, so that the lines are where they were, and the box is its left half.
-    assert_eq!((num(d, a, "Width"), num(d, a, "Height")), (1.5, 0.8));
-    assert_near("the fill", area(d, a), 0.75 * 0.8);
+    // 25 by 15 mm, the size the master drops at.
+    let (w, h) = (25.0 / 25.4, 15.0 / 25.4);
+    assert_near("the width", num(d, a, "Width"), w);
+    assert_near("the height", num(d, a, "Height"), h);
+    assert_near("the fill", area(d, a), w / 2.0 * h);
     let kept: Vec<Vec<(f64, f64)>> = local_points(d, a).into_iter().filter(|p| lines_before.iter().any(|l| same_points(l, p))).collect();
     assert_eq!(kept.len(), lines_before.len(), "the lines are as they were");
 }
@@ -1196,7 +1199,7 @@ fn the_produced_shapes_save_to_vsdx_and_reopen_with_the_cells_equal() {
         let dir = Dir::new();
         let path = dir.path("out.vsdx");
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut reopened = Session::new();
+        let mut reopened = Session::isolated();
         run(&mut reopened, "file.open", json!({"path": path}));
         for id in produced {
             assert_eq!(cells_of(doc(&s), id), cells_of(doc(&reopened), id), "{command}: shape {id}");
@@ -1214,7 +1217,7 @@ fn a_subtracted_instance_saves_and_reopens_drawing_the_same() {
     let dir = Dir::new();
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": path}));
     assert_near("area", area(doc(&reopened), a), 15.0);
     assert_eq!(section_count(doc(&reopened), a), 2);

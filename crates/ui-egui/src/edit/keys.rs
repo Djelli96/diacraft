@@ -150,9 +150,10 @@ impl DiacraftApp {
         if ids.is_empty() {
             return;
         }
+        // `keys` names the undo step Move Objects.
         let params = if fine {
             let one_point = cx.reach(1.0);
-            json!({"ids": ids, "dx": inch(x * one_point), "dy": inch(y * one_point), "page": page})
+            json!({"ids": ids, "dx": inch(x * one_point), "dy": inch(y * one_point), "page": page, "keys": true})
         } else {
             // The ruler along the axis the key moves on; a press never moves less than a millionth of an inch, the least the engine takes.
             let tick = crate::canvas::grid::ruler_tick(&cx.settings, cx.view.scale(), x != 0.0).unwrap_or(0.125).max(1.0e-6);
@@ -160,7 +161,7 @@ impl DiacraftApp {
             if let Some(words) = snap.as_object_mut() {
                 words.insert("nudge".to_owned(), json!({"tick": inch(tick)}));
             }
-            json!({"ids": ids, "dx": inch(x * tick), "dy": inch(y * tick), "page": page, "snap": snap})
+            json!({"ids": ids, "dx": inch(x * tick), "dy": inch(y * tick), "page": page, "snap": snap, "keys": true})
         };
         let snapped = params.get("snap").is_some();
         if snapped {
@@ -197,8 +198,9 @@ impl DiacraftApp {
             return;
         }
         let params = json!({"ids": ids, "page": page});
-        if self.run_edit("shape.delete", &params).is_some() {
-            self.ui.edit.selection.clear();
+        if let Some(answer) = self.run_edit("shape.delete", &params) {
+            let gone = super::removed_by(&answer, &ids);
+            self.ui.edit.drop_from_selection(page, &gone);
             self.ui.edit.gesture = None;
             self.ui.edit.after = None;
         }

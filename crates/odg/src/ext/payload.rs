@@ -58,6 +58,9 @@ pub(crate) struct Glue {
     pub from_part: Option<u32>,
     /// The glued shape's cell the end is glued to (`Connections.X2`).
     pub to_cell: String,
+    /// Where the end was written, on the page in millionths of an inch (y up), for an end glued to a connector: the markup cannot say the glue, so the end is written free, and the
+    /// glue holds only while the markup still puts the end there. `None` for glue written without it.
+    pub at: Option<(i64, i64)>,
 }
 
 impl Glue {
@@ -72,13 +75,15 @@ impl Glue {
             to_part: self.to_part,
             raw: diacraft_doc::RawAttrs::new(),
             ext: Default::default(),
+            derived: false,
         }
     }
 
     fn token(&self) -> String {
         let part = |p: Option<u32>| p.map_or_else(|| "_".to_owned(), |p| p.to_string());
+        let place = self.at.map_or_else(String::new, |(x, y)| format!(":{x}:{y}"));
         format!(
-            "{}{}:{}:{}:{}",
+            "{}{}:{}:{}:{}{place}",
             if self.begin { 'b' } else { 'e' },
             self.to_sheet,
             part(self.to_part),
@@ -95,6 +100,11 @@ impl Glue {
         };
         let mut parts = rest.split(':');
         let (to_sheet, to_part, from_part, to_cell) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        let at = match (parts.next(), parts.next()) {
+            (None, None) => None,
+            (Some(x), Some(y)) => Some((x.parse::<i64>().ok()?, y.parse::<i64>().ok()?)),
+            _ => return None,
+        };
         if parts.next().is_some() {
             return None;
         }
@@ -105,6 +115,7 @@ impl Glue {
             to_part: part(to_part)?,
             from_part: part(from_part)?,
             to_cell: names::unescape(to_cell).filter(|c| !c.is_empty())?,
+            at,
         })
     }
 }
@@ -131,6 +142,9 @@ pub(crate) struct Tier2 {
     pub vsdx: Option<Arc<diacraft_doc::Shape>>,
     /// The foreign data of the shape beyond its picture (`shell::foreign_shell`).
     pub foreign: Option<diacraft_doc::ForeignData>,
+    /// What the element the shape was read from held and the stand-in custom shape written for it takes nowhere (a callout's point, a 3-D scene's camera, lights and solids, a
+    /// frame's image map or contour): attributes and children, read back beside the element's own kept markup (`shell::markup_shell`).
+    pub markup: Option<diacraft_doc::Kept>,
     /// The glue of the ends of a segment the file holds as a polyline or a path: at most one for each end.
     pub connects: Vec<Glue>,
     /// What the reader rebuilt and the model does not have.
@@ -163,6 +177,7 @@ impl Tier2 {
             && self.text.is_none()
             && self.vsdx.is_none()
             && self.foreign.is_none()
+            && self.markup.is_none()
             && self.connects.is_empty()
             && self.gone.is_empty()
     }
@@ -222,7 +237,7 @@ fn marker(name: &str, ix: u32, children: Vec<Node>) -> El {
     El { name: name.to_owned(), attrs: vec![("IX".to_owned(), ix.to_string())], children }
 }
 
-/// The attributes of the extension that carry `t`, in the order written (`id`, `name`, `name-u`, `master`, `master-shape`, `type`, `cells`, the sections, `text`, `vsdx`, `foreign`,
+/// The attributes of the extension that carry `t`, in the order written (`id`, `name`, `name-u`, `master`, `master-shape`, `type`, `cells`, the sections, `text`, `vsdx`, `foreign`, `markup`,
 /// `gone`, the fingerprints), each as its local name and its value, with no `version`. `None` when something in it cannot be written as text (a character XML cannot hold),
 /// and `Err` with the name of an attribute whose value is past [`MOST_ITEM_BYTES`].
 pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'static str> {
@@ -276,6 +291,10 @@ pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'stati
         let holder = diacraft_doc::Shape { foreign: Some(Arc::new(foreign.clone())), ..diacraft_doc::Shape::default() };
         let Some(text) = shell_fragment(&holder) else { return Ok(None) };
         put(names::FOREIGN.to_owned(), text)?;
+    }
+    if let Some(markup) = &t.markup {
+        let Some(text) = shell_fragment(&super::shell::markup_shell(markup)) else { return Ok(None) };
+        put(names::MARKUP.to_owned(), text)?;
     }
     if !t.connects.is_empty() {
         put(names::CONNECTS.to_owned(), t.connects.iter().map(Glue::token).collect::<Vec<_>>().join(" "))?;
@@ -437,6 +456,14 @@ pub(crate) fn decode(r: &mut Reader<'_>, pairs: &[(String, String)]) -> Result<T
                     match shell.foreign {
                         Some(foreign) => t.foreign = Some(Arc::unwrap_or_clone(foreign)),
                         None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft foreign data holds none, and is left out".to_owned()),
+                    }
+                }
+            }
+            names::MARKUP => {
+                if let Some(shell) = read_shell_fragment(r, value, "markup")? {
+                    match super::shell::markup_of(&shell) {
+                        Some(markup) => t.markup = Some(markup),
+                        None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft markup holds none, and is left out".to_owned()),
                     }
                 }
             }
@@ -766,7 +793,22 @@ mod tests {
     }
 
     fn glue(begin: bool, to_sheet: u32) -> Glue {
-        Glue { begin, to_sheet, to_part: Some(101), from_part: Some(if begin { 9 } else { 12 }), to_cell: "Connections.X2".to_owned() }
+        Glue { begin, to_sheet, to_part: Some(101), from_part: Some(if begin { 9 } else { 12 }), to_cell: "Connections.X2".to_owned(), at: None }
+    }
+
+    /// The place an end glued to a connector was written at rides in its token, and reads back.
+    #[test]
+    fn the_place_of_an_end_glued_to_a_connector_rides_in_its_token() {
+        let mut g = glue(false, 6);
+        g.at = Some((3_000_000, -6_020_000));
+        let t = Tier2 { connects: vec![g.clone()], ..Tier2::default() };
+        let attrs = encode(&t).unwrap().unwrap();
+        let (_, text) = attrs.iter().find(|(name, _)| name == names::CONNECTS).expect("the attribute");
+        assert_eq!(text, "e6:101:12:Connections_2EX2:3000000:-6020000");
+        assert_eq!(decode_free(&Limits::default(), 1_000, &attrs).unwrap().0.connects, vec![g]);
+        // One number of the place is no place.
+        let pairs = vec![(names::CONNECTS.to_owned(), "e6:101:12:Connections_2EX2:3000000".to_owned())];
+        assert!(decode_free(&Limits::default(), 1_000, &pairs).unwrap().0.connects.is_empty());
     }
 
     /// The glue of a segment is carried as a token for each end, which reads back as the same row of the page (no build writes it for a polyline now; the reader still takes it).
@@ -793,7 +835,7 @@ mod tests {
         };
         assert_eq!(
             read("b5:101:9:Connections_2EX2"),
-            vec![Glue { begin: true, to_sheet: 5, to_part: Some(101), from_part: Some(9), to_cell: "Connections.X2".to_owned() }]
+            vec![Glue { begin: true, to_sheet: 5, to_part: Some(101), from_part: Some(9), to_cell: "Connections.X2".to_owned(), at: None }]
         );
         assert_eq!(read("b5:_:_:A").first().map(|g| (g.to_part, g.from_part)), Some((None, None)), "no part is `_`");
         for bad in [

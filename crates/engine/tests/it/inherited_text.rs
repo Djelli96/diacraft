@@ -80,7 +80,7 @@ fn member_showing(d: &Document, id: u32, text: &str) -> u32 {
 }
 
 fn attributes_of_a_class(s: &mut Session) -> u32 {
-    let class = drop_master(s, "uml-class.class");
+    let class = drop_master(s, "legacy.uml-class.class");
     member_showing(doc(s), class, ATTRIBUTES)
 }
 
@@ -282,7 +282,8 @@ fn every_shape_of_every_master_that_shows_text_opens_on_it_and_is_edited_as_if_t
     let mut edited = 0_usize;
     let mut failed: Vec<String> = Vec::new();
     let mut stencils: Vec<String> = Vec::new();
-    for spec in all_masters() {
+    // A report master places no shape of its own but a report's table, and a master of a built group none but that group.
+    for spec in all_masters().filter(|spec| spec.report().is_none() && spec.built().is_none()) {
         let mut s = blank_session();
         let top = match s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 5.0, "y": 5.0})) {
             Ok(r) => id_of(&r),
@@ -349,7 +350,8 @@ fn every_shape_of_every_master_that_shows_text_opens_on_it_and_is_edited_as_if_t
     assert!(failed.is_empty(), "{} of {edited} shapes did not edit: {failed:#?}", failed.len());
     // The masters that show a placeholder of their own and hold none in the shape dropped (the others, BPMN's and Chen's shapes and the use case among them, hold the label they are dropped with: the
     // window's sweep opens the box on those too).
-    for wanted in ["uml-class", "uml-sequence", "c4", "crows-foot"] {
+    // Crow's Foot's entity is a list whose name is its own: its shapes hold the label they are dropped with.
+    for wanted in ["uml-class", "uml-sequence", "c4"] {
         assert!(stencils.iter().any(|s| s == wanted), "the sweep reached the {wanted} stencil: {stencils:?}");
     }
 }
@@ -363,7 +365,7 @@ fn num(d: &Document, id: u32, cell: &str) -> f64 {
 #[test]
 fn the_first_edit_of_a_compartment_moves_nothing_while_the_text_is_what_it_was() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     let (height, class_height) = (num(doc(&s), attributes, "Height"), num(doc(&s), class, "Height"));
     // The last character is replaced by itself with another letter and back: the text is what it was, and the sizes are too.
@@ -417,7 +419,7 @@ fn showing(d: &Document, words: &str) -> Option<u32> {
 #[test]
 fn an_edited_placeholder_keeps_the_run_it_showed_through_the_three_files() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let name = member_showing(doc(&s), class, "Class");
     let page = first_page(doc(&s));
     let before = look_of_range(doc(&s), page, &[name], 0, 5).unwrap();
@@ -433,7 +435,7 @@ fn an_edited_placeholder_keeps_the_run_it_showed_through_the_three_files() {
         let dir = crate::stencil_open::Dir::new();
         let path = dir.path(file);
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({"path": path}));
         let id = showing(doc(&t), "Account").unwrap_or_else(|| panic!("{file}: the typed name is shown after a reopen"));
         let again = look_of_range(doc(&t), first_page(doc(&t)), &[id], 0, 7).unwrap();

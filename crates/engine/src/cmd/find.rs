@@ -25,7 +25,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Editing"],
             None,
             "what: text, what to find, up to 1,024 characters, with the special characters ^t a tab, ^l a manual line break, ^- an optional hyphen, ^? any one character and ^^ a caret; \
-             scope: selection, page or all, default page (selection looks in `ids` and the shapes inside them, all in every page in order); \
+             scope: selection, page or all, default page (selection looks in `ids` and the shapes inside them, all in every page in the order they are numbered: the foreground pages, then the background pages); \
              page: whole number, optional, the id of the page for the scope selection or page (default: the first page holding all of `ids`, else the first page that is not a background); \
              ids: array of whole numbers, the shapes selected, for the scope selection; \
              in: array of text, shape_data, shape_name or user_cell, where to look, default [\"text\"]; \
@@ -55,7 +55,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              {replaced, shapes, pages, skipped: [{page, id, place, row, start, end, why}], skipped_total, locked, unread, next: {page, id, place, row, offset}}, \
              where a match is left when it is in a field's result, in a cell a formula works out, or when the result would not be allowed there (a name that is empty, \
              text of a shape that is too long, a number in a cell of text), and every match of a shape on a locked layer is left, a member of a group by its own layers, \
-             and counted in locked as well as in skipped_total",
+             and counted in locked as well as in skipped_total, and a call that replaces nothing because every match left is on a locked layer fails",
             has_document,
             replace_command
         ),
@@ -255,6 +255,12 @@ fn replace_command(s: &mut Session, p: &Value) -> Result<Value> {
         let at = one.as_ref().map(|(spot, start, end)| (spot, *start, *end));
         let result = find::replace(doc, &scope, &req.pattern, &with, req.within, at).map_err(|problem| problem.into_engine(ID))?;
         let changed = result.replaced > 0;
+        // Every match left is in a shape on a locked layer, and none was replaced: the replace fails. A match left for another reason (a field, a formula) is no
+        // refusal by a lock.
+        if !changed && result.locked > 0 && result.locked == result.skipped_total {
+            let left = if result.locked == 1 { "1 match is in a shape".to_owned() } else { format!("{} matches are in shapes", result.locked) };
+            return Err(failed(ID, super::protect::on_locked_layer(&left, "replaced")));
+        }
         Ok((result, changed))
     })?;
     let mut out = Map::new();

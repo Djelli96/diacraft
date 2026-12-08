@@ -3,12 +3,15 @@
 //! entry's name). Two tables that had to be kept in step by hand were two chances for a picture the writer writes to read back as another kind, or as none (the review
 //!
 //! A picture is judged by its bytes and never by its name or by the media type a file says: PNG (0x89 `PNG`), JPEG (0xFF 0xD8), GIF (`GIF8`) and BMP (`BM`) are bitmaps, and EMF
-//! (` EMF` at bytes 40 to 43) is an enhanced metafile. Another format (SVG, WMF and the rest) is none of these, and the reader keeps it as a placeholder.
+//! (` EMF` at bytes 40 to 43) is an enhanced metafile. **SVG and WebP** (`diacraft_doc::standin`) are held too, as bitmaps, with a PNG that stands for each in the frame
+//! (the SVG and WebP bullet). Another format (WMF, TIFF and the rest) is none of these, and the reader keeps it as a placeholder.
 //!
 //! **An EMF is typed `image/emf`** (owner ruling C2, 2026-11-17): the media type [RFC 7903](https://www.rfc-editor.org/rfc/rfc7903.html) (Windows Image
 //! Media Types, read 2026-11-17) registers for it. The `image/x-emf` that files made by other programs carry is the older, unregistered spelling: **a row that says it is
 //! kept as the file has it** (the writer never rewrites a row of an entry it does not write), and **the reader takes both** because it judges a picture by its bytes
 //! and never by the type a row gives.
+
+use diacraft_doc::standin::Original;
 
 /// The name a picture read from a flat drawing's `office:binary-data` has as the model's `Media::part`: **no entry of any package**, so that a writer never names an entry or a link by
 /// it (a flat drawing saved as a package wrote the picture as an entry called `office:binary-data` and linked it by that name, and two pictures were one name). A package
@@ -34,6 +37,28 @@ pub(crate) const KINDS: [PictureKind; 5] = [
     PictureKind { media: "image/bmp", ext: "bmp", foreign: "Bitmap" },
     PictureKind { media: "image/emf", ext: "emf", foreign: "EnhMetaFile" },
 ];
+
+/// The kinds that a PNG stands in for.
+const SVG: PictureKind = PictureKind { media: "image/svg+xml", ext: "svg", foreign: "Bitmap" };
+const WEBP: PictureKind = PictureKind { media: "image/webp", ext: "webp", foreign: "Bitmap" };
+
+fn kind_of(original: Original) -> PictureKind {
+    match original {
+        Original::Svg => SVG,
+        Original::Webp => WEBP,
+    }
+}
+
+/// The kind of a picture DiaCraft holds as a frame's, by its bytes: the five it draws, and SVG and WebP, which a PNG stands in for.
+pub(crate) fn held_kind(bytes: &[u8]) -> Option<PictureKind> {
+    picture_kind(bytes).or_else(|| Original::of_bytes(bytes).map(kind_of))
+}
+
+/// The kind a picture is written as: [`held_kind`], or an SVG by the type it was given when its bytes are XML text
+/// ([`Original::of_media`]: a save carries it, and a placeholder stands in for it).
+pub(crate) fn media_kind(media: &diacraft_doc::Media) -> Option<PictureKind> {
+    picture_kind(&media.bytes).or_else(|| Original::of_media(media).map(kind_of))
+}
 
 /// The kind of a picture by its first bytes; `None` for a format DiaCraft does not draw.
 pub(crate) fn picture_kind(bytes: &[u8]) -> Option<PictureKind> {
@@ -76,6 +101,11 @@ mod tests {
             assert_eq!(picture_kind(none), None, "{none:?}");
         }
         assert!(KINDS.iter().all(|k| matches!(k.foreign, "Bitmap" | "EnhMetaFile")));
+        // SVG and WebP are held beside them, and are none of the five.
+        let held: [(&[u8], &str); 2] = [(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "image/svg+xml"), (b"RIFF\0\0\0\0WEBPVP8L", "image/webp")];
+        for (bytes, media) in held {
+            assert_eq!((picture_kind(bytes), held_kind(bytes).map(|k| (k.media, k.foreign))), (None, Some((media, "Bitmap"))));
+        }
         assert_eq!(picture_kind(&emf).map(|k| (k.ext, k.foreign)), Some(("emf", "EnhMetaFile")));
         assert_eq!(picture_kind(&[0xFF, 0xD8]).map(|k| k.ext), Some("jpg"));
     }

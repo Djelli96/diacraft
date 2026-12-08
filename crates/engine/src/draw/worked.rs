@@ -222,6 +222,8 @@ pub struct Worked<'a> {
     /// The most answers the reader keeps ([`MAX_ANSWERS`]; a test gives fewer).
     answers: usize,
     state: RefCell<State<'a>>,
+    /// How many times a cell that holds a formula and no saved value has been asked for, answered or not ([`Worked::consulted`]).
+    consulted: Cell<u64>,
     /// The resolver the stand-in of a cell whose formula gave no value is found with ([`Worked::unanswered`]), made when it is first asked for.
     res: OnceCell<Resolver<'a>>,
 }
@@ -252,6 +254,7 @@ impl<'a> Worked<'a> {
             bytes,
             answers,
             state: RefCell::new(State { ev: None, answers: HashMap::new(), held: None, give_ups: 0, flushes: 0, text_bytes: 0, out: false }),
+            consulted: Cell::new(0),
             res: OnceCell::new(),
         }
     }
@@ -259,6 +262,13 @@ impl<'a> Worked<'a> {
     /// The document this reader reads.
     pub fn document(&self) -> &'a Document {
         self.doc
+    }
+
+    /// How many times the reader has been asked what a cell that holds a formula and no saved value works out to, whether it worked the cell out, found the answer it had kept or had none
+    /// A reading that leaves this count where it found it read saved cells only: what it gave depends on those cells and the styles and masters they inherit from, and on
+    /// nothing else in the document, so it gives the same again for the same cells.
+    pub fn consulted(&self) -> u64 {
+        self.consulted.get()
     }
 
     /// The number the cell at `addr` of `sheet` holds, found through `res`: its saved value, or for a cell that holds a formula and no value saved anywhere on the way to it what the
@@ -348,6 +358,7 @@ impl<'a> Worked<'a> {
     /// ([`Resolved::holds_unsaved_formula`]). `None` when the formula gives no number or text (an error, a function the evaluator lacks, a colour), when the steps ran out, and
     /// when the formula needed more than a part of them. Each cell is worked out once.
     pub fn answer(&self, sheet: &SheetRef, addr: &CellAddr) -> Option<Answer> {
+        self.consulted.set(self.consulted.get().saturating_add(1));
         let key = (sheet.clone(), addr.clone());
         let mut state = self.state.borrow_mut();
         if let Some(known) = state.answers.get(&key) {

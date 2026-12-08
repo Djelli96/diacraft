@@ -415,9 +415,11 @@ impl Evaluator<'_, '_> {
                 self.sheet_by_id(n, env, here, container, use_rebind)
             }
             [name] if name.index.is_none() => self.sheet_by_name(&name.name, None, env, here, container),
-            [name, id] if name.index.is_none() && id.index.is_none() => {
-                let n: u32 = id.name.parse().ok()?;
-                self.sheet_by_name(&name.name, Some(n), env, here, container)
+            // `<name>.<number>`: the number is digits, which need not fit an `ID` where the whole name is a shape's.
+            [name, id]
+                if name.index.is_none() && id.index.is_none() && (id.name.bytes().all(|b| b.is_ascii_digit()) || id.name.parse::<u32>().is_ok()) =>
+            {
+                self.sheet_by_name(&name.name, Some(&id.name), env, here, container)
             }
             _ => None,
         }
@@ -455,11 +457,11 @@ impl Evaluator<'_, '_> {
         }
     }
 
-    /// A name: a peer of the shape the reference is in, a shape of the chosen page or master by `NameU`, or a style.
+    /// A name, with the number after its point if it has one: a peer of the shape the reference is in, a shape of the chosen page or master by `NameU`, or a style.
     fn sheet_by_name(
         &mut self,
         name: &str,
-        id: Option<u32>,
+        number: Option<&str>,
         env: &Env,
         here: &Option<SheetRef>,
         container: Option<Container>,
@@ -472,14 +474,14 @@ impl Evaluator<'_, '_> {
             }
             Some(Container::Part(owner)) => {
                 // The top level of a part, by name: `Pages[Site-2]!Door!Width`.
-                let place = self.peer_place(owner, &[], name, id)?;
+                let place = self.peer_place(owner, &[], name, number)?;
                 Some((Some(SheetRef::Shape(ShapeRef::top(owner, place))), Some(Container::Part(owner))))
             }
             None => {
                 // A peer: a shape of the same level as the one the reference is in.
                 let SheetRef::Shape(shape) = here.as_ref()? else { return None };
                 let parent_path: Vec<u32> = shape.path.split_last().map(|(_, up)| up.to_vec()).unwrap_or_default();
-                let place = self.peer_place(shape.owner, &parent_path, name, id)?;
+                let place = self.peer_place(shape.owner, &parent_path, name, number)?;
                 let mut path = parent_path;
                 path.push(place);
                 Some((Some(SheetRef::Shape(ShapeRef { owner: shape.owner, path })), Some(Container::Part(shape.owner))))
@@ -487,9 +489,13 @@ impl Evaluator<'_, '_> {
         }
     }
 
-    /// The place, in the level at `parent` (empty for the top level of the part), of the shape called `name` whose `ID` is `id`, or the first
-    /// of that name when there is no `ID`. The level's names are listed once, a step for each shape, and then found in one lookup.
-    fn peer_place(&mut self, owner: Owner, parent: &[u32], name: &str, id: Option<u32>) -> Option<u32> {
+    /// The place, in the level at `parent` (empty for the top level of the part), of the shape a name finds. `number` is the text after the name's point in `<name>.<number>`.
+    ///
+    /// With no number it is the first shape of that name. With one, **the shape whose whole name is `<name>.<number>` is read first, whatever its `ID`** (
+    /// census answer): the second and later instances of a master are so named ("Rectangle.2"), and
+    /// a file's formulas name a shape by its `NameU`. When no shape has the whole name, it is the shape called `name` whose `ID` is the number; a name and an `ID`
+    /// that match no shape stay a lost reference. The level's names are listed once, a step for each shape, and then found in lookups.
+    fn peer_place(&mut self, owner: Owner, parent: &[u32], name: &str, number: Option<&str>) -> Option<u32> {
         let key = (owner, parent.to_vec());
         if !self.peers.contains_key(&key) {
             let level =
@@ -498,8 +504,22 @@ impl Evaluator<'_, '_> {
             let names = peer_names(level, &mut |n| ctx.take_steps(n as u64) && ctx.hold_bytes((n as u64).saturating_mul(NAME_ENTRY_BYTES)));
             self.peers.insert(key.clone(), names);
         }
-        let level = if parent.is_empty() { self.res.shapes(owner)? } else { &self.res.shape(&ShapeRef { owner, path: parent.to_vec() })?.children };
-        self.peers.get(&key)?.get(name)?.pick(level, id)
+        let Some(number) = number else { return self.listed_place(&key, name, None) };
+        // The bytes of the whole name are charged before it is made.
+        if !self.work(name.len().saturating_add(number.len())) {
+            return None;
+        }
+        let whole = format!("{name}.{number}");
+        self.listed_place(&key, &whole, None).or_else(|| self.listed_place(&key, name, Some(number.parse().ok()?)))
+    }
+
+    /// The place `name` has in the listed level `key` (its owner and the path of its parent): the first of the name, or the one whose `ID` is `id`.
+    fn listed_place(&self, key: &(Owner, Vec<u32>), name: &str, id: Option<u32>) -> Option<u32> {
+        let places = self.peers.get(key)?.get(name)?;
+        let (owner, parent) = key;
+        let level =
+            if parent.is_empty() { self.res.shapes(*owner)? } else { &self.res.shape(&ShapeRef { owner: *owner, path: parent.clone() })?.children };
+        places.pick(level, id)
     }
 
     /// The shape with this `ID` in a part: the first in document order, found through the part's index (`Document::find_shape` walks the

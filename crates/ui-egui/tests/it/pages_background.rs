@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use diacraft_render::{Rendered, Renderer};
 use diacraft_ui_egui::render_worker::{Drawer, Job, MakeDrawer};
-use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
+use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect, TouchPhase, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
@@ -58,7 +58,7 @@ fn is_enabled(w: &Window, name: &str) -> bool {
 fn insert_menu() -> Window {
     let mut w = drawing_window([1280.0, 800.0]);
     run_command(&mut w, "window.tab", json!({"tab": "Insert"}));
-    w.get_by_label("New Page").click();
+    w.get_by_label("New Page options").click();
     w.step();
     w.step();
     w
@@ -92,16 +92,20 @@ fn duplicate_this_page_in_the_new_page_menu_copies_the_page_in_view_and_shows_th
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// Background Page... opens Page Setup on a new background page's draft (`background_page_dialog.rs`); its OK adds the page.
 #[test]
 fn background_page_in_the_new_page_menu_adds_a_background_page_and_shows_it_after_the_other_tabs() {
     let mut w = insert_menu();
-    let node = w.get_by_label("Background Page");
+    let node = w.get_by_label("Background Page...");
     assert!(!node.accesskit_node().is_disabled(), "the row works now");
     node.click();
     w.rest();
+    assert_eq!(names(&w), ["Page-1"], "the page is not added before OK");
+    assert_eq!(shown_page(&w), 1, "and the window stays on the page it was");
+    click_on(&mut w, "pagesetup.ok");
     assert_eq!(
         pages(&w),
-        [(2, "VBackground-1".to_owned(), true, None), (1, "Page-1".to_owned(), false, None)],
+        [(2, "Background-1".to_owned(), true, None), (1, "Page-1".to_owned(), false, None)],
         "the model lists backgrounds first, as a file does"
     );
     assert_eq!(shown_page(&w), 2, "the new background page is on view, where what is drawn on it is");
@@ -114,12 +118,13 @@ fn background_page_in_the_new_page_menu_adds_a_background_page_and_shows_it_afte
     // It is the setup of the page it was made beside.
     assert_eq!(w.state_mut().execute("page.setup", &json!({"page": 2})).unwrap()["background"], true);
     // A second Background Page goes after the first of them, with the next number.
-    w.get_by_label("New Page").click();
+    w.get_by_label("New Page options").click();
     w.step();
     w.step();
-    w.get_by_label("Background Page").click();
+    w.get_by_label("Background Page...").click();
     w.rest();
-    assert_eq!(names(&w), ["VBackground-1", "VBackground-2", "Page-1"]);
+    click_on(&mut w, "pagesetup.ok");
+    assert_eq!(names(&w), ["Background-1", "Background-2", "Page-1"]);
 }
 
 #[test]
@@ -141,7 +146,7 @@ fn the_page_tab_menu_has_six_rows_and_each_one_works_or_says_why_not() {
     let mut rows = elements_named(&w, "page-menu.");
     rows.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y));
     let listed: Vec<&str> = rows.iter().map(|(n, ..)| n.strip_prefix("page-menu.").unwrap()).collect();
-    assert_eq!(listed, ["Insert", "Delete", "Rename", "Duplicate", "Page Setup", "Reorder Pages"]);
+    assert_eq!(listed, ["Insert", "Delete", "Rename", "Duplicate", "Page Setup...", "Reorder Pages..."]);
     let enabled: Vec<bool> = rows.iter().map(|(.., e)| *e).collect();
     assert_eq!(enabled, [true, false, true, true, true, false], "one page: nothing to delete or to put in order, and Duplicate works");
     // Duplicate copies the page and shows the copy.
@@ -154,7 +159,7 @@ fn the_page_tab_menu_has_six_rows_and_each_one_works_or_says_why_not() {
     assert_eq!(w.state().session().document().unwrap().page(2).unwrap().shapes.len(), 2);
     // With two pages the other two rows work.
     right_click_on(&mut w, "page-tab.2");
-    assert!(is_enabled(&w, "page-menu.Delete") && is_enabled(&w, "page-menu.Reorder Pages"));
+    assert!(is_enabled(&w, "page-menu.Delete") && is_enabled(&w, "page-menu.Reorder Pages..."));
     click_on(&mut w, "page-menu.Delete");
     assert_eq!(names(&w), ["Page-1"]);
     assert_eq!(w.state().ui_panics(), 0);
@@ -168,7 +173,7 @@ fn the_tab_menu_of_a_background_page_and_of_the_only_page_that_is_not_one() {
     right_click_on(&mut w, "page-tab.2");
     assert!(is_enabled(&w, "page-menu.Delete") && is_enabled(&w, "page-menu.Duplicate") && is_enabled(&w, "page-menu.Rename"));
     // Reorder Pages puts the pages that are not backgrounds in order: with one there is nothing to put in order.
-    assert!(!is_enabled(&w, "page-menu.Reorder Pages"));
+    assert!(!is_enabled(&w, "page-menu.Reorder Pages..."));
     crate::editing::key(&mut w, egui::Key::Escape, Modifiers::NONE);
     right_click_on(&mut w, "page-tab.1");
     assert!(!is_enabled(&w, "page-menu.Delete"), "a drawing keeps one page that is not a background, and the row says so before it is pressed");
@@ -246,6 +251,19 @@ fn the_design_tab_sets_up_the_page_in_view_and_a_background_page_is_set_up_by_sh
     assert_eq!(setup(&mut w, 2)["orientation"], "portrait", "the page in view, the background page, is turned");
     assert_eq!(setup(&mut w, 1)["orientation"], "landscape", "and the page that names it is not");
     crate::support::press(&mut w, "ribbon.Design.PageSize");
+    // The census's families make the list longer than its box; one turn of the wheel brings A4 into view.
+    let over = rect_of(&w, "size.item.letter").center();
+    move_to(&mut w, over);
+    w.input_mut().events.push(Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, -1.0),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: MouseWheelSource::Unknown,
+    });
+    for _ in 0..8 {
+        w.step();
+    }
     click_on(&mut w, "size.item.a4");
     assert_eq!(setup(&mut w, 2)["size"]["id"], "a4");
     assert_eq!(setup(&mut w, 1)["size"]["id"], "letter");

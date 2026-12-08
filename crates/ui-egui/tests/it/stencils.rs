@@ -55,19 +55,19 @@ fn each_stencil_the_engine_lists_has_a_row_and_a_click_shows_its_masters() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ],
         "one title row per open stencil, in the engine's order"
     );
     assert_eq!(w.state().window_state()["stencil"], "basic");
     let basic = tile_names(&w);
-    assert_eq!(basic.len(), 12, "Basic Shapes contains only its actual masters");
+    assert_eq!(basic.len(), 58, "Basic Shapes contains only its actual masters");
     assert!(basic.contains(&"Rectangle".to_owned()) && !basic.contains(&"Process".to_owned()));
     pick_row(&mut w, "Basic Flowchart");
     assert_eq!(w.state().window_state()["stencil"], "flowchart");
     let flow = tile_names(&w);
-    assert_eq!(flow.len(), 18, "Basic Flowchart: eighteen masters: {flow:?}");
-    for name in ["Process", "Decision", "Terminator", "Data", "Document"] {
+    assert_eq!(flow.len(), 23, "Basic Flowchart: twenty-three masters: {flow:?}");
+    for name in ["Process", "Decision", "Start/End", "Subprocess", "Data", "Document", "Custom 4"] {
         assert!(flow.contains(&name.to_owned()), "{name} in {flow:?}");
     }
     assert!(!flow.contains(&"Rectangle".to_owned()), "the other stencil's masters are not shown");
@@ -95,7 +95,8 @@ fn every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters() {
         assert_eq!(w.state().window_state()["stencil"], stencil.id, "{}: the window shows it", stencil.id);
         let mut shown = tile_names(&w);
         shown.sort();
-        let mut wanted: Vec<String> = stencil.masters().iter().filter(|m| !m.is_hidden()).map(|m| m.name.to_owned()).collect();
+        // The masters it lists: its own, or the members it names (Blocks lists Connectors' too).
+        let mut wanted: Vec<String> = stencil.listed().filter(|m| !m.is_hidden()).map(|m| m.name.to_owned()).collect();
         wanted.sort();
         assert_eq!(shown, wanted, "{}: a tile for each master and no other", stencil.id);
         assert!(elements_named(&w, "shapes.tile.").iter().all(|(_, _, enabled)| *enabled), "{}: every master works", stencil.id);
@@ -107,10 +108,23 @@ fn every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters() {
 #[test]
 fn more_shapes_lists_the_stencils_and_a_choice_shows_its_masters() {
     let mut w = window_with(None);
+    run_command(&mut w, "stencil.close", json!({"id": "flowchart"}));
     let more = w.state().element("shapes.more").expect("More Shapes is drawn").clone();
     assert!(more.enabled, "it has stencils to list");
     let mut names = Vec::new();
-    for category in ["Business", "Flowchart", "General", "Network", "Software and Database"] {
+    for category in [
+        "Business",
+        "Engineering",
+        "Flowchart",
+        "General",
+        "Icons",
+        "Infographics",
+        "Maps and Floor Plans",
+        "Network",
+        "Schedule",
+        "Software and Database",
+        "Drawing Aids",
+    ] {
         click(&mut w, more.rect.center());
         w.rest();
         // Open Stencil is in the menu, and quiet when the app has no file dialog to ask (the web; this window has none).
@@ -119,10 +133,61 @@ fn more_shapes_lists_the_stencils_and_a_choice_shows_its_masters() {
         click(&mut w, submenu);
         w.rest();
         names.extend(elements_named(&w, "shapes.more.").into_iter().map(|(n, ..)| n).filter(|n| n != "shapes.more.open"));
+        // A folder inside the category is a menu of its own (fills Business Process and Drill-down Diagram
+        // Brainstorming and Charts and Graphs, Building Plan
+        // Software and Web Diagram, Database and Software): its rows are read where it opens.
+        let folders: Vec<(String, Rect)> = elements_named(&w, "shapes.category.")
+            .into_iter()
+            .filter(|(n, ..)| {
+                ![
+                    "Business",
+                    "Engineering",
+                    "Flowchart",
+                    "General",
+                    "Icons",
+                    "Infographics",
+                    "Maps and Floor Plans",
+                    "Network",
+                    "Schedule",
+                    "Software and Database",
+                    "Drawing Aids",
+                ]
+                .iter()
+                .any(|c| *n == format!("shapes.category.{c}"))
+            })
+            .map(|(n, r, ..)| (n, r))
+            .collect();
         key(&mut w, Key::Escape, Modifiers::NONE);
         key(&mut w, Key::Escape, Modifiers::NONE);
+        for (folder, _) in folders {
+            click(&mut w, more.rect.center());
+            w.rest();
+            let submenu = w.state().element(&format!("shapes.category.{category}")).expect("the category").rect.center();
+            click(&mut w, submenu);
+            w.rest();
+            let row = w.state().element(&folder).expect("the folder").rect.center();
+            click(&mut w, row);
+            w.rest();
+            let name = folder.strip_prefix("shapes.category.").unwrap_or(&folder).to_owned();
+            let inside = w.state().element(&format!("shapes.submenuOf.{name}")).expect("the folder's menu").rect;
+            // A folder's menu scrolls when it is taller than its room (Software holds the stencils, Electrical Engineering): its rows are the
+            // ones in its column, scrolled out of view or not.
+            names
+                .extend(elements_named(&w, "shapes.more.").into_iter().filter(|(_, r, ..)| inside.x_range().contains(r.center().x)).map(|(n, ..)| n));
+            for _ in 0..3 {
+                key(&mut w, Key::Escape, Modifiers::NONE);
+            }
+        }
     }
-    assert_eq!(names.len(), diacraft_engine::stencil::stencils().len(), "a row for every shipped built-in stencil: {names:?}");
+    // A stencil filed in two folders (Arrow Shapes: Flowchart, and Business > Business Process) has a row in each.
+    names.sort();
+    names.dedup();
+    // A gallery whose masters are all hidden (the legend parts) is offered nowhere; two titles stand in two folders each (Common Icons
+    // and Web and Media Icons, Software and Wireframe), and a row is found by its title.
+    let mut titles: std::collections::BTreeSet<&str> = diacraft_engine::stencil::stencils().iter().filter(|s| s.offered()).map(|s| s.name).collect();
+    // The bundled stencils are listed as built in too.
+    titles.extend(diacraft_engine::stencil::bundled::BUNDLED.iter().map(|row| row.title));
+    assert_eq!(names.len(), titles.len(), "a row for every shipped built-in stencil: {names:?}");
     assert!(names.contains(&"shapes.more.Basic Shapes".to_owned()) && names.contains(&"shapes.more.Basic Flowchart".to_owned()));
     click(&mut w, more.rect.center());
     w.rest();
@@ -133,7 +198,7 @@ fn more_shapes_lists_the_stencils_and_a_choice_shows_its_masters() {
     click(&mut w, flowchart);
     w.rest();
     assert_eq!(w.state().window_state()["stencil"], "flowchart");
-    assert!(tile_names(&w).contains(&"Terminator".to_owned()));
+    assert!(tile_names(&w).contains(&"Start/End".to_owned()));
 }
 
 /// The review's case for a stencil the window was not written for: a second stencil in the list, with masters of its own, appears with a
@@ -146,7 +211,7 @@ fn a_fake_second_stencil_appears_with_no_change_in_the_window() {
             {"id": "star", "name": "Star", "width": 1.0, "height": 1.0}
         ]},
         {"id": "electrical", "name": "Electrical Parts", "masters": [
-            {"id": "resistor", "name": "Resistor", "width": 1.0, "height": 0.3},
+            {"id": "carbon-resistor", "name": "Carbon Resistor", "width": 1.0, "height": 0.3},
             {"id": "capacitor", "name": "Capacitor", "width": 0.4, "height": 1.0},
             {"id": "ground", "name": "Ground", "width": 0.6, "height": 0.6}
         ]},
@@ -162,7 +227,8 @@ fn a_fake_second_stencil_appears_with_no_change_in_the_window() {
         assert!(w.state().element(&format!("shapes.tile.{quiet}")).is_none(), "{quiet} has no master in this list");
     }
     pick_row(&mut w, "Electrical Parts");
-    assert_eq!(tile_names(&w), ["Resistor", "Capacitor", "Ground"], "the masters of the stencil, in its order, and nothing else");
+    // A name no built-in master has (the electrical stencils hold a Resistor), so the engine has no such master.
+    assert_eq!(tile_names(&w), ["Carbon Resistor", "Capacitor", "Ground"], "the masters of the stencil, in its order, and nothing else");
     assert!(elements_named(&w, "shapes.tile.").iter().all(|(_, _, enabled)| *enabled));
     // A stencil with no masters shows no tile.
     pick_row(&mut w, "Nothing Yet");
@@ -172,13 +238,13 @@ fn a_fake_second_stencil_appears_with_no_change_in_the_window() {
     click(&mut w, more);
     w.rest();
     assert_eq!(elements_named(&w, "shapes.more.").into_iter().filter(|(n, ..)| n != "shapes.more.open").count(), 3);
-    // A master the engine does not have is dropped as the engine answers, in words, and the window goes on.
-    let electrical = w.state().element("shapes.more.Electrical Parts").unwrap().rect.center();
-    click(&mut w, electrical);
-    w.rest();
-    assert_eq!(tile_names(&w), ["Resistor", "Capacitor", "Ground"]);
+    assert!(w.state().element("shapes.open.Electrical Parts").is_some());
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    // The title can show tiles from the test list. A drop still goes through the engine.
+    pick_row(&mut w, "Electrical Parts");
+    assert_eq!(tile_names(&w), ["Carbon Resistor", "Capacitor", "Ground"]);
     let revision = w.state().session().revision();
-    drag_tile_to(&mut w, "Resistor", 4.0, 4.0);
+    drag_tile_to(&mut w, "Carbon Resistor", 4.0, 4.0);
     assert_eq!(w.state().session().revision(), revision, "the engine has no such master and nothing was dropped");
     assert!(w.state().notice().is_some_and(|n| n.contains("resistor")), "{:?}", w.state().notice());
     assert_eq!(w.state().ui_panics(), 0);
@@ -201,7 +267,8 @@ fn the_window_command_shows_a_stencil_by_id_or_name() {
 #[test]
 fn new_libraries_drop_their_nodes_and_data_flow_is_a_real_connector() {
     let mut w = window_with(None);
-    for (library, tile, master_count) in [("Decorative Shapes", "5-Point Star", 8), ("Arrow Shapes", "Right Arrow", 8), ("Gane-Sarson", "Process", 4)]
+    for (library, tile, master_count) in
+        [("Decorative Shapes", "Folded Corner", 19), ("Arrow Shapes", "Right Arrow", 35), ("Gane-Sarson", "Process", 4)]
     {
         pick_row(&mut w, library);
         assert_eq!(tile_names(&w).len(), master_count);
@@ -224,8 +291,8 @@ fn filtering_uses_actual_names_and_ui_state_only_and_clears_when_switching() {
     let mut w = window_with(None);
     let revision = w.state().session().revision();
     run_command(&mut w, "window.shapeFilter", json!({"query": "TRIANGLE"}));
-    assert_eq!(tile_names(&w), ["Triangle", "Right Triangle"]);
-    assert_eq!(w.state().window_state()["shapeFilterCount"], 2);
+    assert_eq!(tile_names(&w), ["Right Triangle", "Triangle", "Rotated Triangle"]);
+    assert_eq!(w.state().window_state()["shapeFilterCount"], 3);
     assert_eq!(w.state().session().revision(), revision);
     assert!(!w.state().is_dirty());
     assert!(w.state().command_enabled("edit.undo").is_err());
@@ -235,7 +302,7 @@ fn filtering_uses_actual_names_and_ui_state_only_and_clears_when_switching() {
     assert_eq!(w.state().window_state()["shapeFilterCount"], 0);
     pick_row(&mut w, "Basic Flowchart");
     assert_eq!(w.state().window_state()["shapeFilter"], "");
-    assert_eq!(tile_names(&w).len(), 18);
+    assert_eq!(tile_names(&w).len(), 23);
     let at = w.state().element("shapes.filter").unwrap().rect.center();
     click(&mut w, at);
     type_text(&mut w, "dECis");
@@ -243,7 +310,7 @@ fn filtering_uses_actual_names_and_ui_state_only_and_clears_when_switching() {
     let clear = w.state().element("shapes.filter.clear").unwrap().rect.center();
     click(&mut w, clear);
     w.rest();
-    assert_eq!(tile_names(&w).len(), 18);
+    assert_eq!(tile_names(&w).len(), 23);
     type_text(&mut w, &"é".repeat(160));
     assert_eq!(w.state().window_state()["shapeFilter"].as_str().unwrap().chars().count(), 128);
     key(&mut w, Key::Escape, Modifiers::NONE);
@@ -386,11 +453,13 @@ fn no_drawing_keeps_actual_masters_disabled_and_explains_how_to_place_them() {
     let app = diacraft_ui_egui::DiacraftApp::new(diacraft_engine::Session::new(), None);
     let mut w = crate::support::window(app, [1000.0, 700.0]);
     w.rest();
-    assert_eq!(tile_names(&w).len(), 12);
+    assert_eq!(tile_names(&w).len(), 58);
     assert!(elements_named(&w, "shapes.tile.").iter().all(|(_, _, on)| !on));
     w.get_by_label("Create or open a drawing to place shapes.");
     run_command(&mut w, "window.shapeFilter", json!({"query": "rect"}));
-    assert_eq!(tile_names(&w), ["Rectangle"]);
+    let found = tile_names(&w);
+    assert_eq!((found.len(), found[0].as_str()), (12, "Rectangle"), "{found:?}");
+    assert!(found.iter().all(|name| name.contains("Rectangle")), "{found:?}");
     assert!(w.state().session().document().is_none());
 }
 
@@ -457,7 +526,8 @@ fn catalogue_scroll_keeps_open_stencil_reachable_and_selects_a_late_entry() {
     assert!(catalogue.contains_rect(last));
     click(&mut w, last.center());
     w.rest();
-    assert_eq!(w.state().window_state()["stencil"], "s63");
+    // The test list can draw this row, but the engine has no stencil by this id to close.
+    assert!(w.state().notice().is_some_and(|notice| notice.contains("s63")));
 }
 
 #[test]
@@ -499,15 +569,15 @@ fn a_template_refreshes_the_collapsed_gallery_state_before_another_frame() {
     assert_eq!(state["shapesCollapsed"], true);
     assert_eq!(state["stencil"], "flowchart");
     assert_eq!(state["shapeFilter"], "");
-    assert_eq!(state["shapeFilterCount"], 18);
+    assert_eq!(state["shapeFilterCount"], 23);
     let revision = w.state().session().revision();
     let filtered = w.state_mut().execute("window.shapeFilter", &json!({"query": "process"})).unwrap();
     assert_eq!(filtered["stencil"], "flowchart");
     assert_eq!(filtered["shapeFilterCount"], 2);
     assert_eq!(w.state().session().revision(), revision);
-    w.state_mut().execute("file.new", &json!({"template": "basic_diagram"})).unwrap();
+    w.state_mut().execute("file.new", &json!({"template": "c4_diagram"})).unwrap();
     let state = w.state().window_state();
-    assert_eq!(state["stencil"], "basic");
+    assert_eq!(state["stencil"], "c4");
     assert_eq!(state["shapeFilter"], "");
     assert_eq!(state["shapeFilterCount"], 12);
     w.rest();
@@ -648,8 +718,7 @@ fn pane_window(ppp: f32) -> Window {
 }
 
 fn sized_pane_window(size: [f32; 2], ppp: f32) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let session = diacraft_testkit::fixtures::landscape_session();
     let mut w = fast_window_at(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), size, ppp);
     w.rest();
     run_command(&mut w, "view.zoom", json!({"percent": 100}));
@@ -660,6 +729,8 @@ fn sized_pane_window(size: [f32; 2], ppp: f32) -> Window {
 fn five_stencils(ppp: f32) -> Window {
     let mut w = pane_window(ppp);
     run_command(&mut w, "file.new", json!({"template": "basic_flowchart"}));
+    run_command(&mut w, "stencil.close", json!({"id":"cross-functional"}));
+    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
     for id in ["decorative", "arrows", "gane-sarson"] {
         run_command(&mut w, "stencil.open", json!({"id": id}));
     }
@@ -828,6 +899,7 @@ fn the_pane_starts_258_pixels_wide_at_100_percent_and_328_at_125_with_three_colu
         assert_eq!(first_row, 3, "{ppp}: three columns");
         for (name, rect, _) in &tiles {
             assert!((rect.width() - 72.0).abs() < 0.01 && (rect.height() - 72.0).abs() < 0.01, "{ppp} {name}: {rect:?}");
+            // A tile below the pane, scrolled out of view, may stand past its foot: it fits the pane's width.
             assert!(fits_pane_width(*rect, pane), "{name}");
         }
     }
@@ -1211,25 +1283,29 @@ fn insert_above_the_batch_limit_preserves_the_selection_and_drawing() {
 /// row and a column; Shift+Enter, Ctrl+A and Esc change the selection. The page's selected shape neither moves nor goes.
 #[test]
 fn arrow_keys_move_between_masters_and_never_act_on_the_page() {
+    // On the legacy shapes (`synthetic::legacy`), twelve masters of known places in the grid.
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = pane_window(1.0);
-    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    run_command(&mut w, "stencil.open", json!({"id": "legacy-shapes"}));
+    run_command(&mut w, "window.stencil", json!({"stencil": "legacy-shapes"}));
+    drag_tile_to(&mut w, "Legacy Rectangle", 4.0, 4.0);
     let id = shape_ids(&w)[0];
     let frame = frame_of(&w, id);
     let revision = w.state().session().revision();
-    let at = tile(&w, "Rectangle");
+    let at = tile(&w, "Legacy Rectangle");
     click(&mut w, at);
     w.rest();
     let press = |w: &mut Window, k: Key, m: Modifiers| key(w, k, m);
     let steps: [(Key, &str); 9] = [
-        (Key::ArrowRight, "square"),
-        (Key::End, "ellipse"),
-        (Key::Home, "rectangle"),
-        (Key::ArrowRight, "square"),
-        (Key::PageDown, "trapezoid"),
-        (Key::PageUp, "square"),
-        (Key::ArrowDown, "circle"),
-        (Key::ArrowDown, "triangle"),
-        (Key::ArrowLeft, "circle"),
+        (Key::ArrowRight, "legacy.square"),
+        (Key::End, "legacy.ellipse"),
+        (Key::Home, "legacy.rectangle"),
+        (Key::ArrowRight, "legacy.square"),
+        (Key::PageDown, "legacy.trapezoid"),
+        (Key::PageUp, "legacy.square"),
+        (Key::ArrowDown, "legacy.circle"),
+        (Key::ArrowDown, "legacy.triangle"),
+        (Key::ArrowLeft, "legacy.circle"),
     ];
     for (k, master) in steps {
         press(&mut w, k, Modifiers::NONE);
@@ -1237,11 +1313,11 @@ fn arrow_keys_move_between_masters_and_never_act_on_the_page() {
         assert_eq!(focus(&w), json!(format!("tile:{master}")), "{k:?}");
     }
     press(&mut w, Key::ArrowUp, Modifiers::NONE);
-    assert_eq!(selection(&w), json!(["rectangle"]), "up from Circle");
+    assert_eq!(selection(&w), json!(["legacy.rectangle"]), "up from Circle");
     press(&mut w, Key::Enter, Modifiers::SHIFT);
     assert_eq!(selection(&w), json!([]), "Shift+Enter takes the focused master out");
     press(&mut w, Key::Enter, Modifiers::SHIFT);
-    assert_eq!(selection(&w), json!(["rectangle"]));
+    assert_eq!(selection(&w), json!(["legacy.rectangle"]));
     press(&mut w, Key::A, ctrl());
     assert_eq!(selection(&w).as_array().map(Vec::len), Some(12), "Ctrl+A selects every master");
     press(&mut w, Key::Escape, Modifiers::NONE);
@@ -1381,6 +1457,8 @@ fn a_titles_menu_holds_the_items_in_order() {
 fn titles_are_reordered_by_dragging_and_by_move_up_and_down() {
     let mut w = pane_window(1.0);
     run_command(&mut w, "file.new", json!({"template": "basic_flowchart"}));
+    run_command(&mut w, "stencil.close", json!({"id":"cross-functional"}));
+    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
     run_command(&mut w, "stencil.open", json!({"id": "arrows"}));
     run_command(&mut w, "window.stencil", json!({"stencil": "flowchart"}));
     assert_eq!(state(&w)["stencilOrder"], json!(["flowchart", "basic", "arrows"]));
@@ -1431,10 +1509,16 @@ fn more_shapes_lists_categories_as_submenus_and_the_stencil_commands() {
     let expected = [
         ("shapes.moreMenu.myShapes", false),
         ("shapes.category.Business", true),
+        ("shapes.category.Engineering", true),
         ("shapes.category.Flowchart", true),
         ("shapes.category.General", true),
+        ("shapes.category.Icons", true),
+        ("shapes.category.Infographics", true),
+        ("shapes.category.Maps and Floor Plans", true),
         ("shapes.category.Network", true),
+        ("shapes.category.Schedule", true),
         ("shapes.category.Software and Database", true),
+        ("shapes.category.Drawing Aids", true),
         ("shapes.more.open", false),
         ("shapes.moreMenu.newMetric", false),
         ("shapes.moreMenu.newUs", false),
@@ -1469,6 +1553,7 @@ fn minimising_leaves_a_strip_of_masters_and_expanding_gives_the_width_back() {
         let icon = rect_of(&w, "shapes.stripMore");
         let tiles = in_order(&w, "shapes.tile.");
         assert!(tiles.len() >= 8, "{ppp}: {} masters", tiles.len());
+        // One column; a tile below the strip, scrolled out of view, may stand past its foot: it fits the strip's width.
         assert!(tiles.iter().all(|t| (t.1.left() - tiles[0].1.left()).abs() < 0.5 && fits_pane_width(t.1, strip)));
         assert!(icon.bottom() <= tiles[0].1.top() + 0.5 && drawn(&w, "shapes.expand"), "{ppp}");
         assert!(!drawn(&w, "shapes.search") && !drawn(&w, "shapes.stencil.Basic Shapes"));
@@ -1622,7 +1707,7 @@ fn a_stencil_file_starts_with_an_empty_quick_group_and_reset_gives_it_back() {
     assert!(quick_of(&mut w, "file-1").is_empty() && drawn(&w, "shapes.quickHint"), "the file's first group is empty");
     assert_eq!(in_order(&w, "shapes.tile.").iter().map(|t| t.0.clone()).collect::<Vec<_>>(), ["Box", "Triangle", "Bad icon", "Empty"]);
     crate::stencil_files::click_title(&mut w, "Basic Shapes");
-    assert_eq!(quick_of(&mut w, "basic"), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(quick_of(&mut w, "basic"), ["Rectangle", "Square", "Circle", "Ellipse", "Right Triangle", "Triangle", "Rotated Triangle", "Pentagon"]);
     assert!(rect_of(&w, "shapes.tile.Circle").bottom() <= rect_of(&w, "shapes.quickDivider").center().y);
 }
 
@@ -1631,13 +1716,16 @@ fn a_stencil_file_starts_with_an_empty_quick_group_and_reset_gives_it_back() {
 fn the_quick_shapes_title_gathers_the_groups_and_says_when_there_is_none() {
     let mut w = pane_window(1.0);
     run_command(&mut w, "file.new", json!({"template": "basic_flowchart"}));
+    run_command(&mut w, "stencil.close", json!({"id":"cross-functional"}));
+    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
     for (stencil, master) in [("flowchart", "process"), ("flowchart", "decision"), ("basic", "rectangle")] {
         run_command(&mut w, "stencil.remove_quick", json!({"stencil": stencil, "master": master}));
     }
     click_on(&mut w, "shapes.stencil.Quick Shapes");
     assert_eq!(state(&w)["stencil"], "quick");
     assert_eq!(in_order(&w, "shapes.group.").iter().map(|g| g.0.clone()).collect::<Vec<_>>(), ["Basic Flowchart", "Basic Shapes"]);
-    assert_eq!(in_order(&w, "shapes.tile.").len() + elements_named(&w, "shapes.tileId.").len(), 5);
+    // Four in the flowchart's group (the six but the two taken out) and Basic Shapes' seven (the eight but the Rectangle).
+    assert_eq!(in_order(&w, "shapes.tile.").len() + elements_named(&w, "shapes.tileId.").len(), 11);
     for stencil in ["flowchart", "basic"] {
         for master in quick_of(&mut w, stencil) {
             run_command(&mut w, "stencil.remove_quick", json!({"stencil": stencil, "master": master}));
@@ -1799,7 +1887,7 @@ fn a_masters_prompt_is_its_tiles_accessible_description() {
 
 /// The textures the window hands its renderer, whole, with the patches the font atlas grows by laid in.
 #[derive(Clone, Default)]
-pub struct Textures(std::sync::Arc<std::sync::Mutex<std::collections::HashMap<egui::TextureId, egui::ColorImage>>>);
+pub struct Textures(pub std::sync::Arc<std::sync::Mutex<std::collections::HashMap<egui::TextureId, egui::ColorImage>>>);
 
 impl egui_kittest::TestRenderer for Textures {
     fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
@@ -1842,7 +1930,7 @@ fn owns_edge(a: Pos2, b: Pos2) -> bool {
 
 /// The last frame painted in software, `size` pixels: the triangles egui hands a graphics card, each pixel the corners' colour times the texture's, over
 /// what is there (premultiplied, as egui blends).
-pub fn paint<S>(w: &egui_kittest::Harness<'_, S>, textures: &Textures) -> (usize, usize, Vec<[f32; 4]>) {
+pub(crate) fn paint<S>(w: &egui_kittest::Harness<'_, S>, textures: &Textures) -> (usize, usize, Vec<[f32; 4]>) {
     let output = w.output();
     let ppp = output.pixels_per_point;
     let screen = w.ctx.content_rect();
@@ -1920,7 +2008,7 @@ fn a_translucent_quad_blends_once_along_its_diagonal() {
     }
 }
 
-pub fn save_png(path: &std::path::Path, (width, height, frame): (usize, usize, Vec<[f32; 4]>)) {
+pub(crate) fn save_png(path: &std::path::Path, (width, height, frame): (usize, usize, Vec<[f32; 4]>)) {
     let mut data = Vec::with_capacity(frame.len() * 3);
     for px in &frame {
         data.extend(px[..3].iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8));
@@ -1975,6 +2063,14 @@ fn a_look_at_the_pane() {
             shot(&w, "more-shapes");
             key(&mut w, Key::Escape, Modifiers::NONE);
             key(&mut w, Key::Escape, Modifiers::NONE);
+            // A folder inside a folder, with a stencil that stands in two.
+            click_on(&mut w, "shapes.more");
+            click_on(&mut w, "shapes.category.Business");
+            click_on(&mut w, "shapes.category.Business Process");
+            shot(&w, "business-process");
+            for _ in 0..3 {
+                key(&mut w, Key::Escape, Modifiers::NONE);
+            }
             run_command(&mut w, "shapes.openStencil", json!({"path": file.to_str().unwrap()}));
             shot(&w, "file-stencil");
             run_command(&mut w, "window.stencil", json!({"stencil": "basic"}));
@@ -2028,8 +2124,8 @@ fn a_shape_dragged_on_the_page_gives_the_drawing_the_keyboard_the_search_box_had
 
 /// A window on a new drawing at 100% zoom on a display of `ppp` points, as [`window_with`] on a display at 100% (`support::fast_window_at`).
 fn scaled_window(ppp: f32) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    // The drawing `window_with` opens: a blank drawing takes the system's measurement region which opens other stencils than the tests read.
+    let session = diacraft_testkit::fixtures::landscape_session();
     let mut w = fast_window_at(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), [1280.0, 900.0], ppp);
     w.rest();
     run_command(&mut w, "view.zoom", json!({"percent": 100}));

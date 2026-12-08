@@ -18,7 +18,7 @@ use crate::odg_file::{look, text_at};
 use crate::run;
 
 /// The shapes of the drawings, as `(kind, how)`: **what** it is (a custom shape with an asymmetric outline, so that a mirror is no no-op, a rectangle, an ellipse, a circle by its centre, a
-/// polygon, a polyline, a path, a text box, a regular polygon, a custom shape of a 3-D extrusion) and what its file already holds of its pose (`plain`, `turned` by a `draw:transform`,
+/// polygon, a polyline, a path, a text box, a regular polygon, a custom shape of a 3-D extrusion, whose mirrors are written and read like any other's) and what its file already holds of its pose (`plain`, `turned` by a `draw:transform`,
 /// `flipped` by a transform that mirrors it, `mirrored` by the geometry's own mirror, `text-turned`, `glued`: a glue point of its own).
 pub(crate) const CASES: [(&str, &str); 25] = [
     ("custom", "plain"),
@@ -100,7 +100,7 @@ pub(crate) fn element(kind: &str, how: &str) -> String {
 
 /// How a drawing of one shape reaches the session, by what writes its next Save As to an `.odg`: **`model`**, the `.odg` opened and saved as a `.diacraft` file and opened again (no `.odg`
 /// is there to splice into, so the model writer writes the shape as the shape it was read as), **`flat`**, a flat `.fodg` (no Save As splices into it either), and **`splice`**, the `.odg`
-/// itself (its Save As splices into a copy of it, and refuses a flip in words).
+/// itself (its Save As splices into a copy of it).
 pub(crate) const ROUTES: [&str; 3] = ["model", "flat", "splice"];
 
 /// The session that has opened the drawing of one shape `element` by `route`.
@@ -215,10 +215,35 @@ pub(crate) enum Saved {
 
 /// Saves `s` as `name` in `dir` (an `.odg`), and opens it again.
 pub(crate) fn save_and_reopen(s: &mut Session, dir: &Dir, name: &str) -> Saved {
+    save_checked(s, dir, name).0
+}
+
+/// [`save_and_reopen`], with what the save said (the output of `file.save_as`, which holds the check after a save that splices into the drawing's own `.odg`) for a save that was made.
+pub(crate) fn save_checked(s: &mut Session, dir: &Dir, name: &str) -> (Saved, Option<serde_json::Value>) {
     match s.execute("file.save_as", &json!({ "path": dir.path(name) })) {
-        Ok(_) => Saved::File(Box::new(opened(&dir.path(name))), dir.read(name)),
-        Err(EngineError::Failed { msg, .. }) => Saved::Refused(msg),
+        Ok(said) => (Saved::File(Box::new(opened(&dir.path(name))), dir.read(name)), Some(said)),
+        Err(EngineError::Failed { msg, .. }) => (Saved::Refused(msg), None),
         Err(other) => panic!("the save failed in a way nobody expected: {other:?}"),
+    }
+}
+
+/// **A save names no difference.** The check after a Save As that splices into the `.odg` the drawing was opened from (`splice`), or after a Save of a flat drawing in place, read the
+/// file back and found it the drawing. The model writer's saves (`model`, and a Save As of a flat drawing) are checked by another check, which names no class of loss
+/// either: a number its file holds in another form is the sentence that says so, which names no class.
+fn saved_clean(route: &str, said: Option<&serde_json::Value>) -> Result<(), String> {
+    match said {
+        Some(said) if route == "splice" => crate::save_check_odg_splice::names_nothing(said),
+        Some(said) => names_no_class(said),
+        None => Ok(()),
+    }
+}
+
+/// The check after a save came out and named no class of loss.
+fn names_no_class(said: &serde_json::Value) -> Result<(), String> {
+    let checked = &said["checked"];
+    match checked["classes"].as_array() {
+        Some(classes) if classes.is_empty() && checked["done"] == json!(true) => Ok(()),
+        _ => Err(format!("the check after the model writer's save names a difference: {checked}")),
     }
 }
 
@@ -231,16 +256,16 @@ const EDITS: [&str; 7] = ["h", "v", "hv", "turn", "h+turn", "resize", "move"];
 
 /// The words a save that does not keep an edit holds, for a case that may be refused: `None` for a case that must be kept.
 ///
-/// * the splice (a Save As of an `.odg` opened as it is, which writes into a copy of the file) refuses every flip, and a turn of a shape whose transform holds a flip, in words;
-/// * a flip of a shape whose geometry is an object the reader does not draw (a 3-D extrusion) is refused by the model writer in words, as it keeps no mirror for it.
+/// * the splice (a Save As of an `.odg` opened as it is, which writes into a copy of the file) writes every flip; an edit that is no flip of a plain element whose
+///   `draw:transform` holds a flip is refused in words, as the frame written whole would lose it;
+/// * a circle given by its centre has one radius: a turn of it, and a resize to another height than width, are refused in words.
 fn may_refuse(route: &str, (kind, how): (&str, &str), what: &str) -> Option<&'static str> {
     let flips = what.contains('h') || what.contains('v');
     match route {
-        "splice" if flips || how == "flipped" => Some("flip"),
+        "splice" if how == "flipped" && kind != "custom" && !flips => Some("flip"),
         "splice" if how == "centred" && what == "turn" => Some("turn of a circle or an ellipse"),
         // A circle given by its centre has one radius: a resize to another height than width is refused in words, by every route.
         _ if kind == "circle" && what == "resize" => Some("circle given by its centre"),
-        _ if kind == "custom" && how == "extruded" && flips => Some("extrusion"),
         _ => None,
     }
 }
@@ -264,7 +289,11 @@ fn an_edit_of_the_pose_is_in_the_odg_a_save_as_writes_or_the_save_is_refused_in_
                 let id = the_shape(&s);
                 edit(&mut s, id, what);
                 let want = pose_of(&s);
-                match (save_and_reopen(&mut s, &dir, "out.odg"), may_refuse(route, (kind, how), what)) {
+                let (saved, said) = save_checked(&mut s, &dir, "out.odg");
+                if let Err(why) = saved_clean(route, said.as_ref()) {
+                    misses.push(format!("{case}: {why}"));
+                }
+                match (saved, may_refuse(route, (kind, how), what)) {
                     (Saved::Refused(words), Some(part)) => {
                         if !words.contains(part) {
                             misses.push(format!("{case}: refused, but not in the words that name {part:?}: {words}"));
@@ -306,7 +335,11 @@ fn an_edit_of_the_pose_of_a_flat_drawing_is_in_the_flat_file_a_save_writes_or_th
             match s.execute("file.save", &json!({})) {
                 Err(EngineError::Failed { msg, .. }) if msg.contains("could not be saved") && msg.len() > 40 => {}
                 Err(other) => misses.push(format!("{case}: refused in no words: {other:?}")),
-                Ok(_) => {
+                Ok(said) => {
+                    // The save writes the flat file again by the splice, and its check reads it back.
+                    if let Err(why) = saved_clean("splice", Some(&said)) {
+                        misses.push(format!("{case}: {why}"));
+                    }
                     kept += 1;
                     let again = opened(&dir.path("a.fodg"));
                     if let Err(why) = same_pose(&want, &pose_of(&again)) {
@@ -460,7 +493,11 @@ fn the_glue_points_a_shape_of_a_file_held_are_written_where_the_page_reads_them_
                 edit(&mut s, id, what);
                 let want = row_places(&s);
                 let case = format!("{route} {kind} {what}");
-                match save_and_reopen(&mut s, &dir, "out.odg") {
+                let (saved, said) = save_checked(&mut s, &dir, "out.odg");
+                if let Err(why) = saved_clean(route, said.as_ref()) {
+                    misses.push(format!("{case}: {why}"));
+                }
+                match saved {
                     // The splice refuses a flip in words (and writes a resize and a turn that has no connector glued to a point of the file).
                     Saved::Refused(words)
                         if route == "splice" && may_refuse(route, (kind, "glued"), what).is_some_and(|part| words.contains(part)) => {}
@@ -496,6 +533,8 @@ fn a_turn_of_a_file_shape_a_connector_is_glued_to_at_its_glue_point_is_saved_wit
         edit(&mut s, id, "turn");
         let saved = run(&mut s, "file.save", json!({}));
         assert_eq!(saved["edited"], true, "{kind}: {saved}");
+        // The element written again and the row's way out, which the page's axes give no direction for, come back.
+        crate::odg_file::assert_clean(&saved, kind);
         let want_rows = row_places(&s);
         let want_ends = ends_in_cm(&s);
         let bytes = dir.read("a.odg");
@@ -532,6 +571,151 @@ fn a_turn_of_a_file_shape_whose_glue_point_element_cannot_be_written_again_is_re
         }
         other => panic!("the turn was saved with the element where it was: {other:?}"),
     }
+}
+
+/// The connection rows of the first shape with their ways out: (`X`, `Y`, `DirX`, `DirY`) of each, in the shape's own frame.
+fn rows_with_ways(s: &Session) -> Vec<[f64; 4]> {
+    let id = the_shape(s);
+    crate::conn_points::points(s, id).iter().map(|p| [p.x, p.y, p.dir.0, p.dir.1]).collect()
+}
+
+/// Shapes of a file with connection rows that [`CASES`] does not hold: a text frame with a `draw:glue-point` of its own, upright and turned (LibreOffice places it on the box the frame takes up
+/// on the page, as a custom shape's), a custom shape whose only `draw:glue-point` has the id 5, so that its rows leave a gap at 4, and a polyline and a path turned by their
+/// transform.
+fn more_elements() -> Vec<(String, String)> {
+    let point = |id: u32| format!("<draw:glue-point draw:id=\"{id}\" svg:x=\"2cm\" svg:y=\"1cm\" draw:escape-direction=\"right\"/>");
+    let framed = |how: &str| element("frame", how).replace("</draw:frame>", &format!("{}</draw:frame>", point(4)));
+    vec![
+        ("frame glued".to_owned(), framed("plain")),
+        ("frame turned glued".to_owned(), framed("turned")),
+        ("custom glued at 5".to_owned(), element("custom", "plain").replace("<text:p>t</text:p>", &format!("{}<text:p>t</text:p>", point(5)))),
+        ("polyline turned".to_owned(), element("polyline", "turned")),
+        ("path turned".to_owned(), element("path", "turned")),
+    ]
+}
+
+/// **The connection rows of a shape of the file come back as the session has them**, after a flip, a turn, a resize or a move saved into the drawing's own `.odg`, into
+/// the flat file it was opened from, or by the model writer's Save As: each row's place and way out, read back with DiaCraft's data, and the save's check names nothing. Before, a turned polygon, polyline or path read its
+/// standard rows back on the box its outline took up on the page (or, once written as a custom shape for a flip, on its frame), a turned text frame and a custom shape whose glue point ids
+/// leave a gap kept their `draw:glue-point` where the old turn put it, and a way out the page's axes do not hold was written `auto` and lost. (A save that is refused is the pose matrix's to judge.)
+#[test]
+fn the_connection_rows_of_a_shape_of_the_file_come_back_as_the_session_has_them_after_an_edit_of_its_pose() {
+    let mut shapes: Vec<(String, String)> = CASES.iter().map(|(kind, how)| (format!("{kind} {how}"), element(kind, how))).collect();
+    shapes.extend(more_elements());
+    let mut misses: Vec<String> = Vec::new();
+    let mut kept = 0usize;
+    for (route, file) in [("splice", "a.odg"), ("flat", "a.fodg"), ("model", "out.odg")] {
+        for (name, shape) in &shapes {
+            for what in EDITS {
+                let dir = Dir::new();
+                let case = format!("{route}, {name}, {what}");
+                let mut s = open_by(route, &dir, shape);
+                let id = the_shape(&s);
+                edit(&mut s, id, what);
+                let want = rows_with_ways(&s);
+                let saved =
+                    if route == "model" { s.execute("file.save_as", &json!({ "path": dir.path(file) })) } else { s.execute("file.save", &json!({})) };
+                match saved {
+                    Err(EngineError::Failed { .. }) => {}
+                    Err(other) => misses.push(format!("{case}: the save failed in a way nobody expected: {other:?}")),
+                    Ok(said) => {
+                        kept += 1;
+                        if let Err(why) = saved_clean(if route == "model" { "model" } else { "splice" }, Some(&said)) {
+                            misses.push(format!("{case}: {why}"));
+                        }
+                        let got = rows_with_ways(&opened(&dir.path(file)));
+                        if got.len() != want.len() || got.iter().zip(&want).any(|(a, b)| a.iter().zip(b).any(|(x, y)| (x - y).abs() > 1e-6)) {
+                            misses.push(format!("{case}: the rows read back are {got:?}, the session has {want:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} saves lost connection rows:\n{}", misses.len(), misses.join("\n"));
+    assert!(kept > 450, "most saves are made, and {kept} were");
+}
+
+/// **A flip of a turned polygon, polyline or path of the file that a connector is glued to at a standard point is refused in words**, as a turn of it is: the
+/// save writes the flipped outline as a custom shape, whose standard points LibreOffice puts at the middles of its frame, while the session's rows are where they were on the box the turned
+/// outline took up on the page, so LibreOffice would end the connector elsewhere (1.5 to 2.4 cm away in this task's drawings, measured). A move of such a shape is saved, and so is a flip of
+/// one that is not turned, whose box is its frame.
+#[test]
+fn a_flip_of_a_turned_polygon_of_the_file_glued_at_a_standard_point_is_refused_in_words() {
+    let connector = "<draw:connector draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"C\" draw:start-shape=\"s\" draw:start-glue-point=\"0\" svg:x1=\"6cm\" svg:y1=\"3cm\" svg:x2=\"16cm\" svg:y2=\"8cm\" svg:d=\"M 6000 3000 L 16000 8000\" svg:viewBox=\"0 0 10001 5001\"><text:p/></draw:connector>";
+    for kind in ["polygon", "polyline", "path"] {
+        for (how, what, refused) in
+            [("turned", "h", true), ("turned", "v", true), ("turned", "h+turn", true), ("turned", "move", false), ("plain", "h", false)]
+        {
+            let dir = Dir::new();
+            let case = format!("a {kind} {how}, {what}");
+            let mut s = open_drawing(&dir, &Drawing::new().page(&format!("{}{connector}", element(kind, how))));
+            let id = the_shape(&s);
+            edit(&mut s, id, what);
+            match (s.execute("file.save", &json!({})), refused) {
+                (Err(EngineError::Failed { msg, .. }), true) => {
+                    assert!(msg.contains(crate::odg_frameglue::WORDS_TURNED_GLUE), "{case}: refused in other words: {msg}");
+                }
+                (Ok(said), false) => crate::odg_file::assert_clean(&said, &case),
+                (other, _) => panic!("{case}: {}: {other:?}", if refused { "saved" } else { "not saved" }),
+            }
+        }
+    }
+}
+
+/// **The model writer refuses a connector LibreOffice would end elsewhere**, in the words of a save into the file: a Save As to an `.odg` of a drawing opened again from a
+/// `.diacraft` file, or from a flat file, whose polygon, polyline or path a connector is glued to at a standard point. After a turn, the shape is written as its outline, and LibreOffice puts
+/// the point on the box the turned outline takes up on the page (0.8 to 6 cm away in this task's drawings, measured). A flip writes a custom shape that lists the points: LibreOffice leaves one
+/// where it is while it is inside the box the turned frame takes up, so a flip alone of a shape its file turned is saved, and a flip with a turn is refused for the point that falls outside
+/// (point 1 here, 0.6 cm) and saved for the one that does not. A move is saved, and so is a flip, or a flip and a turn, of a shape that was upright.
+#[test]
+fn the_model_writer_refuses_a_turned_outline_glued_at_a_standard_point_in_words() {
+    let connector = |point: u32| {
+        format!(
+            "<draw:connector draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"C\" draw:start-shape=\"s\" draw:start-glue-point=\"{point}\" svg:x1=\"6cm\" svg:y1=\"3cm\" svg:x2=\"16cm\" svg:y2=\"8cm\" svg:d=\"M 6000 3000 L 16000 8000\" svg:viewBox=\"0 0 10001 5001\"><text:p/></draw:connector>"
+        )
+    };
+    let mut misses: Vec<String> = Vec::new();
+    for route in ["model", "flat"] {
+        for kind in ["polygon", "polyline", "path"] {
+            for point in [0, 1] {
+                for (how, what, refused_at) in [
+                    ("plain", "turn", &[0, 1][..]),
+                    ("turned", "turn", &[0, 1][..]),
+                    ("turned", "h", &[][..]),
+                    ("turned", "v", &[][..]),
+                    ("turned", "h+turn", &[1][..]),
+                    ("plain", "h", &[][..]),
+                    ("plain", "h+turn", &[][..]),
+                    ("plain", "move", &[][..]),
+                    ("turned", "move", &[][..]),
+                    ("plain", "resize", &[][..]),
+                ] {
+                    let refused = refused_at.contains(&point);
+                    let dir = Dir::new();
+                    let case = format!("{route}, a {kind} {how}, {what}, glued at {point}");
+                    let mut s = open_by(route, &dir, &format!("{}{}", element(kind, how), connector(point)));
+                    let id = the_shape(&s);
+                    edit(&mut s, id, what);
+                    match (s.execute("file.save_as", &json!({ "path": dir.path("out.odg") })), refused) {
+                        (Err(EngineError::Failed { msg, .. }), true) => {
+                            if !msg.contains(crate::odg_frameglue::WORDS_TURNED_GLUE) {
+                                misses.push(format!("{case}: refused in other words: {msg}"));
+                            }
+                        }
+                        (Ok(said), false) => {
+                            if let Err(why) = names_no_class(&said) {
+                                misses.push(format!("{case}: {why}"));
+                            }
+                        }
+                        (Ok(_), true) => misses.push(format!("{case}: saved")),
+                        (Err(other), _) => misses.push(format!("{case}: not saved: {other:?}")),
+                    }
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} cases:\n{}", misses.len(), misses.join("\n"));
 }
 
 // ---- the property ----------------------------------------------------------------------------------------------------------------------
@@ -634,7 +818,9 @@ fn case(at: usize, flat: bool, steps: &[Edit]) -> Result<Outcome, String> {
     }
     let (want, want_text) = shown(&mut s);
     let (want_pose, want_block) = (pose_of(&s), block_of(&s));
-    match save_and_reopen(&mut s, &dir, "out.odg") {
+    let (saved, said) = save_checked(&mut s, &dir, "out.odg");
+    saved_clean(route, said.as_ref()).map_err(|why| format!("{what}: {why}"))?;
+    match saved {
         Saved::Refused(words) if words.contains("could not be saved") && words.len() > 40 => Ok(Outcome::Refused),
         Saved::Refused(words) => Err(format!("{what}: the refusal's words: {words}")),
         Saved::File(mut again, _) => {
@@ -1241,4 +1427,29 @@ fn write_the_files_for_libreoffice() {
         }
     }
     std::fs::write(out.join("expected.json"), serde_json::to_string_pretty(&expected).expect("json")).expect("a file");
+}
+
+#[test]
+fn a_group_made_of_shapes_an_odg_held_is_paired_with_the_files_by_place_and_the_check_names_only_their_new_numbers() {
+    // The shapes share automatic styles, so the file cannot say their numbers and numbers them by place: all of them are in it.
+    for what in ["group", "flip", "turn", "connected"] {
+        let dir = Dir::new();
+        let mut first = open_drawing(&dir, &crate::odg_file::four());
+        run(&mut first, "file.save_as", json!({ "path": dir.path("through.diacraft") }));
+        let mut s = opened(&dir.path("through.diacraft"));
+        let ids: Vec<u32> = doc(&s).pages.get(0).expect("a page").shapes.iter().map(|x| x.id).collect();
+        let [a, b, c, d] = ids[..] else { panic!("{ids:?}") };
+        if what == "connected" {
+            run(&mut s, "connector.add", json!({ "from": { "id": c, "point": 3 }, "to": { "id": d, "point": 1 } }));
+        }
+        let group = crate::edit::id_of(&run(&mut s, "shape.group", json!({ "page": 0, "ids": [a, b] })));
+        match what {
+            "flip" => drop(run(&mut s, "shape.flip", json!({ "ids": [group], "axis": "vertical" }))),
+            "turn" => drop(run(&mut s, "shape.rotate", json!({ "ids": [group], "angle": 20.0 }))),
+            _ => {}
+        }
+        let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("out.odg") }));
+        let classes: Vec<&str> = saved["checked"]["classes"].as_array().expect("classes").iter().filter_map(|c| c["class"].as_str()).collect();
+        assert!(saved["checked"]["done"] == json!(true) && classes.iter().all(|c| *c == "shape-numbers"), "{what}: {}", saved["checked"]);
+    }
 }

@@ -341,13 +341,14 @@ fn edit_select_region_selects_as_the_pointer_does() {
 
 /// A drawing of two shapes and a connector between them: 1 a rectangle on layer 0 `Walls`, 2 a diamond on layer 1 `Pipes`, 3 the connector.
 fn typed_window() -> (Window, Vec<u32>) {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut session = Session::new();
     session.execute("file.new", &json!({})).unwrap();
     let mut drop = |master: &str, x: f64, y: f64| {
         let made = session.execute("shape.drop", &json!({"master": master, "page": 1, "x": x, "y": y})).unwrap();
         u32::try_from(made["id"].as_u64().unwrap()).unwrap()
     };
-    let (a, b) = (drop("rectangle", 3.0, 6.0), drop("diamond", 7.0, 6.0));
+    let (a, b) = (drop("legacy.rectangle", 3.0, 6.0), drop("legacy.diamond", 7.0, 6.0));
     let joined = session.execute("connector.add", &json!({"from": {"id": a}, "to": {"id": b}})).unwrap();
     let c = u32::try_from(joined["id"].as_u64().unwrap()).unwrap();
     session

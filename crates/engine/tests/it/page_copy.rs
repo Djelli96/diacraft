@@ -488,7 +488,7 @@ fn assert_backgrounds_survive(extension: &str) {
     run(&mut s, "page.duplicate", json!({"id": 1}));
     let names_before = page_names(&s);
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     check_session(&again).unwrap();
     assert_eq!(page_names(&again), names_before, "{extension}: the pages and their order");
@@ -518,7 +518,7 @@ fn background_pages_their_assignment_and_a_copied_page_survive_a_diacraft_save_a
     let mut s = with_background(true);
     run(&mut s, "page.duplicate", json!({"id": 1}));
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     assert!(s.document() == again.document(), "the model read back is the model saved");
     assert_backgrounds_survive("diacraft");
@@ -530,13 +530,13 @@ fn a_background_added_to_a_vsdx_file_that_was_opened_is_saved_into_it() {
     let path = dir.path("grown.vsdx");
     let mut s = drawn();
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let back = id_of(&run(&mut s, "page.add", json!({"background": true, "name": "Frame"})));
     run(&mut s, "page.background", json!({"background": back, "page": 1}));
     run(&mut s, "page.duplicate", json!({"id": 1}));
     run(&mut s, "file.save", json!({}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(page_names(&again), page_names(&s));
     let frame = doc(&again).pages.iter().find(|p| p.background).unwrap();
@@ -546,7 +546,7 @@ fn a_background_added_to_a_vsdx_file_that_was_opened_is_saved_into_it() {
     // Changing the assignment of the page and saving again is saved too.
     run(&mut again, "page.background", json!({"background": null, "page": 1}));
     run(&mut again, "file.save", json!({}));
-    let mut last = Session::new();
+    let mut last = Session::isolated();
     run(&mut last, "file.open", json!({"path": path}));
     assert_eq!(doc(&last).page(1).unwrap().back_page, None);
     check_session(&last).unwrap();
@@ -560,14 +560,14 @@ fn a_page_made_a_background_and_made_a_page_again_in_a_vsdx_file_that_was_opened
     run(&mut s, "page.add", json!({"name": "Two"}));
     run(&mut s, "page.add", json!({"name": "Three"}));
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // The middle page becomes a background page, and the first page names it.
     run(&mut s, "page.type", json!({"type": "background", "page": 2}));
     run(&mut s, "page.background", json!({"background": 2, "page": 1}));
     assert_eq!(page_names(&s), ["Two", "Page-1", "Three"]);
     run(&mut s, "file.save", json!({}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(page_names(&again), ["Two", "Page-1", "Three"], "a file lists its backgrounds first");
     assert_eq!(pages_of(&again), [(2, true, None), (1, false, Some(2)), (3, false, None)]);
@@ -575,7 +575,7 @@ fn a_page_made_a_background_and_made_a_page_again_in_a_vsdx_file_that_was_opened
     run(&mut again, "page.type", json!({"type": "foreground", "page": 2}));
     assert_eq!(page_names(&again), ["Page-1", "Three", "Two"]);
     run(&mut again, "file.save", json!({}));
-    let mut last = Session::new();
+    let mut last = Session::isolated();
     run(&mut last, "file.open", json!({"path": path}));
     assert_eq!(page_names(&last), ["Page-1", "Three", "Two"]);
     assert_eq!(pages_of(&last), [(1, false, None), (3, false, None), (2, false, None)]);
@@ -617,7 +617,7 @@ fn drawing_with_a_picture() -> Vec<u8> {
 /// The file at `path` opened in a session of its own: it opens with no warning, and each of `pages` shows the picture and the object of the source page, each through a row of its own part to
 /// the one part the file holds for it.
 fn assert_both_pages_show_them(path: &str, pages: &[u32], what: &str) {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["warning_count"], 0, "{what}: {opened}");
     let bytes = std::fs::read(path).unwrap();
@@ -646,7 +646,7 @@ fn a_page_with_a_picture_and_an_object_of_a_vsdx_file_is_copied_and_both_pages_s
     let dir = Dir::new();
     let path = dir.path("pictures.vsdx");
     std::fs::write(&path, drawing_with_a_picture()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let source = doc(&s).pages.get(0).unwrap().id;
     let made = run(&mut s, "page.duplicate", json!({"id": source}));
@@ -669,29 +669,31 @@ fn a_copied_page_with_a_picture_and_an_object_keeps_them_through_a_diacraft_file
     let dir = Dir::new();
     let path = dir.path("pictures.vsdx");
     std::fs::write(&path, drawing_with_a_picture()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let source = doc(&s).pages.get(0).unwrap().id;
     let copy = id_of(&run(&mut s, "page.duplicate", json!({"id": source})));
     let native = dir.path("pictures.diacraft");
     run(&mut s, "file.save_as", json!({"path": native}));
     // A session of its own opens the `.diacraft` file and saves it as a VSDX file: the model writer, with no file to write into.
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({"path": native}));
     let out = dir.path("again.vsdx");
     run(&mut v, "file.save_as", json!({"path": out}));
     assert_both_pages_show_them(&out, &[source, copy], "through a .diacraft file");
 }
 
-/// A drawing whose pages the `.odg` cannot say (a background page, which is a master page that holds shapes) is refused when it is saved as an `.odg` from the model, in
-/// words that say what is missing and the way out.
+/// A drawing made in the window with a background page is saved as an `.odg` from the model: the background page is a master page, read back as a background page the first page names.
 #[test]
-fn a_drawing_made_in_the_window_with_a_background_page_is_not_saved_as_an_odg_and_the_refusal_says_the_way_out() {
+fn a_drawing_made_in_the_window_with_a_background_page_is_saved_as_an_odg() {
+    use crate::odg_build::read_back;
     let dir = Dir::new();
     let mut s = with_background(true);
-    let e = err(&mut s, "file.save_as", json!({"path": dir.path("b.odg")}));
-    let words = msg(&e);
-    assert!(words.contains(".odg") && words.contains(".diacraft") && words.contains(".vsdx"), "the refusal names the way out: {words}");
+    run(&mut s, "file.save_as", json!({"path": dir.path("b.odg")}));
+    let back = read_back(&dir.read("b.odg")).0;
+    let page = back.first_foreground_page().expect("a foreground page");
+    let behind = back.page(page.back_page.expect("the page names its background page")).expect("it is there");
+    assert!(behind.background && !behind.shapes.is_empty(), "{behind:?}");
     check_session(&s).unwrap();
 }
 
@@ -722,27 +724,25 @@ fn a_page_copied_in_a_drawing_opened_from_an_odg_is_saved_into_the_file() {
     check_session(&s).unwrap();
 }
 
-/// A background page is an `.odg` master page that holds shapes; a new one is not written into a file that was opened (`odg/src/write/structure.rs`), and the save says so and
-/// the way out. The page and the model are as they were, and a later save that does not need it goes through.
+/// A background page added to a drawing opened from an `.odg`, and one taken away again, are saved into the file.
 #[test]
-fn a_background_page_added_to_a_drawing_opened_from_an_odg_is_refused_at_the_save_in_words() {
-    use crate::odg_build::open_drawing;
+fn a_background_page_added_to_a_drawing_opened_from_an_odg_is_saved_into_the_file() {
+    use crate::odg_build::{open_drawing, read_back};
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &odg_of_two_pages());
+    let first = doc(&s).pages.get(0).unwrap().id;
     let back = id_of(&run(&mut s, "page.add", json!({"background": true})));
-    let words = crate::odg_file::refused(&mut s);
-    assert!(words.contains("a background page") && words.contains("edit.undo"), "the save names what cannot be written and the way out: {words}");
-    // Taking the page away again leaves a drawing the file can take.
-    run(&mut s, "page.delete", json!({"id": back}));
+    run(&mut s, "page.background", json!({"background": back, "page": first}));
     let saved = run(&mut s, "file.save", json!({}));
-    assert_eq!(saved["edited"], false, "{saved}");
-    // Saved as `.diacraft` the drawing keeps a background page (the way out of a file that cannot take it).
-    let back = id_of(&run(&mut s, "page.add", json!({"background": true})));
-    let native = dir.path("kept.diacraft");
-    run(&mut s, "file.save_as", json!({"path": native}));
-    let mut again = Session::new();
-    run(&mut again, "file.open", json!({"path": native}));
-    assert!(doc(&again).pages.iter().any(|p| p.background && p.id == back), "the background page is in the `.diacraft` file");
+    assert_eq!(saved["edited"], true, "{saved}");
+    let read = read_back(&dir.read("a.odg")).0;
+    let behind = read.pages.iter().find(|p| p.background).expect("the background page is in the file");
+    assert_eq!(read.first_foreground_page().and_then(|p| p.back_page), Some(behind.id), "the page names it");
+    // Taking the page away again takes its master page out.
+    run(&mut s, "page.delete", json!({"id": back}));
+    run(&mut s, "file.save", json!({}));
+    let read = read_back(&dir.read("a.odg")).0;
+    assert!(read.pages.iter().all(|p| !p.background && p.back_page.is_none()), "{:?}", read.pages);
     check_session(&s).unwrap();
 }
 
@@ -765,7 +765,7 @@ fn drawing_with_a_kept_picture() -> Vec<u8> {
 /// names an `image` row to the one part that holds the picture.
 fn assert_kept_rows(path: &str, pages: &[u32], what: &str) {
     use diacraft_doc::RawNode;
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["warning_count"], 0, "{what}: {opened}");
     let bytes = std::fs::read(path).unwrap();
@@ -811,7 +811,7 @@ fn a_page_whose_shape_of_type_shape_keeps_a_picture_is_copied_and_both_pages_nam
     let dir = Dir::new();
     let path = dir.path("kept.vsdx");
     std::fs::write(&path, drawing_with_a_kept_picture()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let source = doc(&s).pages.get(0).unwrap().id;
     let copy = id_of(&run(&mut s, "page.duplicate", json!({"id": source})));
@@ -821,10 +821,10 @@ fn a_page_whose_shape_of_type_shape_keeps_a_picture_is_copied_and_both_pages_nam
     let first = std::fs::read(&path).unwrap();
     // The model writer: the file saved as `.diacraft`, opened in a session of its own and saved as a VSDX file. The content check (the design's 4.3) of the two VSDX files says same.
     let native = dir.path("kept.diacraft");
-    let mut n = Session::new();
+    let mut n = Session::isolated();
     run(&mut n, "file.open", json!({"path": path}));
     run(&mut n, "file.save_as", json!({"path": native}));
-    let mut m = Session::new();
+    let mut m = Session::isolated();
     run(&mut m, "file.open", json!({"path": native}));
     let out = dir.path("again.vsdx");
     let written = run(&mut m, "file.save_as", json!({"path": out}));

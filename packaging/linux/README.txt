@@ -20,6 +20,9 @@ Run it without installing
   ./diacraft              opens the window
   ./diacraft some.vsdx    opens a drawing
   ./diacraft-cli --help   lists what the command line does
+  An empty file named portable next to diacraft keeps the settings and the logs in a config folder beside it;
+  without it they go in ~/.config/diacraft. install.sh copies the programs only, so an installed DiaCraft keeps
+  using ~/.config/diacraft.
 
 Shell completions
   diacraft-cli writes the completion script of your shell (bash, zsh, fish, powershell or elvish) to standard output:

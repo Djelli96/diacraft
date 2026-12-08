@@ -35,7 +35,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              ids: array of whole numbers, optional, the shapes to lay out (default: every shape of the page); \
              page: whole number, optional, the id of the page (default: the first page that holds the shapes named, else the first page that is not a background). \
              The shapes keep their sizes and none overlaps another, the corner of the diagram stays where it was, the connectors glued to the shapes are routed again, and the choice is written into the page's cells (PlaceStyle and the others). \
-             A shape on a locked layer is left where it is and said in the answer's locked. At most 20000 shapes and 10000 connectors are laid out at once, and a page with more is refused in words",
+             A shape on a locked layer is left where it is and said in the answer's locked, and a call that changes nothing because every shape is on one fails. At most 20000 shapes and 10000 connectors are laid out at once, and a page with more is refused in words",
             has_shapes,
             relayout_page
         ),
@@ -53,10 +53,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Auto Space",
             ["Home", "Arrange", "Position"],
             None,
-            "ids: array of whole numbers, optional, the shapes to space (default: every shape of the page); \
+            "ids: array of whole numbers, optional, the shapes selected: when one of them is joined to another shape by a connector, the chains of the joined ones are spaced \
+             (every shape joined to them through connectors, directly or through others, selected or not), a column or a row that holds a shape named closing its gap however wide and any other keeping its gap, \
+             and the loose shapes named are left, and when none of them is joined, the shapes named are spaced and every gap closes \
+             (default: the shapes of the page that a connector joins to another shape, where a gap of at most 4 times the space closes and a wider one is kept, and loose shapes are left); \
              horizontal: number, optional, paper inches, the space between one column of shapes and the next (default: the page's AvenueSizeX); vertical: number, optional, the space between one row and the next (default: AvenueSizeY); \
              page: whole number, optional, the id of the page. \
-             The leftmost column and the topmost row stay and the others move so that each gap is the space, the shapes of a column or a row keep their places in it, and with the page's AvoidPageBreaks on a shape is not left across a page break",
+             The leftmost column and the topmost row stay, a gap that closes becomes the space, and a column or a row that keeps its gap moves as far as the one before it. \
+             The shapes of a column or a row keep their places in it, each shape is measured with its data graphic, and with the page's AvoidPageBreaks on a shape is not left across a page break. \
+             A call that moves nothing is no undo step, and one whose every shape is on a locked layer fails",
             has_shapes,
             autospace
         ),
@@ -87,7 +92,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange", "Position"],
             None,
             "ids: array of whole numbers, optional, the shapes to move (default: every shape of the page), a shape that a page break runs across goes along that axis to the side of the break it is nearer, until it is a twentieth of an inch from it, and a shape too large for one sheet is left and counted, \
-             page: whole number, optional, the id of the page",
+             page: whole number, optional, the id of the page. A call whose every shape is on a locked layer fails",
             has_shapes,
             move_off_page_breaks
         ),
@@ -255,6 +260,7 @@ fn relayout_page(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref(), ID)?;
     s.edit_if("Re-Layout Page", |doc| {
+        let before = doc.clone();
         let k = units_per_inch(doc, page);
         let now = relayout::current(doc, page).map_err(|e| e.into_engine(ID))?;
         let req = request(p, ID, &now, k)?;
@@ -273,11 +279,48 @@ fn relayout_page(s: &mut Session, p: &Value) -> Result<Value> {
             map.insert("cells".into(), json!(done.cells));
             map.insert("enlarged".into(), json!(done.enlarged));
         }
+        if done.nodes == 0 && !done.locked.is_empty() && !(gives_a_setting(p) && settings_changed(&before, doc, page)) {
+            return Err(layer_refusal(ID, &done.locked, "laid out"));
+        }
         Ok((out, done.changed))
     })
 }
 
-/// Spaces the shapes → `{page, shapes, moved, columns, rows, spacing: {x, y}, locked, inside_groups}`.
+/// Whether a call of `page.relayout` gives a setting of the layout (a style, a space, the routing and the rest): then the call writes it, which a layout of no shape is still for.
+fn gives_a_setting(p: &Value) -> bool {
+    const SETTINGS: [&str; 14] = [
+        "style",
+        "direction",
+        "alignment",
+        "spacing",
+        "spacing_x",
+        "spacing_y",
+        "block_x",
+        "block_y",
+        "depth",
+        "flip",
+        "connector_style",
+        "appearance",
+        "apply_routing",
+        "enlarge_page",
+    ];
+    SETTINGS.iter().any(|key| p.get(key).is_some_and(|v| !v.is_null()))
+}
+
+/// Whether a layout changed a setting of the page's layout, what [`settings_json`] shows. A layout writes the page's layout cells where it holds none of its own, which says no
+/// more than the page said already, and routes the connectors again: neither is a layout of the shapes (with every shape on a locked layer, none was laid out).
+pub(super) fn settings_changed(before: &Document, after: &Document, page: u32) -> bool {
+    let settings = |doc: &Document| relayout::current(doc, page).ok().map(|now| settings_json(doc, page, &now));
+    settings(before) != settings(after)
+}
+
+/// The failure of a layout, a spacing or a move whose every shape is on a locked layer.
+pub(super) fn layer_refusal(cmd: &str, locked: &[u32], done: &str) -> crate::error::EngineError {
+    failed(cmd, super::protect::on_locked_layer(&super::protect::shapes_are(locked), done))
+}
+
+/// Spaces the shapes → `{page, shapes, moved, columns, rows, spacing: {x, y}, locked, inside_groups}`: those named, or with none named those of the page that connectors join. A call that
+/// moves nothing is no undo step.
 fn autospace(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.autospace";
     let ids = optional_ids(p, ID)?;
@@ -286,6 +329,9 @@ fn autospace(s: &mut Session, p: &Value) -> Result<Value> {
         let k = units_per_inch(doc, page);
         let gap = (length(p, "horizontal", ID, k)?, length(p, "vertical", ID, k)?);
         let done = relayout::autospace(doc, page, ids.as_deref(), gap).map_err(|e| e.into_engine(ID))?;
+        if !done.changed && done.shapes == 0 && !done.locked.is_empty() {
+            return Err(layer_refusal(ID, &done.locked, "spaced"));
+        }
         let out = json!({
             "page": page,
             "shapes": done.shapes,
@@ -338,6 +384,9 @@ fn move_off_page_breaks(s: &mut Session, p: &Value) -> Result<Value> {
     let page = target_page(s, p, ids.as_deref(), ID)?;
     s.edit_if("Move off Page Breaks", |doc| {
         let done = relayout::move_off_breaks(doc, page, ids.as_deref()).map_err(|e| e.into_engine(ID))?;
+        if !done.changed && done.shapes == 0 && !done.locked.is_empty() {
+            return Err(layer_refusal(ID, &done.locked, "moved"));
+        }
         let out = json!({
             "page": page,
             "shapes": done.shapes,

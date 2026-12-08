@@ -297,8 +297,7 @@ fn a_vsdx_file_written_from_an_odg_names_the_classes_it_carries() {
     // A VSDX drawing saved as VSDX again has nothing to say, and a new drawing saved as an `.odg` carries nothing of the other format's.
     let mut v = open_file(&dir, "c.vsdx", &vsdx_with_styles());
     assert!(carried(&save_as(&mut v, &dir, "d.vsdm")).is_empty());
-    let mut n = pinned();
-    run(&mut n, "file.new", json!({}));
+    let mut n = diacraft_testkit::fixtures::landscape_session();
     assert!(carried(&save_as(&mut n, &dir, "e.odg")).classes.is_empty());
 }
 

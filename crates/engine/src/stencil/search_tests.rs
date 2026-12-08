@@ -139,14 +139,15 @@ fn stencil_of(masters: Vec<Arc<diacraft_doc::Master>>) -> OpenedStencils {
     opened
 }
 
-/// A stencil of 120,000 masters: the search looks at 100,000 of them (the built-in ones among them), stops, and says how far it got.
+/// A stencil of 120,000 masters: the search looks at 100,000 of them (the built-in ones among them), stops, and says how far it got. The built-in ones are counted as they are listed: a master
+/// two stencils list is read under each.
 #[test]
 fn a_stencil_of_more_masters_than_the_search_takes_is_read_to_the_limit_and_the_answer_says_so() {
     let opened = stencil_of((1..=120_000).map(|i| named(i, &format!("Pump {i}"), None)).collect());
     let outcome = search(&opened, &query("nothing"));
     assert_eq!(outcome.searched, MAX_SEARCHED_MASTERS);
     assert_eq!(outcome.stopped, Some(Stop::Masters));
-    let built_in = crate::stencil::all_masters().count();
+    let built_in = crate::stencil::lazy_tests::listings();
     assert_eq!(outcome.total, 120_000 + built_in);
     assert_eq!(outcome.matches, 0);
     let v = answer("nothing", &query("nothing"), &outcome);
@@ -164,7 +165,8 @@ fn a_stencil_of_more_masters_than_the_search_takes_is_read_to_the_limit_and_the_
 #[test]
 fn names_and_search_words_of_megabytes_cost_what_they_are_charged_and_no_more() {
     let long = "w ".repeat(600_000);
-    let tail = format!("{}needle", "x ".repeat(2_500));
+    // A word no built-in master is found by.
+    let tail = format!("{}qzxneedle", "x ".repeat(2_500));
     let masters: Vec<_> = (1..=12)
         .map(|i| {
             let words = if i == 1 { tail.as_str() } else { long.as_str() };
@@ -173,10 +175,12 @@ fn names_and_search_words_of_megabytes_cost_what_they_are_charged_and_no_more() 
         .collect();
     let opened = stencil_of(masters);
     let outcome = search(&opened, &query("zzz"));
-    let built_in = crate::stencil::all_masters().count();
-    // Twelve masters of at most 128 characters of name and 4,096 bytes of words each (the built-in ones come first and are small).
-    assert!(outcome.stopped.is_none() && outcome.searched == 12 + built_in, "{outcome:?}");
-    assert!(outcome.bytes <= 12 * (140 + MAX_KEYWORD_BYTES) + 20_000, "charged {} bytes", outcome.bytes);
+    // The built-in masters come first and are read alike with or without the opened stencil: what the twelve add is held to what their names and words are charged.
+    let built_in = search(&OpenedStencils::new(), &query("zzz"));
+    // Twelve masters of at most 128 characters of name and 4,096 bytes of words each.
+    assert!(outcome.stopped.is_none() && outcome.searched == 12 + built_in.searched, "{outcome:?}");
+    assert!(outcome.bytes <= built_in.bytes + 12 * (140 + MAX_KEYWORD_BYTES), "charged {} bytes over {}", outcome.bytes, built_in.bytes);
+    assert!(outcome.bytes <= MAX_SEARCHED_BYTES, "charged {} bytes", outcome.bytes);
     assert_eq!(outcome.keywords_cut, 12);
     assert!(
         outcome.tokens <= outcome.bytes as u64,
@@ -185,9 +189,9 @@ fn names_and_search_words_of_megabytes_cost_what_they_are_charged_and_no_more() 
         outcome.bytes
     );
     // The words past 4,096 bytes are not read: the needle after 5,000 bytes is not found, one at the start is.
-    assert_eq!(search(&opened, &query("needle")).matches, 0);
-    let near = stencil_of(vec![named(1, "Near", Some(&format!("needle {}", "x ".repeat(5_000))))]);
-    assert_eq!(search(&near, &query("needle")).matches, 1);
+    assert_eq!(search(&opened, &query("qzxneedle")).matches, 0);
+    let near = stencil_of(vec![named(1, "Near", Some(&format!("qzxneedle {}", "x ".repeat(5_000))))]);
+    assert_eq!(search(&near, &query("qzxneedle")).matches, 1);
     let notes = answer("zzz", &query("zzz"), &outcome)["notes"].clone();
     assert!(notes[0].as_str().unwrap().contains("12 masters have search words longer than 4096 bytes"), "{notes}");
 }
@@ -201,9 +205,9 @@ fn a_search_that_runs_out_of_bytes_stops_and_never_passes_its_budget() {
     assert_eq!(outcome.stopped, Some(Stop::Bytes), "{outcome:?}");
     assert!(outcome.bytes <= MAX_SEARCHED_BYTES, "{}", outcome.bytes);
     assert!(outcome.searched < outcome.total);
-    // Each master read costs its name and 4,096 bytes of words: the stop comes at the master that would pass the budget.
+    // Each master read costs its name and 4,096 bytes of words: the stop comes at the master that would pass the budget. Before the file, each listing of a built-in master is read.
     let most = MAX_SEARCHED_BYTES / MAX_KEYWORD_BYTES;
-    assert!(outcome.searched <= most + crate::stencil::all_masters().count(), "{}", outcome.searched);
+    assert!(outcome.searched <= most + crate::stencil::lazy_tests::listings(), "{}", outcome.searched);
     assert!(outcome.searched + 8 >= most, "{}: the budget was used", outcome.searched);
     assert!(answer("zzz", &query("zzz"), &outcome)["notes"][0].as_str().unwrap().contains("16 MiB"));
 }

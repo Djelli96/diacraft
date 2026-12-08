@@ -24,6 +24,9 @@
 //!   groups overflow: a cell holds only finite numbers, but a sum of them need not be), and one that a write would put past the reach of the page
 //!   (`MAX_COORD`, a million drawing units: a line with an end that far out, or a member of a group that far away);
 //! * a shape named twice is placed once; one that is not on the page is refused, and nothing changes.
+//! * **a shape whose `LockMoveX` or `LockMoveY` is on is not moved on that axis** (`move_lock.rs`, owner ruling, 2026-11-30): the axis of its parent's frame,
+//!   which is the page's but in a turned group; the cell is not written, the other axis is placed, and the shape is listed in the answer's `locked` with words that say why;
+//!   when the locks hold everything asked for, nothing is written for it;
 //!
 //! **Cost.** The shapes are found with **one walk** of the page, whatever their number. The frame a shape's groups give it is composed from the poses of
 //! the groups above it, **each group's pose read once** for all the shapes in it (the shapes are in document order, so the groups above one are the
@@ -37,6 +40,7 @@ use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, ShapeList, ShapeRef, SheetRef};
 
+use super::move_lock::{self, Held, MoveLock};
 use super::read::{Pose, Reader};
 use super::route::P;
 use super::scan;
@@ -92,6 +96,11 @@ impl Iso {
     /// A distance of the page as the frame has it: the turn undone. The matrix is a turn or a reflection, so its inverse is its transpose.
     fn vector_in(&self, v: P) -> P {
         (self.a * v.0 + self.b * v.1, self.c * v.0 + self.d * v.1)
+    }
+
+    /// A distance of the frame as the page has it: the inverse of [`Iso::vector_in`].
+    fn vector_out(&self, v: P) -> P {
+        (self.a * v.0 + self.c * v.1, self.b * v.0 + self.d * v.1)
     }
 }
 
@@ -212,10 +221,12 @@ fn groups_holding(doc: &Document, page: u32, groups: &HashSet<u32>, connected: &
 enum Plan {
     /// Its pin is at the place already, or it has nothing of its own to move.
     Stays,
+    /// Its move locks hold every axis the place asked it to move on: the axes they held.
+    Held(MoveLock),
     /// Its pin is not a finite number, or a cell would be written past the page's reach: there is no place to move it from or to.
     Unplaced,
-    /// The cells to write, whether the shape is a line, and how far its pin goes on the page.
-    Goes { writes: Vec<(&'static str, f64)>, one_d: bool, shift: P },
+    /// The cells to write, whether the shape is a line, how far its pin goes on the page, and the axes its move locks held.
+    Goes { writes: Vec<(&'static str, f64)>, one_d: bool, shift: P, held: MoveLock },
 }
 
 /// What a call asks, and what it found out about the page before it began.
@@ -243,7 +254,12 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
     }
     let by_page = (to_x.map_or(0.0, |x| x - now.0), to_y.map_or(0.0, |y| y - now.1));
     let (dx, dy) = frame.vector_in(by_page);
-    let (move_x, move_y) = (dx.abs() > SAME, dy.abs() > SAME);
+    // A move by less than `SAME` on an axis is no move there (the arithmetic of a turned group), and is not held by a lock either.
+    let (dx, dy) = (if dx.abs() > SAME { dx } else { 0.0 }, if dy.abs() > SAME { dy } else { 0.0 });
+    // The axes the shape's move locks hold are not moved: the pin goes on the page only as far as the rest of the move takes it.
+    let ((dx, dy), held) = MoveLock::of(reader, &sheet).hold((dx, dy));
+    let by_page = if held.any() { frame.vector_out((dx, dy)) } else { by_page };
+    let (move_x, move_y) = (dx != 0.0, dy != 0.0);
     let one_d = reader.is_one_d(&sheet);
     let mut writes: Vec<(&'static str, f64)> = Vec::new();
     if one_d {
@@ -273,18 +289,20 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
         return Plan::Unplaced;
     }
     if writes.is_empty() {
-        return Plan::Stays;
+        return if held.any() { Plan::Held(held) } else { Plan::Stays };
     }
-    Plan::Goes { writes, one_d, shift: if one_d { NO_SHIFT } else { by_page } }
+    Plan::Goes { writes, one_d, shift: if one_d { NO_SHIFT } else { by_page }, held }
 }
 
 /// What a call of [`place_shapes`] did.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placed {
     /// The shapes that moved.
     pub moved: usize,
     /// The shapes that were left because their pin is not a finite number (the module documentation).
     pub unplaced: usize,
+    /// The shapes whose `LockMoveX` or `LockMoveY` held them on an axis the place asked for.
+    pub locked: Vec<Held>,
 }
 
 /// Puts the pin of each shape named at `x` and/or `y` on the page, in the page's drawing units. → how many shapes moved: a shape that is
@@ -319,11 +337,20 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
             let frame = above.parent_frame(&reader, at);
             let (writes, one_d, shift) = match plan_shape(&reader, *id, at, frame, &want) {
                 Plan::Stays => continue,
+                Plan::Held(axes) => {
+                    placed.locked.push(move_lock::held_one(doc, at, *id, axes, true));
+                    continue;
+                }
                 Plan::Unplaced => {
                     placed.unplaced = placed.unplaced.saturating_add(1);
                     continue;
                 }
-                Plan::Goes { writes, one_d, shift } => (writes, one_d, shift),
+                Plan::Goes { writes, one_d, shift, held } => {
+                    if held.any() {
+                        placed.locked.push(move_lock::held_one(doc, at, *id, held, false));
+                    }
+                    (writes, one_d, shift)
+                }
             };
             let sheet = SheetRef::Shape(at.clone());
             plan.extend(writes.into_iter().map(|(name, value)| (sheet.clone(), name, value)));
@@ -583,7 +610,7 @@ mod tests {
         for ids in [[1, 2, 3, 4], [4, 3, 2, 1], [2, 4, 1, 3]] {
             let mut doc = build();
             let placed = place_shapes(&mut doc, 1, &ids, Some(10.0), Some(8.0)).unwrap();
-            assert_eq!(placed, Placed { moved: 4, unplaced: 0 }, "{ids:?}");
+            assert_eq!(placed, Placed { moved: 4, unplaced: 0, ..Placed::default() }, "{ids:?}");
             for id in ids {
                 assert!(near(pin_of(&doc, id), (10.0, 8.0)), "{ids:?}: shape {id} is at {:?}", pin_of(&doc, id));
             }
@@ -632,13 +659,17 @@ mod tests {
         cells(&mut far, &[("BeginX", "1.0e12"), ("BeginY", "0"), ("EndX", "1.0e12"), ("EndY", "1"), ("PinX", "1"), ("PinY", "0.5")]);
         let mut doc = doc_of(vec![plain(1, 1.0, 1.0), outer, far]);
         let placed = place_shapes(&mut doc, 1, &[1, 12, 20], Some(3.0), None).unwrap();
-        assert_eq!(placed, Placed { moved: 1, unplaced: 2 }, "the shape that can be placed is, and the call is not refused for the others");
+        assert_eq!(
+            placed,
+            Placed { moved: 1, unplaced: 2, ..Placed::default() },
+            "the shape that can be placed is, and the call is not refused for the others"
+        );
         assert_eq!(number(&doc, 1, "PinX"), 3.0);
         assert_eq!(number(&doc, 12, "PinX"), 1.0, "the member is as it was");
         assert_eq!(number(&doc, 20, "BeginX"), 1.0e12, "and so is the line");
         // Nothing but such shapes: the answer says so, and the document is not touched.
         let before = doc.clone();
-        assert_eq!(place_shapes(&mut doc, 1, &[12, 20], Some(3.0), None).unwrap(), Placed { moved: 0, unplaced: 2 });
+        assert_eq!(place_shapes(&mut doc, 1, &[12, 20], Some(3.0), None).unwrap(), Placed { moved: 0, unplaced: 2, ..Placed::default() });
         assert_eq!(doc, before);
     }
 

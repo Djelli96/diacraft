@@ -106,7 +106,7 @@ fn a_save_and_a_reopen_give_the_pages_the_values_the_session_has_in_each_format(
         run(&mut s, "sheet.set_cell", json!({"page": 1, "id": 10, "cell": "Width", "formula": "5"}));
         let path = dir.path(&format!("cross-pages.{ext}"));
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut reopened = Session::new();
+        let mut reopened = Session::isolated();
         reopened.execute("file.open", &json!({"path": path})).unwrap_or_else(|e| panic!("the {ext} file does not open: {e}"));
         assert_eq!(read(&mut reopened, 6), the_values(5.0, 6), "{ext}");
         settled(reopened.document().unwrap());

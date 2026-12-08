@@ -1,31 +1,17 @@
-//! File > New: the gallery of templates.
-//!
-//! The page has the headings across its top, **Personal**, **Templates** and **Sample Diagrams** (the organization's and Office's are left out: DiaCraft has neither), a
-//! heading chosen shows its tiles under it. **Templates** holds the Blank drawing tile and a tile for each template of the engine's `template.list`, each showing the
-//! template's name and its category. A press on a tile makes the new drawing, as Ctrl+N does for the blank one: it asks first if the drawing has changes that are
-//! not saved, and then runs `file.new` with the template's id (`save::Then::Template`). **Personal** holds the person's own templates and **Sample Diagrams** the
-//! engine's samples: DiaCraft has neither yet, so Personal is quiet and Sample Diagrams says there are none.
-//!
-//! **The pictures are drawn here, from what `template.list` says**: a sheet of the page's shape (landscape or portrait, and its proportions), with a small plain
-//! picture of the template's category on it (a flowchart, or boxes joined by a line), in the first colours of the template's theme where it has one. There is no
-//! rendering of the template: its page is empty (`template.list`). Nothing of another application's is used.
-//!
-//! **A press on a template's tile opens its detail** ("picking a tile opens a dialog with its name, a description, preview thumbnails, a
-//! close button, Metric Units and US Units radio buttons, and a large Create button"): the gallery steps back and the page shows the template's name, its category, its
-//! description, a larger picture of its page and **Create**, which asks about unsaved changes as Ctrl+N does and then runs `file.new` with the template's id; **Close** and
-//! Escape go back to the gallery and make nothing. **There is no Metric Units or US Units choice**: the engine has no unit choice at the start of a drawing (the P1 row
-//! "Choose metric or US units when starting"), so the detail does not offer one it could not honour. The Blank drawing tile makes its drawing at once, as it always has.
+//! File > New shows the catalogue and its Featured links. The chosen template and units travel
+//! together through the unsaved-changes prompt to the engine.
 
 use std::sync::Arc;
 
-use egui::{Align2, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
+use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
-use crate::theme::{self, Tokens, size};
+use crate::template_art;
+use crate::theme::{self, Tokens, folio, size};
 use crate::widgets::{self, text_width, tip};
 
-use crate::backstage::BLANK_TILE;
+use diacraft_engine::stencil::Units;
 
 /// The most templates the page lists: the list is the engine's, and a gallery of thousands is not one a person scrolls.
 const MAX_TEMPLATES: usize = 256;
@@ -42,18 +28,20 @@ const HEADING_ROW: f32 = 32.0;
 pub enum NewTab {
     Personal,
     #[default]
+    Featured,
     Templates,
     Samples,
 }
 
 impl NewTab {
-    const ALL: [NewTab; 3] = [NewTab::Personal, NewTab::Templates, NewTab::Samples];
+    const ALL: [NewTab; 4] = [NewTab::Featured, NewTab::Templates, NewTab::Personal, NewTab::Samples];
 
     /// The heading's words.
     pub const fn heading(self) -> &'static str {
         match self {
             NewTab::Personal => "Personal",
             NewTab::Templates => "Templates",
+            NewTab::Featured => "Featured",
             NewTab::Samples => "Sample Diagrams",
         }
     }
@@ -68,6 +56,8 @@ impl NewTab {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Card {
     pub id: String,
+    starts: Vec<CardStart>,
+    units: Units,
     pub name: String,
     pub category: String,
     pub description: String,
@@ -77,10 +67,23 @@ pub(crate) struct Card {
     pub accents: Vec<(u8, u8, u8)>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct CardStart {
+    units: Units,
+    page: (f64, f64),
+    accents: Vec<(u8, u8, u8)>,
+}
+
 /// What the window remembers of the New page: the heading on view, and the templates the engine listed.
 #[derive(Default)]
 pub struct NewPageState {
     pub tab: NewTab,
+    pub(crate) wizard: Option<crate::startup_wizard::Setup>,
+    pub(crate) wizard_worker: std::sync::Weak<()>,
+    pub(crate) initial_blank: Option<u64>,
+    pub(crate) employee_picker: Option<crate::FilePicker>,
+    category: Option<String>,
+    units: Option<Units>,
     cards: Option<Arc<Vec<Card>>>,
     /// The id of the template whose detail is open, in place of the gallery.
     pub detail: Option<String>,
@@ -116,16 +119,23 @@ pub(crate) fn cards_from(list: &Value, themes: Option<&Value>) -> Vec<Card> {
         .take(MAX_TEMPLATES)
         .filter_map(|entry| {
             let text = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_owned);
-            let page = entry.get("page");
-            let inches = |key: &str| page.and_then(|p| p.get(key)).and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0);
-            let theme = entry.get("theme").and_then(|t| t.get("id")).and_then(Value::as_str);
+            let read_start = |entry: &Value| {
+                let page = entry.get("page");
+                let inches = |key: &str| page.and_then(|p| p.get(key)).and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0);
+                let theme = entry.get("theme").and_then(|t| t.get("id")).and_then(Value::as_str);
+                let units = if entry["units"] == "metric" { Units::Metric } else { Units::Us };
+                CardStart { units, page: (inches("width"), inches("height")), accents: theme.map(accents_of).unwrap_or_default() }
+            };
+            let default = read_start(entry);
             Some(Card {
                 id: text("id")?,
                 name: text("name")?,
                 category: text("category").unwrap_or_default(),
                 description: text("description").unwrap_or_default(),
-                page: (inches("width"), inches("height")),
-                accents: theme.map(accents_of).unwrap_or_default(),
+                page: default.page,
+                accents: default.accents,
+                units: default.units,
+                starts: entry["starts"].as_array().into_iter().flatten().take(2).map(read_start).collect(),
             })
         })
         .collect()
@@ -201,6 +211,7 @@ impl DiacraftApp {
             self.note(format!("backstage.heading.{heading}"), r, enabled);
             if resp.on_hover_text(tip(heading, enabled)).clicked() && enabled {
                 self.ui.new_page.tab = tab;
+                self.ui.new_page.detail = None;
             }
             x += w + 36.0;
         }
@@ -210,16 +221,40 @@ impl DiacraftApp {
         let cards = self.template_cards();
         // The detail of a template, in place of the gallery (a template the engine no longer lists has none to show).
         let detail = self.ui.new_page.detail.clone().and_then(|id| cards.iter().find(|c| c.id == id).cloned());
-        if self.ui.new_page.detail.is_some() && (detail.is_none() || tab != NewTab::Templates) {
+        if self.ui.new_page.detail.is_some() && (detail.is_none() || !matches!(tab, NewTab::Featured | NewTab::Templates)) {
             self.ui.new_page.detail = None;
         }
-        if let Some(card) = detail.filter(|_| tab == NewTab::Templates) {
+        if let Some(card) = detail.filter(|_| matches!(tab, NewTab::Featured | NewTab::Templates)) {
             self.template_detail(ui, t, area, &card);
             return;
         }
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             egui::ScrollArea::vertical().id_salt("new_scroll").auto_shrink([false, false]).show(ui, |ui| match tab {
-                NewTab::Templates => self.template_tiles(ui, t, &cards),
+                NewTab::Featured => self.template_tiles(
+                    ui,
+                    t,
+                    diacraft_engine::template::FEATURED.iter().filter_map(|id| cards.iter().find(|c| c.id == *id)).collect(),
+                ),
+                NewTab::Templates => {
+                    let mut categories = Vec::new();
+                    for card in cards.iter() {
+                        if !categories.contains(&card.category.as_str()) {
+                            categories.push(card.category.as_str());
+                        }
+                    }
+                    let selected = &mut self.ui.new_page.category;
+                    let combo =
+                        egui::ComboBox::from_label("Category").selected_text(selected.as_deref().unwrap_or("All templates")).show_ui(ui, |ui| {
+                            ui.selectable_value(selected, None, "All templates");
+                            for category in categories {
+                                ui.selectable_value(selected, Some(category.to_owned()), category);
+                            }
+                        });
+                    ui.add_space(GAP);
+                    let filtered = cards.iter().filter(|c| selected.as_deref().is_none_or(|category| category == c.category)).collect();
+                    self.note("backstage.template.category", combo.response.rect, true);
+                    self.template_tiles(ui, t, filtered);
+                }
                 NewTab::Samples => {
                     ui.label(egui::RichText::new("No sample diagrams are built yet.").font(theme::font(size::LABEL + 1.0)).color(t.text_disabled));
                 }
@@ -228,9 +263,15 @@ impl DiacraftApp {
         });
     }
 
-    /// The Templates tiles: Blank drawing first, then one for each template, in as many columns as the width holds.
-    fn template_tiles(&mut self, ui: &mut Ui, t: &Tokens, cards: &[Card]) {
-        let count = cards.len() + 1;
+    /// Lay out the chosen inventory in catalogue or Featured order. With no card to lay out (`template.list` failed, and the notice says why) the Blank drawing tile of
+    /// the Home page stays: a blank drawing needs no list.
+    fn template_tiles(&mut self, ui: &mut Ui, t: &Tokens, cards: Vec<&Card>) {
+        if cards.is_empty() {
+            let (tile, _) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::hover());
+            self.blank_tile(ui, t, tile);
+            return;
+        }
+        let count = cards.len();
         let width = ui.available_width().max(TILE_W);
         let columns = (((width + GAP) / (TILE_W + GAP)).floor() as usize).max(1);
         let rows = count.div_ceil(columns);
@@ -239,18 +280,13 @@ impl DiacraftApp {
             Rect::from_min_size(grid.min + vec2((n % columns) as f32 * (TILE_W + GAP), (n / columns) as f32 * (TILE_H + GAP)), vec2(TILE_W, TILE_H))
         };
         let enabled = self.command_enabled("file.new").is_ok();
-        if self.tile(ui, t, cell(0), "blank", BLANK_TILE, None, "A new drawing with no template", enabled, |painter, pic, t| {
-            let page = Rect::from_center_size(pic.center(), vec2(72.0, 54.0));
-            painter.rect(page, CornerRadius::ZERO, t.page_fill, Stroke::new(1.0, t.page_border), StrokeKind::Inside);
-        }) {
-            self.ask_then(ui.ctx(), crate::save::Then::New);
-        }
-        for (n, card) in cards.iter().enumerate() {
-            let key = format!("template.{}", card.id);
+        for (n, card) in cards.into_iter().enumerate() {
+            let key = if card.id == "blank_drawing" { "blank".to_owned() } else { format!("template.{}", card.id) };
             let words = if card.description.is_empty() { card.name.clone() } else { format!("{}: {}", card.name, card.description) };
-            let picture = |painter: &Painter, pic: Rect, t: &Tokens| paint_preview(painter, pic, card, t, 70.0);
-            if self.tile(ui, t, cell(n + 1), &key, &card.name, Some(&card.category), &words, enabled, picture) {
+            let picture = |painter: &Painter, pic: Rect, _: &Tokens| paint_preview(painter, pic, card);
+            if self.tile(ui, t, cell(n), &key, &card.name, Some(&card.category), &words, enabled, picture) {
                 self.ui.new_page.detail = Some(card.id.clone());
+                self.ui.new_page.units = None;
             }
         }
     }
@@ -277,7 +313,8 @@ impl DiacraftApp {
         let painter = ui.painter();
         let border = if (resp.hovered() || resp.has_focus()) && enabled { Stroke::new(2.0, t.accent) } else { Stroke::new(1.0, t.tile_border) };
         painter.rect(r, CornerRadius::same(6), t.backstage_tile, border, StrokeKind::Inside);
-        picture(painter, Rect::from_center_size(pos2(r.center().x, r.top() + 56.0), vec2(TILE_W - 24.0, 88.0)), t);
+        // Room for the frame at 128 by 96 points, clear of the tile's border above and of the name below.
+        picture(painter, Rect::from_center_size(pos2(r.center().x, r.top() + 57.0), vec2(TILE_W - 24.0, 96.0)), t);
         let font = theme::font(size::LABEL + 1.0);
         let max = TILE_W - 16.0;
         let name = fitted(ui, title, &font, max);
@@ -297,6 +334,7 @@ impl DiacraftApp {
     pub(crate) fn template_detail_command(&mut self, p: &serde_json::Map<String, Value>) -> diacraft_engine::Result<()> {
         let bad = |msg: String| diacraft_engine::EngineError::BadParams { cmd: "window.templateDetail".to_owned(), msg };
         if matches!(p.get("close"), Some(Value::Bool(true))) {
+            self.close_wizard();
             self.ui.new_page.detail = None;
             return Ok(());
         }
@@ -306,6 +344,8 @@ impl DiacraftApp {
             let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
             return Err(bad(format!("no template `{}`; the templates are: {}", diacraft_engine::shown(id, 32), ids.join(", "))));
         };
+        self.close_wizard();
+        self.ui.new_page.units = None;
         self.ui.new_page.tab = NewTab::Templates;
         self.ui.new_page.detail = Some(card.id.clone());
         self.ui.backstage = Some(crate::state::BackstagePage::New);
@@ -317,6 +357,12 @@ impl DiacraftApp {
     /// when the window is too short for all of it.
     fn template_detail(&mut self, ui: &mut Ui, t: &Tokens, area: Rect, card: &Card) {
         let enabled = self.command_enabled("file.new").is_ok();
+        let mut selected = self.ui.new_page.units.unwrap_or(card.units);
+        let mut preview = card.clone();
+        if let Some(start) = card.starts.iter().find(|v| v.units == selected) {
+            preview.page = start.page;
+            preview.accents.clone_from(&start.accents);
+        }
         let mut create = false;
         let mut close = false;
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
@@ -327,7 +373,7 @@ impl DiacraftApp {
                 let words_w = if wide { (width - side - 28.0).max(160.0) } else { width };
                 let (picture, _) = ui.allocate_exact_size(vec2(side, side * 0.8), Sense::hover());
                 ui.painter().rect(picture, CornerRadius::same(6), t.backstage_tile, Stroke::new(1.0, t.tile_border), StrokeKind::Inside);
-                paint_preview(ui.painter(), picture, card, t, side * 0.62);
+                paint_preview(ui.painter(), picture.shrink(10.0), &preview);
                 self.note("backstage.detail.picture", picture, true);
                 let words_at = if wide { pos2(picture.right() + 28.0, picture.top()) } else { pos2(picture.left(), picture.bottom() + 14.0) };
                 let words = Rect::from_min_size(words_at, vec2(words_w, 400.0));
@@ -343,9 +389,23 @@ impl DiacraftApp {
                         ui.add(egui::Label::new(egui::RichText::new(&card.description).font(theme::font(size::LABEL + 1.0)).color(t.text)).wrap());
                         ui.add_space(8.0);
                     }
-                    let (w, h) = card.page;
+                    for start in &card.starts {
+                        let label = match start.units {
+                            Units::Metric => "Metric Units",
+                            Units::Us => "US Units",
+                        };
+                        let response = ui.radio_value(&mut selected, start.units, label);
+                        self.note(format!("backstage.detail.units.{}", start.units.word()), response.rect, true);
+                    }
+                    let (w, h) = card.starts.iter().find(|v| v.units == selected).map_or(card.page, |v| v.page);
                     if w > 0.0 && h > 0.0 {
-                        let page = format!("Page: {} by {} inches", number_words(w), number_words(h));
+                        let (w, h, unit) = match selected {
+                            Units::Metric => {
+                                (diacraft_units::Unit::Millimetre.from_internal(w), diacraft_units::Unit::Millimetre.from_internal(h), "mm")
+                            }
+                            Units::Us => (w, h, "in"),
+                        };
+                        let page = format!("Page {} × {} {unit}", number_words(w), number_words(h));
                         ui.add(egui::Label::new(egui::RichText::new(page).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
                     }
                 });
@@ -372,9 +432,15 @@ impl DiacraftApp {
             });
         });
         self.note("backstage.detail", area, true);
+        self.ui.new_page.units = Some(selected);
         if create {
             // The detail stays open until the drawing is made: a question about unsaved changes can still be cancelled, and Cancel leaves the detail as it was.
-            self.ask_then(ui.ctx(), crate::save::Then::Template(card.id.clone()));
+            if let Some(setup) = crate::startup_wizard::Setup::new(self, &card.id, selected, None) {
+                self.ui.new_page.wizard = Some(setup);
+                self.ui.backstage = None;
+            } else {
+                self.ask_then(ui.ctx(), crate::save::Then::Template(card.id.clone(), selected));
+            }
         } else if close {
             self.ui.new_page.detail = None;
         }
@@ -386,37 +452,23 @@ fn number_words(v: f64) -> String {
     if (v - v.round()).abs() < 1.0e-9 { format!("{}", v.round() as i64) } else { format!("{}", (v * 100.0).round() / 100.0) }
 }
 
-/// A sheet of the template's page, with a plain picture of its category on it. The sheet keeps the page's proportions, the long side `long` points (70 on a tile).
-fn paint_preview(painter: &Painter, pic: Rect, card: &Card, t: &Tokens, long: f32) {
-    let (w, h) = card.page;
-    let ratio = if w > 0.0 && h > 0.0 { (w.min(h) / w.max(h)).clamp(0.4, 1.0) as f32 } else { 0.77 };
-    let size = if w >= h { vec2(long, long * ratio) } else { vec2(long * ratio, long) };
-    let page = Rect::from_center_size(pic.center(), size);
-    painter.rect(page, CornerRadius::ZERO, t.page_fill, Stroke::new(1.0, t.page_border), StrokeKind::Inside);
+/// A template's picture, fitted into `area`: the Quayside Folio frame with the diagram the design gives the template, or, for a template with none, the plain
+/// picture of its category.
+fn paint_preview(painter: &Painter, area: Rect, card: &Card) {
+    if card.id == "blank_drawing" {
+        let page = Rect::from_center_size(area.center(), vec2(area.height() * 0.52, area.height() * 0.76));
+        painter.rect(page, CornerRadius::ZERO, folio::PAPER, Stroke::new(1.0, folio::INK), StrokeKind::Inside);
+        return;
+    }
+    if let Some(subject) = template_art::subject_for(&card.id, &card.category) {
+        template_art::paint(painter, area, subject);
+        return;
+    }
+    let Some((window, ink)) = template_art::paint_empty(painter, area) else { return };
     // The colours of the template's theme, where it has one: the first for a shape's fill, the second for the second shape's.
     let colour = |n: usize, fallback: egui::Color32| card.accents.get(n).map_or(fallback, |(r, g, b)| theme::document_colour(*r, *g, *b));
-    let (first, second) = (colour(0, t.accent_soft), colour(1, t.accent_soft));
-    let ink = Stroke::new(1.0, t.icon_ink);
-    let inner = page.shrink2(vec2(size.x * 0.18, size.y * 0.12));
-    if card.category.eq_ignore_ascii_case("flowchart") {
-        flowchart(painter, inner, first, second, ink);
-    } else {
-        boxes(painter, inner, first, second, ink);
-    }
-}
-
-/// Three steps down the sheet: a box, a diamond (a decision) and a box, joined by lines.
-fn flowchart(painter: &Painter, inner: Rect, first: egui::Color32, second: egui::Color32, ink: Stroke) {
-    let (w, step) = (inner.width() * 0.55, inner.height() / 3.0);
-    let cx = inner.center().x;
-    let band = |n: f32| Rect::from_min_size(pos2(cx - w / 2.0, inner.top() + step * n + step * 0.12), vec2(w, step * 0.62));
-    let (top, mid, low) = (band(0.0), band(1.0), band(2.0));
-    painter.rect(top, CornerRadius::same(2), first, ink, StrokeKind::Inside);
-    let diamond: Vec<Pos2> = vec![mid.center_top(), mid.right_center(), mid.center_bottom(), mid.left_center()];
-    painter.add(Shape::convex_polygon(diamond, second, ink));
-    painter.rect(low, CornerRadius::same(2), first, ink, StrokeKind::Inside);
-    painter.line_segment([top.center_bottom(), mid.center_top()], ink);
-    painter.line_segment([mid.center_bottom(), low.center_top()], ink);
+    let inner = window.shrink2(vec2(window.width() * 0.16, window.height() * 0.14));
+    boxes(painter, inner, colour(0, folio::MIST), colour(1, folio::TEAL), ink);
 }
 
 /// Two boxes side by side joined by a line, and a third under them.
@@ -480,5 +532,37 @@ mod tests {
     fn the_list_is_capped() {
         let many: Vec<Value> = (0..MAX_TEMPLATES + 40).map(|n| json!({"id": format!("t{n}"), "name": format!("T{n}")})).collect();
         assert_eq!(cards_from(&json!({ "templates": many }), None).len(), MAX_TEMPLATES);
+    }
+
+    /// CodeRabbit s5-13 #8: a `template.list` that fails leaves no card. The New page still offers its Blank drawing tile, which starts a blank drawing.
+    #[test]
+    fn a_failed_template_list_leaves_the_blank_drawing_tile() {
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+        // What a failed `template.list` leaves: no card.
+        app.ui.new_page.cards = Some(Arc::new(Vec::new()));
+        app.ui.backstage = Some(crate::state::BackstagePage::New);
+        let mut window = egui_kittest::Harness::builder().with_size([1200.0, 800.0]).build_eframe(|_| app);
+        window.run_steps(4);
+        for tab in [NewTab::Templates, NewTab::Featured] {
+            window.state_mut().ui.new_page.tab = tab;
+            window.run_steps(3);
+            let tile = window.state().element("backstage.tile.blank").unwrap_or_else(|| panic!("{}: no Blank drawing tile", tab.heading()));
+            assert!(tile.enabled, "{}", tab.heading());
+        }
+        let at = window.state().element("backstage.tile.blank").unwrap().rect.center();
+        window.input_mut().events.push(egui::Event::PointerMoved(at));
+        window.run_steps(2);
+        for pressed in [true, false] {
+            window.input_mut().events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            window.run_steps(1);
+        }
+        window.run_steps(3);
+        assert!(window.state().ui.backstage.is_none(), "the File view closes");
+        assert!(window.state().session().document().is_some(), "on a new drawing");
     }
 }

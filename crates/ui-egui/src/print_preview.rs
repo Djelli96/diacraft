@@ -26,11 +26,13 @@ const RESOLUTIONS: [f64; 9] = [24.0, 36.0, 48.0, 72.0, 96.0, 144.0, 192.0, 288.0
 /// The longest side of a sheet's picture, in pixels, whatever the screen asks: a sheet of 44 inches at 384 would be 17,000.
 pub const MAX_SIDE_PX: f64 = 4096.0;
 
-/// What a picture is of: the document, the revision, the sheet of the print, the resolution and the colours.
+/// What a picture is of: the document, the revision, what is printed (a count that moves when the scope does, `PrintState::scope_serial`), the
+/// sheet of the print, the resolution and the colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Key {
     generation: u64,
     revision: u64,
+    scope: u64,
     pub sheet: usize,
     /// Pixels to the inch, a whole number from [`RESOLUTIONS`].
     ppi: u32,
@@ -95,9 +97,9 @@ impl Preview {
         self.lost.as_deref()
     }
 
-    /// The picture last drawn, if it is of `sheet` of this document: whatever its revision and resolution.
-    pub(crate) fn shown_for(&self, generation: u64, sheet: usize) -> Option<&Shown> {
-        self.shown.as_ref().filter(|s| s.key.generation == generation && s.key.sheet == sheet)
+    /// The picture last drawn, if it is of `sheet` of this document and of what is printed now (`scope`): whatever its revision and resolution.
+    pub(crate) fn shown_for(&self, generation: u64, scope: u64, sheet: usize) -> Option<&Shown> {
+        self.shown.as_ref().filter(|s| s.key.generation == generation && s.key.scope == scope && s.key.sheet == sheet)
     }
 
     /// Forgets what was drawn: another document is open.
@@ -111,17 +113,17 @@ impl Preview {
         }
     }
 
-    /// Asks for `sheet` (the `number`th of the print) at `px_per_inch` in `color` if it is not the picture shown or already on its way.
+    /// Asks for `sheet` (the `number`th of the print of `scope`) at `px_per_inch` in `color` if it is not the picture shown or already on its way.
     pub(crate) fn want(
         &mut self,
         ctx: &Context,
         doc: &Document,
-        (generation, revision): (u64, u64),
+        (generation, revision, scope): (u64, u64, u64),
         number: usize,
         sheet: &Sheet,
         (px_per_inch, color): (f64, PrintColor),
     ) {
-        let key = Key { generation, revision, sheet: number, ppi: px_per_inch.round().max(1.0) as u32, color };
+        let key = Key { generation, revision, scope, sheet: number, ppi: px_per_inch.round().max(1.0) as u32, color };
         if self.shown.as_ref().is_some_and(|s| s.key == key) || self.pending.is_some_and(|(_, k)| k == key) {
             return;
         }

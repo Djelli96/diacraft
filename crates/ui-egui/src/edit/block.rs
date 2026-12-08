@@ -16,18 +16,23 @@
 //!
 //! Choices no specification settles are marked `Assumed` and listed in the task's report.
 
+use diacraft_engine::doc::{CellAddr, Owner, Resolver, SheetRef};
+use diacraft_engine::draw::worked::Worked;
+use diacraft_engine::measure::SharedFonts;
 use egui::{CornerRadius, CursorIcon, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
+use kurbo::{Affine, Point, Rect as PaperRect};
 use serde_json::json;
 
 use super::geom::{self, Basis, Handle, P};
 use super::gesture::{Gesture, Mode, OnClick, ROTATION_ARM, handle_at};
 use super::paint::{HANDLE, ROTATION_RADIUS};
+use super::scene::Kind;
 use super::{After, Cx, HANDLE_REACH, HIT_REACH, Tool, inch};
 use crate::app::DiacraftApp;
 use crate::theme::Tokens;
 
 /// Where the text block of the shape selected is, on the page in inches, as the drawing had it at one revision.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub(super) struct BlockView {
     pub page: u32,
     pub id: u32,
@@ -38,6 +43,15 @@ pub(super) struct BlockView {
     pub pin: P,
     /// The way the text runs on the page, in degrees counterclockwise (the net angle).
     pub direction: f64,
+    label: Option<LabelBody>,
+    shared_fonts: bool,
+}
+
+/// The laid-out rows that can be grabbed when a connector's model block has no area.
+#[derive(Debug)]
+struct LabelBody {
+    to_block: Affine,
+    rows: Vec<PaperRect>,
 }
 
 /// Where the text block the Text Block tool shows is, in paper inches on the page (`DiacraftApp::text_block_shown`).
@@ -87,13 +101,23 @@ impl DiacraftApp {
             }
         };
         let revision = self.session.revision();
-        if self.ui.edit.block.is_some_and(|b| b.page == page && b.id == id && b.revision == revision) {
+        if self
+            .ui
+            .edit
+            .block
+            .as_ref()
+            .is_some_and(|b| b.page == page && b.id == id && b.revision == revision && b.shared_fonts == self.block_fonts_ready())
+        {
             return;
         }
         self.ui.edit.block = self.read_block(page, id, revision);
     }
 
-    fn read_block(&self, page: u32, id: u32, revision: u64) -> Option<BlockView> {
+    fn block_fonts_ready(&self) -> bool {
+        self.ui.format.shared.as_ref().and_then(SharedFonts::try_get).is_some()
+    }
+
+    fn read_block(&mut self, page: u32, id: u32, revision: u64) -> Option<BlockView> {
         let doc = self.session.document()?;
         let place = diacraft_engine::draw::text_block_place(doc, page, id)?;
         let per_inch = diacraft_engine::draw::units_per_inch(doc, page);
@@ -104,7 +128,52 @@ impl DiacraftApp {
         let direction = place.direction.to_degrees();
         let corners = place.corners.map(inches);
         let finite = corners.iter().all(|c| c.0.is_finite() && c.1.is_finite()) && direction.is_finite();
-        finite.then(|| BlockView { page, id, revision, corners, pin: inches(place.pin), direction: geom::normal_degrees(direction) })
+        if !finite {
+            return None;
+        }
+        let shared_fonts = self.block_fonts_ready();
+        let label = if Basis::of_corners(&corners).is_none() && self.single().is_some_and(|item| item.id == id && item.kind == Kind::Connector) {
+            self.label_body(page, id)
+        } else {
+            None
+        };
+        Some(BlockView { page, id, revision, corners, pin: inches(place.pin), direction: geom::normal_degrees(direction), label, shared_fonts })
+    }
+
+    fn label_body(&mut self, page: u32, id: u32) -> Option<LabelBody> {
+        let doc = self.session.document()?;
+        let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(page), id)?);
+        let resolver = Resolver::new(doc);
+        let worked = Worked::new(doc);
+        let number = |name| worked.number_at(&resolver, &sheet, &CellAddr::direct(name)).unwrap_or(0.0);
+        // The text editor's layout also lays out hidden text and lays vertical text out horizontally.
+        if number("HideText") != 0.0 || (1.0..2.0).contains(&number("TextDirection")) {
+            return None;
+        }
+        let renderer = self.ui.edit.text_canvas.renderer(self.ui.format.shared.as_ref());
+        let text = renderer.shape_text(doc, page, id)?;
+        let to_block = text.to_paper.inverse();
+        if !to_block.as_coeffs().iter().all(|n| n.is_finite()) {
+            return None;
+        }
+        let rows: Vec<_> = text
+            .laid
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let row = PaperRect::new(line.x, line.bottom, line.x + line.width, line.top);
+                let has_text = line.runs.iter().any(|run| run.opacity > 0.0 && !run.glyphs.is_empty());
+                (has_text && row.is_finite() && row.width() > 0.0 && row.height() > 0.0).then_some(row)
+            })
+            .collect();
+        (!rows.is_empty()).then_some(LabelBody { to_block, rows })
+    }
+
+    fn label_body_at(&self, cx: &Cx, view: &BlockView, p: P) -> bool {
+        let Some(label) = &view.label else { return false };
+        let local = label.to_block * Point::new(p.0, p.1);
+        label.rows.iter().any(|row| row.contains(local))
+            && self.ui.edit.scene.as_ref().is_some_and(|scene| scene.hit(p, cx.reach(HIT_REACH)).is_none_or(|item| item.id == view.id))
     }
 
     /// Where the text block the Text Block tool shows is on the page in inches: its four corners in the order of its own frame, then the pin it turns
@@ -115,8 +184,8 @@ impl DiacraftApp {
     }
 
     /// The block to draw and to take hold of: the one read for the shape selected, on this page.
-    fn block_shown(&self, page: u32) -> Option<BlockView> {
-        self.ui.edit.block.filter(|b| b.page == page && self.ui.edit.selection == [b.id])
+    fn block_shown(&self, page: u32) -> Option<&BlockView> {
+        self.ui.edit.block.as_ref().filter(|b| b.page == page && self.ui.edit.selection == [b.id])
     }
 
     /// The Text Block tool's press: a rotation handle, a handle or the body of the block of the shape selected starts a drag; a shape under the pointer
@@ -124,7 +193,7 @@ impl DiacraftApp {
     pub(super) fn press_with_block(&mut self, cx: &Cx, p: P) -> Option<(Mode, OnClick)> {
         let reach = cx.reach(HANDLE_REACH);
         if let Some(view) = self.block_shown(cx.page) {
-            let (_, grip) = rotation_handle(&view, cx);
+            let (_, grip) = rotation_handle(view, cx);
             if geom::distance(grip, p) <= reach {
                 return Some((Mode::BlockRotate { id: view.id, pin: view.pin, grab: grip, start: view.direction }, OnClick::Nothing));
             }
@@ -135,6 +204,9 @@ impl DiacraftApp {
                 if geom::inside_polygon(&view.corners, p) {
                     return Some((Mode::BlockMove { id: view.id, centre: view.centre() }, OnClick::Nothing));
                 }
+            }
+            if self.label_body_at(cx, view, p) {
+                return Some((Mode::BlockMove { id: view.id, centre: view.centre() }, OnClick::Nothing));
             }
         }
         let hit = self.ui.edit.scene.as_ref().and_then(|s| s.hit(p, cx.reach(HIT_REACH))).map(|item| item.id);
@@ -147,7 +219,7 @@ impl DiacraftApp {
     /// The cursor over the page with the Text Block tool: a grab over the rotation handle, the resize arrows over a handle, a move over the block.
     pub(super) fn block_cursor(&self, cx: &Cx, p: P) -> CursorIcon {
         let Some(view) = self.block_shown(cx.page) else { return CursorIcon::Crosshair };
-        let (_, grip) = rotation_handle(&view, cx);
+        let (_, grip) = rotation_handle(view, cx);
         if geom::distance(grip, p) <= cx.reach(HANDLE_REACH) {
             return CursorIcon::Grab;
         }
@@ -157,6 +229,7 @@ impl DiacraftApp {
                 None if geom::inside_polygon(&view.corners, p) => CursorIcon::Move,
                 None => CursorIcon::Crosshair,
             },
+            None if self.label_body_at(cx, view, p) => CursorIcon::Move,
             None => CursorIcon::Crosshair,
         }
     }
@@ -164,8 +237,10 @@ impl DiacraftApp {
     /// Remembers where the block of `id` now is, so its outline stays painted until the picture of the new revision is on the screen.
     fn keep_block_preview(&mut self, page: u32, id: u32) {
         let revision = self.session.revision();
+        self.ensure_scene(page);
         self.ui.edit.block = self.read_block(page, id, revision);
-        self.ui.edit.after = self.ui.edit.block.map(|view| After { page, revision, paths: vec![view.corners.to_vec()], since: self.clock.now() });
+        self.ui.edit.after =
+            self.ui.edit.block.as_ref().map(|view| After { page, revision, paths: vec![view.corners.to_vec()], since: self.clock.now() });
     }
 
     /// The block was dragged and let go (a move): `text.block_move`, by the distance the drag's landing gives (its middle snapped as a place:
@@ -248,7 +323,7 @@ impl DiacraftApp {
                 painter.rect(Rect::from_center_size(at, vec2(HANDLE, HANDLE)), CornerRadius::same(1), t.handle_fill, stroke, StrokeKind::Inside);
             }
         }
-        let (edge, grip) = rotation_handle(&view, cx);
+        let (edge, grip) = rotation_handle(view, cx);
         let (from, at) = (cx.screen_at(edge), cx.screen_at(grip));
         painter.line_segment([from, at], Stroke::new(1.0, t.edit_line));
         painter.circle(at, ROTATION_RADIUS, t.handle_fill, stroke);

@@ -13,6 +13,8 @@
 //! * **A PNG that stops after its pixels.** A part that holds every chunk of its pixel data is drawn although it stops before its `IEND`
 //!   chunk (`with_png_end`). One that stops in its pixel data, or whose pixel data is short or damaged, is a placeholder: no pixel is
 //!   made up. The part's bytes are not changed.
+//! * **SVG and WebP** are not decoded here: the PNG stand-in the drawing holds for the picture is drawn (`diacraft_doc::standin`),
+//!   and a picture with none is a placeholder.
 //!
 //! The adjustments (`Brightness`, `Contrast`, `Gamma`, `Blur`, `Sharpen`, `Denoise`, `Transparency`) are not applied.
 
@@ -560,6 +562,8 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             cx.note(kind, who);
             return;
         };
+        // A picture that is not drawn from its own bytes (SVG, WebP) shows its PNG stand-in (the replacement).
+        let media = cx.doc.stand_ins.png(media).unwrap_or(media);
         // The frame and the box, in the shape's own coordinates; a size of 0 or less draws nothing, and says nothing.
         let (w, h) = (cx.num(&sc.sheet, "Width"), cx.num(&sc.sheet, "Height"));
         let (iw, ih) = (cx.num(&sc.sheet, "ImgWidth"), cx.num(&sc.sheet, "ImgHeight"));

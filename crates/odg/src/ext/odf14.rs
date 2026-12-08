@@ -184,7 +184,7 @@ pub(crate) fn carried_still<'a>(kind: Listed, carried: &'a str, written: &str) -
 
 /// Whether `uri` is a namespace of the standard's own (ODF 1.4 Part 3's, and the W3C's and Dublin Core's that it takes names of): a schema of ODF says what an attribute of it may be where it
 /// stands. Every other namespace is a producer's own, foreign markup that a schema of ODF takes anywhere.
-fn is_standards_namespace(uri: &str) -> bool {
+pub(crate) fn is_standards_namespace(uri: &str) -> bool {
     uri.starts_with("urn:oasis:names:tc:opendocument:xmlns:")
         || matches!(
             uri,

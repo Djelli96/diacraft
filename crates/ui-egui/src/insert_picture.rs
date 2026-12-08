@@ -37,9 +37,12 @@ pub struct InsertState {
     pub field: Option<crate::insert_field::FieldDialog>,
     /// The Symbol dialog while it is open (`insert_symbol.rs`).
     pub symbol: Option<crate::insert_symbol::SymbolDialog>,
-    /// A web or mail address a click on a link asked to open: the next frame hands it to the system (`egui`'s `OpenUrl`), which the window has a context for and a command has not.
+    /// A web or mail address a person's click on a link (or `window.followLink` of a program started with `--automation-open-links`) asked to open: the next frame hands it to the system
+    /// (`link_open.rs`), which the window has a context for and a command has not.
     pub open_url: Option<String>,
-    /// The last address handed to the system, for `ui.inspect` and the tests.
+    /// How an address is handed to the system (`link_open.rs`).
+    pub(crate) links_out: crate::link_open::LinkOpening,
+    /// The last address handed to the system, for `ui.inspect` (`openedUrl`) and the tests.
     pub last_url: Option<String>,
     /// What the engine said of the picture just inserted (a GIF or a TIFF is drawn as a placeholder): put in the status bar once the command that inserted it has ended, which would take a
     /// notice made inside it away.
@@ -95,14 +98,14 @@ impl DiacraftApp {
         }
     }
 
-    /// Starts the chooser a command asked for, takes its answer when it has come, and inserts the file. Runs before every frame; and hands a link's address to the system.
+    /// Starts the chooser a command asked for, takes its answer when it has come, and inserts the file. Runs before every frame; and hands a link's address to the system (`link_open.rs`).
     pub(crate) fn advance_insert(&mut self, ctx: &Context) {
         if std::mem::take(&mut self.ui.insert.want_dialog) {
             self.pick_picture(ctx);
         }
+        self.advance_open_address(ctx);
         if let Some(url) = self.ui.insert.open_url.take() {
-            ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
-            self.ui.insert.last_url = Some(url);
+            self.open_address(ctx, &url);
         }
         let Some(rx) = &self.ui.insert.pick else { return };
         match rx.try_recv() {
@@ -131,6 +134,11 @@ impl DiacraftApp {
     /// `insert.picture` of the file at `path` on the page on view, and the new picture is the selection. → the engine's answer; a refusal is the engine's, in words that hold nothing of the file.
     /// A format that is kept and drawn as a placeholder says so in the status bar.
     pub fn insert_picture_file(&mut self, path: &Path) -> Result<Value> {
+        self.insert_picture_at(path, None)
+    }
+
+    /// [`DiacraftApp::insert_picture_file`] with the picture's middle at `centre` (paper inches of the page on view), or, with none, at the middle of the page.
+    pub(crate) fn insert_picture_at(&mut self, path: &Path, centre: Option<(f64, f64)>) -> Result<Value> {
         const ID: &str = "window.insertPicture";
         let text = path.to_str().ok_or_else(|| EngineError::BadParams { cmd: ID.to_owned(), msg: "the name of the file is not text".to_owned() })?;
         // A text box that is open ends first: what was typed is kept.
@@ -138,6 +146,10 @@ impl DiacraftApp {
         let mut params = json!({ "path": text });
         if let (Some(page), Some(map)) = (self.current_page(), params.as_object_mut()) {
             map.insert("page".to_owned(), json!(page));
+        }
+        if let (Some((x, y)), Some(map)) = (centre, params.as_object_mut()) {
+            map.insert("x".to_owned(), json!(x));
+            map.insert("y".to_owned(), json!(y));
         }
         let answer = self.execute("insert.picture", &params)?;
         if let Some(id) = answer.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()) {

@@ -1,0 +1,40 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-terminals-connectors.circuit-terminal" => draw::circuit_terminal,
+        "ee-terminals-connectors.terminal-board" => draw::terminal_board,
+        "ee-terminals-connectors.cable-termination" => draw::cable_termination,
+        "ee-terminals-connectors.m-f-contact" => draw::m_f_contact,
+        "ee-terminals-connectors.m-f-contact-2" => draw::m_f_contact_2,
+        "ee-terminals-connectors.adapter" => draw::adapter,
+        "ee-terminals-connectors.2-conductor-jack" => draw::m_2_conductor_jack,
+        "ee-terminals-connectors.3-conductor-jack" => draw::m_3_conductor_jack,
+        "ee-terminals-connectors.2-conductor-plug" => draw::m_2_conductor_plug,
+        "ee-terminals-connectors.3-conductor-plug" => draw::m_3_conductor_plug,
+        "ee-terminals-connectors.normalled-jack" => draw::normalled_jack,
+        "ee-terminals-connectors.normalled-jacks" => draw::normalled_jacks,
+        "ee-terminals-connectors.coaxial-jack-plug" => draw::coaxial_jack_plug,
+        "ee-terminals-connectors.shielded-jack-plug" => draw::shielded_jack_plug,
+        "ee-terminals-connectors.coaxial-outside-conductor" => draw::coaxial_outside_conductor,
+        "ee-terminals-connectors.coaxial-center-conductor" => draw::coaxial_center_conductor,
+        "ee-terminals-connectors.large-d-connector" => draw::large_d_connector,
+        "ee-terminals-connectors.small-d-connector" => draw::small_d_connector,
+        "ee-terminals-connectors.c-header-connector" => draw::c_header_connector,
+        "ee-terminals-connectors.ac-out" => draw::ac_out,
+        "ee-terminals-connectors.f-m-2-conductor-1" => draw::f_m_2_conductor_1,
+        "ee-terminals-connectors.f-m-2-conductor-2" => draw::f_m_2_conductor_2,
+        "ee-terminals-connectors.f-m-2-conductor-3" => draw::f_m_2_conductor_3,
+        "ee-terminals-connectors.f-m-3-conductor-1" => draw::f_m_3_conductor_1,
+        "ee-terminals-connectors.f-m-3-conductor-2" => draw::f_m_3_conductor_2,
+        "ee-terminals-connectors.f-m-3-conductor-3" => draw::f_m_3_conductor_3,
+        "ee-terminals-connectors.f-m-3-conductor-4" => draw::f_m_3_conductor_4,
+        "ee-terminals-connectors.f-m-3-conductor-5" => draw::f_m_3_conductor_5,
+        _ => return None,
+    })
+}

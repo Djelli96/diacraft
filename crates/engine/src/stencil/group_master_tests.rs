@@ -137,7 +137,8 @@ static PEN: MasterSpec = MasterSpec {
 
 fn blank() -> Session {
     let mut s = Session::new();
-    s.execute("file.new", &json!({})).unwrap();
+    // US units: a blank drawing takes the system's measurement region and these tests read a US page.
+    s.execute("file.new", &json!({"units": "us"})).unwrap();
     s
 }
 
@@ -438,17 +439,13 @@ fn a_group_master_round_trips_through_vsdx_odg_and_diacraft() {
         for (x, y) in pa.iter().zip(pb.iter()) {
             assert!(near(x.x, y.x) && near(x.y, y.y), "{what}: a point moved: {x:?} to {y:?}");
         }
-        // The text is edited again after the reopen. In a `.vsdx` and a `.diacraft` the group still follows it: the master's formulas came through the file. An `.odg` writes a group as its
-        // members placed on the page (a `draw:g` has no frame of its own), so the reopened group and its members hold their places as numbers and keep them.
+        // The text is edited again after the reopen. The group still follows it in each format: a `.vsdx` and a `.diacraft` carry the master's formulas, and an `.odg` carries the group's own and its
+        // members' in DiaCraft's data.
         let was = live(read, read_page, card, "Height");
         run(&mut again, "shape.set_text", json!({ "id": card + 2, "text": "typed\nin\nfour\nlines" }));
         let now = live(again.document().unwrap(), read_page, card, "Height");
-        if ext == "odg" {
-            assert!(near(now, was), "{what}: an .odg group keeps the size it was saved at");
-            assert!(pixels(again.document().unwrap()).2.iter().any(|v| *v != 255), "{what}: and still draws");
-        } else {
-            assert!(now > was + 0.1, "{what}: the group grows with its text after a reopen: {was} to {now}");
-        }
+        assert!(now > was + 0.1, "{what}: the group grows with its text after a reopen: {was} to {now}");
+        assert!(pixels(again.document().unwrap()).2.iter().any(|v| *v != 255), "{what}: and still draws");
     }
 }
 
@@ -932,7 +929,7 @@ fn a_group_master_dropped_into_an_odg_is_saved_in_place_and_read_back() {
 
 #[test]
 fn a_shape_changed_to_a_group_master_becomes_the_group_and_follows_its_text() {
-    // Change Shape swaps a shape for a master and keeps its `ID`: the group's members are given `ID`s above the session's.
+    // Change Shape swaps a shape for a master and gives it a new `ID`: the group and its members are given `ID`s above the session's.
     let mut s = blank();
     let page = page_of(&s);
     let rect = rectangle(&mut s, 5.0, 5.0);
@@ -942,7 +939,10 @@ fn a_shape_changed_to_a_group_master_becomes_the_group_and_follows_its_text() {
             draw::change_shapes(doc, page, &[rect], &draw::Replacement::Builtin(&CARD), above).map_err(|p| p.into_engine("shape.change"))
         })
         .unwrap();
-    assert_eq!((changed.changed.clone(), changed.skipped.len()), (vec![rect], 0));
+    assert_eq!((changed.changed.len(), changed.skipped.len()), (1, 0));
+    assert_eq!(changed.renumbered, [(rect, changed.changed[0])]);
+    let rect = changed.changed[0];
+    assert!(rect > above, "the group's own ID is above the session's");
     let doc = s.document().unwrap();
     let group = shape_of(doc, page, rect);
     assert_eq!((group.kind.clone(), group.children.len()), (ShapeType::Group, 3));

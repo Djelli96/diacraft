@@ -9,8 +9,9 @@
 //! chooses; the other eight are listed and say in a tooltip that they are not available yet. In Customize Ribbon's Main Tabs list the Developer tab's box is the one that can be
 //! changed; the other tabs are ticked, because they always show, and quiet, because the window cannot hide them yet. **Advanced holds one box**, under the group Editing options:
 //! "Select shapes partially within area" (off at first, and the window's own, not saved); the rest of that page is not built.
-//! Under the group Display it holds "Show Shapes window ScreenTips" (saved with the settings).
-//! **OK sends one `window.developer`** when the Developer box was changed, one `window.selectPartially` and one `window.shapesTips` when their boxes
+//! Under the group Display it holds "Show Shapes window ScreenTips" (saved with the settings) and, after the number of recent drawings, "Show New screen
+//! on launch" (off at first, saved with the settings, and it takes effect at the next start).
+//! **OK sends one `window.developer`** when the Developer box was changed, one `window.selectPartially`, one `window.shapesTips` and one `window.newScreenOnLaunch` when their boxes
 //! were, and nothing when none was; Cancel and Escape send nothing. The dialog opens from the File view's Options (the File view closes behind it, as the Office
 //! apps' does) and from `window.options`.
 //!
@@ -76,11 +77,19 @@ pub struct OptionsDialog {
     /// Whether "Show Shapes window ScreenTips" was on when the dialog opened, and what its box shows now.
     tips_start: bool,
     tips: bool,
+    /// Whether "Show New screen on launch" was on when the dialog opened, and what its box shows now.
+    new_screen_start: bool,
+    new_screen: bool,
     /// The minimum distance between doubled connection points as the box showed it when the dialog opened, and as it shows now (a length with a unit, millimetres at first).
     min_gap_start: String,
     min_gap: String,
     /// Why OK was refused: the box holds no distance in the range. Said under the box, and the dialog stays open.
     error: Option<String>,
+    /// Show this number of Recent Documents as the box showed it when the dialog opened, and as it shows now.
+    recent_start: String,
+    recent: String,
+    /// Why OK was refused: the box of the number of recent drawings holds no whole number from 0 to 50. Said under the box, and the dialog stays open.
+    recent_error: Option<String>,
 }
 
 /// What a press in the dialog chose, taken after the card is drawn.
@@ -116,9 +125,19 @@ impl DiacraftApp {
         self.ui.options_dialog.as_ref().map(|d| d.tips)
     }
 
+    /// What the dialog's box "Show New screen on launch" shows now (`None`: the dialog is closed). For tests and agents.
+    pub fn options_dialog_shows_new_screen(&self) -> Option<bool> {
+        self.ui.options_dialog.as_ref().map(|d| d.new_screen)
+    }
+
     /// The words OK was refused with, if it was (`None`: it was not, or the dialog is closed). For tests and agents.
     pub fn options_dialog_error(&self) -> Option<&str> {
-        self.ui.options_dialog.as_ref().and_then(|d| d.error.as_deref())
+        self.ui.options_dialog.as_ref().and_then(|d| d.error.as_deref().or(d.recent_error.as_deref()))
+    }
+
+    /// What the dialog's box "Show this number of Recent Documents" shows now (`None`: the dialog is closed). For tests and agents.
+    pub fn options_dialog_recent_text(&self) -> Option<String> {
+        self.ui.options_dialog.as_ref().map(|d| d.recent.clone())
     }
 
     /// Opens the dialog on `tab`, with the boxes as the window has them. One that is open keeps what was chosen. The File view closes behind it.
@@ -130,6 +149,8 @@ impl DiacraftApp {
                 let (on, partial) = (self.ui.developer_tab, self.ui.select_partial);
                 let gap = length_text(self.connection_min_gap(), Unit::Millimetre);
                 let tips = self.shapes_tips();
+                let new_screen = self.new_screen_on_launch();
+                let recent = self.recent_count().to_string();
                 self.ui.options_dialog = Some(OptionsDialog {
                     tab,
                     start: on,
@@ -138,9 +159,14 @@ impl DiacraftApp {
                     partial,
                     tips_start: tips,
                     tips,
+                    new_screen_start: new_screen,
+                    new_screen,
                     min_gap_start: gap.clone(),
                     min_gap: gap,
                     error: None,
+                    recent_start: recent.clone(),
+                    recent,
+                    recent_error: None,
                 });
             }
         }
@@ -162,16 +188,40 @@ impl DiacraftApp {
             Some(Err(words)) => {
                 if let Some(dialog) = self.ui.options_dialog.as_mut() {
                     dialog.error = Some(words);
+                    dialog.tab = OptionsTab::Advanced;
                 }
                 return;
             }
             Some(Ok(inches)) => Some(inches),
             None => None,
         };
+        let typed = self.ui.options_dialog.as_ref().filter(|d| d.recent.trim() != d.recent_start.trim()).map(|d| parse_recent_count(&d.recent));
+        let recent = match typed {
+            Some(Err(words)) => {
+                if let Some(dialog) = self.ui.options_dialog.as_mut() {
+                    dialog.recent_error = Some(words);
+                    dialog.tab = OptionsTab::Advanced;
+                }
+                return;
+            }
+            Some(Ok(count)) => Some(count),
+            None => None,
+        };
         let tips = self.ui.options_dialog.as_ref().filter(|d| d.tips != d.tips_start).map(|d| d.tips);
+        let new_screen = self.ui.options_dialog.as_ref().filter(|d| d.new_screen != d.new_screen_start).map(|d| d.new_screen);
         self.close_options_dialog();
+        if let Some(count) = recent
+            && let Err(e) = self.execute("window.recentNumber", &json!({"count": count}))
+        {
+            self.set_notice(&e.to_string());
+        }
         if let Some(shown) = tips
             && let Err(e) = self.execute("window.shapesTips", &json!({"shown": shown}))
+        {
+            self.set_notice(&e.to_string());
+        }
+        if let Some(on) = new_screen
+            && let Err(e) = self.execute("window.newScreenOnLaunch", &json!({"on": on}))
         {
             self.set_notice(&e.to_string());
         }
@@ -337,10 +387,77 @@ fn advanced_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut
     if check_row(ui, t, "Show Shapes window ScreenTips", dialog.tips, true, "options.shapesTips".to_owned(), "", seen) {
         dialog.tips = !dialog.tips;
     }
+    ui.add_space(6.0);
+    recent_count_row(ui, t, dialog, seen);
+    ui.add_space(6.0);
+    if check_row(ui, t, "Show New screen on launch", dialog.new_screen, true, "options.newScreen".to_owned(), "", seen) {
+        dialog.new_screen = !dialog.new_screen;
+    }
     ui.add_space(8.0);
-    let words = "On, a net, Area Select and Lasso Select also select the shapes they touch, and not only the shapes wholly inside them. Doubling connection points (Ctrl+Alt+K) puts no point closer to another than the distance in the box, and leaves an edge with no room as it is. The distance is kept with your settings. Select shapes partially within area is for this window only and is not saved. With Show Shapes window ScreenTips on, a shape in the Shapes window shows its name under the pointer; the choice is kept with your settings. The rest of this page is not built yet.";
+    let words = "On, a net, Area Select and Lasso Select also select the shapes they touch, and not only the shapes wholly inside them. Doubling connection points (Ctrl+Alt+K) puts no point closer to another than the distance in the box, and leaves an edge with no room as it is. The distance is kept with your settings. Select shapes partially within area is for this window only and is not saved. With Show Shapes window ScreenTips on, a shape in the Shapes window shows its name under the pointer; the choice is kept with your settings. Show this number of Recent Documents sets how many recent drawings the File view shows, from 0 to 50 (Home shows ten at most): 0 shows none, and the list keeps them, so a larger number shows them again. It is kept with your settings. With Show New screen on launch on, DiaCraft starts on the File view's Home page, and Back shows the new drawing. Off, it starts on the drawing. The choice is kept with your settings and takes effect at the next start. The rest of this page is not built yet.";
     let said = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
     seen.push(("options.note".to_owned(), said.rect, true));
+}
+
+/// The longest text the box of the number of recent drawings takes, in characters.
+const RECENT_CHARS: usize = 8;
+
+/// The row "Show this number of Recent Documents": a box that takes a whole number from 0 to 50, with **Less** and **More** beside it, which take one off and add
+/// one, and the words that refused what was typed. **Ours:** the buttons' look (a minus and a plus); the census saw Less and More beside the box.
+fn recent_count_row(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
+    const CAPTION: &str = "Show this number of Recent Documents";
+    // The box and its two buttons are one piece, which goes under the caption in a dialog too narrow for both in one row.
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(CAPTION).font(theme::font(size::LABEL)).color(t.text));
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let edit =
+                ui.add(egui::TextEdit::singleline(&mut dialog.recent).desired_width(40.0).char_limit(RECENT_CHARS).font(theme::font(size::LABEL)));
+            edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, CAPTION));
+            seen.push(("options.recentCount".to_owned(), edit.rect, true));
+            if edit.changed() {
+                dialog.recent_error = None;
+            }
+            let now = parse_recent_count(&dialog.recent).ok();
+            let most = crate::recent_menu::MOST_RECENT_COUNT;
+            for (glyph, name, key, step) in [("-", "Less", "options.recentCount.less", -1_i64), ("+", "More", "options.recentCount.more", 1)] {
+                let next = now.map(|n| i64::from(n) + step).filter(|n| (0..=i64::from(most)).contains(n));
+                let button =
+                    ui.add_enabled(next.is_some(), egui::Button::new(RichText::new(glyph).font(theme::font(size::LABEL))).min_size(vec2(22.0, 20.0)));
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, next.is_some(), name));
+                seen.push((key.to_owned(), button.rect, next.is_some()));
+                if button.on_hover_text(name).clicked()
+                    && let Some(n) = next
+                {
+                    dialog.recent = n.to_string();
+                    dialog.recent_error = None;
+                }
+            }
+        });
+    });
+    if let Some(error) = &dialog.recent_error {
+        let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+        seen.push(("options.recentCount.error".to_owned(), said.rect, true));
+    }
+}
+
+/// The number the box of recent drawings holds: a whole number of digits, of which the box keeps **the longest run of leading digits whose value is 50 at most** (999
+/// gives 9, as observed; 51 gives 5 and 120 gives 12, ours until RQ6 answers), else the words that say what the box takes.
+fn parse_recent_count(text: &str) -> Result<u32, String> {
+    let most = crate::recent_menu::MOST_RECENT_COUNT;
+    let typed = text.trim();
+    let words = || format!("Type a whole number from 0 to {most}.");
+    if typed.is_empty() || !typed.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(words());
+    }
+    let mut value: u32 = 0;
+    for digit in typed.bytes().map(|b| u32::from(b - b'0')) {
+        match value.checked_mul(10).and_then(|v| v.checked_add(digit)) {
+            Some(next) if next <= most => value = next,
+            _ => break,
+        }
+    }
+    Ok(value)
 }
 
 /// The longest text the box of the minimum distance takes, in characters.
@@ -453,5 +570,35 @@ mod tests {
         assert_eq!(OptionsTab::from_name(" customize ribbon "), Some(OptionsTab::CustomizeRibbon));
         assert_eq!(OptionsTab::from_name("advanced"), Some(OptionsTab::Advanced));
         assert_eq!(OptionsTab::from_name("General"), None);
+    }
+
+    #[test]
+    fn the_number_of_recent_drawings_keeps_the_leading_digits_up_to_50() {
+        assert_eq!(parse_recent_count("0"), Ok(0));
+        assert_eq!(parse_recent_count(" 50 "), Ok(50));
+        assert_eq!(parse_recent_count("12"), Ok(12));
+        // 999 stores 9 (observed); 51 gives 5 and 120 gives 12 (ours).
+        assert_eq!(parse_recent_count("999"), Ok(9));
+        assert_eq!(parse_recent_count("51"), Ok(5));
+        assert_eq!(parse_recent_count("120"), Ok(12));
+        assert_eq!(parse_recent_count("4294967296"), Ok(42));
+        assert_eq!(parse_recent_count("007"), Ok(7));
+        for bad in ["-1", "1.5", "", "ten", "12a", "+3"] {
+            assert_eq!(parse_recent_count(bad), Err("Type a whole number from 0 to 50.".to_owned()), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_ok_moves_to_the_tab_that_shows_the_error() {
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+        app.execute("file.new", &json!({})).expect("a drawing");
+        app.open_options_dialog(OptionsTab::CustomizeRibbon);
+        if let Some(dialog) = app.ui.options_dialog.as_mut() {
+            dialog.min_gap = "not a distance".to_owned();
+        }
+        app.apply_options_dialog();
+        let dialog = app.ui.options_dialog.as_ref().expect("the dialog stays open");
+        assert_eq!(dialog.tab, OptionsTab::Advanced, "the tab that shows the refusal opens");
+        assert!(dialog.error.is_some());
     }
 }

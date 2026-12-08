@@ -107,7 +107,12 @@ pub fn one_page(shapes: Vec<ShapeBuilder>) -> Document {
 
 /// Exports page 1 with the options, and parses the file: the root `<svg>` element.
 pub fn export(doc: &Document, options: &SvgOptions) -> (Exported, El) {
-    let out = export_page(&mut Renderer::new(), doc, 1, options).expect("exports");
+    export_with(&mut Renderer::new(), doc, options)
+}
+
+/// Exports page 1 with this renderer (its faces), and parses the file.
+pub fn export_with(renderer: &mut Renderer, doc: &Document, options: &SvgOptions) -> (Exported, El) {
+    let out = export_page(renderer, doc, 1, options).expect("exports");
     let root = parse(&out.bytes).expect("a well-formed SVG file");
     (out, root)
 }

@@ -2,14 +2,16 @@
 //! edge, and a container whose ties are no list. Through `Session::execute`. Numbers are paper inches on a page of the default scale. Each test names the row of
 //! it holds to.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, CellName, Document, Owner, RowKey, Value};
 use diacraft_engine::{EngineError, Session};
 use serde_json::json;
 
-use crate::container::{add_container, assert_box, boxed, info, members, near, ties, two_in_a_container};
+use crate::container::{MARGIN, add_container, assert_box, boxed, info, members, near, ties, two_in_a_container};
 use crate::edit::{doc, drop_shape, num};
+use crate::protect::{clipboard_now, locked_container_words, on_page, put_ties, refused};
 use crate::shapeops::{rect, session_with};
 use crate::{bad_params_msg, blank_session, run, snapshot};
 
@@ -42,6 +44,80 @@ fn a_locked_container_takes_no_member_and_a_member_cannot_leave_it_or_be_deleted
     assert_eq!(deleted["deleted"], 3);
 }
 
+/// A rectangle X in a container C1, tied to an empty container C2 with Lock Container on as well, as a file may tie a shape to two containers (a drop does not).
+/// → the session, X, C1 and C2.
+fn held_by_two() -> (Session, u32, u32, u32) {
+    let mut s = blank_session();
+    let x = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let c1 = add_container(&mut s, json!({"ids": [x], "heading": "One"}));
+    let c2 = add_container(&mut s, json!({"x": 7.0, "y": 4.0, "width": 2.0, "height": 2.0, "heading": "Two"}));
+    put_ties(&mut s, c2, &BTreeMap::from([(1, vec![x])]));
+    put_ties(&mut s, x, &BTreeMap::from([(4, vec![c1, c2])]));
+    run(&mut s, "container.lock", json!({"ids": [c2], "locked": true}));
+    assert_eq!((members(&mut s, c1), members(&mut s, c2)), (vec![x], vec![x]), "the fixture: both hold X");
+    (s, x, c1, c2)
+}
+
+/// A shape held by a container that goes and a member of another locked container (project rule: a locked container loses no shape;  owner ruling, 2026-12-06, Q-LOCKEDGE (a)):
+/// a Delete and a Cut of C1 are refused in the words of the shape and of the locked container that stays, with a connector
+/// glued to what goes and without one. Nothing changes and the clipboard is as it was.
+#[test]
+fn a_shape_that_a_going_container_holds_is_not_taken_out_of_another_locked_container() {
+    for glued in [false, true] {
+        let (mut s, x, c1, c2) = held_by_two();
+        let z = drop_shape(&mut s, "rectangle", 9.0, 1.0);
+        if glued {
+            run(&mut s, "connector.add", json!({"from": {"id": c1}, "to": {"id": z}}));
+        }
+        run(&mut s, "edit.copy", json!({"ids": [z], "page": 1}));
+        let held = clipboard_now(&s);
+        let words = refused(&mut s, "shape.delete", json!({"ids": [c1], "page": 1}));
+        assert!(words.contains(&locked_container_words(x, c2, "deleted")), "glued {glued}: {words}");
+        for params in [
+            json!({"ids": [c1], "page": 1}),
+            json!({"ids": [c1], "page": 1, "keep_clipboard": true}),
+            json!({"ids": [c1], "page": 1, "copy_only": true}),
+        ] {
+            let words = refused(&mut s, "edit.cut", params.clone());
+            assert!(words.contains(&locked_container_words(x, c2, "cut")), "glued {glued} {params}: {words}");
+            assert_eq!(clipboard_now(&s), held, "glued {glued} {params}: the clipboard is as it was");
+        }
+        let refusal = s.cut_takes(1, &[c1]).expect_err("the cut's question is refused").to_string();
+        assert!(refusal.contains(&locked_container_words(x, c2, "cut")), "glued {glued}: {refusal}");
+        assert_eq!((members(&mut s, c1), members(&mut s, c2)), (vec![x], vec![x]), "glued {glued}");
+    }
+}
+
+/// As today: a locked container that goes refuses nothing for what it holds (C2 named, alone, with X, or with C1), and X tied to C1 alone goes with C1.
+#[test]
+fn a_locked_container_that_goes_refuses_nothing_for_a_shape_that_two_containers_hold() {
+    for named in [0, 1, 2] {
+        let (mut s, x, c1, c2) = held_by_two();
+        let ids = match named {
+            0 => vec![c2],
+            1 => vec![c2, x],
+            _ => vec![c1, c2],
+        };
+        for cmd in ["shape.delete", "edit.cut"] {
+            let before = snapshot(&s);
+            run(&mut s, cmd, json!({"ids": ids, "page": 1}));
+            assert!(!on_page(&s, c2) && !on_page(&s, x) && on_page(&s, c1) == (named != 2), "{named} {cmd}");
+            run(&mut s, "edit.undo", json!({}));
+            assert_eq!(snapshot(&s).document, before.document, "{named} {cmd}: one Undo gives it back");
+        }
+    }
+    let mut s = blank_session();
+    let x = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let c1 = add_container(&mut s, json!({"ids": [x], "heading": "One"}));
+    let c2 = add_container(&mut s, json!({"x": 7.0, "y": 4.0, "width": 2.0, "height": 2.0, "heading": "Two"}));
+    run(&mut s, "container.lock", json!({"ids": [c2], "locked": true}));
+    for cmd in ["shape.delete", "edit.cut"] {
+        run(&mut s, cmd, json!({"ids": [c1], "page": 1}));
+        assert!(!on_page(&s, c1) && !on_page(&s, x) && on_page(&s, c2), "{cmd}");
+        run(&mut s, "edit.undo", json!({}));
+    }
+}
+
 #[test]
 fn lock_container_toggles_when_it_is_not_told_and_unlocking_lets_a_member_go() {
     let (mut s, a, _b, c) = two_in_a_container();
@@ -71,7 +147,7 @@ fn a_container_whose_resizing_is_none_stays_the_size_it_is_and_fit_to_contents_m
     assert_eq!(r["resized"], json!([c]));
     let d = doc(&s);
     let (a_box, b_box) = (boxed(d, b - 1), boxed(d, b));
-    let want = (a_box.0 - 0.25, a_box.1.min(b_box.1) - 0.25, b_box.2 + 0.25, a_box.3.max(b_box.3) + 0.25 + 0.3);
+    let want = (a_box.0 - MARGIN, a_box.1.min(b_box.1) - MARGIN, b_box.2 + MARGIN, a_box.3.max(b_box.3) + MARGIN + 0.3);
     assert_box("fitted", boxed(d, c), want);
     // A second fit changes nothing and is no undo step.
     let steps = snapshot(&s).undo_steps;
@@ -88,7 +164,7 @@ fn expand_as_needed_grows_the_container_and_never_shrinks_it() {
     assert_eq!(info(&mut s, &[c])[0]["resize"], "expand", "the default of a container made here");
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.6, "dy": 0.0}));
     let grown = boxed(doc(&s), c);
-    assert!(near(grown.2, boxed(doc(&s), b).2 + 0.25), "it holds the member with its margin: {grown:?}");
+    assert!(near(grown.2, boxed(doc(&s), b).2 + MARGIN), "it holds the member with its margin: {grown:?}");
     assert!(near(grown.0, was.0), "and grew on one side only");
     run(&mut s, "shape.move", json!({"ids": [b], "dx": -0.6, "dy": 0.0}));
     assert_box("it did not shrink", boxed(doc(&s), c), grown);
@@ -112,10 +188,10 @@ fn a_member_resized_makes_its_container_follow_and_a_deleted_member_makes_a_fitt
     run(&mut s, "container.auto_resize", json!({"ids": [c], "mode": "fit"}));
     let ba = boxed(doc(&s), a);
     run(&mut s, "shape.resize", json!({"id": a, "x": ba.0, "y": ba.1, "width": 3.0, "height": ba.3 - ba.1}));
-    assert!(near(boxed(doc(&s), c).2, boxed(doc(&s), b).2 + 0.25), "{:?}", boxed(doc(&s), c));
+    assert!(near(boxed(doc(&s), c).2, boxed(doc(&s), b).2 + MARGIN), "{:?}", boxed(doc(&s), c));
     run(&mut s, "shape.delete", json!({"ids": [a]}));
     let bb = boxed(doc(&s), b);
-    assert_box("it holds only what is left", boxed(doc(&s), c), (bb.0 - 0.25, bb.1 - 0.25, bb.2 + 0.25, bb.3 + 0.25 + 0.3));
+    assert_box("it holds only what is left", boxed(doc(&s), c), (bb.0 - MARGIN, bb.1 - MARGIN, bb.2 + MARGIN, bb.3 + MARGIN + 0.3));
 }
 
 #[test]
@@ -412,4 +488,29 @@ fn a_guarded_shape_named_and_a_locked_member_still_refuse_the_move() {
     let e = s.execute("shape.move", &json!({"ids": [c], "dx": 1.0, "dy": 0.0})).unwrap_err();
     assert!(e.to_string().contains("Frozen") && e.to_string().contains(&line.to_string()), "{e}");
     assert_eq!(snapshot(&s), before);
+}
+
+/// A shape that both move locks hold, standing in a container without being its member, does not join it in a move of several
+/// shapes, as a move of it alone changes nothing. With no lock it joins.
+#[test]
+fn a_shape_the_move_locks_leave_where_it_is_joins_no_container_in_a_move_of_several() {
+    for held_by_locks in [false, true] {
+        let (mut s, _a, _b, c) = two_in_a_container();
+        let inside = drop_shape(&mut s, "rectangle", 4.5, 8.0);
+        let free = drop_shape(&mut s, "rectangle", 9.0, 8.0);
+        let b = boxed(doc(&s), c);
+        let (x, y) = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
+        run(&mut s, "sheet.set_cell", json!({"id": inside, "page": 1, "cell": "PinX", "formula": format!("{x} in")}));
+        run(&mut s, "sheet.set_cell", json!({"id": inside, "page": 1, "cell": "PinY", "formula": format!("{y} in")}));
+        if held_by_locks {
+            run(&mut s, "shape.protect", json!({"ids": [inside], "locks": {"move_x": true, "move_y": true}}));
+        }
+        assert!(!members(&mut s, c).contains(&inside), "a write in the ShapeSheet joins nothing");
+        let was = boxed(doc(&s), inside);
+        run(&mut s, "shape.move", json!({"ids": [inside, free], "dx": 0.05, "dy": 0.0}));
+        assert_eq!(members(&mut s, c).contains(&inside), !held_by_locks, "locked: {held_by_locks}");
+        if held_by_locks {
+            assert_eq!(boxed(doc(&s), inside), was, "it stays where it was");
+        }
+    }
 }

@@ -89,8 +89,8 @@ fn a_new_drawings_master_formula_that_names_the_factor_works_out_to_1_and_not_0(
 #[test]
 fn a_drawing_from_a_template_and_a_diacraft_file_read_the_factor_as_1() {
     let dir = Dir::new();
-    for template in [None, Some("basic_diagram"), Some("basic_flowchart")] {
-        let mut s = Session::new();
+    for template in [None, Some("c4_diagram"), Some("basic_flowchart")] {
+        let mut s = Session::isolated();
         match template {
             None => run(&mut s, "file.new", json!({})),
             Some(t) => run(&mut s, "file.new", json!({ "template": t })),
@@ -98,7 +98,7 @@ fn a_drawing_from_a_template_and_a_diacraft_file_read_the_factor_as_1() {
         assert_eq!(root_factor(doc(&s)), Some((None, Some("1".to_owned()))), "{template:?}");
         let name = format!("{}.diacraft", template.unwrap_or("blank"));
         run(&mut s, "file.save_as", json!({ "path": dir.path(&name) }));
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({ "path": dir.path(&name) }));
         assert_eq!(root_factor(doc(&t)), Some((None, Some("1".to_owned()))), "{template:?}: read again");
         let id = id_of(&run(&mut t, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 5.0, "y": 4.0})));
@@ -140,7 +140,7 @@ fn a_plain_save_and_an_edit_of_a_vsdx_file_leave_its_root_as_it_is() {
     let dir = Dir::new();
     for (what, root, want) in roots() {
         let path = dir.write("drawing.vsdx", &drawing(&root));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({ "path": path }));
         assert_eq!(root_factor(doc(&s)), want, "{what}: as the file has it");
         let styles = part(&dir.read("drawing.vsdx"), STYLES_PART);
@@ -154,7 +154,7 @@ fn a_plain_save_and_an_edit_of_a_vsdx_file_leave_its_root_as_it_is() {
         run(&mut s, "file.save", json!({}));
         assert_ne!(part(&dir.read("drawing.vsdx"), PAGE_PART), page, "{what}: a move is saved into the page");
         assert_eq!(part(&dir.read("drawing.vsdx"), STYLES_PART), styles, "{what}: and the styles are still as they were");
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({ "path": path }));
         assert_eq!(root_factor(doc(&t)), want, "{what}: the root of the file the edit was saved into");
     }

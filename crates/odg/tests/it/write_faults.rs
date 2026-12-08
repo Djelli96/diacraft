@@ -384,33 +384,42 @@ fn a_turn_of_a_shape_with_any_flips_reads_back_at_the_angle_asked_with_the_flips
     }
 }
 
-/// A turn that is written with the flips the file holds as they were is the only kind of change of a flipped frame the save writes: a change of the flips is not, and nor
-/// is a turn of a shape whose `draw:transform` holds the flip itself (a negative scale), which a frame written whole would lose.
+/// A change of the flips of a shape of the file, and a turn of one whose `draw:transform` holds a flip (a negative scale), are written: the mirrors of the geometry say the flips the model
+/// has, the frame is written whole with the turn, and no term that flips it is left (both were refused in words before).
 #[test]
-fn a_flip_changed_or_one_the_transform_holds_is_refused_in_words_and_never_written_wrong() {
-    let refused = |doc: &Document, o: &Open, what: &str| match real(doc, &o.bytes, &o.index) {
-        Err(WriteError::Unsupported(words)) => assert!(words.contains("flip"), "{what}: {words}"),
-        other => panic!("{what}: expected a refusal: {other:?}"),
+fn a_flip_changed_or_one_the_transform_holds_is_written_in_the_mirrors_and_never_wrong() {
+    let written = |doc: &Document, o: &Open, what: &str| {
+        let saved = real(doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let back = open_bytes(saved.bytes.clone());
+        let read = back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().clone();
+        let made = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
+        assert_eq!(flips(&read), flips(made), "{what}: the flips");
+        for cell in ["PinX", "PinY", "Width", "Height"] {
+            close(num_of(&read, cell), num_of(made, cell));
+        }
+        let (a, b) = (num_of(&read, "Angle"), num_of(made, "Angle"));
+        assert!((a - b).sin().abs() < 1e-9 && (a - b).cos() > 0.0, "{what}: {a} against {b}");
+        let content = part(&saved.bytes, "content.xml");
+        assert!(!content.contains("scale ("), "{what}: no term flips the frame: {content}");
+        saves_again_as_no_edit(&Open { bytes: o.bytes.clone(), doc: doc.clone(), index: o.index.clone() }, &saved);
     };
     let o = open(&mirrored(true, false, QUARTER));
-    // Both flips set, or one taken away or added, with the turn left: the flips are not written.
     for (cell, value) in [("FlipX", "0"), ("FlipY", "1")] {
         let mut doc = o.doc.clone();
         put(shape_mut(&mut doc, 0, 1), cell, value);
-        refused(&doc, &o, &format!("{cell} {value}"));
+        written(&doc, &o, &format!("{cell} {value}"));
     }
     let mut doc = o.doc.clone();
     put(shape_mut(&mut doc, 0, 1), "FlipY", "1");
     put(shape_mut(&mut doc, 0, 1), "Angle", "0.3");
-    refused(&doc, &o, "a flip and a turn");
-    // Both flips changed at once (two `shape.flip` calls): the frame's linear part is then a turn of half a turn, which the turn of the frame alone does not refuse, so
-    // only the check of the flips does. Written, the file would read back as the other angle with the old mirrors, and the model holds its own angle with the new flips.
+    written(&doc, &o, "a flip and a turn");
+    // Both flips changed at once (two `shape.flip` calls): the frame's linear part is then a turn of half a turn, and the mirrors follow the flips.
     for (what, h, v, to) in [("both mirrors taken away", true, true, "0"), ("both flips put on an unmirrored shape", false, false, "1")] {
         let o = open(&mirrored(h, v, QUARTER));
         let mut doc = o.doc.clone();
         put(shape_mut(&mut doc, 0, 1), "FlipX", to);
         put(shape_mut(&mut doc, 0, 1), "FlipY", to);
-        refused(&doc, &o, what);
+        written(&doc, &o, what);
         // And the flips put back, with nothing else changed, is no edit.
         let mut back = doc.clone();
         let (x, y) = (
@@ -421,17 +430,17 @@ fn a_flip_changed_or_one_the_transform_holds_is_refused_in_words_and_never_writt
         put(shape_mut(&mut back, 0, 1), "FlipY", &y.to_string());
         assert!(!real(&back, &o.bytes, &o.index).unwrap().edited, "{what}: the flips as they were");
     }
-    // A negative scale in the transform reads as `FlipY`; a turn would drop it.
+    // A negative scale in the transform reads as `FlipY`; a turn writes the mirror and leaves the scale out.
     let o = open(&mirrored(false, false, "scale (1 -1) translate (8cm 6cm)"));
     assert_eq!(flips(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap()).1, 1.0);
     let mut doc = o.doc.clone();
     put(shape_mut(&mut doc, 0, 1), "Angle", "0.5");
-    refused(&doc, &o, "a negative scale and a turn");
+    written(&doc, &o, "a negative scale and a turn");
     // And the same with a mirror beside it, which cancels the flip in the cells.
     let o = open(&mirrored(false, true, "scale (1 -1) translate (8cm 6cm)"));
     let mut doc = o.doc.clone();
     put(shape_mut(&mut doc, 0, 1), "Angle", "0.5");
-    refused(&doc, &o, "a negative scale, a mirror and a turn");
+    written(&doc, &o, "a negative scale, a mirror and a turn");
 }
 
 // ---- V7 -------------------------------------------------------------------------------------------------------------------------------------------

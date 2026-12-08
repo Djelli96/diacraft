@@ -601,3 +601,53 @@ fn a_fld_that_has_no_row_keeps_the_text_it_was_saved_with_through_an_edit_and_an
     assert_eq!(shown(&s, 5), "!x33", "the text typed is in and the fields show what the file held");
     check_session(&s).unwrap();
 }
+
+/// A refresh that stops at its budget settles what it wrote before it stopped: the shape's rows it cached are read by its other cells.
+#[test]
+fn a_refresh_that_stops_at_its_budget_settles_the_rows_it_wrote() {
+    use diacraft_doc::Resolver;
+    use diacraft_engine::draw::fields::{Env, Scope, refresh};
+    use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
+    // The first field is cheap; the second takes more steps than a call has (`REPT` of a megabyte, 400 times).
+    let term = "LEN(REPT(&quot;x&quot;,1000000))";
+    let group = format!("SUM({})", [term; 20].join(","));
+    let heavy = format!("SUM({})", vec![group; 20].join(","));
+    let rows = format!(
+        r#"<Section N="Field"><Row IX="0"><Cell N="Value" V="1" F="1000+1"/><Cell N="Format" V="esc(0)" U="STR"/><Cell N="Type" V="2"/></Row>
+<Row IX="1"><Cell N="Value" V="0" F="{heavy}"/><Cell N="Format" V="esc(0)" U="STR"/><Cell N="Type" V="2"/></Row></Section>
+<Text><fld IX="0">1</fld><fld IX="1">0</fld></Text>"#
+    );
+    let master = format!(r#"<Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="2"/><Cell N="Height" V="0.5"/>{rows}"#);
+    let instance = shape_with(
+        1,
+        r#" Type="Shape" Master="1" MasterShape="5""#,
+        r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Section N="User"><Row N="Said"><Cell N="Value" V="999" F="TEXTWIDTH(TheText)"/></Row></Section>"#,
+    );
+    let bytes =
+        VsdxBuilder::new().master(MasterSpec::new(1, "Tag").shapes(&shape(5, &master))).page(PageSpec::new(1, "Page-1").shapes(&instance)).build();
+    let dir = crate::stencil_open::Dir::new();
+    let path = dir.write("budget.vsdx", &bytes);
+    let mut s = diacraft_engine::Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    let mut doc = s.document().unwrap().clone();
+    let said = |d: &diacraft_doc::Document| {
+        let at = d.find_shape(Owner::Page(1), 1).unwrap();
+        let addr = diacraft_doc::CellAddr::in_row("User", None, diacraft_doc::RowKey::name("Said"), "Value");
+        let found = Resolver::new(d).resolve(&diacraft_doc::SheetRef::Shape(at), &addr).unwrap();
+        found.value.cell.and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned()).unwrap()
+    };
+    let done = refresh(&mut doc, Scope::All, &Env::none(), false).unwrap();
+    assert!(done.steps >= 4_000_000, "the second field spent the budget: {done:?}");
+    let shown = diacraft_engine::draw::shown_parts_with(&Resolver::new(&doc), &doc.find_shape(Owner::Page(1), 1).unwrap())
+        .iter()
+        .filter_map(|p| match p {
+            diacraft_doc::TextPart::Chars(c) => Some(c.to_string()),
+            diacraft_doc::TextPart::Fld { text, .. } => Some(text.to_string()),
+            _ => None,
+        })
+        .collect::<String>();
+    assert!(shown.starts_with("1001"), "the first field's row was cached: {shown}");
+    // The saved value is far wider than the five characters shown, which a worked-out width is not: the text is the master's, which `SHAPETEXT` does not read and a measure does.
+    let width: f64 = said(&doc).parse().unwrap();
+    assert!(width > 0.0 && width < 10.0, "the cell that reads the text was worked out again: {width}");
+}

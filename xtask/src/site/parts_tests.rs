@@ -185,6 +185,7 @@ fn a_module_of_several_parts_is_cut_joined_and_checked() {
 
 #[test]
 fn a_module_over_the_budget_is_refused_by_the_check_and_one_at_it_is_not() {
+    assert_eq!(MODULE_BUDGET, 34 * 1024 * 1024, "the budget is 34 MiB (owner ruling 2026-12-03, Q57 (a))");
     let at = module_of_size(MODULE_BUDGET as usize - 15);
     assert_eq!(at.len() as u64, MODULE_BUDGET);
     app::check(out_dir_with(&at).path()).unwrap();
@@ -192,6 +193,21 @@ fn a_module_over_the_budget_is_refused_by_the_check_and_one_at_it_is_not() {
     assert_eq!(over.len() as u64, MODULE_BUDGET + 1);
     let error = app::check(out_dir_with(&over).path()).unwrap_err();
     assert!(error.contains("over the budget of") && error.contains("docs/website.md"), "{error}");
+}
+
+#[test]
+fn a_module_just_over_32_mib_is_cut_into_five_parts_and_checked() {
+    // With the 34 MiB budget a module above 32 MiB is five parts of at most 8 MiB, and the check accepts them.
+    let bytes = module_of_size(32 * 1024 * 1024 + 1 - 15);
+    assert_eq!(bytes.len() as u64, 32 * 1024 * 1024 + 1);
+    let out = out_dir_with(&bytes);
+    let m = manifest(&out);
+    let listed = m["module"]["parts"].as_array().unwrap();
+    assert_eq!(listed.len(), 5);
+    let sizes: Vec<u64> = listed.iter().map(|p| p["bytes"].as_u64().unwrap()).collect();
+    assert!(sizes.iter().all(|s| *s <= PART_LIMIT) && sizes.iter().sum::<u64>() == bytes.len() as u64, "{sizes:?}");
+    let report = app::check(out.path()).unwrap();
+    assert_eq!(report.module.parts, sizes);
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ what is refused

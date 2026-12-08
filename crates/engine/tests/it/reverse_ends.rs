@@ -8,6 +8,7 @@
 use diacraft_doc::{Document, Owner, Resolver, SectionKey, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{Pose, connection_points, connector_path};
+use diacraft_testkit::mxfile::{mxfile, plain_page};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
 use serde_json::json;
 
@@ -257,9 +258,9 @@ fn a_label_stays_where_it_is_on_the_page_and_upright() {
 #[test]
 fn several_shapes_are_one_undo_step_and_a_shape_that_is_no_connector_is_left_alone_and_listed() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 7.0, 3.0);
-    let c = drop_shape(&mut s, "rectangle", 3.0, 7.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 7.0, 3.0);
+    let c = drop_shape(&mut s, "legacy.rectangle", 3.0, 7.0);
     let k1 = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let k2 = id_of(&run(&mut s, "connector.add", json!({"from": {"id": b, "point": 2}, "to": {"id": c, "point": 3}})));
     let k3 = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 9.0}, "to": {"x": 8.0, "y": 9.0}})));
@@ -374,7 +375,7 @@ fn the_parameters_are_checked_and_a_refusal_changes_nothing() {
     let e = s.execute(ID, &json!({"id": 9999})).unwrap_err();
     assert!(e.to_string().contains("has no shape 9999"), "{e}");
     // No document: the command is not enabled.
-    let none = Session::new();
+    let none = Session::isolated();
     let info = diacraft_engine::find_command(ID).unwrap().info(&none);
     assert!(!info.enabled && info.disabled_reason.is_some(), "{info:?}");
     assert_eq!(info.shortcut.as_deref(), Some("Cmd+Alt+R"));
@@ -383,7 +384,7 @@ fn the_parameters_are_checked_and_a_refusal_changes_nothing() {
 #[test]
 fn a_connector_glued_at_both_ends_to_one_shape_reverses_and_comes_back() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 5.0, 5.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 5.0, 5.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 0}, "to": {"id": a, "point": 2}})));
     let (d, route_before) = (doc(&s).clone(), route(doc(&s), c));
     assert_eq!(glue_of(&d, c), (Some((a, 0)), Some((a, 2))));
@@ -465,7 +466,7 @@ fn cell_on(d: &Document, page: u32, id: u32, name: &str) -> Option<f64> {
 }
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -530,6 +531,95 @@ fn a_drawing_read_from_a_file_is_reversed_and_saved_in_place_in_its_own_format()
     }
 }
 
+// ---- VSDX connector fidelity (N6 and N7) --------------------------------------------------------------------------------------------
+
+#[test]
+fn vsdx_preserves_the_directed_reversed_label_and_the_upright_forward_control() {
+    use crate::connect_walkglue::{page_xml, written};
+
+    let mut s = blank_session();
+    let lower_right = drop_shape(&mut s, "rectangle", 7.0, 2.0);
+    let upper_left = drop_shape(&mut s, "rectangle", 2.0, 5.5);
+    let reverse = id_of(&run(&mut s, "connector.add", json!({"from": {"id": lower_right, "point": 1}, "to": {"id": upper_left, "point": 3}})));
+    let forward = id_of(&run(&mut s, "connector.add", json!({"from": {"id": upper_left, "point": 3}, "to": {"id": lower_right, "point": 1}})));
+    run(&mut s, "connector.style", json!({"ids": [reverse, forward], "style": "straight"}));
+    run(&mut s, "shape.set_text", json!({"id": reverse, "text": "Reverse"}));
+    run(&mut s, "shape.set_text", json!({"id": forward, "text": "Forward"}));
+    // Turn the reversed label from upright to the connector's direction. Leave the forward label upright.
+    let reversed_baseline = 3.5_f64.atan2(-3.5);
+    run(&mut s, "text.block_rotate", json!({"id": reverse, "by": reversed_baseline.to_degrees()}));
+    assert!(same_turn(label_of(doc(&s), reverse).1, reversed_baseline), "authored reversed baseline");
+    assert!(same_turn(label_of(doc(&s), forward).1, 0.0), "authored forward baseline");
+    let dir = Dir::new();
+    let path = dir.path("label-direction.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let xml = page_xml(&path);
+    let back = reopened(&path);
+    let d = doc(&back);
+    for (id, text, expected, glue) in [
+        (reverse, "Reverse", reversed_baseline, (Some((lower_right, 1)), Some((upper_left, 3)))),
+        (forward, "Forward", 0.0, (Some((upper_left, 3)), Some((lower_right, 1)))),
+    ] {
+        let saved = |name| written(&xml, id, name).1.unwrap().parse::<f64>().unwrap();
+        // Both boxes and connectors are top-level and unflipped. The page baseline is the local text angle plus the shape angle.
+        let baseline = saved("Angle") + saved("TxtAngle");
+        assert!(same_turn(baseline, expected), "{text} VSDX baseline: {}°, expected {}° clockwise", -baseline.to_degrees(), -expected.to_degrees());
+        assert!(same_turn(label_of(d, id).1, expected), "{text} reopened baseline");
+        assert_eq!(diacraft_engine::draw::text_view(d, 1, id).unwrap().chars, text);
+        assert_eq!(glue_on(d, 1, id), glue, "{text} glue");
+        assert_eq!((num(d, id, "EndArrow"), cell(d, id, "BeginArrow").unwrap_or(0.0)), (4.0, 0.0), "{text} arrow");
+    }
+}
+
+#[test]
+fn vsdx_writes_four_directed_live_connectors_and_the_moved_target_carries_its_arrow() {
+    use crate::connect_walkglue::{connect_row, page_xml};
+
+    let mut s = blank_session();
+    let wires: Vec<_> = (1..=4)
+        .map(|row| {
+            let y = f64::from(row) * 2.0;
+            let source = drop_shape(&mut s, "legacy.rectangle", 2.0, y);
+            let target = drop_shape(&mut s, "legacy.rectangle", 7.0, y);
+            let wire = id_of(&run(&mut s, "connector.add", json!({"from": {"id": source, "point": 3}, "to": {"id": target, "point": 1}})));
+            run(&mut s, "connector.style", json!({"ids": [wire], "style": "straight"}));
+            (wire, source, target, y)
+        })
+        .collect();
+    let dir = Dir::new();
+    let path = dir.path("live-glue.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let xml = page_xml(&path);
+    assert_eq!(xml.matches("<Connect ").count(), 8);
+    for &(wire, source, target, _) in &wires {
+        for (from_cell, to, point) in [("BeginX", source, 3), ("EndX", target, 1)] {
+            let row = connect_row(&xml, wire, from_cell).expect("an exported endpoint record");
+            assert!(row.contains(&format!(r#" ToSheet="{to}""#)), "{row}");
+            assert!(row.contains(&format!(r#" ToCell="Connections.X{}""#, point + 1)), "{row}");
+            assert!(row.contains(&format!(r#" ToPart="{}""#, point + 100)), "{row}");
+        }
+    }
+    let assert_wire = |d: &Document, wire, source, target, y, dy| {
+        let (begin, end) = ((2.75, y), (6.25, y + dy));
+        assert_eq!(glue_on(d, 1, wire), (Some((source, 3)), Some((target, 1))));
+        let (got_begin, got_end) = ends(d, wire);
+        assert!(near_p(got_begin, begin) && near_p(got_end, end), "{wire}: {got_begin:?} -> {got_end:?}");
+        // The arrow is at the target, pointing along the final leg from source to target.
+        assert_eq!((num(d, wire, "EndArrow"), cell(d, wire, "BeginArrow").unwrap_or(0.0)), (4.0, 0.0));
+        same_points(&route(d, wire), &[begin, end], "the directed shaft ends at the target");
+    };
+    let mut back = reopened(&path);
+    for &(wire, source, target, y) in &wires {
+        assert_wire(doc(&back), wire, source, target, y, 0.0);
+    }
+    let (_, _, moved, _) = wires[1];
+    run(&mut back, "shape.move", json!({"ids": [moved], "dx": 0.0, "dy": 0.55}));
+    for (wire, source, target, y) in wires {
+        assert_wire(doc(&back), wire, source, target, y, if target == moved { 0.55 } else { 0.0 });
+    }
+    assert_eq!(check_session(&back), Ok(()));
+}
+
 fn ends_on(d: &Document, page: u32, id: u32) -> (P, P) {
     let n = |name: &str| cell_on(d, page, id, name).unwrap();
     ((n("BeginX"), n("BeginY")), (n("EndX"), n("EndY")))
@@ -580,7 +670,7 @@ fn many(count: u32) -> Document {
     let dir = Dir::new();
     let path = dir.path("many.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s.document().unwrap().clone()
 }
@@ -630,7 +720,7 @@ fn route_on(d: &Document, id: u32) -> Vec<P> {
 #[test]
 fn four_thousand_ninety_six_connectors_by_the_command_are_one_undo_step() {
     let d = many(5_000);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let dir = Dir::new();
     let path = dir.path("again.vsdx");
     let shapes: String = (0..5_000).map(|n| zigzag_connector(100 + n, f64::from(n % 100) * 0.1, f64::from(n / 100) * 0.2, 0.05, "", false)).collect();
@@ -797,5 +887,153 @@ fn a_path_of_a_kind_it_cannot_carry_over_or_of_too_many_rows_keeps_its_rows_and_
         assert_eq!((num(d, id, "BeginX"), num(d, id, "EndX")), (5.0, 1.0), "{id}: its ends swapped all the same");
         assert!(half_turn(0.0, num(d, id, "Angle")), "{id}");
     }
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The route and the label's place of the Z of [`z_pair`] after the shape the connector came to at first is moved: with `reverse`, Reverse Ends is run between the drag and the
+/// move. The label is dragged a quarter of the route from its begin along the first leg, 0.3 inch to the left of the way.
+fn dragged_then_rerouted(reverse: bool) -> (Vec<P>, P) {
+    let (mut s, _, b, c) = z_pair();
+    run(&mut s, "shape.set_text", json!({"id": c, "text": "go"}));
+    let points = route(doc(&s), c);
+    let length: f64 = points.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
+    let (from, next) = (points[0], points[1]);
+    assert!(near(from.1, next.1) && next.0 > from.0 && length * 0.25 < next.0 - from.0, "the first leg runs east and holds the quarter: {points:?}");
+    let target = (from.0 + length * 0.25, from.1 + 0.3);
+    let at = label_of(doc(&s), c).0;
+    run(&mut s, "text.block_move", json!({"id": c, "dx": target.0 - at.0, "dy": target.1 - at.1}));
+    assert!(near_p(label_of(doc(&s), c).0, target), "dragged to the quarter");
+    if reverse {
+        run(&mut s, ID, json!({"id": c}));
+        assert!(near_p(label_of(doc(&s), c).0, target), "Reverse Ends leaves it");
+    }
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 1.5}));
+    let d = doc(&s);
+    (route(d, c), label_of(d, c).0)
+}
+
+/// A label a person dragged keeps its place along the route through Reverse Ends and the next reroute. Keeps the fraction of the route's length from
+/// the begin and the offset to the left of the way (native gestures), so a swap of the ends turns both over.
+#[test]
+fn a_dragged_label_stays_at_its_place_on_the_route_after_reverse_ends_and_a_reroute() {
+    let (route_as_was, place_as_was) = dragged_then_rerouted(false);
+    let (route_reversed, place) = dragged_then_rerouted(true);
+    same_points(&route_reversed, &reversed(&route_as_was), "the same route walked the other way");
+    assert!(near_p(place, place_as_was), "the label is where it is without the reversal: {place:?} against {place_as_was:?}");
+}
+
+/// Census answer: a shape of its own whose pin reads a station on the connector's path keeps its formulas through Reverse Ends and goes
+/// to the mirrored place, the offset on the other side. The three cases are the census's, with DiaCraft's own route in the right-angle one (out of A to the right, up and on to B);
+/// the station is a quarter of the way, never the middle, so that a symmetric case cannot hide a missing mirror.
+#[test]
+fn a_shape_tied_to_the_path_goes_to_the_mirrored_place_and_an_undo_brings_it_back() {
+    const MM: f64 = 1.0 / 25.4;
+    let at = |v: f64| v * MM;
+    for (b_centre, offset, before, after) in [
+        ((205.0, 105.0), None, (72.5, 105.0), (147.5, 105.0)),
+        ((205.0, 105.0), Some("5 mm"), (72.5, 110.0), (147.5, 100.0)),
+        ((205.0, 165.0), None, (87.5, 105.0), (132.5, 165.0)),
+    ] {
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", json!({"units": "metric"}));
+        // A stays where the census puts it, its left edge 5 mm off the page: the page is not left to grow and carry the shapes with it.
+        run(&mut s, "page.auto_size", json!({"on": false}));
+        // A 40 x 20 mm rectangle centred at (15, 105) and another at `b_centre`.
+        let a = drop_shape(&mut s, "rectangle", at(15.0), at(105.0));
+        run(&mut s, "shape.resize", json!({"id": a, "x": at(-5.0), "y": at(95.0), "width": at(40.0), "height": at(20.0)}));
+        let b = drop_shape(&mut s, "rectangle", at(b_centre.0), at(b_centre.1));
+        run(&mut s, "shape.resize", json!({"id": b, "x": at(b_centre.0 - 20.0), "y": at(b_centre.1 - 10.0), "width": at(40.0), "height": at(20.0)}));
+        let point_on = |d: &Document, id: u32, (fx, fy): (f64, f64)| {
+            let (w, h) = (num(d, id, "Width"), num(d, id, "Height"));
+            let (x, y) = (num(d, id, "PinX") - num(d, id, "LocPinX") + fx * w, num(d, id, "PinY") - num(d, id, "LocPinY") + fy * h);
+            connection_points(d, 1, id)
+                .into_iter()
+                .find(|p| near(p.x, x) && near(p.y, y))
+                .unwrap_or_else(|| panic!("shape {id} has no point at ({x}, {y})"))
+                .index
+        };
+        let right = point_on(doc(&s), a, (1.0, 0.5));
+        let left = point_on(doc(&s), b, (0.0, 0.5));
+        let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": right}, "to": {"id": b, "point": left}})));
+        assert_eq!(c, 3, "the connector is Sheet.3, the sheet the formulas name");
+        let style = if near(b_centre.1, 105.0) { "straight" } else { "right_angle" };
+        run(&mut s, "connector.style", json!({"style": style, "ids": [c]}));
+        let (begin, end) = ends(doc(&s), c);
+        assert!(near_p(begin, (at(35.0), at(105.0))) && near_p(end, (at(185.0), at(b_centre.1))), "the ends: {begin:?} {end:?}");
+        let circle = drop_shape(&mut s, "circle", at(250.0), at(20.0));
+        let call = match offset {
+            Some(offset) => format!("POINTALONGPATH(Sheet.{c}!Geometry1.Path,0.25,{offset})"),
+            None => format!("POINTALONGPATH(Sheet.{c}!Geometry1.Path,0.25)"),
+        };
+        for (cell_name, axis) in [("PinX", "PNTX"), ("PinY", "PNTY")] {
+            let read = format!("{axis}(LOCTOPAR({call},Sheet.{c}!EventXFMod,EventXFMod))");
+            run(&mut s, "sheet.set_cell", json!({"id": circle, "page": 1, "cell": cell_name, "formula": read}));
+        }
+        let pin = |d: &Document| (num(d, circle, "PinX"), num(d, circle, "PinY"));
+        let formulas = |d: &Document| (formula(d, circle, "PinX"), formula(d, circle, "PinY"));
+        let arrows = |d: &Document| (cell(d, c, "BeginArrow").unwrap_or(0.0), num(d, c, "EndArrow"));
+        let was = formulas(doc(&s));
+        assert!(was.0.as_deref().is_some_and(|f| f.contains("LOCTOPAR") && f.contains("POINTALONGPATH")), "the pins read the path: {was:?}");
+        let got = pin(doc(&s));
+        assert!(near_p(got, (at(before.0), at(before.1))), "B at {b_centre:?}, offset {offset:?}: before {before:?}, got {got:?}");
+        assert_eq!(arrows(doc(&s)), (0.0, 4.0), "BeginArrow 0 and EndArrow 4 before");
+        run(&mut s, ID, json!({"id": c}));
+        assert_eq!(s.history().unwrap().next_undo_label(), Some("Swap Ends"), "the step is named as the reference names it");
+        let got = pin(doc(&s));
+        assert!(near_p(got, (at(after.0), at(after.1))), "B at {b_centre:?}, offset {offset:?}: after {after:?}, got {got:?}");
+        assert_eq!(formulas(doc(&s)), was, "the formulas are the same, word for word");
+        assert_eq!(arrows(doc(&s)), (0.0, 4.0), "BeginArrow 0 and EndArrow 4 stay on their cells");
+        run(&mut s, "edit.undo", json!({}));
+        let got = pin(doc(&s));
+        assert!(near_p(got, (at(before.0), at(before.1))), "one undo gives the place back: {got:?}");
+        assert_eq!(formulas(doc(&s)), was, "and the formulas");
+        assert_eq!(arrows(doc(&s)), (0.0, 4.0), "and the arrows");
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+/// Through Reverse Ends: a draw.io connector's second label cell is a shape of its own, tied to the route by `POINTALONGPATH(..., t, d)`; after the open and Reverse
+/// Ends it is at the mirrored place, the offset on the other side. The file is built in code as `drawio_open.rs` builds its own.
+#[test]
+fn a_second_label_cell_of_an_opened_drawio_connector_goes_to_the_mirrored_place() {
+    let vtx = |id: &str, x: f64, y: f64, w: f64, h: f64| {
+        format!(
+            "<mxCell id=\"{id}\" value=\"\" style=\"\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" as=\"geometry\"/></mxCell>"
+        )
+    };
+    let label = |id: &str, x: f64, y: f64| {
+        format!(
+            "<mxCell id=\"{id}\" value=\"tied\" style=\"text;\" vertex=\"1\" connectable=\"0\" parent=\"e\"><mxGeometry x=\"{x}\" y=\"{y}\" relative=\"1\" as=\"geometry\"><mxPoint as=\"offset\"/></mxGeometry></mxCell>"
+        )
+    };
+    let edge = "<mxCell id=\"e\" value=\"\" style=\"edgeStyle=orthogonalEdgeStyle;\" edge=\"1\" parent=\"1\" source=\"a\" target=\"b\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>";
+    // Two label cells: the first is the connector's own text, the second is a shape tied to its route at 0.65 of the way (draw.io's x 0.3), 2 px to the left.
+    let cells =
+        [vtx("a", 100.0, 300.0, 100.0, 50.0), vtx("b", 500.0, 300.0, 100.0, 50.0), edge.to_owned(), label("l1", 0.0, 0.0), label("l2", 0.3, 2.0)]
+            .concat();
+    let dir = Dir::new();
+    let path = dir.path("tied.drawio");
+    std::fs::write(&path, mxfile(&[plain_page("Page-1", &cells)]).into_bytes()).unwrap();
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    let d = doc(&s);
+    let page = d.page(1).unwrap();
+    let connector = page.shapes.iter().find(|shape| shape.sheet.cells.contains_key("BeginX")).expect("a connector").id;
+    let tied = page
+        .shapes
+        .iter()
+        .map(|shape| shape.id)
+        .find(|id| formula(d, *id, "PinX").is_some_and(|f| f.contains("POINTALONGPATH")))
+        .expect("a label tied to the route");
+    // The connectors and the tied label: a right-angle connector of 3 in from (2, 7.75) to (5, 7.75); the label at 0.65 of the way, 0.02 in to the left of the way.
+    let was = (num(d, tied, "PinX"), num(d, tied, "PinY"));
+    assert!(near_p(was, (3.95, 7.77)), "before Reverse Ends: {was:?}");
+    let read = formula(d, tied, "PinX").expect("the tied pin reads the path");
+    run(&mut s, ID, json!({"id": connector}));
+    let now = (num(doc(&s), tied, "PinX"), num(doc(&s), tied, "PinY"));
+    assert!(near_p(now, (3.05, 7.73)), "after Reverse Ends: {now:?}");
+    assert!(near(was.0 + now.0, 7.0) && near(was.1 + now.1, 15.5), "the place is mirrored in the route's middle: {was:?} then {now:?}");
+    assert!(was.1 > 7.75 && now.1 < 7.75, "the offset is on the other side: {was:?} then {now:?}");
+    assert_eq!(formula(doc(&s), tied, "PinX").as_deref(), Some(read.as_str()), "the formula is unchanged");
     assert_eq!(check_session(&s), Ok(()));
 }

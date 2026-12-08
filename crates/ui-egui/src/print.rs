@@ -15,8 +15,13 @@
 //! different papers is sent as one job to the printer for each run of sheets that share a paper, in order (a printer takes one paper to a job).
 //!
 //! **Settings** are the window's, not the drawing's (a setting of the print is not saved with it): the printer, copies, whether copies are collated,
-//! two-sided printing, colour or black and white, and which pages. Paper, orientation, margins and scale are the **page's own** (`PaperKind`,
+//! two-sided printing, colour or black and white, and what to print. Paper, orientation, margins and scale are the **page's own** (`PaperKind`,
 //! `PrintPageOrientation` and the rest, `diacraft_render::print`), changed by Page Setup and not here.
+//!
+//! **What to print** is the census's **Print What**: Print All Pages, Print Current Page,
+//! Current View (the part of the page on view that the drawing area shows), Print Selection (the shapes selected on the page on view, quiet with
+//! nothing selected) and Custom Print (the pages from Pages to to, two spinners at 1 that choose Custom Print when either changes). The window
+//! turns the choice into the engine's `print::Pages` with its page, its view and its selection ([`DiacraftApp::print_pages`]); the engine plans it.
 //!
 //! **Black and white** is the preview's, the PDF's and the spooler's alike: the preview draws the sheet in greys as soon as it is chosen,
 //! the PDF given to a printer or saved as a file has every colour as its grey (`PrintColor::Grayscale`, BT.601's weights), and the
@@ -31,7 +36,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 
 use diacraft_engine::doc::Document;
-use diacraft_engine::print::{JobPlan, Pages, PrintColor, PrintOptions, TextMode, failure_words};
+use diacraft_engine::print::{JobPlan, Pages, PrintColor, PrintError, PrintOptions, TextMode, failure_words, printable_pages};
 use diacraft_engine::{EngineError, Session, guard, shown};
 use diacraft_fonts::FontDb;
 use diacraft_render::Renderer;
@@ -177,21 +182,59 @@ pub enum Destination {
     Pdf,
 }
 
-/// Which pages.
+/// What to print: the Print view's Print What.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageRange {
-    /// Every page that prints, in file order.
+    /// Print All Pages: every page that prints, in file order.
     All,
-    /// The page on view.
+    /// Print Current Page: the page on view.
     Current,
+    /// Current View: the part of the page on view that the drawing area shows.
+    View,
+    /// Print Selection: the shapes selected on the page on view.
+    Selection,
+    /// Custom Print: the pages from [`PrintChoices::from`] to [`PrintChoices::to`].
+    Custom,
 }
 
 impl PageRange {
+    pub const ALL: [PageRange; 5] = [PageRange::All, PageRange::Current, PageRange::View, PageRange::Selection, PageRange::Custom];
+
+    /// The word `print.set` takes and gives, and the last part of the choice's element name.
     pub const fn word(self) -> &'static str {
         match self {
             PageRange::All => "all",
             PageRange::Current => "current",
+            PageRange::View => "view",
+            PageRange::Selection => "selection",
+            PageRange::Custom => "custom",
         }
+    }
+
+    /// What the Print view calls it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            PageRange::All => "Print All Pages",
+            PageRange::Current => "Print Current Page",
+            PageRange::View => "Current View",
+            PageRange::Selection => "Print Selection",
+            PageRange::Custom => "Custom Print",
+        }
+    }
+
+    /// What the choice prints, for its tip.
+    pub const fn says(self) -> &'static str {
+        match self {
+            PageRange::All => "Print every page, in the order of the page tabs",
+            PageRange::Current => "Print the page on view",
+            PageRange::View => "Print the part of the page on view that the drawing area shows",
+            PageRange::Selection => "Print only the shapes selected on the page on view",
+            PageRange::Custom => "Print the pages from Pages to to, counted from 1",
+        }
+    }
+
+    fn from_word(word: &str) -> Option<PageRange> {
+        PageRange::ALL.into_iter().find(|r| r.word().eq_ignore_ascii_case(word))
     }
 }
 
@@ -205,11 +248,23 @@ pub struct PrintChoices {
     pub duplex: Duplex,
     pub grayscale: bool,
     pub range: PageRange,
+    /// Custom Print's Pages and to: the first and the last page, counted from 1 among the pages that print. Both are 1 at first.
+    pub from: u32,
+    pub to: u32,
 }
 
 impl Default for PrintChoices {
     fn default() -> PrintChoices {
-        PrintChoices { destination: None, copies: 1, collate: true, duplex: Duplex::PrinterDefault, grayscale: false, range: PageRange::All }
+        PrintChoices {
+            destination: None,
+            copies: 1,
+            collate: true,
+            duplex: Duplex::PrinterDefault,
+            grayscale: false,
+            range: PageRange::All,
+            from: 1,
+            to: 1,
+        }
     }
 }
 
@@ -227,9 +282,9 @@ enum Printers {
     Ready(Vec<PrinterInfo>),
 }
 
-/// A plan, and what it is of.
+/// A plan, and what it is of: the drawing's generation and revision, and what is printed.
 struct Planned {
-    key: (u64, u64, PageRange, Option<u32>),
+    key: (u64, u64, Pages),
     plan: Result<Arc<JobPlan>, String>,
 }
 
@@ -259,6 +314,10 @@ pub struct PrintState {
     pub(crate) choices: PrintChoices,
     printers: Printers,
     planned: Option<Planned>,
+    /// What the last plan printed, and a count that moves each time that changes: the preview's pictures are of a scope, so that the first sheet of
+    /// Current View is not shown in place of the first sheet of Print All Pages.
+    last_scope: Option<Pages>,
+    pub(crate) scope_serial: u64,
     /// The sheet on view in the preview, from 0.
     pub(crate) sheet: usize,
     /// The preview's zoom in percent, or `None` for the whole sheet in the area.
@@ -285,6 +344,8 @@ impl Default for PrintState {
             choices: PrintChoices::default(),
             printers: Printers::Unknown,
             planned: None,
+            last_scope: None,
+            scope_serial: 0,
             sheet: 0,
             zoom: None,
             pan: egui::Vec2::ZERO,
@@ -443,30 +504,54 @@ impl DiacraftApp {
         self.ui.backstage = Some(crate::state::BackstagePage::Print);
     }
 
-    /// The pages the choices cover now.
-    fn print_pages(&mut self) -> Pages {
-        match (self.ui.print.choices.range, self.current_page()) {
+    /// What the choices print now: the page on view, the part of it the drawing area shows and the shapes selected on it are the window's.
+    pub(crate) fn print_pages(&mut self) -> Pages {
+        let c = &self.ui.print.choices;
+        let (range, from, to) = (c.range, c.from, c.to);
+        let page = self.current_page();
+        match (range, page) {
+            (PageRange::All, _) => Pages::All,
+            (PageRange::Custom, _) => Pages::Custom { from, to },
             (PageRange::Current, Some(id)) => Pages::One(id),
-            _ => Pages::All,
+            (PageRange::View, Some(id)) => Pages::View { page: id, area: self.part_in_view(id) },
+            (PageRange::Selection, Some(id)) => Pages::Selection { page: id, shapes: self.selection_here().map(|(_, ids)| ids).unwrap_or_default() },
+            (_, None) => Pages::All,
         }
     }
 
-    /// What a print of the choices puts on paper now, kept until the drawing, the page on view or the range changes. The words of why not, when
-    /// it cannot be planned.
+    /// The part of `page` the drawing area shows, in its paper inches (y up): the page's view, or the whole page fitted where it has none yet.
+    fn part_in_view(&mut self, page: u32) -> diacraft_engine::print::Rect {
+        let area = self.view_area();
+        let size = self.current_page_size();
+        let view = self.ui.views.get(&page).copied().unwrap_or_else(|| crate::canvas::view::View::fit_page(area, size));
+        let ((x0, y0), (x1, y1)) = view.visible(area);
+        diacraft_engine::print::Rect::new(x0, y0, x1, y1)
+    }
+
+    /// How many pages a print of the whole drawing covers: what Custom Print counts its pages among.
+    pub(crate) fn printable_page_count(&self) -> usize {
+        self.session().document().map_or(0, |doc| printable_pages(doc).len())
+    }
+
+    /// What a print of the choices puts on paper now, kept until the drawing or what is printed changes (the page on view, the part in view, the
+    /// selection, the range). The words of why not, when it cannot be planned.
     pub(crate) fn print_plan(&mut self) -> Result<Arc<JobPlan>, String> {
         if self.session().document().is_none() {
             return Err("There is no drawing to print.".to_owned());
         }
-        let current = if self.ui.print.choices.range == PageRange::Current { self.ui.page } else { None };
-        let key = (self.ui.pictures.generation(), self.session().revision(), self.ui.print.choices.range, current);
+        let pages = self.print_pages();
+        if self.ui.print.last_scope.as_ref() != Some(&pages) {
+            self.ui.print.scope_serial = self.ui.print.scope_serial.wrapping_add(1);
+            self.ui.print.last_scope = Some(pages.clone());
+        }
+        let key = (self.ui.pictures.generation(), self.session().revision(), pages);
         if let Some(p) = &self.ui.print.planned
             && p.key == key
         {
             return p.plan.clone();
         }
-        let pages = self.print_pages();
         let Some(doc) = self.session().document() else { return Err("There is no drawing to print.".to_owned()) };
-        let plan = diacraft_engine::print::plan(doc, pages).map(Arc::new).map_err(|e| sentence(&e.to_string()));
+        let plan = diacraft_engine::print::plan(doc, key.2.clone()).map(Arc::new).map_err(|e| sentence(&e.to_string()));
         self.ui.print.planned = Some(Planned { key, plan: plan.clone() });
         plan
     }
@@ -674,12 +759,10 @@ impl DiacraftApp {
             return;
         }
         let Some(document) = self.session().document().cloned() else { return };
-        let mut params = json!({ "path": text, "color": self.ui.print.choices.color().word() });
-        if let (PageRange::Current, Some(page)) = (self.ui.print.choices.range, self.current_page())
-            && let Some(map) = params.as_object_mut()
-        {
-            map.insert("page".to_owned(), json!(page));
-        }
+        let mut params = self.print_pages().params();
+        params.insert("path".to_owned(), json!(text));
+        params.insert("color".to_owned(), json!(self.ui.print.choices.color().word()));
+        let params = Value::Object(params);
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = self.run_in_background("diacraft-print-pdf", move || {
@@ -795,12 +878,28 @@ impl DiacraftApp {
                 _ => return Err(bad(ID, "`color` must be color or grayscale")),
             };
         }
+        // Custom Print's Pages and to: a change to either chooses Custom Print, unless `pages` says otherwise; both are judged against the
+        // pages the drawing prints, and a range past them or running backwards is refused in the engine's words.
+        let whole = |key: &str| match p.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => {
+                v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| bad(ID, format!("`{key}` must be a whole number from 1")))
+            }
+        };
+        let (from, to) = (whole("from")?, whole("to")?);
+        if from.is_some() || to.is_some() {
+            let (f, t) = (from.unwrap_or(next.from), to.unwrap_or(next.to));
+            let count = self.printable_page_count();
+            if diacraft_engine::print::custom_range(f, t, count).is_none() {
+                return Err(bad(ID, sentence(&PrintError::PagesOutOfRange { from: f, to: t, count }.to_string())));
+            }
+            (next.from, next.to, next.range) = (f, t, PageRange::Custom);
+        }
         if let Some(word) = text("pages")? {
-            next.range = match word.to_ascii_lowercase().as_str() {
-                "all" => PageRange::All,
-                "current" => PageRange::Current,
-                _ => return Err(bad(ID, "`pages` must be all or current")),
-            };
+            next.range = PageRange::from_word(word).ok_or_else(|| bad(ID, "`pages` must be all, current, view, selection or custom"))?;
+            if next.range == PageRange::Selection && self.selection_here().is_none() {
+                return Err(bad(ID, "nothing is selected on the page on view: select the shapes to print, then choose Print Selection"));
+            }
         }
         let sheet = match p.get("sheet") {
             None | Some(Value::Null) => None,
@@ -821,7 +920,7 @@ impl DiacraftApp {
             )),
         };
         // Nothing is changed until every part is judged.
-        if next.range != self.ui.print.choices.range {
+        if (next.range, next.from, next.to) != (self.ui.print.choices.range, self.ui.print.choices.from, self.ui.print.choices.to) {
             self.ui.print.sheet = 0;
             self.ui.print.pan = egui::Vec2::ZERO;
         }
@@ -835,6 +934,9 @@ impl DiacraftApp {
             self.ui.print.zoom = zoom;
             self.ui.print.pan = egui::Vec2::ZERO;
         }
+        // The answer is the window's state, which reads the plan kept: planned again now, it says the sheets of the choices just set. A plan that cannot be made
+        // is kept with its words (`plan_error`), so the result is not needed here.
+        let _ = self.print_plan();
         Ok(())
     }
 
@@ -880,6 +982,15 @@ impl DiacraftApp {
             Some(Err(why)) => (None, Some(why.clone())),
             None => (None, None),
         };
+        // What the plan prints: its pages, the part in view of Current View and the shapes of Print Selection.
+        let plan = p.planned.as_ref().and_then(|x| x.plan.as_ref().ok());
+        let planned_pages = plan.map(|plan| plan.pages.iter().map(|page| page.page).collect::<Vec<u32>>());
+        let area = plan.and_then(|plan| plan.pages.first()).and_then(|page| page.area).map(diacraft_engine::print::area_json);
+        let shapes = plan
+            .and_then(|plan| plan.pages.first())
+            .and_then(|page| page.sheets.first())
+            .and_then(|sheet| sheet.shapes.as_ref())
+            .map(|ids| ids.to_vec());
         json!({
             "destination": p.destination_word(),
             "copies": p.choices.copies,
@@ -887,6 +998,11 @@ impl DiacraftApp {
             "two_sided": p.choices.duplex.word(),
             "color": if p.choices.grayscale { "grayscale" } else { "color" },
             "pages": p.choices.range.word(),
+            "from": p.choices.from,
+            "to": p.choices.to,
+            "planned": planned_pages,
+            "area": area,
+            "shapes": shapes,
             "sheet": p.sheet + 1,
             "sheets": sheets,
             "zoom": p.zoom,
@@ -898,10 +1014,43 @@ impl DiacraftApp {
             "preview": {
                 "requested": p.preview.requested,
                 "received": p.preview.received,
-                "drawn": p.preview.shown_for(self.ui.pictures.generation(), p.sheet).is_some(),
+                "drawn": p.preview.shown_for(self.ui.pictures.generation(), p.scope_serial, p.sheet).is_some(),
                 "lost": p.preview.lost(),
             },
         })
+    }
+}
+
+/// Which of Custom Print's spinners is turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Spinner {
+    From,
+    To,
+}
+
+/// Custom Print's Pages and to after a press of a spinner's button (`up` or down), among `count` pages: each stays from 1 to `count` (a press
+/// past an end changes nothing), Pages raised past to takes to with it, and to lowered under Pages takes Pages with it, so the range never runs
+/// backwards. A range that ran backwards or past `count` before is put right by the press.
+pub(crate) fn spin((from, to): (u32, u32), count: u32, which: Spinner, up: bool) -> (u32, u32) {
+    let count = count.max(1);
+    let (from, to) = (from.clamp(1, count), to.clamp(1, count));
+    match (which, up) {
+        (Spinner::From, true) => {
+            let from = from.saturating_add(1).min(count);
+            (from, to.max(from))
+        }
+        (Spinner::From, false) => {
+            let from = from.saturating_sub(1).max(1);
+            (from, to.max(from))
+        }
+        (Spinner::To, true) => {
+            let to = to.saturating_add(1).min(count);
+            (from.min(to), to)
+        }
+        (Spinner::To, false) => {
+            let to = to.saturating_sub(1).max(1);
+            (from.min(to), to)
+        }
     }
 }
 
@@ -954,7 +1103,8 @@ fn sent_from_command(done: &Value) -> Sent {
 
 /// Runs `file.print` with `params` on a copy of the drawing, in a session of its own: the engine's command, and nothing else, makes the file.
 fn print_in_new_session(document: Document, params: &Value) -> Result<Value, EngineError> {
-    let mut session = Session::new();
+    // A copy that nobody saves: it is not held to what a save of the drawing writes.
+    let mut session = Session::working_copy();
     session.execute("file.new", &json!({}))?;
     session.edit("Copy of the drawing", |doc| {
         *doc = document;
@@ -1035,6 +1185,40 @@ mod tests {
         );
         let one = sent_text("a", "x.pdf", &Sent { sheets: 1, jobs: 1, receipts: vec![], approximated: 0 });
         assert_eq!(one, "Saved the print of a as x.pdf: 1 sheet.");
+    }
+
+    #[test]
+    fn the_spinners_keep_the_range_from_1_to_the_count_and_never_backwards() {
+        use Spinner::{From, To};
+        assert_eq!(spin((1, 1), 3, From, true), (2, 2), "Pages past to takes to with it");
+        assert_eq!(spin((2, 2), 3, To, true), (2, 3));
+        assert_eq!(spin((2, 3), 3, To, true), (2, 3), "to goes no further than the count");
+        assert_eq!(spin((3, 3), 3, From, true), (3, 3));
+        assert_eq!(spin((3, 3), 3, To, false), (2, 2), "to under Pages takes Pages with it");
+        assert_eq!(spin((1, 2), 3, From, false), (1, 2), "Pages goes no lower than 1");
+        assert_eq!(spin((5, 9), 3, From, false), (2, 3), "a range past the count is put right");
+        assert_eq!(spin((0, 0), 0, To, true), (1, 1), "a drawing of no pages counts one");
+        for count in 1..6 {
+            for from in 0..8 {
+                for to in 0..8 {
+                    for which in [From, To] {
+                        for up in [true, false] {
+                            let (f, t) = spin((from, to), count, which, up);
+                            assert!(1 <= f && f <= t && t <= count, "({from}, {to}) of {count}: ({f}, {t})");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn page_range_words_round_trip() {
+        for r in PageRange::ALL {
+            assert_eq!(PageRange::from_word(r.word()), Some(r));
+        }
+        assert_eq!(PageRange::from_word("VIEW"), Some(PageRange::View));
+        assert_eq!(PageRange::from_word("some"), None);
     }
 
     #[test]

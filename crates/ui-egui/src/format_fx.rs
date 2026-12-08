@@ -67,7 +67,8 @@ impl DiacraftApp {
                 (None, _) => PaintKind::None,
                 (Some(_), 25..=40) => PaintKind::Gradient,
                 _ if l.fx.gradient.is_some() => PaintKind::Gradient,
-                (Some(_), 2..=24) => PaintKind::Pattern,
+                // A master as the pattern (254) is a pattern fill, whose tile the pane's list marks.
+                (Some(_), 2..=24 | 254) => PaintKind::Pattern,
                 _ => PaintKind::Solid,
             })
         })
@@ -96,6 +97,17 @@ impl DiacraftApp {
     /// The pattern number of the fill (`FillPattern`) and the colour between its marks.
     pub(crate) fn pattern_fill_mix(&self) -> Mix<u32> {
         self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.fx.fill_pattern))
+    }
+
+    /// The name of the master that is the pattern of the fill or the line of the selection (`shape.formatting`'s `fill_pattern_master`, `line_pattern_master`): `None` for a shape whose
+    /// pattern is no master.
+    pub(crate) fn pattern_master_mix(&self, target: GradientTarget) -> Mix<Option<String>> {
+        self.format_view().map_or(Mix::Nothing, |v| {
+            v.mix(|l| match target {
+                GradientTarget::Fill => l.fx.fill_pattern_master.clone(),
+                GradientTarget::Line => l.fx.line_pattern_master.clone(),
+            })
+        })
     }
 
     pub(crate) fn background_mix(&self) -> Mix<Option<diacraft_engine::formatting::Rgb>> {

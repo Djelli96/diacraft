@@ -1,17 +1,18 @@
 //! The input and the properties of the fuzz target `prefs_load`: bytes become the person's settings, and the store is held to its contract on them. It is a library
 //! so that the crate's own tests include this file (`crates/prefs/tests/it/prefs_fuzz.rs`) and hold crafted and random inputs to the same law the fuzzer holds the bytes to.
 //!
-//! **The input.** The first byte, modulo 5, says what the rest is: 0, the text of `config.toml` (by lossy UTF-8); 1, a word list (the whole of it, then half of it with the
+//! **The input.** The first byte, modulo 6, says what the rest is: 0, the text of `config.toml` (by lossy UTF-8); 1, a word list (the whole of it, then half of it with the
 //! other half as a word to add and remove); 2, a language tag and a locale; 3, a file name of each kind; 4, a recipe of edits made to a profile, eight bytes each, the first
 //! saying which (an option turned, an editing language, an exception, a dictionary, a word added, a word removed, a file written, or a save and a read back), the rest the text it
-//! uses, at most 64 of them.
+//! uses, at most 64 of them; 5, the bytes of `recent.toml`, the list of recent drawings.
 //!
 //! **The properties.** Nothing panics or hangs. A profile opened on any text has every list in range (at most 32 dictionaries, each a plain file name, once, one of them the default;
 //! at most 1,000 exceptions of at most 64 characters with no space; one to 32 editing languages in canonical case), and **what is in range stays so**: bringing it into range again
 //! says nothing and changes nothing. What is saved (at most 1 MiB) is read back as the profile that saved it, with nothing to say. A word list that reads writes back as a list that
 //! reads to the same words; a word that is added is in the list, one that is refused changes nothing, one that is removed is gone. A tag that is accepted is accepted as itself,
 //! within 255 bytes; a file name that is accepted holds no separator or control character, is accepted as itself and is found again by its key. Every note is one line of
-//! text with no control character.
+//! text with no control character. A `recent.toml` is read or refused; a list read holds at most 50 recent entries and 100 favourites, each path absolute, at most 4,096 bytes,
+//! with no control character and once, newest first; what it renders reads back as the same list with nothing to say; its note is one line.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -28,7 +29,7 @@ const MAX_EDITS: usize = 64;
 /// The property of the whole input: reads `data` as the module says and holds the store to its contract.
 pub fn check(data: &[u8]) {
     let Some((mode, rest)) = data.split_first() else { return };
-    match mode % 5 {
+    match mode % 6 {
         0 => config_text(&String::from_utf8_lossy(rest)),
         1 => word_list(rest),
         2 => {
@@ -37,8 +38,31 @@ pub fn check(data: &[u8]) {
             tag(tag_of_locale(&text));
         }
         3 => names(&String::from_utf8_lossy(rest)),
-        _ => edits(rest),
+        4 => edits(rest),
+        _ => recent_file(rest),
     }
+}
+
+/// The bytes of `recent.toml` (the module's last property).
+fn recent_file(bytes: &[u8]) {
+    use diacraft_prefs::recent::{self, MAX_FAVORITES, MAX_PATH_BYTES, MAX_RECENT};
+    let Ok(parsed) = recent::parse(bytes) else { return };
+    if let Some(note) = &parsed.note {
+        a_line(note);
+    }
+    let entries = parsed.list.entries();
+    assert!(parsed.list.recent().count() <= MAX_RECENT && parsed.list.favorites().count() <= MAX_FAVORITES);
+    let mut seen = HashSet::new();
+    for e in entries {
+        assert!(e.recent || e.favorite, "{e:?}");
+        assert!(std::path::Path::new(&e.path).is_absolute() && e.path.len() <= MAX_PATH_BYTES && !e.path.chars().any(char::is_control), "{e:?}");
+        assert!(seen.insert(if recent::FOLD_CASE { e.path.to_lowercase() } else { e.path.clone() }), "{e:?} twice");
+    }
+    assert!(entries.windows(2).all(|w| w[0].at >= w[1].at), "newest first");
+    let text = recent::render(&parsed.list);
+    let back = recent::parse(text.as_bytes()).unwrap_or_else(|e| panic!("what is rendered reads: {e:?}"));
+    assert_eq!(back.list, parsed.list);
+    assert_eq!(back.note, None);
 }
 
 fn open(host: &Arc<MemoryHost>) -> (Profile<EnginePrefs>, diacraft_prefs::Report) {

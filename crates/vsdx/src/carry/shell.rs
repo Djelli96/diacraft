@@ -332,8 +332,10 @@ pub(crate) fn shape_put(real: &mut Shape, shell: &Shape, places: &[(u32, u32)]) 
 }
 
 fn connects_shell(connects: &Connects) -> Connects {
+    // A record's place is its place among the records the file holds: a derived one is never written, so it has none.
     let list: Vec<Connect> = connects
         .iter()
+        .filter(|c| !c.derived)
         .enumerate()
         .filter(|(_, c)| rides(&c.ext))
         .map(|(i, c)| Connect { raw: at(i), ext: carried(&c.ext), ..Connect::default() })

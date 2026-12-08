@@ -89,12 +89,14 @@ mod kani_proofs;
 
 pub use cells::{CellEval, CellKind};
 pub use changes::{Changes, Since, changes_between, changes_between_with};
-pub use commit::{CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, write_value};
+pub use commit::{CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, commit_scratch_estimate, write_value};
 pub use entry::{EvalResult, Evaluated, evaluate_text, evaluate_text_with};
 pub use eval::{
     Budget, CellAddress, Clock, EvalCtx, EvalOptions, EvalStats, Evaluator, FileInfo, OperandMode, ScratchAllowance, SetfMode, with_scratch_allowance,
 };
-pub use field_text::{clock_at, field_picture, field_text, utc_iso};
+pub use field_text::{
+    MAX_INHERITED_FIELDS, as_field_value, clock_at, field_picture, field_text, inherited_parts, inherited_text, saved_field_text, utc_iso,
+};
 pub use fn_measure::Fonts;
 pub use heirs::read_off_the_pages;
 pub use index::{MAX_KEPT_BYTES, ReaderIndex};

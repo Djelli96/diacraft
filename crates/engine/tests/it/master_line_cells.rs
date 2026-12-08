@@ -161,9 +161,63 @@ pub(crate) fn reads(d: &Document, id: u32, cell: &str) -> Option<f64> {
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(Value::number)
 }
 
-/// Drops every connector master on page 1, in rows of four. → each master's id with its instance's `ID`.
+/// The connector masters the sweeps below drop: the ones of [`connector_masters`] that drop as a connector a route is drawn for. 0.2.6's stencils add one-dimensional groups (their look is
+/// their members', GEN-1D-2, and an `.odg` refuses them), figures of a fixed geometry that no one routes, masters that drop with a filled body
+/// and the expanded timeline, which follows a timeline and refuses a bare page; the stencils' own sweeps hold those.
+pub(crate) fn swept_connectors() -> Vec<&'static MasterSpec> {
+    let mut probe = blank_session();
+    let mut out = Vec::new();
+    for (st, m) in diacraft_engine::stencil::stencils().iter().flat_map(|st| st.masters().iter().map(move |m| (st.id, m))) {
+        if !m.is_connector()
+            || diacraft_engine::schedule::follows_another(m.id)
+            || crate::connector_default_fill::drops_a_filled_body(st, m.id)
+            || out.iter().any(|o: &&MasterSpec| o.id == m.id)
+        {
+            continue;
+        }
+        let id = id_of(&run(&mut probe, "shape.drop", json!({"master": m.id, "stencil": st, "page": 1, "x": 4.0, "y": 4.0})));
+        let d = doc(&probe);
+        let group = d.page(1).unwrap().shapes.iter().any(|shape| shape.id == id && !shape.children.is_empty());
+        if !group && diacraft_engine::draw::connector_path(d, 1, id).is_some() {
+            out.push(m);
+        }
+    }
+    out
+}
+
+/// The 0.2.6 one-dimensional masters that hold `FillPattern` 1 on their master shape, which a drop gives No Fill of its own: **0.2.6's drop rule** (`draw::shapes::drop_connector`, beside
+/// `stencil::drops_filled`: the fill of a fresh drop is the stock rule's, whatever the master holds, and No Fill is the connector tool's), which the lead kept on the 0.2.5 sync
+/// (2026-11-30; whether these masters should hold `FillPattern` 0 themselves is on the 0.2.7 backlog). 0.2.5's check that the instance holds no fill of its own passes over them.
+pub(crate) const OWN_NO_FILL: [&str; 19] = [
+    "brainstorming.dynamic-connector",
+    "brainstorming.association-line",
+    "charting.pie-slice",
+    "charting.special-pie-slice",
+    "charting.graph-line",
+    "charting.x-axis",
+    "charting.y-axis",
+    "charting.z-axis",
+    "charting.graph-scale",
+    "charting.column-header",
+    "charting.1-d-word-balloon",
+    "charting.horizontal-callout",
+    "charting.annotation",
+    "marketing.dynamic-connector",
+    "gantt.dynamic-connector",
+    "pert.dynamic-connector",
+    "timeline.dynamic-connector",
+    "rack-equipment.dimensioning-horizontal",
+    "rack-equipment.dimensioning-vertical",
+];
+
+/// Whether the instance of `name` holding `own` as its own value of `cell` is [`OWN_NO_FILL`]'s: No Fill of its own over a master that says another fill.
+pub(crate) fn own_no_fill_over_the_masters(name: &str, cell: &str, own: Option<&str>, masters: Option<&str>) -> bool {
+    OWN_NO_FILL.contains(&name) && cell == "FillPattern" && own == Some("0") && masters.is_some_and(|v| v != "0")
+}
+
+/// Drops every connector master of [`swept_connectors`] on page 1, in rows of four. → each master's id with its instance's `ID`.
 pub(crate) fn drop_all(s: &mut Session) -> Vec<(&'static str, u32)> {
-    connector_masters()
+    swept_connectors()
         .into_iter()
         .enumerate()
         .map(|(i, m)| {
@@ -202,10 +256,14 @@ fn assert_instances_take_the_masters_look(path: &str, instances: &[(&'static str
             }
         }
         for (cell, link) in LOOK {
+            let masters = cells.get(cell).and_then(|c| attr(c, "V"));
+            if own_no_fill_over_the_masters(name, cell, own.get(cell).and_then(|c| attr(c, "V")), masters) {
+                continue;
+            }
             if !own_cells && own.contains_key(cell) {
                 wrong.push(format!("{name}: the instance holds {cell} of its own: {}", own[cell]));
             }
-            let Some(want) = cells.get(cell).and_then(|c| attr(c, "V")) else { continue };
+            let Some(want) = masters else { continue };
             let (from, got) = application_reads((&tag, &own), &cells, &styles, (cell, link));
             if got.as_deref() != Some(want) {
                 wrong.push(format!("{name}: {cell} is {want} on the master, and the application reads {got:?} from {from}"));
@@ -250,6 +308,14 @@ fn a_dropped_connector_master_holds_no_style_link_of_its_own_and_reads_the_maste
         let top = master.shapes.get(0).unwrap();
         for (cell, _) in LOOK {
             let Some(want) = top.sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(Value::number) else { continue };
+            // 0.2.6's drop rule's own No Fill over a master that says another fill ([`OWN_NO_FILL`]).
+            if OWN_NO_FILL.contains(&name)
+                && cell == "FillPattern"
+                && want != 0.0
+                && shape.sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(Value::number) == Some(0.0)
+            {
+                continue;
+            }
             assert_eq!(reads(d, id, cell), Some(want), "{name}: {cell} reads the master's");
         }
     }
@@ -278,7 +344,7 @@ fn every_connector_master_saved_from_a_diacraft_drawing_reaches_its_instance() {
     let dir = Dir::new();
     let native = dir.path("drawing.diacraft");
     run(&mut s, "file.save_as", json!({ "path": native }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": native }));
     let path = dir.path("from-native.vsdx");
     run(&mut t, "file.save_as", json!({ "path": path }));
@@ -293,7 +359,7 @@ fn every_connector_master_dropped_into_an_opened_vsdx_file_reaches_its_instance_
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "process", "page": 1, "x": 9.0, "y": 9.0}));
     run(&mut s, "file.save_as", json!({ "path": base }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
     let dropped = drop_all(&mut t);
     let instances = masters_of(doc(&t), &dropped);
@@ -310,7 +376,7 @@ fn every_connector_master_saved_from_an_odg_drawing_reaches_its_instance() {
     let dir = Dir::new();
     let odg = dir.path("drawing.odg");
     run(&mut s, "file.save_as", json!({ "path": odg }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": odg }));
     let instances = masters_of(doc(&t), &dropped);
     let path = dir.path("from-odg.vsdx");
@@ -329,7 +395,10 @@ fn a_connector_changed_to_a_connector_master_holds_no_link_that_is_the_masters_o
     let at = |d: &Document| d.find_shape(Owner::Page(1), c).unwrap();
     assert_eq!(doc(&s).shape(&at(doc(&s))).unwrap().sheet.links.line, Some(0), "the connector tool links the root");
     let r = run(&mut s, "shape.change", json!({"ids": [c], "master": "uml-class.realization"}));
-    assert_eq!(r["changed"], json!([c]), "{r}");
+    assert_eq!(r["renumbered"][0]["was"], json!(c), "{r}");
+    // The connector takes a new `ID`.
+    let c = u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap();
+    let at = |d: &Document| d.find_shape(Owner::Page(1), c).unwrap();
     let d = doc(&s);
     let shape = d.shape(&at(d)).unwrap();
     assert_eq!(shape.sheet.links, diacraft_doc::Links::default(), "the master's own links are not the shape's");
@@ -361,7 +430,9 @@ fn a_connector_with_a_style_of_its_own_changed_to_a_master_keeps_it() {
     let at = |d: &Document| d.find_shape(Owner::Page(1), c).unwrap();
     let themed = doc(&s).shape(&at(doc(&s))).unwrap().sheet.links;
     assert!(themed.line.is_some_and(|n| n != 0), "{themed:?}");
-    run(&mut s, "shape.change", json!({"ids": [c], "master": "uml-class.generalization"}));
+    let r = run(&mut s, "shape.change", json!({"ids": [c], "master": "uml-class.generalization"}));
+    let c = u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap();
+    let at = |d: &Document| d.find_shape(Owner::Page(1), c).unwrap();
     let d = doc(&s);
     assert_eq!(d.shape(&at(d)).unwrap().sheet.links, themed, "the style of its own stays");
     assert_eq!(check_session(&s), Ok(()));

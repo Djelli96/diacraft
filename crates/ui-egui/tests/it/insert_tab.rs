@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use diacraft_ui_egui::FilePicker;
 use egui::{Key, Modifiers};
+use egui_kittest::kittest::Queryable;
 use serde_json::{Value as Json, json};
 
 use crate::editing::{click_with, edit_window, edit_window_with, key, shape_ids, type_text};
@@ -71,12 +72,12 @@ fn link_field_and_symbol_need_a_shape_and_pictures_need_only_a_drawing() {
     assert!(
         enabled(&w, "ribbon.Insert.HyperlinkInsert") && enabled(&w, "ribbon.Insert.FieldInsert") && enabled(&w, "ribbon.Insert.SymbolInsertGallery")
     );
-    // Two shapes: a link and a field are for one.
+    // Two shapes: a field is for one, and a link is added to both.
     let second =
         w.state_mut().execute("shape.drop", &json!({"master": "ellipse", "page": 1, "x": 7.0, "y": 6.0})).unwrap()["id"].as_u64().unwrap() as u32;
     w.state_mut().execute("edit.select", &json!({"ids": [id, second]})).unwrap();
     w.rest();
-    assert!(!enabled(&w, "ribbon.Insert.HyperlinkInsert") && !enabled(&w, "ribbon.Insert.FieldInsert"));
+    assert!(enabled(&w, "ribbon.Insert.HyperlinkInsert") && !enabled(&w, "ribbon.Insert.FieldInsert"));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -121,6 +122,17 @@ fn the_hyperlinks_dialog_makes_a_link_with_one_hyperlink_set_and_one_undo_step()
     press(&mut w, "links.delete");
     press(&mut w, "links.ok");
     assert_eq!(links_of(&mut w, id).len(), 1, "the first link was taken away");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A row with nothing in it is named by its place in the list, Hyperlink1, and the row New adds is Hyperlink2.
+#[test]
+fn an_empty_hyperlink_row_is_named_by_its_place_in_the_list() {
+    let (mut w, _) = with_shape("");
+    run_command(&mut w, "window.hyperlinks", json!({}));
+    w.get_by_label("Hyperlink1");
+    press(&mut w, "links.new");
+    w.get_by_label("Hyperlink2");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -228,6 +240,23 @@ fn the_field_dialog_lists_the_categories_shows_a_sample_and_puts_the_field_in_th
     press(&mut w, "field.cancel");
     assert!(state(&w)["field"].is_null());
     assert_eq!(shown_text(&w, id).1.len(), 1, "Cancel put nothing in");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Escape closes the innermost open thing first: an open Data Format list closes and the dialog stays, and a second Escape closes the dialog.
+#[test]
+fn escape_closes_the_open_format_list_before_the_field_dialog() {
+    let (mut w, _) = with_shape("Page ");
+    press(&mut w, "ribbon.Insert.FieldInsert");
+    w.rest();
+    assert!(state(&w)["field"].is_object());
+    press(&mut w, "field.format");
+    assert!(egui::Popup::is_any_open(&w.ctx), "the Data Format list is open");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(!egui::Popup::is_any_open(&w.ctx), "the list is closed");
+    assert!(state(&w)["field"].is_object(), "the dialog stays");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(state(&w)["field"].is_null(), "the second Escape closes the dialog");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

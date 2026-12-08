@@ -221,14 +221,15 @@ fn a_segment_glued_at_no_end_stays_a_polyline() {
     assert!(!content.contains("diacraft:connects="), "{content}");
 }
 
-/// What the writer does not say as a polyline is written as it was: a section that fills, one that is not shown, two sections, an arc row, and every point on a level are a line.
+/// What the writer does not say as a polyline is written as it was: a section that fills and is open, one that is not shown, two sections, an arc row that holds no bow, and every point on a
+/// level are a line (writes an arc, and an area that is closed, as the path it draws).
 #[test]
 fn a_geometry_the_writer_cannot_say_as_a_polyline_is_a_line_as_it_was() {
     type Change = Box<dyn Fn(&mut Shape)>;
     let cases: Vec<(&str, Change)> = vec![
-        ("a section that fills", Box::new(|s| set_flag(s, "NoFill", 0.0))),
+        ("a section that fills and is open", Box::new(|s| set_flag(s, "NoFill", 0.0))),
         ("a section that is not shown", Box::new(|s| set_flag(s, "NoShow", 1.0))),
-        ("an arc row", Box::new(|s| set_row_type(s, 1, "ArcTo"))),
+        ("an arc row with no bow", Box::new(|s| set_row_type(s, 1, "ArcTo"))),
         (
             "two sections",
             Box::new(|s| {

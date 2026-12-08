@@ -144,7 +144,7 @@ fn a_drawing_opened_from_diacraft_and_saved_as_a_vsdx_file_is_written_the_same_w
     let dir = Dir::new();
     let (mut s, text_box, instance) = drawn();
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.diacraft") }));
     assert_eq!(ids(&again), [text_box, instance]);
     assert_eq!(seen(&mut again, text_box), json!({ "vertical": true, "valign": "top" }));
@@ -176,7 +176,7 @@ fn a_vsdx_file_saved_over_itself_puts_the_cell_among_the_shapes_cells_and_not_af
     // The splice writer: a file with a shape of its own cells (shape 1) and an instance of a master (shape 2), both with sections and text.
     let dir = Dir::new();
     let path = dir.write("in.vsdx", &foreign());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     for id in [1, 2] {
         vertical(&mut s, id, true);
@@ -192,13 +192,13 @@ fn a_vsdx_file_saved_over_itself_puts_the_cell_among_the_shapes_cells_and_not_af
     }
     // A shape with the cell already, edited back to across and again to down, holds one cell of its own each time.
     for on in [false, true] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({ "path": path }));
         vertical(&mut s, 1, on);
         run(&mut s, "file.save", json!({}));
         assert_own_cell(&shape_of(&dir.read("in.vsdx"), 1), "TextDirection", if on { "1" } else { "0" });
     }
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     assert_eq!(seen(&mut s, 1), json!({ "vertical": true, "valign": "top" }));
 }
@@ -231,7 +231,7 @@ fn the_text_direction_of_every_writer_reads_back_from_the_formats_the_program_sa
     for name in ["out.diacraft", "out.vsdx", "out.odg"] {
         let (mut s, text_box, instance) = drawn();
         run(&mut s, "file.save_as", json!({ "path": dir.path(name) }));
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         run(&mut again, "file.open", json!({ "path": dir.path(name) }));
         assert_eq!(ids(&again), [text_box, instance], "{name}");
         for id in [text_box, instance] {

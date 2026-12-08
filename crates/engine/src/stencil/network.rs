@@ -1,20 +1,17 @@
-//! Network Devices (`network`, GUID series 17): twelve masters drawn in code (section 6.4 of the second stencil batch's design, "Stencils: UML, BPMN, C4, network and database", and of the
-//! batch's notation spec, which win where they differ).
+//! Network and Peripherals (`network`, GUID series 17; the Network Devices, renamed and grown): the 32 masters of
+//! in DiaCraft's order, then DiaCraft's own Cloud, Load Balancer, Internet and Network Link, which the reference set does not hold
+//! and which stay.
 //!
-//! **Original figures.** Each device is a pictogram of rectangles, circles, arcs and strokes made by the functions of [`glyphs`], with the label under it ([`kit::LABEL_BELOW`]). The names are the
-//! generic ones of the inventory's sample list (router, switch, firewall, cloud, wireless access point, ethernet, comm-link) and no vendor's mark or icon set is used.
+//! **The spec's masters** are drawn by the Network family (`family_network.rs`): their descriptors are below, with the identities the first batch gave the eight it already had (Router,
+//! Switch, Firewall, Wireless access point, Modem, Ethernet, Ring network, Comm-link), so a drawing that holds one of them keeps it, and new ordinals for the rest. Server, Printer, Telephone,
+//! Mobile Phone (as Smart phone) and User move here from Computers and Devices: their old ids find these masters.
 //!
-//! * **The order** is the Shapes window's, and the Quick Shapes are the first four that are not lines: Router, Switch, Firewall, Cloud.
-//! * **The Shape Data** is the reference application's rows in its groups ([`fields`]): every device the equipment group, every one but the firewall the network group, the backbones
-//!   `Department` too. The label shows `NetworkName` over `IPAddress`, and `NetworkName` starts as the device's kind. The two lines hold no device data.
-//! * **The points** are the middles of the box's sides ([`SIDES`]), on the outline, where the outline reaches them: the cloud and the access point have the four places their outline does reach
-//!   at the middle of the body, the globe and the ring the eight of [`RING8`], and the backbone **eighteen**: eight along the top, one at the left end, eight along the bottom and one at the right
-//!   end (the backbone's arms wait for control handles, M4).
-//! * **The two lines.** The Comm-link is a [`Outline::Fixed1D`] zigzag of five legs, 0.2 inch across the line: its ends glue and a move of a device stretches it and never routes it. The Network
-//!   Link is an ordinary connector with no ends, in a solid right-angle route.
+//! **DiaCraft's own four.** Each device is a pictogram of rectangles, circles, arcs and strokes made by the functions of [`glyphs`], with the label under it ([`kit::LABEL_BELOW`]). The
+//! Network Link is an ordinary connector with no ends, in a solid right-angle route.
 
 use super::kit::{self, RING8};
-use super::{ConnectorLook, Flag, LineEnd, MasterSpec, More, Outline, OwnedPath, PathSpec, Point, Route, SIDES, Seg, TextBox, fh, fk, fw, pt};
+use super::look::{ConnectorLook, LineEnd};
+use super::{MasterSpec, More, Outline, OwnedPath, Point, Route, pt};
 
 pub(super) mod fields;
 pub(super) mod glyphs;
@@ -25,19 +22,12 @@ use fields::device;
 use glyphs::Pane;
 
 /// The series of the stencil's masters in their GUIDs (`D1AC0011-...`).
-const SERIES: u8 = 17;
+const SERIES: u16 = 17;
 
-// The statics of the devices: `router::MORE` and so on. Every device but the firewall is networked, and the backbones hold `Department` too.
-device!(router, "Router", Networked);
-device!(switch, "Switch", Networked);
-device!(firewall, "Firewall", Equipment);
+// The statics of DiaCraft's own devices: `cloud::MORE` and so on.
 device!(cloud, "Cloud", Networked);
-device!(access_point, "Wireless Access Point", Networked);
 device!(load_balancer, "Load Balancer", Networked);
-device!(modem, "Modem", Networked);
 device!(internet, "Internet", Networked);
-device!(ethernet, "Ethernet", Backbone, { fill: Some("THEMEVAL(\"Dark\",RGB(0,0,0))"), });
-device!(ring, "Ring Network", Backbone, { line_weight_pt: Some(5.0), });
 
 /// A device: a glyph in its icon box with its label under it.
 const fn device_master(
@@ -65,117 +55,342 @@ const fn device_master(
 static CLOUD_POINTS: [Point; 4] =
     [pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.333_333_333, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(1.0, 0.333_333_333, 1.0, 0.0)];
 
-/// The access point's four places: the top of its outer signal arc, and the middles of the sides of its body, with the bottom.
-static ACCESS_POINT_POINTS: [Point; 4] = [pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.1875, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(1.0, 0.1875, 1.0, 0.0)];
-
-/// Eight points along the top at the odd sixteenths, the left end, eight along the bottom, the right end: the bar's eighteen (the shares are exact in decimals, so a cell's value is its formula's).
-static BUS: [Point; 18] = bus();
-
-const fn bus() -> [Point; 18] {
-    let mut out = [pt(0.0, 0.0, 0.0, 0.0); 18];
-    let mut i = 0;
-    while i < 8 {
-        let share = (2 * i + 1) as f64 / 16.0;
-        out[i] = pt(share, 1.0, 0.0, 1.0);
-        out[9 + i] = pt(share, 0.0, 0.0, -1.0);
-        i += 1;
-    }
-    out[8] = pt(0.0, 0.5, -1.0, 0.0);
-    out[17] = pt(1.0, 0.5, 1.0, 0.0);
-    out
-}
-
-const Z: super::Co = fw(0.0);
-const W: super::Co = fw(1.0);
-const H: super::Co = fh(1.0);
-
-/// The bar: one filled rectangle.
-static BAR: [PathSpec; 1] = [PathSpec {
-    fill: true,
-    segs: &[Seg::Move(Z, Z), Seg::Line(W, Z), Seg::Line(W, H), Seg::Line(Z, H), Seg::Line(Z, Z)],
-    no_show: Flag::Off,
-    no_line: Flag::Off,
-}];
-
-/// The bar's label: a block as wide as the bar and 0.336 inch tall, from 0.048 inch under it to 0.384 inch (two and four fifths of its height, from two fifths of its height below it).
-const BAR_LABEL: TextBox = TextBox { x: 0.0, y: -3.2, w: 1.0, h: 2.8 };
-
-/// The ring: an ellipse with no fill, drawn heavy (the dress's line weight).
-static RING_PATH: [PathSpec; 1] = [PathSpec { fill: false, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off }];
-
-/// The Comm-link's zigzag: five legs, 0.1 inch to each side of the line, by fixed lengths.
-static ZIGZAG: [PathSpec; 1] = [PathSpec {
-    fill: false,
-    segs: &[
-        Seg::Move(Z, Z),
-        Seg::Line(fw(0.2), fk(0.1)),
-        Seg::Line(fw(0.4), fk(-0.1)),
-        Seg::Line(fw(0.6), fk(0.1)),
-        Seg::Line(fw(0.8), fk(-0.1)),
-        Seg::Line(W, Z),
-    ],
-    no_show: Flag::Off,
-    no_line: Flag::Off,
-}];
-
 /// The Network Link: no ends, solid, right-angled.
 const LINK_LOOK: ConnectorLook = ConnectorLook { route: Route::RightAngle, ..ConnectorLook::plain(LineEnd::None, LineEnd::None) };
 
-pub(super) static MASTERS: [MasterSpec; 12] = [
-    device_master(1, "network.router", super::names::master("network.router"), glyphs::ROUTER, glyphs::router, &SIDES, &router::MORE),
-    device_master(2, "network.switch", super::names::master("network.switch"), glyphs::SWITCH, glyphs::switch, &SIDES, &switch::MORE),
-    device_master(3, "network.firewall", super::names::master("network.firewall"), glyphs::FIREWALL, glyphs::firewall, &SIDES, &firewall::MORE),
+/// The masters in DiaCraft's order: the spec's 32, then DiaCraft's own four.
+pub(super) static MASTERS: [MasterSpec; 36] = [
+    MasterSpec {
+        identity: (17, 9),
+        id: "network.ethernet",
+        name: super::names::master("network.ethernet"),
+        width: 1.57480315,
+        height: 0.236220472,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.037, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_ETHERNET_MORE,
+    },
+    MasterSpec {
+        identity: (17, 10),
+        id: "network.ring-network",
+        name: super::names::master("network.ring-network"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_RING_NETWORK_MORE,
+    },
+    MasterSpec {
+        identity: (17, 1),
+        id: "network.router",
+        name: super::names::master("network.router"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_ROUTER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 2),
+        id: "network.switch",
+        name: super::names::master("network.switch"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_SWITCH_MORE,
+    },
+    MasterSpec {
+        identity: (17, 3),
+        id: "network.firewall",
+        name: super::names::master("network.firewall"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_FIREWALL_MORE,
+    },
+    MasterSpec {
+        identity: (17, 5),
+        id: "network.wireless-access-point",
+        name: super::names::master("network.wireless-access-point"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_WIRELESS_ACCESS_POINT_MORE,
+    },
+    MasterSpec {
+        identity: (17, 13),
+        id: "network.server",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.server"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_SERVER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 14),
+        id: "network.mainframe",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.mainframe"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_MAINFRAME_MORE,
+    },
+    MasterSpec {
+        identity: (17, 11),
+        id: "network.comm-link",
+        name: super::names::master("network.comm-link"),
+        width: 1.023622047,
+        height: 0.0,
+        outline: Outline::Fixed1D { look: ConnectorLook::plain(LineEnd::None, LineEnd::None), paths: &[] },
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_COMM_LINK_MORE,
+    },
+    MasterSpec {
+        identity: (17, 15),
+        id: "network.dynamic-connector",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.dynamic-connector"),
+        width: 1.447637795,
+        height: 0.0,
+        outline: Outline::Connector(super::family_network::DYNAMIC),
+        points: &[],
+        more: &super::family_network::tables::NETWORK_DYNAMIC_CONNECTOR_MORE,
+    },
+    MasterSpec {
+        identity: (17, 16),
+        id: "network.bridge",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.bridge"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_BRIDGE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 17),
+        id: "network.hub",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.hub"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_HUB_MORE,
+    },
+    MasterSpec {
+        identity: (17, 7),
+        id: "network.modem",
+        name: super::names::master("network.modem"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_MODEM_MORE,
+    },
+    MasterSpec {
+        identity: (17, 18),
+        id: "network.super-computer",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.super-computer"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_SUPER_COMPUTER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 19),
+        id: "network.virtual-server",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.virtual-server"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_VIRTUAL_SERVER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 20),
+        id: "network.printer",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.printer"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_PRINTER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 21),
+        id: "network.plotter",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.plotter"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_PLOTTER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 22),
+        id: "network.scanner",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.scanner"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_SCANNER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 23),
+        id: "network.copier",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.copier"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_COPIER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 24),
+        id: "network.fax",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.fax"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_FAX_MORE,
+    },
+    MasterSpec {
+        identity: (17, 25),
+        id: "network.multi-function-device",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.multi-function-device"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_MULTI_FUNCTION_DEVICE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 26),
+        id: "network.projector",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.projector"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_PROJECTOR_MORE,
+    },
+    MasterSpec {
+        identity: (17, 27),
+        id: "network.projector-screen",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.projector-screen"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_PROJECTOR_SCREEN_MORE,
+    },
+    MasterSpec {
+        identity: (17, 28),
+        id: "network.external-media-drive",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.external-media-drive"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_EXTERNAL_MEDIA_DRIVE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 29),
+        id: "network.telephone",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.telephone"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_TELEPHONE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 30),
+        id: "network.cell-phone",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.cell-phone"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_CELL_PHONE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 31),
+        id: "network.smart-phone",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.smart-phone"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_SMART_PHONE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 32),
+        id: "network.video-phone",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.video-phone"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_VIDEO_PHONE_MORE,
+    },
+    MasterSpec {
+        identity: (17, 33),
+        id: "network.digital-camera",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.digital-camera"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_DIGITAL_CAMERA_MORE,
+    },
+    MasterSpec {
+        identity: (17, 34),
+        id: "network.video-camera",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.video-camera"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_VIDEO_CAMERA_MORE,
+    },
+    MasterSpec {
+        identity: (17, 35),
+        id: "network.user",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.user"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::NETWORK_USER_MORE,
+    },
+    MasterSpec {
+        identity: (17, 36),
+        id: "network.legend",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "network.legend"),
+        width: 2.006299213,
+        height: 1.088976378,
+        outline: super::family_network::FIGURE,
+        points: &[],
+        more: &super::family_network::tables::NETWORK_LEGEND_MORE,
+    },
     device_master(4, "network.cloud", super::names::master("network.cloud"), glyphs::CLOUD, glyphs::cloud, &CLOUD_POINTS, &cloud::MORE),
-    device_master(
-        5,
-        "network.wireless-access-point",
-        super::names::master("network.wireless-access-point"),
-        glyphs::ACCESS_POINT,
-        glyphs::access_point,
-        &ACCESS_POINT_POINTS,
-        &access_point::MORE,
-    ),
     device_master(
         6,
         "network.load-balancer",
         super::names::master("network.load-balancer"),
         glyphs::BALANCER,
         glyphs::load_balancer,
-        &SIDES,
+        &kit::SIDES,
         &load_balancer::MORE,
     ),
-    device_master(7, "network.modem", super::names::master("network.modem"), glyphs::MODEM, glyphs::modem, &SIDES, &modem::MORE),
     device_master(8, "network.internet", super::names::master("network.internet"), glyphs::INTERNET, glyphs::internet, &RING8, &internet::MORE),
-    MasterSpec {
-        identity: (SERIES, 9),
-        id: "network.ethernet",
-        name: super::names::master("network.ethernet"),
-        width: glyphs::ETHERNET.w,
-        height: glyphs::ETHERNET.h,
-        outline: Outline::Paths { paths: &BAR, text: BAR_LABEL },
-        points: &BUS,
-        more: &ethernet::MORE,
-    },
-    MasterSpec {
-        identity: (SERIES, 10),
-        id: "network.ring-network",
-        name: super::names::master("network.ring-network"),
-        width: glyphs::RING.w,
-        height: glyphs::RING.h,
-        outline: Outline::Paths { paths: &RING_PATH, text: kit::LABEL_BELOW },
-        points: &RING8,
-        more: &ring::MORE,
-    },
-    MasterSpec {
-        identity: (SERIES, 11),
-        id: "network.comm-link",
-        name: super::names::master("network.comm-link"),
-        width: 1.5,
-        height: 0.0,
-        outline: Outline::Fixed1D { look: ConnectorLook::plain(LineEnd::None, LineEnd::None), paths: &ZIGZAG },
-        points: &[],
-        more: &More::NONE,
-    },
     MasterSpec {
         identity: (SERIES, 12),
         id: "network.link",

@@ -17,6 +17,7 @@ arbitrary = "=1.5.0"
 diacraft-native = { path = ".." }
 diacraft-container = { path = "../../container" }
 diacraft-doc = { path = "../../doc" }
+crc32fast = "1.5"
 
 # A workspace of its own: cargo-fuzz needs nightly and sanitizer flags, so this crate stays out of DiaCraft's workspace and its lockfile
 # (`xtask/src/stats.rs` skips a nested `fuzz` folder).
@@ -32,6 +33,13 @@ bench = false
 [[bin]]
 name = "native_package"
 path = "fuzz_targets/native_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "clipboard_fragment"
+path = "fuzz_targets/clipboard_fragment.rs"
 test = false
 doc = false
 bench = false

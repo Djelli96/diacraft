@@ -24,15 +24,22 @@
 //!   put into it (`cmd/swimlane.rs`). Their masters here are the pictures the window shows, and what a lane dropped anywhere else is (a shape).
 //! * **Search words**, in [`keywords`], include the names of the inventory's samples (Task, Gateway, Start Event, Sequence Flow, End Event, Pool / Lane, Collapsed Sub-Process, Data Store).
 
+use diacraft_doc::{CellAddr, Document, RowKey};
+
 use super::container::Side;
 use super::group_master::{MemberFrame, MemberSpec};
-use super::kit::{self, GRID3, LABEL_BELOW, RING8, SIDES, TIPS4};
+use super::kit::{self, LABEL_BELOW};
 use super::{
     CharRow, Co, ConnectorLook, Dress, FieldDef, FieldKind, Flag, LineEnd, MasterSpec, More, Outline, OwnedPath, PartKind, PathSpec, Point, Role,
-    Seg, TextBox, fh, fk, fr, fw, pc,
+    Seg, TextBox, TextSpec, fh, fk, fr, fw,
 };
+use crate::draw::Problem;
+use crate::draw::actions::Handler;
+use crate::draw::sheet::Write;
+use crate::sheetview::Target;
 
 mod markers;
+pub(super) mod tables;
 #[cfg(test)]
 mod tests;
 
@@ -43,7 +50,7 @@ use markers::{
 };
 
 /// The series of the stencil's masters in their GUIDs (`D1AC000F-...`).
-const SERIES: u8 = 15;
+const SERIES: u16 = 15;
 
 // ---- formulas: what hides a marker ----------------------------------------------------------------------------------------------------
 
@@ -144,111 +151,102 @@ const fn hide(formula: &'static str) -> Flag {
     Flag::Formula(formula)
 }
 
+// ---- what a menu row does that sets more than one row (M11) -------------------------------------------------------------
+
+/// Gateway Type's Exclusive Data, Exclusive Data (with Marker) and Exclusive Event: each sets the gateway's type, its exclusive type and whether its X shows, in one step.
+pub(super) const EXCLUSIVE_DATA: Handler = Handler { word: "exclusive_data", run: exclusive_data };
+pub(super) const EXCLUSIVE_DATA_MARKER: Handler = Handler { word: "exclusive_data_marker", run: exclusive_data_marker };
+pub(super) const EXCLUSIVE_EVENT: Handler = Handler { word: "exclusive_event", run: exclusive_event };
+
+fn exclusive_data(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
+    exclusive(doc, page, id, "Data", false)
+}
+
+fn exclusive_data_marker(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
+    exclusive(doc, page, id, "Data", true)
+}
+
+fn exclusive_event(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
+    exclusive(doc, page, id, "Event", false)
+}
+
+/// Writes an exclusive gateway's three rows on the shape `id` of `page`, as the ShapeSheet window would.
+fn exclusive(doc: &mut Document, page: u32, id: u32, kind: &str, marker: bool) -> Result<(), Problem> {
+    let write = |row: &str, text: String| Write {
+        target: Target::Shape { id, page: Some(page), master: None },
+        addr: CellAddr::in_row("Property", None, RowKey::name(row), "Value"),
+        text,
+        force: false,
+    };
+    let writes = [
+        write("BpmnGatewayType", "\"Exclusive\"".to_owned()),
+        write("BpmnExclusiveType", format!("\"{kind}\"")),
+        write("BpmnMarkerVisible", u8::from(marker).to_string()),
+    ];
+    crate::draw::sheet::apply(doc, &writes, true).map(|_| ())
+}
+
 // ---- Shape Data ------------------------------------------------------------------------------------------------------------------------
 
-/// A fixed list: the row, its label, its items apart at semicolons, its default and its prompt.
-const fn pick(row: &'static str, label: &'static str, items: &'static str, value: &'static str, prompt: &'static str) -> FieldDef {
-    FieldDef { row, label, kind: FieldKind::FixedList(items), value, prompt }
-}
-
-/// A true or false field, false to begin with.
-const fn flag(row: &'static str, label: &'static str, prompt: &'static str) -> FieldDef {
-    FieldDef { row, label, kind: FieldKind::Boolean, value: "0", prompt }
-}
-
-const TASK_TYPES: &str = "None;Abstract;Service;Send;Receive;Instantiating Receive;User;Manual;Business Rule;Script";
-const LOOP_TYPES: &str = "None;Standard;Parallel MultiInstance;Sequential MultiInstance";
-const BOUNDARY_TYPES: &str = "Default;Call;Event;Transaction";
-const START_TRIGGERS: &str = "None;Message;Timer;Conditional;Signal;Multiple;Parallel Multiple;Escalation;Error;Compensation";
-const INTERMEDIATE_TRIGGERS: &str = "None;Message;Timer;Escalation;Conditional;Link;Error;Cancel;Compensation;Signal;Multiple;Parallel Multiple";
-const END_RESULTS: &str = "None;Message;Escalation;Error;Cancel;Compensation;Signal;Terminate;Multiple";
-
-const LOOP_FIELD: FieldDef =
-    pick("BpmnLoopType", "Loop Type", LOOP_TYPES, "None", "None, a standard loop, or a parallel or sequential multi-instance activity");
-const COMPENSATION_FIELD: FieldDef = flag("BpmnIsForCompensation", "Is For Compensation", "True for an activity that undoes another");
-const AD_HOC_FIELD: FieldDef = flag("BpmnAdHoc", "Ad Hoc", "True for an ad hoc sub-process");
-
-static TASK_DATA: [FieldDef; 3] = [
-    pick("BpmnTaskType", "Task Type", TASK_TYPES, "None", "The kind of task: its marker shows in the top left corner"),
-    LOOP_FIELD,
-    COMPENSATION_FIELD,
-];
-static SUB_PROCESS_DATA: [FieldDef; 4] = [
-    LOOP_FIELD,
-    COMPENSATION_FIELD,
-    pick("BpmnBoundaryType", "Boundary Type", BOUNDARY_TYPES, "Default", "Default, call (thick), event (dotted) or transaction (double)"),
-    AD_HOC_FIELD,
-];
-static CALL_DATA: [FieldDef; 4] = [
-    LOOP_FIELD,
-    COMPENSATION_FIELD,
-    pick("BpmnBoundaryType", "Boundary Type", BOUNDARY_TYPES, "Call", "Default, call (thick), event (dotted) or transaction (double)"),
-    AD_HOC_FIELD,
-];
-static START_DATA: [FieldDef; 2] = [
-    pick("BpmnEventType", "Event Type", "Start;Start (Non-Interrupting)", "Start", "A non-interrupting start event has a dashed circle"),
-    pick("BpmnTriggerOrResult", "Trigger Or Result", START_TRIGGERS, "None", "What starts the process"),
-];
-static INTERMEDIATE_DATA: [FieldDef; 2] = [
-    pick(
-        "BpmnEventType",
-        "Event Type",
-        "Intermediate;Intermediate (Non-Interrupting);Intermediate (Throwing)",
-        "Intermediate",
-        "A non-interrupting event has a dashed circle and a throwing one a dark marker",
-    ),
-    pick("BpmnTriggerOrResult", "Trigger Or Result", INTERMEDIATE_TRIGGERS, "None", "What the event catches or throws"),
-];
-static END_DATA: [FieldDef; 2] = [
-    pick("BpmnEventType", "Event Type", "End", "End", "An end event has a thick circle"),
-    pick("BpmnTriggerOrResult", "Trigger Or Result", END_RESULTS, "None", "What the process ends with"),
-];
-static GATEWAY_DATA: [FieldDef; 3] = [
-    pick(
-        "BpmnGatewayType",
-        "Gateway Type",
-        "Exclusive;Exclusive Event (Instantiate);Inclusive;Parallel;Parallel Event (Instantiate);Complex",
-        "Exclusive",
-        "The marker inside the diamond",
-    ),
-    pick("BpmnExclusiveType", "Exclusive Type", "Data;Event", "Data", "An exclusive gateway decides by data or waits for an event"),
-    flag("BpmnMarkerVisible", "Marker Visible", "True to draw the X of an exclusive gateway"),
-];
-static DATA_OBJECT_DATA: [FieldDef; 2] = [
-    flag("BpmnCollection", "Collection", "True for a collection of data"),
-    pick("BpmnDataRole", "Data Role", "None;Input;Output", "None", "An input has a hollow arrow and an output a dark one"),
-];
-static SEQUENCE_DATA: [FieldDef; 1] = [pick(
-    "BpmnConditionType",
-    "Condition Type",
-    "None;Expression;Default",
-    "None",
-    "A conditional flow has a diamond at its start and a default one a slash",
-)];
-static DIRECTION_DATA: [FieldDef; 1] = [pick("BpmnDirection", "Direction", "None;One;Both", "None", "Which ends have an open head")];
-/// A data association is a directed association: its direction begins as One, an open head at its target.
-static DATA_DIRECTION_DATA: [FieldDef; 1] = [pick("BpmnDirection", "Direction", "None;One;Both", "One", "Which ends have an open head")];
+/// DiaCraft's own row of a data object, after the spec's ten (M10): whether it is an input or an output, which its arrow shows.
+static DATA_OBJECT_DATA: [FieldDef; 11] = {
+    let mut rows = [tables::DATA_DATA_OBJECT[0]; 11];
+    let mut at = 0;
+    while at < 10 {
+        rows[at] = tables::DATA_DATA_OBJECT[at];
+        at += 1;
+    }
+    rows[10] = FieldDef {
+        row: "BpmnDataRole",
+        label: "Data Role",
+        kind: FieldKind::FixedList("None;Input;Output"),
+        value: "None",
+        prompt: "An input has a hollow arrow and an output a dark one",
+    };
+    rows
+};
 
 // ---- the dresses ------------------------------------------------------------------------------------------------------------------------
 
-/// A group of members that edits the text of its last member (the name) and is picked first, and that people join.
-const fn group_dress(data: &'static [FieldDef]) -> Dress {
-    Dress { data, select_mode: Some(1), text_edit_target: Some(false), obj_type: Some(1), ..Dress::NONE }
+/// The text of a BPMN figure: 8 pt (M6), 10 pt for a text annotation and 12 pt for a pool and a lane.
+const EIGHT: &[CharRow] = &[CharRow { size_pt: 8.0, style: 0, color: None }];
+const TEN: &[CharRow] = &[CharRow { size_pt: 10.0, style: 0, color: None }];
+const TWELVE: &[CharRow] = &[CharRow { size_pt: 12.0, style: 0, color: None }];
+
+/// The locks the spec reads on an activity (M9: `LockGroup` and `LockCalcWH`), on an event and a data object (`LockAspect`), on a container (`GlueType` 8, no dynamic glue to it, M12) and on a
+/// flow (`LockHeight`, `LockCalcWH`).
+const ACTIVITY_LOCKS: &[(&str, f64)] = &[("LockGroup", 1.0), ("LockCalcWH", 1.0)];
+const ASPECT_LOCKS: &[(&str, f64)] = &[("LockAspect", 1.0)];
+const CONTAINER_LOCKS: &[(&str, f64)] = &[("GlueType", 8.0), ("LockGroup", 1.0), ("LockCalcWH", 1.0)];
+const FLOW_LOCKS: &[(&str, f64)] = &[("LockHeight", 1.0), ("LockCalcWH", 1.0)];
+
+/// A group of members that edits the text of its last member (the name) and is picked first, and that people join, with the spec's Shape Data,
+/// 8 pt text, its line's weight (M13) and its locks.
+const fn group_dress(data: &'static [FieldDef], line_pt: f64, locks: &'static [(&'static str, f64)]) -> Dress {
+    Dress {
+        data,
+        select_mode: Some(1),
+        text_edit_target: Some(false),
+        obj_type: Some(1),
+        chars: EIGHT,
+        line_weight_pt: Some(line_pt),
+        locks,
+        ..Dress::NONE
+    }
 }
 
-static TASK_DRESS: Dress = group_dress(&TASK_DATA);
-static SUB_PROCESS_DRESS: Dress = group_dress(&SUB_PROCESS_DATA);
-static CALL_DRESS: Dress = group_dress(&CALL_DATA);
-static START_DRESS: Dress = group_dress(&START_DATA);
-static INTERMEDIATE_DRESS: Dress = group_dress(&INTERMEDIATE_DATA);
-static END_DRESS: Dress = group_dress(&END_DATA);
-static GATEWAY_DRESS: Dress = group_dress(&GATEWAY_DATA);
-static DATA_OBJECT_DRESS: Dress = group_dress(&DATA_OBJECT_DATA);
+static TASK_DRESS: Dress = group_dress(&tables::DATA_TASK, 0.24, ACTIVITY_LOCKS);
+static SUB_PROCESS_DRESS: Dress = group_dress(&tables::DATA_SUB_PROCESS, 0.24, ACTIVITY_LOCKS);
+static CALL_DRESS: Dress = group_dress(&tables::DATA_CALL_ACTIVITY, 0.24, ACTIVITY_LOCKS);
+static START_DRESS: Dress = group_dress(&tables::DATA_START_EVENT, 0.72, ASPECT_LOCKS);
+static INTERMEDIATE_DRESS: Dress = group_dress(&tables::DATA_INTERMEDIATE_EVENT, 0.72, ASPECT_LOCKS);
+static END_DRESS: Dress = group_dress(&tables::DATA_END_EVENT, 0.72, ASPECT_LOCKS);
+static GATEWAY_DRESS: Dress = group_dress(&tables::DATA_GATEWAY, 0.72, &[]);
+static DATA_OBJECT_DRESS: Dress = group_dress(&DATA_OBJECT_DATA, 0.72, ASPECT_LOCKS);
 
-/// The name of a shape: no fill and no line, so that it is only its text. An event's name is small.
-static LABEL_DRESS: Dress = Dress { fill_pattern: Some(0), line_pattern: Some(Flag::Off), ..Dress::NONE };
-static SMALL_LABEL_DRESS: Dress =
-    Dress { fill_pattern: Some(0), line_pattern: Some(Flag::Off), chars: &[CharRow { size_pt: 9.0, style: 0, color: None }], ..Dress::NONE };
+/// The name of a shape: no fill and no line, so that it is only its text, in 8 pt.
+static LABEL_DRESS: Dress = Dress { fill_pattern: Some(0), line_pattern: Some(Flag::Off), chars: EIGHT, ..Dress::NONE };
+static SMALL_LABEL_DRESS: Dress = Dress { fill_pattern: Some(0), line_pattern: Some(Flag::Off), chars: EIGHT, ..Dress::NONE };
 /// A marker drawn in outlines: a thin line.
 static OUTLINE_MARK: Dress = Dress { line_weight_pt: Some(0.75), ..Dress::NONE };
 /// A marker drawn in lines that are meant to be bold: the loop's bars, a gateway's X, plus and asterisk.
@@ -286,10 +284,10 @@ const INNER_RING: MemberFrame = MemberFrame::Formulas {
     width: concat!("Sheet.5!Width-", scaled!("0.08")),
     height: concat!("Sheet.5!Height-", scaled!("0.08")),
 };
-/// An event's name: a block 0.8 inch wider than the circle and 0.36 inch tall, from 0.08 to 0.44 inch under it, as shares of the 0.4 inch circle. **The name's member has the box of the figure** and
+/// An event's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under it, as shares of the 0.3125 inch circle (M5). **The name's member has the box of the figure** and
 /// only its text block hangs under it, so that the group's frame is the box of its members, which an `.odg` save keeps (a `draw:g` has no frame of its own). The group's own text block is the same
 /// one, to say where the name is (the group holds no text).
-const EVENT_TEXT: TextBox = TextBox { x: -1.0, y: -1.1, w: 3.0, h: 0.9 };
+const EVENT_TEXT: TextBox = TextBox { x: -1.42, y: -1.408, w: 3.84, h: 1.152 };
 
 /// A task's name: inside the box, a little in from its edges.
 const TASK_LABEL: MemberFrame = MemberFrame::Formulas {
@@ -325,8 +323,8 @@ const GATEWAY_THIN: MemberFrame = MemberFrame::Formulas {
     width: "Sheet.5!Width*0.66667",
     height: "Sheet.5!Height*0.66667",
 };
-/// A gateway's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under the 0.6 inch diamond.
-const GATEWAY_TEXT: TextBox = TextBox { x: -0.5, y: -0.733_333_333, w: 2.0, h: 0.6 };
+/// A gateway's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under the 1 by 0.75 inch diamond (M5).
+const GATEWAY_TEXT: TextBox = TextBox { x: -0.1, y: -0.586_666_667, w: 1.2, h: 0.48 };
 
 const DATA_ARROW: MemberFrame = MemberFrame::Formulas {
     pin_x: scaled!("0.12"),
@@ -353,9 +351,9 @@ fn body() -> Vec<OwnedPath> {
     hidden_by(kit::rounded_box(0.1), hide("OR(STRSAME(Sheet.5!Prop.BpmnBoundaryType,\"Call\"),STRSAME(Sheet.5!Prop.BpmnBoundaryType,\"Event\"))"))
 }
 
-/// The same box when it is a plain task: always shown.
+/// The same box when it is a plain task: shown unless the task is a Call, whose thick border takes its place.
 fn task_body() -> Vec<OwnedPath> {
-    kit::rounded_box(0.1)
+    hidden_by(kit::rounded_box(0.1), hide("STRSAME(Sheet.5!Prop.BpmnBoundaryType,\"Call\")"))
 }
 
 fn body_thick() -> Vec<OwnedPath> {
@@ -366,8 +364,9 @@ fn body_dotted() -> Vec<OwnedPath> {
     hidden_by(kit::rounded_box(0.1), hide(unless!("BpmnBoundaryType", "Event")))
 }
 
+/// A transaction's second border: a Transaction boundary, or the Transaction item's row (M11).
 fn inner_border() -> Vec<OwnedPath> {
-    hidden_by(kit::rounded_box(0.06), hide(unless!("BpmnBoundaryType", "Transaction")))
+    hidden_by(kit::rounded_box(0.06), hide("NOT(OR(STRSAME(Sheet.5!Prop.BpmnBoundaryType,\"Transaction\"),Sheet.5!Prop.BpmnIsATransaction))"))
 }
 
 /// What a task's type marker shows by `BpmnTaskType`: every type but send, outlined.
@@ -568,7 +567,7 @@ fn expanded_outline() -> Vec<OwnedPath> {
     let mut paths = kit::rounded_box(0.1);
     paths.push(rounded_stroke(0.012, 0.1, call));
     paths.push(rounded_stroke(0.024, 0.1, call));
-    paths.push(rounded_stroke(0.04, 0.1, hide(unless_own!("BpmnBoundaryType", "Transaction"))));
+    paths.push(rounded_stroke(0.04, 0.1, hide("NOT(OR(STRSAME(Prop.BpmnBoundaryType,\"Transaction\"),Prop.BpmnIsATransaction))")));
     let slot = |dx: f64| Place::Fixed { x: fw(0.5).plus(fk(dx - 0.08)), y: fk(0.06), size: 0.16 };
     let loops: [(&Glyph, Flag); 3] = [
         (&LOOP, hide(unless_own!("BpmnLoopType", "Standard"))),
@@ -596,8 +595,9 @@ const fn marks(build: fn() -> Vec<OwnedPath>) -> Outline {
     Outline::Code { build, text: TextBox::FULL }
 }
 
-static TASK_MEMBERS: [MemberSpec; 6] = [
+static TASK_MEMBERS: [MemberSpec; 7] = [
     member("Body", FULL, marks(task_body), &Dress::NONE),
+    member("Body (thick)", FULL, marks(body_thick), &THICK_BORDER),
     member("Type", TASK_TYPE, marks(task_type), &OUTLINE_MARK),
     member("Type (dark)", TASK_TYPE, marks(task_sent), &DARK_MARK),
     member(
@@ -695,35 +695,51 @@ static BRACKET: [PathSpec; 1] = [PathSpec {
     no_show: Flag::Off,
     no_line: Flag::Off,
 }];
-/// The bracket's middle, its two corners and the ends of its arms.
-static BRACKET_POINTS: [Point; 5] = [pc(Z, fh(0.5), -1.0, 0.0), pc(Z, H, 0.0, 1.0), pc(Z, Z, 0.0, -1.0), pc(ARM, H, 0.0, 1.0), pc(ARM, Z, 0.0, -1.0)];
 /// The text goes to the right of the bracket.
 const ANNOTATION_TEXT: TextBox = TextBox { x: 0.1, y: 0.0, w: 0.9, h: 1.0 };
 
 /// A name at the top of a container.
 const TOP_STRIP: TextBox = TextBox { x: 0.0, y: 0.88, w: 1.0, h: 0.12 };
 
+/// The Expanded Sub-Process: a container whose margin is 6.35 mm (M12), with the spec's rows and locks.
 static EXPANDED_DRESS: Dress = Dress {
-    data: &SUB_PROCESS_DATA,
+    data: &tables::DATA_EXPANDED_SUB_PROCESS,
     line_pattern: Some(Flag::Formula("IF(STRSAME(Prop.BpmnBoundaryType,\"Event\"),3,1)")),
+    line_weight_pt: Some(0.72),
+    chars: EIGHT,
+    locks: CONTAINER_LOCKS,
     obj_type: Some(1),
-    role: Role::Container { heading: Side::Top, margin_in: 0.2 },
+    role: Role::Container { heading: Side::Top, margin_in: 0.25 },
     ..Dress::NONE
 };
-/// The Group: dash-dot (4), no fill, a container with its category name at the top.
+/// The Group: dash-dot (4), no fill, a container with its category name at the top and a margin of 3.175 mm (M12, M13).
 static GROUP_DRESS: Dress = Dress {
+    data: &tables::DATA_GROUP,
     fill_pattern: Some(0),
     line_pattern: Some(Flag::Formula("4")),
+    line_weight_pt: Some(0.72),
+    chars: EIGHT,
+    locks: &[("GlueType", 8.0)],
     obj_type: Some(1),
-    role: Role::Container { heading: Side::Top, margin_in: 0.2 },
+    role: Role::Container { heading: Side::Top, margin_in: 0.125 },
     ..Dress::NONE
 };
-static ANNOTATION_DRESS: Dress = Dress { obj_type: Some(1), ..Dress::NONE };
-/// A data store, a message: shapes people join, with their name under them.
-static FIGURE_DRESS: Dress = Dress { obj_type: Some(1), ..Dress::NONE };
+/// A text annotation: "Text" on drop, in 10 pt (M6).
+static ANNOTATION_DRESS: Dress = Dress {
+    data: &tables::DATA_TEXT_ANNOTATION,
+    text: TextSpec::Plain("Text"),
+    chars: TEN,
+    line_weight_pt: Some(0.72),
+    locks: &[("LockCalcWH", 1.0)],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+/// A data store and a message: the program decides how a route meets them (`ObjType` 0, M12), their name under them.
+static DATA_STORE_DRESS: Dress = Dress { data: &tables::DATA_DATA_STORE, chars: EIGHT, line_weight_pt: Some(0.75), ..Dress::NONE };
+static MESSAGE_DRESS: Dress = Dress { data: &tables::DATA_MESSAGE, chars: EIGHT, line_weight_pt: Some(0.24), ..Dress::NONE };
 /// The pool and the lane are parts of a structure of swimlanes, which no route goes round (the reference's swimlanes hold 4).
-static POOL_DRESS: Dress = Dress { obj_type: Some(4), role: Role::Part(PartKind::Pool), ..Dress::NONE };
-static LANE_DRESS: Dress = Dress { obj_type: Some(4), role: Role::Part(PartKind::Lane), ..Dress::NONE };
+static POOL_DRESS: Dress = Dress { data: &tables::DATA_POOL, chars: TWELVE, obj_type: Some(4), role: Role::Part(PartKind::Pool), ..Dress::NONE };
+static LANE_DRESS: Dress = Dress { data: &tables::DATA_LANE, chars: TWELVE, obj_type: Some(4), role: Role::Part(PartKind::Lane), ..Dress::NONE };
 
 // ---- the flows -----------------------------------------------------------------------------------------------------------------------------
 
@@ -736,9 +752,15 @@ const CONDITION_BEGIN: &str = "IF(STRSAME(Prop.BpmnConditionType,\"Expression\")
 const DIRECTION_BEGIN: &str = "IF(STRSAME(Prop.BpmnDirection,\"Both\"),3,0)";
 const DIRECTION_END: &str = "IF(OR(STRSAME(Prop.BpmnDirection,\"One\"),STRSAME(Prop.BpmnDirection,\"Both\")),3,0)";
 
-static SEQUENCE_DRESS: Dress = Dress { data: &SEQUENCE_DATA, ..Dress::NONE };
-static ASSOCIATION_DRESS: Dress = Dress { data: &DIRECTION_DATA, ..Dress::NONE };
-static DATA_ASSOCIATION_DRESS: Dress = Dress { data: &DATA_DIRECTION_DATA, ..Dress::NONE };
+/// A flow: the spec's eight rows (M10), 8 pt text and its locks (M9).
+const fn flow_dress(data: &'static [FieldDef]) -> Dress {
+    Dress { data, chars: EIGHT, locks: FLOW_LOCKS, ..Dress::NONE }
+}
+
+static SEQUENCE_DRESS: Dress = flow_dress(&tables::DATA_SEQUENCE_FLOW);
+static MESSAGE_FLOW_DRESS: Dress = flow_dress(&tables::DATA_MESSAGE_FLOW);
+static ASSOCIATION_DRESS: Dress = flow_dress(&tables::DATA_ASSOCIATION);
+static DATA_ASSOCIATION_DRESS: Dress = flow_dress(&tables::DATA_DATA_ASSOCIATION);
 
 // ---- the masters -----------------------------------------------------------------------------------------------------------------------------
 
@@ -755,13 +777,14 @@ static SUB_PROCESS_MORE: More = more(&SUB_PROCESS_DRESS);
 static EXPANDED_MORE: More = more(&EXPANDED_DRESS);
 static CALL_MORE: More = more(&CALL_DRESS);
 static DATA_OBJECT_MORE: More = more(&DATA_OBJECT_DRESS);
-static DATA_STORE_MORE: More = more(&FIGURE_DRESS);
-static MESSAGE_MORE: More = more(&FIGURE_DRESS);
+static DATA_STORE_MORE: More = more(&DATA_STORE_DRESS);
+static MESSAGE_MORE: More = more(&MESSAGE_DRESS);
 static GROUP_MORE: More = more(&GROUP_DRESS);
 static ANNOTATION_MORE: More = more(&ANNOTATION_DRESS);
 static POOL_MORE: More = more(&POOL_DRESS);
 static LANE_MORE: More = more(&LANE_DRESS);
 static SEQUENCE_MORE: More = more(&SEQUENCE_DRESS);
+static MESSAGE_FLOW_MORE: More = more(&MESSAGE_FLOW_DRESS);
 static ASSOCIATION_MORE: More = more(&ASSOCIATION_DRESS);
 static DATA_ASSOCIATION_MORE: More = more(&DATA_ASSOCIATION_DRESS);
 
@@ -783,135 +806,168 @@ const fn group(members: &'static [MemberSpec], text: TextBox) -> Outline {
 
 /// The masters, in the order the Shapes window lists them. **The Quick Shapes are the first four that are no lines: Task, Gateway, Start Event, End Event.**
 pub(super) static MASTERS: [MasterSpec; 19] = [
-    master(1, "bpmn.task", super::names::master("bpmn.task"), (1.4, 0.9), group(&TASK_MEMBERS, TextBox::FULL), &GRID3, &TASK_MORE),
-    master(2, "bpmn.gateway", super::names::master("bpmn.gateway"), (0.6, 0.6), group(&GATEWAY_MEMBERS, GATEWAY_TEXT), &TIPS4, &GATEWAY_MORE),
-    master(3, "bpmn.start-event", super::names::master("bpmn.start-event"), (0.4, 0.4), group(&START_MEMBERS, EVENT_TEXT), &RING8, &START_MORE),
-    master(4, "bpmn.end-event", super::names::master("bpmn.end-event"), (0.4, 0.4), group(&END_MEMBERS, EVENT_TEXT), &RING8, &END_MORE),
     master(
-        5,
+        20,
+        "bpmn.task",
+        super::names::master("bpmn.task"),
+        tables::SIZE_TASK,
+        group(&TASK_MEMBERS, TextBox::FULL),
+        &tables::POINTS_TASK,
+        &TASK_MORE,
+    ),
+    master(
+        21,
+        "bpmn.gateway",
+        super::names::master("bpmn.gateway"),
+        tables::SIZE_GATEWAY,
+        group(&GATEWAY_MEMBERS, GATEWAY_TEXT),
+        &tables::POINTS_GATEWAY,
+        &GATEWAY_MORE,
+    ),
+    master(
+        22,
+        "bpmn.start-event",
+        super::names::master("bpmn.start-event"),
+        tables::SIZE_START_EVENT,
+        group(&START_MEMBERS, EVENT_TEXT),
+        &tables::POINTS_START_EVENT,
+        &START_MORE,
+    ),
+    master(
+        23,
+        "bpmn.end-event",
+        super::names::master("bpmn.end-event"),
+        tables::SIZE_END_EVENT,
+        group(&END_MEMBERS, EVENT_TEXT),
+        &tables::POINTS_END_EVENT,
+        &END_MORE,
+    ),
+    master(
+        24,
         "bpmn.intermediate-event",
         super::names::master("bpmn.intermediate-event"),
-        (0.4, 0.4),
+        tables::SIZE_INTERMEDIATE_EVENT,
         group(&INTERMEDIATE_MEMBERS, EVENT_TEXT),
-        &RING8,
+        &tables::POINTS_INTERMEDIATE_EVENT,
         &INTERMEDIATE_MORE,
     ),
     master(
-        6,
+        25,
         "bpmn.sub-process",
         super::names::master("bpmn.sub-process"),
-        (1.4, 0.9),
+        tables::SIZE_SUB_PROCESS,
         group(&SUB_PROCESS_MEMBERS, TextBox::FULL),
-        &GRID3,
+        &tables::POINTS_SUB_PROCESS,
         &SUB_PROCESS_MORE,
     ),
     master(
-        7,
+        26,
         "bpmn.expanded-sub-process",
         super::names::master("bpmn.expanded-sub-process"),
-        (3.0, 2.0),
+        tables::SIZE_EXPANDED_SUB_PROCESS,
         Outline::Code { build: expanded_outline, text: TOP_STRIP },
-        &GRID3,
+        &tables::POINTS_EXPANDED_SUB_PROCESS,
         &EXPANDED_MORE,
     ),
     master(
-        8,
+        27,
         "bpmn.call-activity",
         super::names::master("bpmn.call-activity"),
-        (1.4, 0.9),
+        tables::SIZE_CALL_ACTIVITY,
         group(&SUB_PROCESS_MEMBERS, TextBox::FULL),
-        &GRID3,
+        &tables::POINTS_CALL_ACTIVITY,
         &CALL_MORE,
     ),
     master(
-        9,
+        28,
         "bpmn.data-object",
         super::names::master("bpmn.data-object"),
-        (0.5, 0.65),
+        tables::SIZE_DATA_OBJECT,
         group(&DATA_OBJECT_MEMBERS, DATA_TEXT),
-        &SIDES,
+        &tables::POINTS_DATA_OBJECT,
         &DATA_OBJECT_MORE,
     ),
     master(
-        10,
+        29,
         "bpmn.data-store",
         super::names::master("bpmn.data-store"),
-        (0.7, 0.6),
+        tables::SIZE_DATA_STORE,
         Outline::Code { build: data_store_outline, text: LABEL_BELOW },
-        &SIDES,
+        &tables::POINTS_DATA_STORE,
         &DATA_STORE_MORE,
     ),
     master(
-        11,
+        30,
         "bpmn.message",
         super::names::master("bpmn.message"),
-        (0.6, 0.4),
+        tables::SIZE_MESSAGE,
         Outline::Code { build: message_outline, text: LABEL_BELOW },
-        &SIDES,
+        &tables::POINTS_MESSAGE,
         &MESSAGE_MORE,
     ),
     master(
-        12,
+        31,
         "bpmn.group",
         super::names::master("bpmn.group"),
-        (2.5, 1.6),
+        tables::SIZE_GROUP,
         Outline::Code { build: group_outline, text: TOP_STRIP },
-        &GRID3,
+        &tables::POINTS_GROUP,
         &GROUP_MORE,
     ),
     master(
-        13,
+        32,
         "bpmn.text-annotation",
         super::names::master("bpmn.text-annotation"),
-        (1.6, 0.6),
+        tables::SIZE_TEXT_ANNOTATION,
         Outline::Paths { paths: &BRACKET, text: ANNOTATION_TEXT },
-        &BRACKET_POINTS,
+        &tables::POINTS_TEXT_ANNOTATION,
         &ANNOTATION_MORE,
     ),
+    // A pool's drop makes the structure: a lane of the spec's size (M5) beside the name strip.
     master(
-        14,
+        33,
         "bpmn.pool",
         super::names::master("bpmn.pool"),
-        (8.0, 2.0),
+        (tables::SIZE_POOL.0 + crate::draw::container::BAND_INCHES, tables::SIZE_POOL.1),
         Outline::Paths { paths: &POOL_PATHS, text: TextBox::FULL },
-        &SIDES,
+        &super::xfunc::FRAME_POINTS,
         &POOL_MORE,
     ),
-    master(15, "bpmn.lane", super::names::master("bpmn.lane"), (7.6, 1.5), Outline::Polygon(RECT), &SIDES, &LANE_MORE),
+    master(34, "bpmn.lane", super::names::master("bpmn.lane"), tables::SIZE_LANE, Outline::Polygon(RECT), &tables::POINTS_LANE, &LANE_MORE),
     master(
-        16,
+        35,
         "bpmn.sequence-flow",
         super::names::master("bpmn.sequence-flow"),
-        (1.5, 0.0),
+        tables::SIZE_SEQUENCE_FLOW,
         Outline::Connector(flow(LineEnd::Formula { formula: CONDITION_BEGIN, value: 0 }, LineEnd::Number(4), 1)),
-        &[],
+        &tables::POINTS_SEQUENCE_FLOW,
         &SEQUENCE_MORE,
     ),
     master(
-        17,
+        36,
         "bpmn.message-flow",
         super::names::master("bpmn.message-flow"),
-        (1.5, 0.0),
+        tables::SIZE_MESSAGE_FLOW,
         Outline::Connector(flow(LineEnd::Number(20), LineEnd::Number(16), 2)),
-        &[],
-        &More::NONE,
+        &tables::POINTS_MESSAGE_FLOW,
+        &MESSAGE_FLOW_MORE,
     ),
     master(
-        18,
+        37,
         "bpmn.association",
         super::names::master("bpmn.association"),
-        (1.5, 0.0),
+        tables::SIZE_ASSOCIATION,
         Outline::Connector(flow(LineEnd::Formula { formula: DIRECTION_BEGIN, value: 0 }, LineEnd::Formula { formula: DIRECTION_END, value: 0 }, 3)),
-        &[],
+        &tables::POINTS_ASSOCIATION,
         &ASSOCIATION_MORE,
     ),
     master(
-        19,
+        38,
         "bpmn.data-association",
         super::names::master("bpmn.data-association"),
-        (1.5, 0.0),
+        tables::SIZE_DATA_ASSOCIATION,
         Outline::Connector(flow(LineEnd::Formula { formula: DIRECTION_BEGIN, value: 0 }, LineEnd::Formula { formula: DIRECTION_END, value: 3 }, 3)),
-        &[],
+        &tables::POINTS_DATA_ASSOCIATION,
         &DATA_ASSOCIATION_MORE,
     ),
 ];

@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod canvas_size;
+mod clipboard;
 mod deep_files;
 mod fonts;
 mod glyphs;
@@ -16,6 +17,7 @@ mod manifest;
 mod native;
 mod page;
 mod prefs;
+mod storage_words;
 mod trunk;
 
 use std::path::PathBuf;

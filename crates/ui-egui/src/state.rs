@@ -15,7 +15,8 @@ use crate::canvas::picture::Pictures;
 use crate::canvas::view::View;
 use crate::edit::EditState;
 use crate::file_open::FilePicker;
-use crate::stencils::{AvailableStencil, Figure, Scratch, StencilInfo};
+use crate::stencils::cache::{Figures, Icons};
+use crate::stencils::{AvailableStencil, Scratch, StencilInfo};
 
 /// The ribbon tab open when the window starts.
 pub const FIRST_TAB: &str = "Home";
@@ -25,6 +26,8 @@ pub const FIRST_TAB: &str = "Home";
 pub enum BackstagePage {
     Home,
     New,
+    /// The Open page: its places Recent, This PC and Browse, and the list of recent drawings. Not in the browser version.
+    Open,
     Print,
 }
 
@@ -34,13 +37,34 @@ impl BackstagePage {
         match self {
             BackstagePage::Home => "Home",
             BackstagePage::New => "New",
+            BackstagePage::Open => "Open",
             BackstagePage::Print => "Print",
         }
     }
 
     /// The page named `name`, in any case.
     pub fn from_name(name: &str) -> Option<BackstagePage> {
-        [BackstagePage::Home, BackstagePage::New, BackstagePage::Print].into_iter().find(|p| p.name().eq_ignore_ascii_case(name))
+        [BackstagePage::Home, BackstagePage::New, BackstagePage::Open, BackstagePage::Print].into_iter().find(|p| p.name().eq_ignore_ascii_case(name))
+    }
+}
+
+/// The places of the Open page: Browse is a button, not a place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OpenPlace {
+    /// The list of recent drawings, its Drawings tab.
+    #[default]
+    Recent,
+    /// This computer: a word and the Open dialog.
+    ThisPc,
+}
+
+impl OpenPlace {
+    /// The place's name, as the page shows it and as `window.state` says it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            OpenPlace::Recent => "Recent",
+            OpenPlace::ThisPc => "This PC",
+        }
     }
 }
 
@@ -74,14 +98,31 @@ pub struct UiState {
     /// The program-wide "Select shapes partially within area" setting (File, Options, Advanced): **off at first**, as the page states, and the window's own (not
     /// saved). On, a net or a loop takes the shapes it touches as well as those wholly inside it (`edit/region.rs`).
     pub select_partial: bool,
+    /// Which parts of the status bar are shown, for a window that has no settings of the person's (`status_menu.rs`); a window that has them keeps the choice there.
+    pub status_bar: crate::status_menu::StatusBarPrefs,
     /// The Select by Type dialog, while it is open (`select_by_type.rs`).
     pub select_by_type: Option<crate::select_by_type::SelectByTypeDialog>,
+    /// The Protection dialog, while it is open (`protection_dialog.rs`).
+    pub protection: Option<crate::protection_dialog::ProtectionDialog>,
     /// What the Insert tab keeps: the picture chooser and the dialogs of Link, Field and Symbol (`insert_picture.rs`).
     pub insert: crate::insert_picture::InsertState,
     /// What the window keeps of comments (`comments_ui.rs`): the comment being typed, the one that is open, and the filter. Not saved.
     pub comments: crate::comments_ui::CommentsUi,
-    /// What Change Shape says of the shapes it left as they were (`arrange_change_shape`), put in the status bar once the command that made it has ended.
+    /// What Change Shape says of the shapes it left as they were (`arrange_change_shape`), and what Align says of the shapes their move locks held (`arrange_align`),
+    /// put in the status bar once the command that made it has ended.
     pub change_note: Option<String>,
+    /// What the engine said of the shapes a lock made a command pass over (`locked` with `says`), kept until the outermost command run
+    /// has ended and then put in the status bar: a window command that wraps an engine one (`arrange.flip`, Delete, Cut) takes away, at its end, the notice its inner command set.
+    pub lock_note: Option<String>,
+    /// What the follow rules of the garden and panel said in the answer of a command that ran (`follow_notes`, `follow_notice.rs`), kept until the outermost command has ended and then put in
+    /// the status bar, as the lock's words are.
+    pub follow_note: Option<String>,
+    /// The Repeat Plants card, while it is open (`garden_dialogs.rs`).
+    pub repeat_plants: Option<crate::garden_dialogs::RepeatPlantsCard>,
+    /// How deep `DiacraftApp::execute` is in commands that run commands (a window command and the engine commands it runs): the lock's words go in the status bar at 0.
+    pub exec_depth: u32,
+    /// The file dialog the log last said was open: the log says when one opens and when it closes.
+    pub logged_file_dialog: Option<crate::file_dialog::FileDialog>,
     /// How much a Freeform stroke is smoothed before its curve is fitted, 0 to 1 (`window.freeformSmoothing`): the window's own setting, not saved. The specifications give no
     /// control for it (the Draw tab is the ink tab), so it is a window command, as the program-wide AutoConnect setting is.
     pub freeform_smoothing: f64,
@@ -96,6 +137,14 @@ pub struct UiState {
     pub views: HashMap<u32, View>,
     /// The File view, when it is open.
     pub backstage: Option<BackstagePage>,
+    /// The place chosen on the Open page.
+    pub open_place: OpenPlace,
+    /// The tab of Home's Open section: Recent or Favorites.
+    pub(crate) home_tab: crate::recent::ListTab,
+    /// The first row of the Open page's list takes the keyboard focus in the next frame (Ctrl+O).
+    pub recent_focus_first: bool,
+    /// The list of recent drawings was read again since the File view opened: once each time it opens.
+    pub recent_read: bool,
     /// The theme the window follows.
     pub theme: Theme,
     /// How many drawings this window has made, for their names (`Drawing1`, `Drawing2`).
@@ -120,8 +169,8 @@ pub struct UiState {
     pub stencils: StencilState,
     /// What the formatting controls show of the selection, and the machine's fonts for the Font box (`format.rs`).
     pub format: crate::format::FormatState,
-    /// The text a copy or a cut asked to put on the system clipboard, until the frame that has egui's context takes it (`clipboard.rs`).
-    pub system_copy: Option<String>,
+    /// The copy a copy or a cut asked to put on the system clipboard, until the frame that has egui's context takes it (`clipboard.rs`).
+    pub(crate) system_copy: Option<crate::system_clipboard::SystemCopy>,
     /// Where the ribbon's body was drawn in the last frame: a press on it does not end the text box that is open (`edit/text.rs`).
     pub ribbon_body: Option<Rect>,
     /// The card of the folded ribbon group that is open: its id, and the number of the last pass that drew it (`ribbon/controls.rs`, `draw_fold`). It
@@ -133,10 +182,25 @@ pub struct UiState {
     pub page_setup: crate::page_setup::PageSetupState,
     /// What the Design tab's galleries and Connectors menu show of the page on view (`ribbon/design.rs`).
     pub design: crate::ribbon::design::DesignState,
+    /// The tiles of the Backgrounds and Borders & Titles galleries, made the first time each menu opens (`page_design_ui.rs`).
+    pub page_designs: crate::page_design_ui::Pictures,
+    /// The Change Style gallery of the Org Chart tab.
+    pub org_styles: crate::org_style_ui::Gallery,
+    /// The tiles of the Change Family gallery of the Org Chart tab (`org_family_ui.rs`).
+    pub org_families: crate::org_family_ui::Gallery,
+    /// Change Style's **Apply Automatic Layouts to Shape Styles** (census): checked when the window opens, and kept for the window's life. **Provisional**: where
+    /// the reference keeps the mark (the drawing or the program) was not read, so it is the window's own setting. A family chosen sends it as `orgchart.change_family`'s `layout`.
+    pub org_auto_layout: bool,
+    /// The Arrange Subordinates dialog of a position's right-click menu, while it is open (`org_family_ui.rs`).
+    pub org_arrange: Option<crate::org_family_ui::ArrangeDialog>,
+    /// The tiles of the Data Graphics gallery and the field chosen there (`data_graphic_ui.rs`).
+    pub data_graphics: crate::data_graphic_ui::DataGraphicsState,
     /// What the Container Format tab shows of the selection (`container_ui.rs`).
     pub container: crate::container_ui::ContainerView,
     /// What the Cross-Functional Flowchart tab shows of the page and the selection (`swimlane_ui.rs`).
     pub swimlane: crate::swimlane_ui::SwimlaneView,
+    /// The pictures of the tiles of the Cross-Functional Flowchart tab's Style gallery, made the first time its menu opens (`swimlane_ui.rs`).
+    pub swimlane_pictures: crate::swimlane_ui::StylePictures,
     /// What the Org Chart tab shows of the drawing and the selection (`org_ui.rs`).
     pub org: crate::org_ui::OrgView,
     /// The tiles of the Callout gallery, made the first time its menu opens (`ribbon/callouts.rs`).
@@ -159,6 +223,10 @@ pub struct UiState {
     pub snap_dialog: Option<crate::snap_dialog::SnapDialog>,
     /// The Zoom dialog, while it is open (`zoom_dialog.rs`).
     pub zoom_dialog: Option<crate::zoom_dialog::ZoomDialog>,
+    /// The Reports dialog, while it is open (`reports_dialog.rs`).
+    pub reports_dialog: Option<crate::reports_dialog::ReportsDialog>,
+    /// The Ruler & Grid dialog, while it is open (`ruler_grid_dialog.rs`).
+    pub ruler_grid: Option<crate::ruler_grid_dialog::RulerGridDialog>,
     /// The Offset dialog, while it is open (`operations_dialog.rs`).
     pub offset_dialog: Option<crate::operations_dialog::OffsetDialog>,
     /// The Fit Curve dialog, while it is open (`operations_dialog.rs`).
@@ -179,6 +247,9 @@ pub struct UiState {
     /// a profile keeps it in `InterfacePrefs::connection_min_gap` and never reads this. Read and written only through `DiacraftApp::connection_min_gap` and `set_connection_min_gap`,
     /// and not in a drawing.
     pub connection_min_gap: f64,
+    /// Show New screen on launch (File, Options, Advanced; `window.newScreenOnLaunch`), **for a window with no settings**, as `connection_min_gap` is: a window with a profile keeps
+    /// it in `InterfacePrefs::new_screen_on_launch`.
+    pub new_screen_on_launch: bool,
     /// The Options dialog, while it is open (`options_dialog.rs`).
     pub options_dialog: Option<crate::options_dialog::OptionsDialog>,
     /// The heading of the File > New page on view, and the templates it lists (`new_page.rs`).
@@ -191,8 +262,16 @@ pub struct UiState {
     pub recent_colours: Vec<diacraft_engine::formatting::Rgb>,
     /// The Colors dialog (More Colors...), while it is open (`colors_dialog.rs`).
     pub colors_dialog: Option<crate::colors_dialog::ColorsDialog>,
+    /// The Configure Callout dialog of a data callout, while it is open (`callout_fields_ui.rs`).
+    pub callout_fields: Option<crate::callout_fields_ui::CalloutFieldsDialog>,
+    /// The Calendar, Gantt Chart or Timeline dialog of a Schedule stencil's shape, while it is open (`schedule_dialogs.rs`).
+    pub schedule_dialog: Option<crate::schedule_dialogs::ScheduleDialog>,
     /// The theme or variant shown on the page while a tile is under the pointer (`theme_preview.rs`).
     pub theme_preview: crate::theme_preview::ThemePreview,
+    /// Presentation Mode, while it is on (`presentation.rs`).
+    pub(crate) presentation: Option<crate::presentation::Presentation>,
+    /// What the window asks of the system on its next pass for Presentation Mode: full screen as it starts, the window as it was as it ends (`presentation.rs`).
+    pub(crate) presentation_ask: Option<crate::presentation::Ask>,
 }
 
 /// What the Shapes window remembers.
@@ -219,20 +298,23 @@ pub struct StencilState {
     pub filter_keys_held: bool,
     /// Reset the one gallery scroll state when the query or stencil changes.
     pub reset_scroll: bool,
-    /// The figures read from masters' outlines, by [`crate::stencils::MasterInfo::key`] (`None`: the engine could not give one).
-    pub figures: HashMap<String, Option<Arc<Figure>>>,
-    /// The pictures of masters' icons, by the same key (`None`: the icon is not one the window reads).
-    pub icons: HashMap<String, Option<egui::TextureHandle>>,
-    /// The files the window opened stencils from, by the stencil's id: what a figure is drawn from again, and what is opened again in a drawing
-    /// that is read from a file (the session is a new one then).
+    /// The figures read from masters' outlines, by [`crate::stencils::MasterInfo::key`] (`None`: the engine could not give one). Held within a number and a number of bytes
+    /// (`stencils::cache`): a master looked at long ago is read again when it comes back into view.
+    pub figures: Figures,
+    /// The pictures of masters' icons, by the same key (`None`: the icon is not one the window reads), held the same way.
+    pub icons: Icons,
+    /// The files the window opened stencils from, by the stencil's id: what is opened again in a drawing that is read from a file (the session is a new one then). A figure is not drawn
+    /// from the file again: the session that draws it takes the model the window's session holds.
     /// With the scope each was opened in (`diacraft_engine::file_access`): a stencil a request opened is read again under that request's roots, and one the person opened under none.
     pub files: Vec<(String, PathBuf, diacraft_engine::file_access::ScopeHandle)>,
-    /// The sessions the figures of stencil files are drawn in, by the stencil's id (`None`: the file could not be opened again).
+    /// The sessions the figures of stencils are drawn in, by the stencil's id (`None`: it could not be opened). Each holds its stencil's model, shared with the window's session (a bundled one; a stencil file),
+    /// so they are let go when the stencils opened change or a drawing replaces the old one ([`StencilState::forget_scratch`]).
     pub scratch: HashMap<String, Option<Scratch>>,
-    /// The stencils (by id) whose file was read again for their tiles while a read held the budget and was refused room: **not asked for again until no read holds the budget** (a
-    /// stencil past the room it is given beside a read that runs was loaded and parsed on the window's thread for every tile in every frame).
+    /// The bundled stencils (by id) that the window's session does not hold, whose bytes were read for their tiles while a read held the budget and were refused room: **not asked for again until
+    /// no read holds the budget** (a stencil past the room it is given beside a read that runs was parsed on the window's thread for every tile in every frame).
     pub deferred: HashSet<String>,
-    /// How many times a stencil file was read again to draw its tiles (`Scratch::open`): the work that a frame must not repeat while it is refused (for a test and `ui.inspect`).
+    /// How many times a session was made to draw a stencil's tiles (`Scratch::open_file` and `Scratch::open_bundled` take the model the window has): the work that a frame must not repeat
+    /// (for a test and `ui.inspect`).
     pub scratch_opens: usize,
     /// The chooser of the stencil file: the desktop app's native dialog (`with_stencil_picker`).
     pub picker: Option<FilePicker>,
@@ -283,8 +365,14 @@ impl StencilState {
             self.list = None;
             self.listed_for.clear();
         }
-        self.figures.retain(|key, _| !key.contains('\u{1}'));
+        self.figures.retain(|key| !key.contains('\u{1}'));
         self.icons.clear();
+        self.forget_scratch();
+    }
+
+    /// Lets go of the sessions the figures of stencils are drawn in, and of what was put off for them: a drawing that replaced the old one has closed stencils they hold the models of, and a
+    /// session made for a figure asked for later takes the model the window has then. The figures read stay: a master does not change.
+    pub fn forget_scratch(&mut self) {
         self.scratch.clear();
         self.deferred.clear();
     }
@@ -339,16 +427,27 @@ impl Default for UiState {
             show_connection_points: NEW_DRAWING_VIEW.connection_points,
             enable_autoconnect: true,
             select_partial: false,
+            status_bar: crate::status_menu::StatusBarPrefs::default(),
             select_by_type: None,
+            protection: None,
             insert: crate::insert_picture::InsertState::default(),
             comments: crate::comments_ui::CommentsUi::default(),
             change_note: None,
+            lock_note: None,
+            follow_note: None,
+            repeat_plants: None,
+            exec_depth: 0,
+            logged_file_dialog: None,
             freeform_smoothing: diacraft_engine::draw::pen::DEFAULT_SMOOTHING,
             windows_seen: None,
             developer_tab: false,
             page: None,
             views: HashMap::new(),
             backstage: None,
+            open_place: OpenPlace::Recent,
+            home_tab: crate::recent::ListTab::Recent,
+            recent_focus_first: false,
+            recent_read: false,
             theme: Theme::Light,
             new_count: 0,
             generation: 0,
@@ -366,8 +465,15 @@ impl Default for UiState {
             print: crate::print::PrintState::default(),
             page_setup: crate::page_setup::PageSetupState::default(),
             design: crate::ribbon::design::DesignState::default(),
+            page_designs: crate::page_design_ui::Pictures::default(),
+            org_styles: crate::org_style_ui::Gallery::default(),
+            org_families: crate::org_family_ui::Gallery::default(),
+            org_auto_layout: true,
+            org_arrange: None,
+            data_graphics: crate::data_graphic_ui::DataGraphicsState::default(),
             container: crate::container_ui::ContainerView::default(),
             swimlane: crate::swimlane_ui::SwimlaneView::default(),
+            swimlane_pictures: crate::swimlane_ui::StylePictures::default(),
             org: crate::org_ui::OrgView::default(),
             callouts: crate::ribbon::callouts::CalloutsState::default(),
             quick: crate::format_fx::QuickState::default(),
@@ -379,6 +485,8 @@ impl Default for UiState {
             sheet: Default::default(),
             snap_dialog: None,
             zoom_dialog: None,
+            reports_dialog: None,
+            ruler_grid: None,
             offset_dialog: None,
             fit_dialog: None,
             relayout: crate::relayout_ui::RelayoutState::default(),
@@ -388,13 +496,18 @@ impl Default for UiState {
             points: Default::default(),
             points_note: None,
             connection_min_gap: diacraft_engine::draw::conn_points::DEFAULT_MIN_GAP,
+            new_screen_on_launch: false,
             options_dialog: None,
             new_page: Default::default(),
             splash: None,
             palette: None,
             recent_colours: Vec::new(),
             colors_dialog: None,
+            callout_fields: None,
+            schedule_dialog: None,
             theme_preview: crate::theme_preview::ThemePreview::new(),
+            presentation: None,
+            presentation_ask: None,
         }
     }
 }

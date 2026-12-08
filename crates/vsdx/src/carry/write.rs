@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_doc::standin::Original;
 use diacraft_doc::{Document, Format, MAX_SHAPE_DEPTH, Part, RawElement, RawNode, Shape, ShapeList};
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::model::{BlobId, BlobSink, CodecError, MemBlobs, encode, encode_master, encode_page, encode_shape, encode_style, written_len};
@@ -32,10 +33,21 @@ pub(crate) fn too_large(len: usize) -> bool {
     u64::try_from(len).unwrap_or(u64::MAX) > MAX_PART_BYTES
 }
 
+/// The shape a picture item names: whether it is a master's, the page or master's `ID` and the shape's `ID`.
+pub(crate) type PicturePlace = (bool, u32, u32);
+
 /// A byte string that rides in a part of its own.
 pub(crate) struct Blob {
     pub media_type: String,
     pub bytes: Arc<[u8]>,
+}
+
+/// A picture item: its place among the items, the shape it names, the picture it stands for and the number of its original among the blobs.
+struct PictureItem {
+    item: usize,
+    place: PicturePlace,
+    media: Arc<diacraft_doc::Media>,
+    blob: usize,
 }
 
 /// What a model carries: the items, and the byte strings they name.
@@ -53,6 +65,8 @@ pub(crate) struct Built {
     pub macros: bool,
     /// Embedded objects ride: a file of an object (an `Object N` entry or folder, its replacement picture, an embedding) is among the parts that ride.
     pub objects: bool,
+    /// The picture items.
+    pictures: Vec<PictureItem>,
     /// The bytes the items will take, as the writer counts them.
     bytes: u64,
     /// The XML items they will be (elements, attributes, texts).
@@ -196,6 +210,11 @@ impl Built {
     /// Puts the `Id` of the relationship to the part of each blob in the document item's list: `rels[n]` is the `Id` of the relationship to blob `n`. The list is the codec's own (a `blob`
     /// element for each, with its number, media type, size and stamp), and a reader finds the part by the `path` it holds.
     pub(crate) fn name_blobs(&mut self, rels: &[String]) {
+        for picture in &self.pictures {
+            if let (Some(fragment), Some(rel)) = (picture_fragment(&mut self.items, picture.item), rels.get(picture.blob)) {
+                set_attr(fragment, "path", rel);
+            }
+        }
         for fragment in self.items.iter_mut().filter(|i| matches!(i.attr("kind"), Some("document" | "parts"))).flat_map(|item| {
             item.children.iter_mut().filter_map(|n| match n {
                 Node::El(e) if e.is("document") => Some(e),
@@ -215,6 +234,128 @@ impl Built {
             }
         }
     }
+}
+
+/// Sets the attribute `name` of `el`.
+fn set_attr(el: &mut El, name: &str, value: &str) {
+    match el.attrs.iter_mut().find(|(k, _)| k == name) {
+        Some(slot) => value.clone_into(&mut slot.1),
+        None => el.attrs.push((name.to_owned(), value.to_owned())),
+    }
+}
+
+/// The `picture` fragment of the item at `at`.
+fn picture_fragment(items: &mut [El], at: usize) -> Option<&mut El> {
+    items.get_mut(at)?.children.iter_mut().find_map(|n| match n {
+        Node::El(e) if e.is("picture") => Some(e),
+        _ => None,
+    })
+}
+
+impl Built {
+    /// Whether the build holds a picture item.
+    pub(crate) fn has_pictures(&self) -> bool {
+        !self.pictures.is_empty()
+    }
+
+    /// Puts in each picture item the name of the part its shape shows the PNG of, as `part_of` says it for the shape and the picture (the name the picture was read
+    /// with, which the item holds already, otherwise).
+    pub(crate) fn name_pictures(&mut self, part_of: impl Fn(PicturePlace, &Arc<diacraft_doc::Media>) -> Option<String>) {
+        for picture in &self.pictures {
+            let Some(name) = part_of(picture.place, &picture.media) else { continue };
+            if let Some(fragment) = picture_fragment(&mut self.items, picture.item) {
+                set_attr(fragment, "part", &name);
+            }
+        }
+    }
+}
+
+/// **The pictures a stand-in shows**: an item for each shape of a page or master whose `ID` is its own there and that shows an SVG or WebP
+/// picture the drawing holds a PNG stand-in for, with the original in a part of DiaCraft's own, one for each byte string. A drawing with no stand-in is not walked.
+fn picture_items(doc: &Document, page_uses: &HashMap<u32, u32>, master_uses: &HashMap<u32, u32>, b: &mut Built) -> R<()> {
+    if doc.stand_ins.is_empty() {
+        return Ok(());
+    }
+    // The blobs that hold an original already, by the allocation and the length of the bytes.
+    let mut held: HashMap<(usize, usize), usize> = HashMap::new();
+    // The stamp of each PNG, by the allocation and the length of its bytes: shapes that share a picture share its PNG, and it is hashed once for all of them.
+    let mut stamps: HashMap<(usize, usize), diacraft_doc::stamp::Stamp> = HashMap::new();
+    let pages = doc.pages.iter().filter(|p| page_uses.get(&p.id).copied().unwrap_or(0) == 1).map(|p| (Kind::Picture, p.id, &p.shapes));
+    let masters = doc.masters.iter().filter(|m| master_uses.get(&m.id).copied().unwrap_or(0) == 1).map(|m| (Kind::MasterPicture, m.id, &m.shapes));
+    let mut shared = 0usize;
+    for (kind, of, list) in pages.chain(masters) {
+        let mut found: Vec<&Shape> = Vec::new();
+        let mut uses: HashMap<u32, u32> = HashMap::new();
+        let mut stack: Vec<(&ShapeList, usize)> = vec![(list, 1)];
+        while let Some((shapes, depth)) = stack.pop() {
+            for shape in shapes.iter() {
+                *uses.entry(shape.id).or_insert(0) += 1;
+                if shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|m| doc.stand_ins.png(m).is_some()) {
+                    crate::work::carry_walked(1);
+                    found.push(shape);
+                }
+                if !shape.children.is_empty() && depth < MAX_SHAPE_DEPTH {
+                    stack.push((&shape.children, depth.saturating_add(1)));
+                }
+            }
+        }
+        for shape in found {
+            if uses.get(&shape.id).copied().unwrap_or(0) > 1 {
+                shared += 1;
+                continue;
+            }
+            let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) else { continue };
+            let (Some(original), Some(png)) = (Original::of_media(media), doc.stand_ins.png(media)) else { continue };
+            let blob = match held.get(&(media.bytes.as_ptr() as usize, media.bytes.len())) {
+                Some(&blob) => blob,
+                None => {
+                    if too_large(media.bytes.len()) {
+                        return Err(WriteError::Limit(
+                            "an SVG or WebP picture is larger than the 256 MiB a part of a file may be; save the drawing as a .diacraft file to keep it",
+                        ));
+                    }
+                    let same = b.blobs.iter().position(|x| x.media_type == original.media_type() && x.bytes == media.bytes);
+                    let blob = match same {
+                        Some(blob) => blob,
+                        None => {
+                            if b.blobs.len() >= super::MAX_CARRIED_PARTS {
+                                return Err(WriteError::Limit(
+                                    "the drawing carries more SVG and WebP originals and other byte strings than one file can name (30,000); save it as a .diacraft file to keep them",
+                                ));
+                            }
+                            b.blobs.push(Blob { media_type: original.media_type().to_owned(), bytes: Arc::clone(&media.bytes) });
+                            b.blobs.len().saturating_sub(1)
+                        }
+                    };
+                    held.insert((media.bytes.as_ptr() as usize, media.bytes.len()), blob);
+                    blob
+                }
+            };
+            let fragment = El {
+                name: "picture".to_owned(),
+                attrs: vec![
+                    ("part".to_owned(), media.part.to_string()),
+                    ("type".to_owned(), original.media_type().to_owned()),
+                    ("size".to_owned(), media.bytes.len().to_string()),
+                ],
+                children: Vec::new(),
+            };
+            let fp = *stamps.entry((png.bytes.as_ptr() as usize, png.bytes.len())).or_insert_with(|| {
+                crate::work::carry_png_stamped(png.bytes.len());
+                diacraft_sheetxml::model::stamp_of_bytes(&png.bytes)
+            });
+            let item = wrap(kind, &[("of", of.to_string()), ("id", shape.id.to_string())], Some(fp), fragment, &[]);
+            let place = (kind == Kind::MasterPicture, of, shape.id);
+            b.pictures.push(PictureItem { item: b.items.len(), place, media: Arc::clone(media), blob });
+            b.add(item)?;
+        }
+    }
+    if shared > 0 {
+        b.warnings.push(format!(
+            "{shared} SVG or WebP pictures are kept as their PNG alone: another shape of the same page or master has the ID of theirs"
+        ));
+    }
+    Ok(())
 }
 
 /// The longest name a style is keyed by; a style with a longer one is keyed by its `ID`.
@@ -443,6 +584,7 @@ pub(crate) fn build(doc: &Document, macros: bool, drop_macros: bool, natively: &
     if shapes_skipped > 0 {
         b.warnings.push(format!("the data of {shapes_skipped} shapes was left out: another page or master has the ID of theirs"));
     }
+    picture_items(doc, &page_uses, &master_uses, &mut b)?;
     Ok(b)
 }
 
@@ -484,9 +626,9 @@ pub(crate) fn data_element(base: Option<&RawElement>, built: &Built) -> R<(Optio
             item.name = super::item_name(&prefix);
             for child in item.children.iter_mut() {
                 if let Node::El(e) = child
-                    && e.name == "at"
+                    && matches!(e.name.as_str(), "at" | "picture")
                 {
-                    e.name = if prefix.is_empty() { "at".to_owned() } else { format!("{prefix}:at") };
+                    e.name = if prefix.is_empty() { e.name.clone() } else { format!("{prefix}:{}", e.name) };
                 }
             }
             data.children.push(Node::El(item));
@@ -542,5 +684,46 @@ mod tests {
 
     fn same_build(a: &Built, b: &Built) -> bool {
         super::same(a, b)
+    }
+
+    /// A drawing of one page whose one shape shows an SVG picture that no other `n` gives, with a PNG that stands for it.
+    fn drawing_of_a_picture(n: u32) -> (Document, HashMap<u32, u32>, Arc<[u8]>) {
+        let media = |content_type: &str, bytes: &[u8]| {
+            Arc::new(diacraft_doc::Media { part: Arc::from("a"), content_type: Arc::from(content_type), bytes: Arc::from(bytes) })
+        };
+        let svg = media("image/svg+xml", format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{n}" height="3"/>"#).as_bytes());
+        let foreign = diacraft_doc::ForeignData { picture: Some(Arc::clone(&svg)), ..diacraft_doc::ForeignData::default() };
+        let shape = Shape { id: 1, kind: diacraft_doc::ShapeType::Foreign, foreign: Some(Arc::new(foreign)), ..Shape::default() };
+        let mut doc = Document::empty();
+        let id = doc.add_page(Some("P")).unwrap();
+        let slot = doc.pages.iter().position(|p| p.id == id).unwrap();
+        Arc::make_mut(doc.pages.get_mut(slot).unwrap()).shapes.push(Arc::new(shape));
+        doc.stand_ins.insert(Arc::clone(&svg), media("image/png", &[0x89, b'P', b'N', b'G']), false);
+        (doc, HashMap::from([(id, 1)]), Arc::clone(&svg.bytes))
+    }
+
+    #[test]
+    fn an_original_past_the_most_parts_is_refused_and_one_a_part_holds_already_is_not() {
+        let blob = |media_type: &str, bytes: Arc<[u8]>| Blob { media_type: media_type.to_owned(), bytes };
+        let filled = |n: usize| (0..n).map(|i| blob("x/y", Arc::from(i.to_le_bytes().to_vec()))).collect::<Vec<_>>();
+        let most = super::super::MAX_CARRIED_PARTS;
+        // One short of the most: the original takes the last part.
+        let (doc, uses, _) = drawing_of_a_picture(1);
+        let mut b = Built { blobs: filled(most - 1), ..Built::default() };
+        picture_items(&doc, &uses, &HashMap::new(), &mut b).unwrap();
+        assert_eq!(b.blobs.len(), most);
+        // At the most, an original that a part holds already takes none.
+        let (doc, uses, original) = drawing_of_a_picture(2);
+        let mut blobs = filled(most - 1);
+        blobs.push(blob("image/svg+xml", original));
+        let mut b = Built { blobs, ..Built::default() };
+        picture_items(&doc, &uses, &HashMap::new(), &mut b).unwrap();
+        assert_eq!((b.blobs.len(), b.items.len()), (most, 1));
+        // At the most, an original that none holds is refused in words.
+        let (doc, uses, _) = drawing_of_a_picture(3);
+        let mut b = Built { blobs: filled(most), ..Built::default() };
+        let refused = picture_items(&doc, &uses, &HashMap::new(), &mut b);
+        assert!(matches!(&refused, Err(WriteError::Limit(words)) if words.contains("30,000")), "{refused:?}");
+        assert_eq!(b.blobs.len(), most);
     }
 }

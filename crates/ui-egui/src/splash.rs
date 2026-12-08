@@ -6,7 +6,8 @@
 //! was when the pointer leaves. The window command `app.about` (File view, About) shows the same panel with **no timer**. Either goes on a click anywhere outside the links
 //! (on the backdrop, or on the panel) and on Escape, **and the click or the key is used up**: the panel is a modal (`ask.rs`, [`DiacraftApp::is_modal_open`]), so the
 //! drawing, the ribbon and the shortcuts do not see the press that dismisses it, and nothing under it takes the keys or the pointer while it is up. A link opens its page
-//! through egui's `OpenUrl`, in a new tab on the web, and leaves the panel where it is: it is not dismissed before the page is open.
+//! through the window's one way to open an address (`link_open.rs`: egui's `OpenUrl` in a new tab on the web, the system's browser on the desktop), for a person's click only, and leaves the panel
+//! where it is: it is not dismissed before the page is open.
 //!
 //! **The timer asks for one frame, at its end** (`request_repaint_after` the time left), never one for each frame: kittest's `run` fails on a window that repaints for ever,
 //! and a held timer asks for none. Nothing here reads the machine's clock.
@@ -34,8 +35,8 @@
 use std::time::Duration;
 
 use egui::{
-    Align, Color32, Context, CornerRadius, CursorIcon, FontId, Frame, Id, Key, Label, Layout, Margin, Modal, Modifiers, OpenUrl, Pos2, Rect,
-    Response, RichText, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, Context, CornerRadius, CursorIcon, FontId, Frame, Id, Key, Label, Layout, Margin, Modal, Modifiers, Pos2, Rect, Response,
+    RichText, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::json;
 
@@ -344,7 +345,7 @@ impl DiacraftApp {
             self.note(name, rect, true);
         }
         if let Some(url) = shown.opened {
-            ctx.open_url(OpenUrl::new_tab(url));
+            self.click_opens(ctx, url);
         }
         if shown.licenses {
             // The window of the third-party licences takes over from the panel: the link runs the command, as a program on the control channel does.

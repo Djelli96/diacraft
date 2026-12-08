@@ -17,9 +17,12 @@
 //! The margin of an eighth is on a price that holds the text, so a kind made mostly of long text (a formula of 10 KiB, a text of 64 KiB, a
 //! kept text of 1 MiB) meets the law without a change here, where the whole-model codec charged text by its length and fell short of it.
 //!
-//! **A map of cells is priced at its worst.** The standard library's `BTreeMap` makes its first leaf at the first entry, a leaf of eleven slots (1,168 bytes with
-//! the cells in it), and a map built one insertion at a time in an order a file chooses has leaves between five and eleven entries full ([`cells_map_bytes`]): the
-//! price of a place of `n` cells is the bytes of the nodes it has at five a leaf, so that a place the file orders against the map costs no more than it was charged.
+//! **A map of cells is priced at its worst.** The standard library's `BTreeMap` makes its first leaf at the first entry, a leaf of eleven slots (1,160 bytes asked for), and a map
+//! built one insertion at a time in an order a file chooses has leaves between five and eleven entries full ([`cells_map_bytes`]): the price of a place of `n` cells is the bytes of the
+//! nodes it has at five a leaf, so that a place the file orders against the map costs no more than it was charged. **A node is priced so that its charge is the figure the engine's count
+//! gives it** ([`CELLS_LEAF_PRICE`], [`CELLS_INNER_PRICE`]: the law's 1,344 and 1,440 bytes, with the margin), and **a cell in the first leaf is charged at least the figure the engine's
+//! count gives it besides its node** ([`cell_floor`]): the charge of a drawing is held by the ledger for as long as it is open, and the engine's edits grow the count it is held to
+//! (a page of shapes of eight cells was charged 6 to 7 percent under that count, which a drawing of about 129 such shapes already shows).
 
 use std::mem::size_of;
 use std::sync::Arc;
@@ -27,7 +30,8 @@ use std::sync::Arc;
 use diacraft_container::xml::{El, Node};
 use diacraft_doc::{CellExtra, Placed, Row, Section, Sheet};
 
-use crate::model::cost::{CELLS_INNER_BYTES, CELLS_LEAF_BYTES, chunk, push_bytes};
+use crate::model::cost::{MODEL_CELLS_INNER_BYTES, MODEL_CELLS_LEAF_BYTES, chunk, element_bytes, push_bytes, vec_bytes};
+use crate::model::vocab::el;
 
 /// What an allocation of `n` bytes is priced at: **the bytes asked for and 24 more, rounded up to sixteen and never under thirty-two**. The 24 are
 /// the most glibc adds to an allocation of eight bytes or more (it hands out [`chunk`], `n` and 8 rounded up to 16), and the allowance the memory tests give each
@@ -66,6 +70,13 @@ pub const MODEL_MARGIN_EIGHTHS: u64 = 1;
 #[must_use]
 pub const fn with_margin(n: u64) -> u64 {
     n.saturating_add(n.div_ceil(8).saturating_mul(MODEL_MARGIN_EIGHTHS))
+}
+
+/// The price whose charge, with the margin ([`with_margin`]), is at least `count`: what a reader prices a thing at when its charge must not be under what the engine's count
+/// ([`crate::model::held_bytes_of`]) gives it. `count` over nine eighths, rounded up, for a margin of an eighth.
+#[must_use]
+pub const fn priced_for(count: u64) -> u64 {
+    count.saturating_mul(8).div_ceil(8 + MODEL_MARGIN_EIGHTHS)
 }
 
 /// What a node of a parsed formula is charged, with the margin: the most nodes a byte budget can pay for is its bytes over this.
@@ -108,23 +119,41 @@ pub const INTERN_ENTRY_BYTES: u64 = 160;
 /// What a name noted in a set costs while a sheet or a section is read: the bucket at its least full, the `String`, and the text beside it ([`heap`]).
 pub const SEEN_ENTRY_BYTES: u64 = 64;
 
+/// A leaf of the map of cells as it is priced: **the law's figure for it** ([`MODEL_CELLS_LEAF_BYTES`], 1,344 bytes), so that its charge with the margin is that, and not glibc's chunk of
+/// it with the margin (1,314), which is under the figure the engine's count gives a leaf.
+pub const CELLS_LEAF_PRICE: u64 = priced_for(MODEL_CELLS_LEAF_BYTES);
+
+/// An inner node of that map as it is priced: the law's figure ([`MODEL_CELLS_INNER_BYTES`], 1,440 bytes), as [`CELLS_LEAF_PRICE`] is.
+pub const CELLS_INNER_PRICE: u64 = priced_for(MODEL_CELLS_INNER_BYTES);
+
+/// The cells the first leaf of a map holds.
+pub const CELLS_LEAF_SLOTS: usize = 11;
+
+/// What a cell is priced at least, besides the node that holds it, when its place holds fewer than [`CELLS_LEAF_SLOTS`] before it: **what the engine's count gives it**, the figure of
+/// its element and the characters it holds (`chars`: its name, and the text of its value, unit, error and formula), as a price whose charge is that. A cell in a place of more is no
+/// nearer the count for it: the nodes of such a place are priced at five a leaf, where the count has eleven, and cover the difference of every cell after the first leaf.
+#[must_use]
+pub fn cell_floor(chars: usize) -> u64 {
+    priced_for(element_bytes(el::CELL).saturating_add(u64::try_from(chars).unwrap_or(u64::MAX)))
+}
+
 /// The bytes of the nodes of a map of `n` cells, **at the worst a file can make them**: the first leaf holds eleven, and past eleven every node but the root
-/// holds at least five entries (and an inner node at least six children), whatever order the cells were put in. A leaf is [`CELLS_LEAF_BYTES`] and an inner
-/// node [`CELLS_INNER_BYTES`].
+/// holds at least five entries (and an inner node at least six children), whatever order the cells were put in. A leaf is [`CELLS_LEAF_PRICE`] and an inner
+/// node [`CELLS_INNER_PRICE`].
 #[must_use]
 pub fn cells_map_bytes(n: usize) -> u64 {
     if n == 0 {
         return 0;
     }
     if n <= 11 {
-        return CELLS_LEAF_BYTES;
+        return CELLS_LEAF_PRICE;
     }
     let leaves = n.div_ceil(5);
-    let mut total = (leaves as u64).saturating_mul(CELLS_LEAF_BYTES);
+    let mut total = (leaves as u64).saturating_mul(CELLS_LEAF_PRICE);
     let mut level = leaves;
     while level > 1 {
         level = level.div_ceil(6);
-        total = total.saturating_add((level as u64).saturating_mul(CELLS_INNER_BYTES));
+        total = total.saturating_add((level as u64).saturating_mul(CELLS_INNER_PRICE));
     }
     total
 }
@@ -140,6 +169,13 @@ pub fn cell_node_bytes(have: usize) -> u64 {
 #[must_use]
 pub fn raw_attr_bytes(have: usize, name: usize, value: usize) -> u64 {
     push_bytes(have, PAIR_BYTES).saturating_add(arc_str(name)).saturating_add(arc_str(value))
+}
+
+/// What the list of the children of a kept element costs: the list made whole holds what it has ([`heap`]), and **the engine's count gives it the room a list made by pushes has**, four at the
+/// first ([`vec_bytes`]), which a charge is not under (an element that held one child and an element that held one in it was charged 128 bytes under the count for each).
+#[must_use]
+pub fn children_bytes(n: usize) -> u64 {
+    heap(n.saturating_mul(RAW_NODE_BYTES)).max(priced_for(vec_bytes(n, RAW_NODE_BYTES)))
 }
 
 /// What a text, a comment or an instruction costs inside a kept element, beyond the slot it has in the list of its parent's children.
@@ -169,7 +205,7 @@ pub fn kept_bytes(el: &El) -> u64 {
             }
         }
         if !e.children.is_empty() {
-            total = total.saturating_add(heap(e.children.len().saturating_mul(RAW_NODE_BYTES)));
+            total = total.saturating_add(children_bytes(e.children.len()));
             for node in &e.children {
                 match node {
                     Node::El(child) => stack.push(child),
@@ -219,18 +255,18 @@ mod tests {
     fn a_map_of_cells_is_one_leaf_to_eleven_then_five_a_leaf_with_an_inner_node_over_every_six() {
         assert_eq!(cells_map_bytes(0), 0);
         for n in 1..=11 {
-            assert_eq!(cells_map_bytes(n), CELLS_LEAF_BYTES, "{n}");
+            assert_eq!(cells_map_bytes(n), CELLS_LEAF_PRICE, "{n}");
         }
         // 12 to 15 cells: three leaves at the worst, and the node over them.
         for n in 12..=15 {
-            assert_eq!(cells_map_bytes(n), 3 * CELLS_LEAF_BYTES + CELLS_INNER_BYTES, "{n}");
+            assert_eq!(cells_map_bytes(n), 3 * CELLS_LEAF_PRICE + CELLS_INNER_PRICE, "{n}");
         }
-        assert_eq!(cells_map_bytes(16), 4 * CELLS_LEAF_BYTES + CELLS_INNER_BYTES);
+        assert_eq!(cells_map_bytes(16), 4 * CELLS_LEAF_PRICE + CELLS_INNER_PRICE);
         // Seven leaves need two inner nodes and a root over them.
-        assert_eq!(cells_map_bytes(31), 7 * CELLS_LEAF_BYTES + 2 * CELLS_INNER_BYTES + CELLS_INNER_BYTES);
+        assert_eq!(cells_map_bytes(31), 7 * CELLS_LEAF_PRICE + 2 * CELLS_INNER_PRICE + CELLS_INNER_PRICE);
         // What a cell adds is the difference, and the differences sum to the whole.
-        assert_eq!((cell_node_bytes(0), cell_node_bytes(1), cell_node_bytes(10)), (CELLS_LEAF_BYTES, 0, 0));
-        assert_eq!(cell_node_bytes(11), 2 * CELLS_LEAF_BYTES + CELLS_INNER_BYTES);
+        assert_eq!((cell_node_bytes(0), cell_node_bytes(1), cell_node_bytes(10)), (CELLS_LEAF_PRICE, 0, 0));
+        assert_eq!(cell_node_bytes(11), 2 * CELLS_LEAF_PRICE + CELLS_INNER_PRICE);
         assert_eq!((0..100).map(cell_node_bytes).sum::<u64>(), cells_map_bytes(100));
         // A count that cannot be held does not wrap.
         assert!(cells_map_bytes(usize::MAX) > 0);
@@ -254,10 +290,10 @@ mod tests {
         // Children: the list made whole for them, and what each holds (a text, a comment, an instruction).
         let kids = vec![Node::Text("abc".into()), Node::Comment("c".into()), Node::Pi { target: "t".into(), data: "dd".into() }];
         let inside = arc_str(3) + arc_str(1) + arc_str(1) + arc_str(2);
-        assert_eq!(kept_bytes(&el("a", &[], kids)), arc_str(1) + heap(3 * RAW_NODE_BYTES) + inside);
+        assert_eq!(kept_bytes(&el("a", &[], kids)), arc_str(1) + children_bytes(3) + inside);
         // An element in an element is kept in the same walk, and so is one that is deep.
         let deep = el("a", &[], vec![Node::El(el("bb", &[], vec![Node::El(el("c", &[], vec![]))]))]);
-        assert_eq!(kept_bytes(&deep), arc_str(1) + heap(RAW_NODE_BYTES) + arc_str(2) + heap(RAW_NODE_BYTES) + arc_str(1));
+        assert_eq!(kept_bytes(&deep), arc_str(1) + children_bytes(1) + arc_str(2) + children_bytes(1) + arc_str(1));
     }
 
     #[test]
@@ -284,8 +320,40 @@ mod tests {
         for _ in 0..100_000 {
             node = el("z", &[], vec![Node::El(node)]);
         }
-        assert_eq!(kept_bytes(&node), 100_001 * arc_str(1) + 100_000 * heap(RAW_NODE_BYTES));
+        assert_eq!(kept_bytes(&node), 100_001 * arc_str(1) + 100_000 * children_bytes(1));
         // Taking the tree apart without recursion too, as the container's own does not: leave the leak of the walk to the test's end.
         std::mem::forget(node);
+    }
+
+    #[test]
+    fn a_price_charged_with_its_margin_is_at_least_the_count_it_is_made_for() {
+        for count in (0..5_000u64).chain([1_344, 1_440, 1 << 40]) {
+            assert!(with_margin(priced_for(count)) >= count, "{count}");
+            // And it is a price and not the count itself: the margin is not paid twice.
+            assert!(priced_for(count) <= count, "{count}");
+        }
+        assert_eq!((priced_for(0), priced_for(81), priced_for(1_344), priced_for(1_440)), (0, 72, 1_195, 1_280));
+        assert_eq!((CELLS_LEAF_PRICE, CELLS_INNER_PRICE), (1_195, 1_280));
+        assert!(priced_for(u64::MAX) > 0, "a count that cannot be held does not wrap");
+    }
+
+    #[test]
+    fn a_cell_of_the_first_leaf_is_priced_at_least_what_the_engines_count_gives_it() {
+        // The element of a cell (80 bytes) and its characters, with the margin: the charge is not under it.
+        for chars in [0usize, 1, 5, 40, 1_000] {
+            assert!(with_margin(cell_floor(chars)) >= element_bytes(el::CELL) + chars as u64, "{chars}");
+        }
+        assert_eq!(cell_floor(1), 72);
+    }
+
+    #[test]
+    fn the_list_of_the_children_of_a_kept_element_is_charged_at_least_the_room_the_engines_count_gives_it() {
+        // Room for four at the first child, which the list made whole does not hold: the count of the model is the figure.
+        for n in 1..=40usize {
+            assert!(with_margin(children_bytes(n)) >= vec_bytes(n, RAW_NODE_BYTES), "{n}");
+            assert!(children_bytes(n) >= heap(n * RAW_NODE_BYTES), "{n}");
+        }
+        assert_eq!(children_bytes(1), priced_for(vec_bytes(1, RAW_NODE_BYTES)));
+        assert!(children_bytes(usize::MAX) > 0, "a count that cannot be held does not wrap");
     }
 }

@@ -12,9 +12,10 @@
 //! * **Constrained** (`portConstraint` on the shape, or the connector's `sourcePortConstraint` or `targetPortConstraint`; the words `north`, `south`, `east` and `west` are looked for anywhere
 //!   in the value): a floating end that may use only some sides is glued by point glue to the side that is nearest the next point of the route, at the point of that side's middle on the
 //!   outline, so that it stays on that side when the shape moves. A value with none of the words, or all four, is no constraint.
+//! * **On another connector**: glued by point glue to a connection point added to that connector ([`onto`](super::onto)), placed before these.
 //! * **Free**: it lies at its `sourcePoint` or `targetPoint`, with plain values and no glue. **So does an end that names no shape** (a cell that is no shape, one the page does not have, a
-//!   connector, or nothing, with no point), at its point, or else at the first waypoint (for the source) or the last (for the target), or else at the other end's place, or else at the
-//!   page's origin, and the end is counted in `drawio_end_unresolved`.
+//!   connector it cannot be placed on, or nothing, with no point), at its point, or else at the first waypoint (for the source) or the last (for the target), or else at the other end's place,
+//!   or else at the page's origin, and the end is counted in `drawio_end_unresolved`.
 //!
 //! **Work.** Each end is charged to [`Unit::ModelItems`] before it is placed: its steps and the pieces of the outline it walks. A shape's rows are looked up in a grid that is built once, when
 //! a fixed end first names the shape.
@@ -25,8 +26,9 @@ use std::collections::hash_map::Entry;
 use super::edges::Page;
 use super::outlines::Family;
 use super::perimeter::{self, Outline, Xf};
-use super::points::{Base, Grid, outward};
+use super::points::{Grid, outward};
 use super::route::Axis;
+use super::stencil;
 use super::walk::Walk;
 use crate::cells::{Cell, CellId, Graph, Link, Role};
 use crate::error::DrawioError;
@@ -42,7 +44,7 @@ pub(super) enum Which {
 }
 
 impl Which {
-    fn index(self) -> usize {
+    pub(super) fn index(self) -> usize {
         match self {
             Which::Source => 0,
             Which::Target => 1,
@@ -315,7 +317,7 @@ impl Builder {
         let at = tgt.xf.to_page(local);
         let axis = Some(side_axis(tgt, local));
         if let Entry::Vacant(slot) = page.grids.entry(tgt.index) {
-            let base = Base::of(tgt.style, tgt.cell.connectable);
+            let base = stencil::base(self, reading, tgt.style, tgt.cell.connectable)?;
             let text_len = tgt.style.text(Key::Points).map_or(0, str::len);
             reading.charge(Unit::StyleBytes, u64::try_from(text_len).unwrap_or(u64::MAX))?;
             reading.charge(Unit::ModelItems, u64::try_from(base.count()).unwrap_or(u64::MAX).saturating_add(1))?;
@@ -378,7 +380,7 @@ impl Builder {
     /// The first step: the ends that are fixed, and those that are free at a point of their own, which need nothing else to be placed.
     fn place_fixed(&mut self, reading: &mut Reading<'_>, page: &mut Page, pair: &[Spec<'_>; 2], st: &mut Placing) -> Result<(), DrawioError> {
         for w in BOTH {
-            let Some(spec) = pair.get(w.index()) else { continue };
+            let Some(spec) = pair.get(w.index()).filter(|_| st.end(w).is_none()) else { continue };
             let placed = match (&spec.tgt, &spec.fixed, spec.point) {
                 (Some(tgt), Some(fixed), _) => Some(self.fixed_end(reading, page, tgt, fixed)?),
                 (None, _, Some(p)) => Some(End { at: p, glue: Glue::Free, axis: None, placed: true }),
@@ -426,17 +428,26 @@ impl Builder {
         Ok(())
     }
 
-    /// Places the two ends of the connector `conn`: see the module's rules.
+    /// Places the two ends of the connector `conn`: see the module's rules. `given` are the ends that were placed on another connector, which the others aim at.
     pub(super) fn resolve_ends(
         &mut self,
         reading: &mut Reading<'_>,
         page: &mut Page,
         cx: &Ctx<'_>,
         conn: &Conn<'_>,
+        given: [Option<End>; 2],
     ) -> Result<Resolved, DrawioError> {
         let pair = [Self::spec(reading, page, cx, conn, Which::Source)?, Self::spec(reading, page, cx, conn, Which::Target)?];
-        let unresolved = [pair.first().is_some_and(|s| s.unresolved), pair.get(1).is_some_and(|s| s.unresolved)];
+        let mut unresolved = [pair.first().is_some_and(|s| s.unresolved), pair.get(1).is_some_and(|s| s.unresolved)];
         let mut st = Placing::default();
+        for (w, end) in BOTH.into_iter().zip(given) {
+            if let Some(end) = end {
+                st.set(w, Some(end), Some(end.at));
+                if let Some(slot) = unresolved.get_mut(w.index()) {
+                    *slot = false;
+                }
+            }
+        }
         self.place_fixed(reading, page, &pair, &mut st)?;
         self.place_constrained(reading, page, &pair, conn, &mut st)?;
         Self::place_floating(reading, &pair, conn, &mut st)?;

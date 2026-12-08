@@ -145,11 +145,23 @@ pub fn draw_page<T: Target>(
     paper: Option<Rgba>,
     target: &mut T,
 ) -> Result<Vec<Skipped>, ExportError> {
-    let (limits, kept_paper) = (renderer.limits(), renderer.paper());
-    renderer.set_limits(export_limits());
+    draw_page_within(renderer, doc, page, paper, target, export_limits())
+}
+
+/// [`draw_page`] within `limits`, for a caller that has less time than an export (the pictures of a copy).
+pub fn draw_page_within<T: Target>(
+    renderer: &mut Renderer,
+    doc: &Document,
+    page: PageId,
+    paper: Option<Rgba>,
+    target: &mut T,
+    limits: Limits,
+) -> Result<Vec<Skipped>, ExportError> {
+    let (kept_limits, kept_paper) = (renderer.limits(), renderer.paper());
+    renderer.set_limits(limits);
     renderer.set_paper(paper);
     let skipped = renderer.draw_onto(doc, page, target);
-    renderer.set_limits(limits);
+    renderer.set_limits(kept_limits);
     renderer.set_paper(kept_paper);
     if let Some(bug) = skipped.iter().find(|s| s.kind == SkipKind::Recovered) {
         return Err(ExportError::Bug(bug.first.clone()));

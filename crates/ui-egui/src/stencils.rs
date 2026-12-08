@@ -21,6 +21,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_engine::Session;
+use diacraft_engine::stencil::Units;
+use diacraft_engine::stencil::quick::MAX_KEY_BYTES;
 use serde_json::{Value, json};
 
 use crate::edit::geom::{self, P};
@@ -28,8 +30,9 @@ use crate::edit::scene::{Item, Kind as ItemKind, Scene};
 use crate::icons::Base;
 use crate::tile_ends::{self, Ends};
 
-/// The most stencils, masters of one stencil, and characters of a name the window takes from a list.
-const MAX_STENCILS: usize = 64;
+/// The most stencils (open or available), masters of one stencil, and characters of a name the window takes from a list. The built-in catalogue planned for 0.2.6 holds about 250
+/// stencils, and More Shapes lists every one of them.
+const MAX_STENCILS: usize = 1_024;
 pub const MAX_MASTERS: usize = 2_048;
 const NAME_CHARS: usize = 64;
 /// The most characters of a master's prompt the window keeps.
@@ -37,6 +40,9 @@ const PROMPT_CHARS: usize = 512;
 /// The most members of a group master, and the most points in all, that a tile is drawn from: a hostile group is drawn to these and no further.
 const MAX_TILE_MEMBERS: usize = 256;
 const MAX_TILE_POINTS: usize = 20_000;
+/// The most corners and vertices the cutting of one figure's areas into triangles looks at ([`geom::triangulate_within`]): the longest ring of the bundled crops takes some 4 million,
+/// and a hostile ring stops here, with the rest of its fill cut as a fan.
+const FILL_WORK: usize = 100_000_000;
 
 /// One master of a stencil.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,8 +61,12 @@ pub struct MasterInfo {
     /// Whether its drop is put in a structure (`stencil.list`'s `part`: a Swimlane, a Separator, a stencil file's master typed `Container` or `List`): let go on an AutoConnect
     /// arrow, it is dropped as any drop of it is, and joined to nothing.
     pub part: bool,
+    /// Whether its drop runs a report and places no shape of its own (`stencil.list`'s `report`): its tile is its own figure, and the report is never run for it.
+    pub report: bool,
     /// The id of the stencil file it is in, which `shape.drop` takes as `stencil`; `None` for a built-in stencil.
     pub stencil: Option<String>,
+    /// The built-in stencil a drop of it names as `stencil`, where its membership there differs (`stencil.list`'s `member_of`); `None` for any other master.
+    pub member_of: Option<String>,
     /// Whether the engine says it has an icon (`stencil.list`'s `icon` is not null).
     pub icon: bool,
     /// The stencil the master is in, for a master listed in a stencil that gathers the masters of several (the Quick Shapes stencil and the search results): the heading it stands
@@ -66,6 +76,27 @@ pub struct MasterInfo {
     pub ends: Option<Ends>,
     /// What the master says of itself (`Prompt`, or a list's `prompt`): the tile's accessible description.
     pub prompt: Option<String>,
+    /// What the master is as a pattern (`stencil.list`'s `pattern`): its patterns join the end of the Format Shape pane's pattern list or dash list while its stencil is
+    /// open. `None` for a master that is no pattern.
+    pub pattern: Option<PatternUse>,
+}
+
+/// What a pattern master patterns: a fill or a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatternUse {
+    Fill,
+    Line,
+}
+
+impl PatternUse {
+    /// The word of `stencil.list`'s `pattern`: `fill` or `line`.
+    fn read(v: &Value) -> Option<PatternUse> {
+        match v.as_str()? {
+            "fill" => Some(PatternUse::Fill),
+            "line" => Some(PatternUse::Line),
+            _ => None,
+        }
+    }
 }
 
 /// The stencil a master of a gathered list is in.
@@ -82,11 +113,13 @@ impl MasterInfo {
         self.stencil.is_none() && self.one_d
     }
 
-    /// What the figures and icons of masters are kept by: the master's id, and for a stencil file the stencil's as well.
+    /// What the figures and icons of masters are kept by, and what tells a tile apart: the master's id, for a stencil file the stencil's as well, and for a built-in master listed with a
+    /// membership of its own (`member_of`) that stencil's: a search lists a master that two stencils share once for each, and the two tiles are two.
     pub fn key(&self) -> String {
-        match &self.stencil {
-            Some(stencil) => format!("{stencil}\u{1}{}", self.id),
-            None => self.id.clone(),
+        match (&self.stencil, &self.member_of) {
+            (Some(stencil), _) => format!("{stencil}\u{1}{}", self.id),
+            (None, Some(member_of)) => format!("{member_of}\u{2}{}", self.id),
+            (None, None) => self.id.clone(),
         }
     }
 }
@@ -100,7 +133,14 @@ pub struct StencilInfo {
     pub builtin: bool,
     /// What the More Shapes menu files it under (`stencil.list`'s `category`); `None` for a stencil file, and for a list that names none.
     pub category: Option<String>,
+    /// The folders it stands in, from the category down (`stencil.list`'s `category_path`; [`tree::path_of`]); none for a stencil file and a gathering.
+    pub folders: Vec<tree::FolderRef>,
+    /// The other folders it stands in too, each from its category down (`stencil.list`'s `also_paths`; [`tree::also_of`]).
+    pub also: Vec<Vec<tree::FolderRef>>,
     pub masters: Vec<MasterInfo>,
+    /// The stencil's pattern masters that are no shape to drop (`stencil.list`'s `patterns`): the fill and line pattern lists offer them while the stencil is open,
+    /// and the Shapes window shows none of them.
+    pub patterns: Vec<MasterInfo>,
     /// What the stencil is: one of the engine's (or a file's), or one the window makes of the masters of several.
     pub kind: Kind,
     /// How many of `masters`, from the first, are the stencil's Quick Shapes (above its divider): `stencil.quick`'s group, which the window puts first.
@@ -150,6 +190,10 @@ pub struct AvailableStencil {
     pub id: String,
     pub name: String,
     pub category: Option<String>,
+    /// The folders it stands in, from the category down ([`tree::path_of`]).
+    pub folders: Vec<tree::FolderRef>,
+    /// The other folders it stands in too ([`tree::also_of`]).
+    pub also: Vec<Vec<tree::FolderRef>>,
     /// How many masters it holds.
     pub masters: usize,
 }
@@ -158,6 +202,12 @@ fn text(v: &Value, key: &str) -> Option<String> {
     let s = v.get(key)?.as_str()?;
     let s: String = s.chars().filter(|c| !c.is_control()).take(NAME_CHARS).collect();
     (!s.trim().is_empty()).then_some(s)
+}
+
+/// A master's id as the engine finds it again: at most [`MAX_KEY_BYTES`] bytes with no control character, and never cut (a cut id is another master's or none's).
+fn key_of(v: &Value, key: &str) -> Option<String> {
+    let s = v.get(key)?.as_str()?;
+    (s.len() <= MAX_KEY_BYTES && !s.chars().any(char::is_control) && !s.trim().is_empty()).then(|| s.to_owned())
 }
 
 /// A master's prompt as the window can say it: one line, with control characters as spaces, at most 512 characters; `None` for a blank one.
@@ -179,18 +229,22 @@ fn master_of(m: &Value, file: Option<&str>, home: Option<&Home>) -> Option<Maste
     }
     let one_d = m.get("one_d").and_then(Value::as_bool).unwrap_or(false);
     Some(MasterInfo {
-        id: text(m, "id")?,
+        id: key_of(m, "id")?,
         name: text(m, "name")?,
         width: size(m, "width"),
         height: if one_d && m.get("height").and_then(Value::as_f64) == Some(0.0) { 0.0 } else { size(m, "height") },
         one_d,
         autoconnect: m.get("autoconnect").and_then(Value::as_bool) != Some(false),
         part: m.get("part").and_then(Value::as_bool) == Some(true),
+        // A master that stands for a group a rule builds is drawn from its own figure and never built for its tile, as a report master is.
+        report: file.is_none() && ["report", "built"].iter().any(|key| m.get(*key).is_some_and(Value::is_string)),
         stencil: file.map(str::to_owned),
+        member_of: if file.is_none() { key_of(m, "member_of") } else { None },
         icon: m.get("icon").is_some_and(Value::is_object),
         home: home.cloned(),
         ends: m.get("ends").and_then(Ends::read),
         prompt: m.get("prompt").and_then(Value::as_str).and_then(prompt_of),
+        pattern: m.get("pattern").and_then(PatternUse::read),
     })
 }
 
@@ -204,6 +258,15 @@ fn masters_of_at_most(list: Option<&Value>, file: Option<&str>, home: Option<&Ho
     list.and_then(Value::as_array).map(|ms| ms.iter().filter_map(|m| master_of(m, file, home)).take(most).collect()).unwrap_or_default()
 }
 
+/// Gives the masters of the engine's own that have a US and a metric size the size of `units`: for a list the window keeps (the results of a search) while the page on view changes.
+pub(crate) fn size_for(masters: &mut [MasterInfo], units: Units) {
+    for master in masters.iter_mut().filter(|m| m.stencil.is_none()) {
+        if let Some(spec) = diacraft_engine::stencil::find_master(&master.id).filter(|m| m.has_unit_sizes()) {
+            (master.width, master.height) = spec.size_in(units);
+        }
+    }
+}
+
 /// The stencils in an answer of `stencil.list`. A stencil or master with no id or name is left out; counts are capped.
 pub fn parse(list: &Value) -> Vec<StencilInfo> {
     let Some(stencils) = list.get("stencils").and_then(Value::as_array) else { return Vec::new() };
@@ -213,12 +276,18 @@ pub fn parse(list: &Value) -> Vec<StencilInfo> {
         .filter_map(|s| {
             let id = text(s, "id")?;
             let builtin = s.get("builtin").and_then(Value::as_bool).unwrap_or(true);
-            let masters = masters_of(s.get("masters"), (!builtin).then_some(id.as_str()), None);
+            // A bundled stencil is listed as built in, and its masters are those of a file: dropped by the stencil's id.
+            let bundled = s.get("bundled").and_then(Value::as_bool) == Some(true);
+            let masters = masters_of(s.get("masters"), (!builtin || bundled).then_some(id.as_str()), None);
+            let patterns = if builtin { masters_of(s.get("patterns"), None, None) } else { Vec::new() };
             Some(StencilInfo {
                 name: text(s, "name")?,
                 builtin,
                 category: text(s, "category"),
+                folders: tree::path_of(s),
+                also: tree::also_of(s),
                 masters,
+                patterns,
                 id,
                 kind: Kind::Normal,
                 quick: 0,
@@ -250,7 +319,10 @@ pub fn apply_quick(list: &mut [StencilInfo], answer: &Value) -> Option<StencilIn
         name: "Quick Shapes".to_owned(),
         builtin: true,
         category: None,
+        folders: Vec::new(),
+        also: Vec::new(),
         masters: gathered,
+        patterns: Vec::new(),
         kind: Kind::Quick,
         quick: 0,
         customized: false,
@@ -319,7 +391,10 @@ pub fn parse_search(answer: &Value) -> Option<Found> {
         name: "Search Results".to_owned(),
         builtin: true,
         category: None,
+        folders: Vec::new(),
+        also: Vec::new(),
         masters,
+        patterns: Vec::new(),
         kind: Kind::Search,
         quick: 0,
         customized: false,
@@ -341,7 +416,14 @@ pub fn parse_available(list: &Value) -> Vec<AvailableStencil> {
         .take(MAX_STENCILS)
         .filter_map(|s| {
             let masters = s.get("masters_total").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-            Some(AvailableStencil { id: text(s, "id")?, name: text(s, "name")?, category: text(s, "category"), masters })
+            Some(AvailableStencil {
+                id: text(s, "id")?,
+                name: text(s, "name")?,
+                category: text(s, "category"),
+                folders: tree::path_of(s),
+                also: tree::also_of(s),
+                masters,
+            })
         })
         .collect()
 }
@@ -351,8 +433,8 @@ pub fn builtin() -> Vec<StencilInfo> {
     Session::new().execute("stencil.list", &json!({})).map(|answer| parse(&answer)).unwrap_or_default()
 }
 
-/// A session that is only for drawing the tiles of one stencil file: it has the file open (read again, by the path the window opened it from) and a
-/// drawing of its own that each master is dropped on. The person's drawing is never used for this.
+/// A session that is only for drawing the tiles of one stencil: it has the stencil open and a drawing of its own that each master is dropped on. **A stencil is taken as the window's session
+/// holds it** (a stencil file; a bundled one), and a file is read once, when it is opened. The person's drawing is never used for this.
 pub struct Scratch {
     session: Session,
     /// What the scratch session calls the stencil.
@@ -360,15 +442,26 @@ pub struct Scratch {
 }
 
 impl Scratch {
-    /// A session with the stencil file at `path` open, or `None` when it cannot be (the file is gone or changed).
-    ///
-    /// `scope` is the one the stencil was opened in (`ScopeHandle::run_replay`): a stencil a request opened is read again under that request's roots, one the person opened under none.
-    pub fn open(path: &std::path::Path, scope: &diacraft_engine::file_access::ScopeHandle) -> Option<Scratch> {
+    /// A session with the stencil file `id` open, as `from`, the window's session, has it open: **its model is taken and the file is not read again** (it was read and
+    /// parsed when it was opened, under the roots of the request that opened it, and nothing of the path is looked at now), or `None` when `from` has no stencil file of that id (it was
+    /// closed) or no more fit.
+    pub fn open_file(id: &str, from: &Session) -> Option<Scratch> {
         let mut session = Session::new();
-        let text = path.to_str()?;
-        let answer = scope.clone().run_replay(|| session.execute("stencil.open", &json!({"path": text}))).ok()?;
-        let stencil = answer.get("id")?.as_str()?.to_owned();
-        Some(Scratch { session, stencil })
+        session.adopt_file(from, id).then(|| Scratch { session, stencil: id.to_owned() })
+    }
+
+    /// A session with the bundled stencil `id` open (it has no file, and is named by its id), or `None` when `id` is none of them or it cannot be opened. **Where `from`, the
+    /// window's session, has it open, its model is taken and nothing is read again** (a second read of the crop stencil, then one file of 253 masters, took some 52 MiB); else the bytes the program holds are read,
+    /// as `stencil.open` reads them.
+    pub fn open_bundled(id: &str, from: &Session) -> Option<Scratch> {
+        let row = diacraft_engine::stencil::bundled::find(id)?;
+        let mut session = Session::new();
+        // The drawing comes first: a new one closes a bundled stencil, as it closes a built-in one.
+        session.execute("file.new", &json!({})).ok()?;
+        if !session.adopt_bundled(from, row.id) {
+            session.execute("stencil.open", &json!({"id": row.id})).ok()?;
+        }
+        Some(Scratch { session, stencil: row.id.to_owned() })
     }
 
     /// The figure of `master` of the stencil.
@@ -421,6 +514,19 @@ pub struct Figure {
     pub marks: Vec<Vec<P>>,
 }
 
+impl Figure {
+    /// About how many bytes its points and triangles take: what the window's cache of figures charges for it (`cache`).
+    pub fn held_bytes(&self) -> usize {
+        let filled = |parts: &[(Vec<P>, Vec<[usize; 3]>)]| {
+            parts.iter().map(|(p, t)| p.len() * size_of::<P>() + t.len() * size_of::<[usize; 3]>()).fold(0_usize, usize::saturating_add)
+        };
+        let stroked = |parts: &[Vec<P>]| parts.iter().map(|p| p.len() * size_of::<P>()).fold(0_usize, usize::saturating_add);
+        [filled(&self.areas), stroked(&self.lines), filled(&self.fills), stroked(&self.marks)]
+            .into_iter()
+            .fold(size_of::<Figure>(), usize::saturating_add)
+    }
+}
+
 /// What a tile shows.
 #[derive(Clone, Debug)]
 pub enum Art {
@@ -440,21 +546,52 @@ pub fn figure_of(master: &MasterInfo) -> Option<Figure> {
     figure_in(&mut Session::new(), None, master)
 }
 
+/// Whether `master` is a built-in report master or one that stands for a group a rule builds: its drop places no shape of its own.
+pub(crate) fn runs_report(master: &MasterInfo) -> bool {
+    master.stencil.is_none() && master.report
+}
+
 /// The figure of `master` dropped on a new drawing of `session`; `stencil` is the stencil file's id in that session, for a master of one.
 fn figure_in(session: &mut Session, stencil: Option<&str>, master: &MasterInfo) -> Option<Figure> {
-    session.execute("file.new", &json!({})).ok()?;
+    // A bundled stencil is closed by a new drawing, and reading it again for each tile would cost the read of the whole file: the drawing the session has is kept, and the drop is
+    // taken back after the figure is read.
+    let kept = stencil.is_some_and(|id| session.stencils().bundled_open(id).is_some());
+    if !kept {
+        session.execute("file.new", &json!({})).ok()?;
+    }
     let page = session.document()?.pages.iter().next()?.id;
     let mut params = json!({"master": master.id, "page": page, "x": 5.0, "y": 4.0});
     if let (Some(stencil), Some(map)) = (stencil, params.as_object_mut()) {
         map.insert("stencil".to_owned(), json!(stencil));
     }
-    let dropped = session.execute("shape.drop", &params).ok()?;
-    let id = u32::try_from(dropped.get("id")?.as_u64()?).ok()?;
+    // A report master places no shape of its own: its tile is its own figure, placed as a master is, and its report is never run for it.
+    let report_master = stencil.is_none() && runs_report(master);
+    let dropped = if report_master { Err(None) } else { session.execute("shape.drop", &params).map_err(Some) };
+    let id = match dropped {
+        Ok(dropped) => u32::try_from(dropped.get("id")?.as_u64()?).ok()?,
+        // A built-in master whose drop on a bare page is refused (a Separator, which only splits a phase), and a report master, are drawn as
+        // their own shape, placed as a master is.
+        Err(_) if stencil.is_none() => {
+            let spec = diacraft_engine::stencil::find_master(&master.id)?;
+            session.edit("Tile", |doc| diacraft_engine::draw::drop_shape(doc, page, spec, 5.0, 4.0).map_err(|e| e.into_engine("shape.drop"))).ok()?.id
+        }
+        Err(_) => return None,
+    };
     let scene = Scene::build_all(session.document()?, page, session.revision())?;
+    if kept {
+        session.execute("edit.undo", &json!({})).ok()?;
+    }
     let item = scene.get(id)?;
     let (frame, paths) = drawn(&scene, item);
     let ends = master.directed_preview().then(|| master.ends.unwrap_or(Ends::PLAIN));
     tile_figure(frame, &paths, ends, master.stencil.is_none() && master.id == "arrows.four-way")
+}
+
+/// The figure of shape `id` on `page` of `doc`: its own outline in its box, read as a tile's figure is. `None` where it draws nothing.
+pub(crate) fn figure_of_shape(doc: &diacraft_engine::doc::Document, page: u32, id: u32) -> Option<Figure> {
+    let scene = Scene::build_all(doc, page, 0)?;
+    let (frame, paths) = drawn(&scene, scene.get(id)?);
+    tile_figure(frame, &paths, None, false)
 }
 
 /// The union of two boxes, each as its lower left and upper right corners.
@@ -470,6 +607,10 @@ fn drawn(scene: &Scene, item: &Item) -> ((P, P), Vec<Vec<P>>) {
     let mut paths: Vec<Vec<P>> = item.painted_paths().cloned().collect();
     let mut frame = item.frame;
     match item.kind {
+        // A shape whose own box has no size, a figure that reaches out of an empty frame, is drawn in the box of what it paints.
+        ItemKind::Shape if (frame.1.0 - frame.0.0).abs() <= 1.0e-9 && (frame.1.1 - frame.0.1).abs() <= 1.0e-9 => {
+            frame = item.painted_bounds().unwrap_or(frame);
+        }
         ItemKind::Shape => {}
         ItemKind::Connector => frame = item.painted_bounds().map_or(frame, |painted| union(frame, painted)),
         ItemKind::Group => {
@@ -522,11 +663,12 @@ pub(crate) fn tile_figure(frame: (P, P), paths: &[Vec<P>], ends: Option<Ends>, s
     }
     let fit = |p: &P| ((p.0 - lo.0) / longest, (p.1 - lo.1) / longest);
     let (mut areas, mut lines) = (Vec::new(), Vec::new());
+    let mut work = FILL_WORK;
     for path in paths {
         let points: Vec<P> = path.iter().map(fit).collect();
         let closed = points.len() >= 4 && points.first().zip(points.last()).is_some_and(|(a, b)| geom::distance(*a, *b) < 1.0e-6);
         if closed {
-            let triangles = geom::triangulate(&points);
+            let triangles = geom::triangulate_within(&points, &mut work);
             areas.push((points, triangles));
         } else if points.len() >= 2 {
             lines.push(points);
@@ -541,17 +683,101 @@ pub(crate) fn tile_figure(frame: (P, P), paths: &[Vec<P>], ends: Option<Ends>, s
     drawn.then_some(Figure { aspect: (w / longest, h / longest), areas, lines, separate_strokes, pattern, fills, marks })
 }
 
+pub mod cache;
 pub mod metrics;
 #[cfg(test)]
 pub(crate) mod render_agreement;
 pub mod selection;
 pub mod stack;
+pub mod tree;
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+
+    /// A bundled stencil is listed as built in and its masters are a file's: each is dropped by the stencil's id, and its outline is read from a session that opened it by
+    /// its id. A master that stands for a group a rule builds is drawn from its own figure, as a report master is.
+    #[test]
+    fn a_bundled_stencil_is_dropped_by_its_id_and_a_built_master_is_not_run_for_its_tile() {
+        let mut session = Session::new();
+        session.execute("stencil.open", &json!({"id": "residential-electrical-clipart"})).unwrap();
+        let stencils = parse(&session.execute("stencil.list", &json!({})).unwrap());
+        let held = stencils.iter().find(|s| s.id == "residential-electrical-clipart").unwrap();
+        assert!(held.builtin && !held.folders.is_empty(), "it stands in its folder of More Shapes");
+        assert!(!held.masters.is_empty() && held.masters.iter().all(|m| m.stencil.as_deref() == Some("residential-electrical-clipart")));
+        // Both outlines are read from one session, which stays as it was between them.
+        let mut scratch = Scratch::open_bundled("residential-electrical-clipart", &session).unwrap();
+        for master in &held.masters {
+            assert!(scratch.figure(master).is_some(), "{}", master.name);
+        }
+        assert_eq!(scratch.session.document().unwrap().pages.iter().next().unwrap().shapes.len(), 0);
+        assert!(Scratch::open_bundled("no-such", &session).is_none());
+
+        let built = parse(
+            &json!({"stencils": [{"id": "g", "name": "G", "builtin": true, "masters": [{"id": "rectangle", "name": "Key", "built": "planting-key"}]}]}),
+        );
+        assert!(runs_report(&built[0].masters[0]), "its drop places no shape of its own");
+    }
+
+    /// The master `name` of the bundled stencil that holds it, which is looked up in the table, and its figure.
+    fn bundled_figure(name: &str) -> Figure {
+        let (stencil, master) = diacraft_engine::stencil::bundled::BUNDLED
+            .iter()
+            .find_map(|row| {
+                let mut session = Session::new();
+                session.execute("stencil.open", &json!({"id": row.id})).unwrap();
+                let list = parse(&session.execute("stencil.list", &json!({})).unwrap());
+                let master = list.iter().find(|s| s.id == row.id)?.masters.iter().find(|m| m.name == name)?.clone();
+                Some((row.id, master))
+            })
+            .unwrap();
+        Scratch::open_bundled(stencil, &Session::new()).unwrap().figure(&master).unwrap()
+    }
+
+    /// How much more the triangles of an area cover than the ring of it encloses, in shares of the figure's box: 0 where the fill is the ring and no more.
+    fn overshoot((points, triangles): &(Vec<P>, Vec<[usize; 3]>)) -> f64 {
+        let ring = points.windows(2).map(|w| w[0].0 * w[1].1 - w[1].0 * w[0].1).sum::<f64>().abs() / 2.0;
+        let covered: f64 = triangles
+            .iter()
+            .map(|t| {
+                let (a, b, c) = (points[t[0]], points[t[1]], points[t[2]]);
+                ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0
+            })
+            .sum();
+        covered - ring
+    }
+
+    /// The fill of a crop is its rings: Almond joins holes to its outlines by bridges, and the triangles of each ring cover it and no more. Thyme has one ring that is still cut as a fan, the
+    /// one of the bundled crops that is, and it is the one the fill spills from (docs/gaps.md).
+    #[test]
+    fn a_crops_fill_covers_its_rings_and_no_more() {
+        for area in &bundled_figure("Almond").areas {
+            assert!(overshoot(area).abs() < 1.0e-7, "Almond: a ring of {} corners covers {} more than itself", area.0.len(), overshoot(area));
+        }
+        let thyme = bundled_figure("Thyme");
+        assert!(thyme.areas.iter().all(|(points, triangles)| triangles.len() == points.len() - 3), "every ring has its triangles, ear or fan");
+        let spills: Vec<f64> = thyme.areas.iter().map(overshoot).filter(|more| more.abs() >= 1.0e-7).collect();
+        assert!(spills.len() == 1 && spills[0] > 0.0 && spills[0] < 0.11, "{spills:?}");
+    }
+
+    /// A crop is a group of art members whose outlines are `PolylineTo` rows: the outline of a tile is every ring of them, closed and filled. Lion's Mane Mushroom has the
+    /// longest ring of the crops, 2,593 points, which is past the 2,000 the scene reads of a shape's other rows. The stencil that holds a crop is looked up in the bundled table.
+    #[test]
+    fn a_crop_outline_holds_every_ring_of_its_art_closed() {
+        for (name, longest) in [("Carrot", None), ("Lion\u{2019}s Mane Mushroom", Some(2593))] {
+            let figure = bundled_figure(name);
+            assert!(figure.lines.is_empty(), "{name}: every ring comes back to where it began: {} do not", figure.lines.len());
+            assert!(!figure.areas.is_empty(), "{name}: an outline");
+            for (points, triangles) in &figure.areas {
+                assert!(points.len() >= 4 && !triangles.is_empty(), "{name}: a ring with {} points and {} triangles", points.len(), triangles.len());
+            }
+            if let Some(longest) = longest {
+                assert_eq!(figure.areas.iter().map(|(p, _)| p.len()).max(), Some(longest), "{name}: its longest ring is whole");
+            }
+        }
+    }
 
     #[test]
     fn the_engines_list_is_read_as_it_is_given_and_nothing_in_it_is_trusted() {
@@ -573,18 +799,21 @@ mod tests {
                 one_d: false,
                 autoconnect: true,
                 part: false,
+                report: false,
                 stencil: None,
+                member_of: None,
                 icon: false,
                 home: None,
                 ends: None,
-                prompt: None
+                prompt: None,
+                pattern: None
             }]
         );
         assert_eq!(stencils[1].masters.len(), 1, "a master with no id is left out");
         assert_eq!(stencils[1].masters[0].name, "A[31m", "control characters do not reach the screen");
         assert_eq!((stencils[1].masters[0].width, stencils[1].masters[0].height), (1.0, 1.0), "a size that is not a size is a unit");
         assert!(parse(&json!({})).is_empty() && parse(&json!(null)).is_empty());
-        let many = json!({"stencils": (0..200).map(|i| json!({"id": format!("s{i}"), "name": "S", "masters": []})).collect::<Vec<_>>()});
+        let many = json!({"stencils": (0..=MAX_STENCILS).map(|i| json!({"id": format!("s{i}"), "name": "S", "masters": []})).collect::<Vec<_>>()});
         assert_eq!(parse(&many).len(), MAX_STENCILS);
     }
 
@@ -615,11 +844,14 @@ mod tests {
                 one_d: false,
                 autoconnect: true,
                 part: false,
+                report: false,
                 stencil: Some(stencil.into()),
+                member_of: None,
                 icon: false,
                 home: None,
                 ends: None,
                 prompt: None,
+                pattern: None,
             }
             .key()
         };
@@ -640,6 +872,28 @@ mod tests {
         }
     }
 
+    /// The tile and the drag ghost are drawn from a drop of the master (`figure_of`), so a Down Ribbon's, whose root holds `FlipY` 1, is its Up master's turned over top to bottom
+    /// (S-R9, S-R10).
+    #[test]
+    fn a_down_ribbons_tile_is_its_up_ribbons_turned_over() {
+        let masters = render_agreement::every_builtin_master();
+        let figure = |id: &str| figure_of(masters.iter().find(|m| m.id == id).unwrap()).unwrap();
+        let near = |a: P, b: P| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
+        for (up, down) in [("decorative.ribbon", "decorative.down-ribbon"), ("decorative.curved-up-ribbon", "decorative.curved-down-ribbon")] {
+            let (a, b) = (figure(up), figure(down));
+            assert!(near(a.aspect, b.aspect), "{down}: {:?} against {:?}", b.aspect, a.aspect);
+            assert_eq!(a.areas.len(), 3, "{up}: the front panel and a tail at each end");
+            assert_eq!(a.areas.len(), b.areas.len(), "{down}");
+            let mut unlike_upright = false;
+            for ((x, _), (y, _)) in a.areas.iter().zip(&b.areas) {
+                assert_eq!(x.len(), y.len(), "{down}");
+                assert!(x.iter().zip(y).all(|(p, q)| near((p.0, a.aspect.1 - p.1), *q)), "{down}: {x:?} turned over is not {y:?}");
+                unlike_upright |= !x.iter().zip(y).all(|(p, q)| near(*p, *q));
+            }
+            assert!(unlike_upright, "{down}: the tile is not the Up master's own");
+        }
+    }
+
     #[test]
     fn a_master_is_drawn_from_its_own_outline_and_a_diamond_from_its_four_corners() {
         let diamond = stencils_master("Diamond");
@@ -648,7 +902,10 @@ mod tests {
         let (points, triangles) = &figure.areas[0];
         assert_eq!(points.len(), 5, "four corners, and the first again to close it");
         assert_eq!(triangles.len(), 2);
-        assert!((figure.aspect.0 - 1.0).abs() < 1e-9 && (figure.aspect.1 - 1.0 / 1.5).abs() < 1e-9, "the longer side is 1: {:?}", figure.aspect);
+        // The listing sizes the master for the system's measurement region when there is no drawing, and the Diamond has a size for each: the longer side is 1.
+        let want = (1.0, diamond.height / diamond.width);
+        assert!(diamond.width > diamond.height, "{diamond:?}");
+        assert!((figure.aspect.0 - want.0).abs() < 1e-9 && (figure.aspect.1 - want.1).abs() < 1e-9, "the longer side is 1: {:?}", figure.aspect);
         // A master that is not there has no outline.
         assert!(
             figure_of(&MasterInfo {
@@ -659,11 +916,14 @@ mod tests {
                 one_d: false,
                 autoconnect: true,
                 part: false,
+                report: false,
                 stencil: None,
+                member_of: None,
                 icon: false,
                 home: None,
                 ends: None,
-                prompt: None
+                prompt: None,
+                pattern: None
             })
             .is_none()
         );
@@ -673,7 +933,16 @@ mod tests {
     fn batch_previews_keep_concavity_open_store_and_connector_direction() {
         let all = builtin();
         let master = |id: &str| all.iter().flat_map(|s| &s.masters).find(|m| m.id == id).unwrap();
-        let flow = master("gane-sarson.data-flow");
+        // The first batch's level Data Flow with its solid arrowhead (slants the shipped one and gives it end 13): a test-only legacy master.
+        let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+        let shipped = master("gane-sarson.data-flow");
+        let flow = &MasterInfo {
+            id: "legacy.gane-sarson.data-flow".to_owned(),
+            width: 1.5,
+            height: 0.0,
+            ends: Some(Ends { begin: 0, end: 4, pattern: 1 }),
+            ..shipped.clone()
+        };
         assert!(flow.one_d);
         let imported = MasterInfo { stencil: Some("file-1".into()), ..flow.clone() };
         assert!(!imported.directed_preview(), "an imported master never acquires the built-in arrow cue");
@@ -694,6 +963,7 @@ mod tests {
         let imported_four_way = MasterInfo { stencil: Some("file-1".into()), ..four_way.clone() };
         assert!(!figure_of(&imported_four_way).unwrap().separate_strokes, "an imported id never takes the built-in join treatment");
         let store = figure_of(master("gane-sarson.data-store")).unwrap();
+        // Gane-Sarson's Data Store is still one open path of three sides (M18).
         assert!(store.areas.is_empty());
         assert_eq!(store.lines.len(), 1);
         assert_eq!(store.lines[0].len(), 4);
@@ -848,12 +1118,23 @@ mod tests {
             for master in &stencil.masters {
                 let figure = figure_of(master).unwrap_or_else(|| panic!("{} has no outline", master.name));
                 assert!(!figure.areas.is_empty() || !figure.lines.is_empty(), "{}", master.name);
+                // The side corners of the observed Pentagon, Hexagon and Heptagon, with their points, stand just outside their boxes (M7).
+                let out = match master.id.as_str() {
+                    "pentagon" => 0.03,
+                    "hexagon" => 0.08,
+                    "heptagon" => 0.015,
+                    _ => 0.01,
+                };
                 for (points, _) in &figure.areas {
-                    assert!(points.iter().all(|p| p.0.is_finite() && p.1.is_finite() && p.0 > -0.01 && p.0 < 1.01), "{}: {points:?}", master.name);
+                    assert!(
+                        points.iter().all(|p| p.0.is_finite() && p.1.is_finite() && p.0 > -out && p.0 < 1.0 + out),
+                        "{}: {points:?}",
+                        master.name
+                    );
                 }
             }
         }
-        let terminator = figure_of(&stencils_master("Terminator")).unwrap();
+        let terminator = figure_of(&stencils_master("Start/End")).unwrap();
         assert!(terminator.areas[0].0.len() > 16, "a stadium's ends are many small pieces: {}", terminator.areas[0].0.len());
     }
 

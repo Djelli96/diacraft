@@ -5,6 +5,14 @@
 //! **Priced a node of a map of cells at the law of the memory tests** (the bytes asked for, an eighth of them for mimalloc's size classes and 24: 1,344 bytes
 //! where glibc's chunk was 1,168), and a shape of these holds nine such nodes, so the save's estimate of the drawing and its copy is about a tenth higher: the most it saves is 69,000
 //! shapes over three pages (2,650 MiB of address space at the peak), and 70,000 are refused (an estimate of 2,891 MiB against the 2,883 a save may hold), where 76,000 were saved before.
+//!
+//! **Counted the tree of each formula in that estimate** (128 bytes a node, as an open is charged): a shape of these holds twelve formulas, and the count of 69,000 of them rose
+//! by about 200 MiB, to 1,283. The estimate is the sum of the drawing and its copy and 350 MiB, fitted to the peaks measured again (20,000 shapes: 981 MiB; 40,000: 1,641; 50,000: 2,005; 58,000:
+//! 2,389), so the most it saves is 68,000 shapes (2,877 MiB against the 2,883) and 69,000 are refused: the trees were in the factor of 8/7 that went.
+//!
+//! **The reader charges a shape of this kind at least what the engine's count gives it** (a cell of the first leaf, a node of cells at the law's figure, which is about 4 percent
+//! more than it charged), so that a drawing of 80,000 of them, which the reader admitted and the save refused, is refused where it is opened, in words (`too_much_memory`), and a drawing of 69,000
+//! is the one the reader reads and the save refuses.
 #[cfg(target_os = "linux")]
 use std::process::Command;
 use std::time::Instant;
@@ -15,6 +23,13 @@ use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use crate::odg_build::Dir;
 
 const SCENARIO: &str = "ENGINE_VSDX_SAVE_PEAK_SHAPES";
+
+/// The most shapes over three pages a save admits (the save's estimate of the drawing and its copy against the address space, in the figures of the engine's count).
+const SAVED_AT_MOST: usize = 68_000;
+
+/// The shapes over three pages the reader admits at the least: a drawing of this many is read, and the save is what refuses it (the reader admitted 80,000 of them, and charges
+/// a shape of this kind at least what the engine's count gives it now, about 4 percent more, which refuses 80,000).
+const READ_AT_LEAST: usize = 69_000;
 
 /// A line of `/proc/self/status`, in kibibytes.
 fn status_kib(key: &str) -> u64 {
@@ -62,7 +77,19 @@ fn vsdx_save_peak_child() {
     let path = dir.write("a.vsdx", &bytes);
     drop(bytes);
     let mut s = Session::new();
-    s.execute("file.open", &serde_json::json!({ "path": path })).expect("the reader admits the package");
+    let opened = s.execute("file.open", &serde_json::json!({ "path": path }));
+    // A drawing past what the reader admits is refused where it is opened, in words, and a drawing past what the save admits where it is saved: either is a refusal and no abort.
+    // What the save admits is read, and so is what the reader admits at the least.
+    if n > READ_AT_LEAST
+        && let Err(refusal) = &opened
+    {
+        let words = refusal.to_string();
+        println!("PEAK {n} shapes over {pages} pages: refused at the open: {words:?}");
+        assert!(words.contains("too_much_memory") || words.contains("too big to open"), "{words}");
+        println!("peak: no abort");
+        return;
+    }
+    opened.expect("the reader admits the package");
     let held = s.model_held().unwrap_or(0) >> 20;
     let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().take(1).map(|x| x.id).collect();
     s.execute("shape.move", &serde_json::json!({ "ids": ids, "dx": 0.5, "dy": 0.0 })).expect("an edit");
@@ -72,7 +99,7 @@ fn vsdx_save_peak_child() {
     println!("PEAK {n} shapes over {pages} pages: held {held} MiB, {words:?} in {:?}, VmPeak {} MiB", started.elapsed(), status_kib("VmPeak") >> 10);
     match n {
         // What fits is saved.
-        0..=69_000 => assert!(out.is_ok(), "a drawing of {n} shapes fits: {words:?}"),
+        0..=SAVED_AT_MOST => assert!(out.is_ok(), "a drawing of {n} shapes fits: {words:?}"),
         // What does not is refused in words and is not made.
         _ => {
             let message = out.expect_err("a drawing whose save reads the file back past the address space").to_string();
@@ -95,8 +122,15 @@ fn run(shapes: usize) -> String {
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_vsdx_of_sixty_nine_thousand_shapes_is_saved_as_a_vsdx_under_the_address_limit() {
-    run(69_000);
+fn a_vsdx_of_sixty_seven_thousand_shapes_is_saved_as_a_vsdx_under_the_address_limit() {
+    run(67_000);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_vsdx_of_sixty_nine_thousand_shapes_is_read_and_refused_in_words_at_the_save() {
+    let text = run(READ_AT_LEAST);
+    assert!(text.contains("second copy"), "the save is what refuses it: {text}");
 }
 
 #[test]
@@ -167,7 +201,7 @@ fn a_vsdx_of_forty_thousand_shapes_opens_beside_a_session_that_saved_a_drawing_o
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_vsdx_of_twenty_thousand_shapes_opens_beside_a_session_that_saved_a_drawing_of_sixty_eight_thousand() {
-    // 70,000 before a change, whose save the estimate now refuses (see the module's documentation).
-    run_beside(68_000, 20_000);
+fn a_vsdx_of_twenty_thousand_shapes_opens_beside_a_session_that_saved_a_drawing_of_sixty_seven_thousand() {
+    // 70,000 before a change, and 68,000 before a change, whose save the estimate now refuses (see the module's documentation).
+    run_beside(67_000, 20_000);
 }

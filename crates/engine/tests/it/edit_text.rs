@@ -253,7 +253,7 @@ fn labelled_drawing() -> Vec<u8> {
 #[test]
 fn typing_over_cd_to_give_ce_keeps_the_markers_and_the_field_in_the_saved_file() {
     let file = Scratch::new(&labelled_drawing());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     assert_eq!(text_view(s.document().unwrap(), 1, 1).unwrap().chars, "abcd");
     run(&mut s, "shape.set_text", json!({"id": 1, "text": "e", "start": 3, "end": 4}));
@@ -263,7 +263,7 @@ fn typing_over_cd_to_give_ce_keeps_the_markers_and_the_field_in_the_saved_file()
     // The rows the markers name are as the file had them.
     assert!(xml.contains(r#"<Section N="Character">"#) && xml.contains(r#"<Section N="Field">"#), "{xml}");
     // And it opens as the same: characters `abce`, the field after them.
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": file.text()}));
     let view = text_view(again.document().unwrap(), 1, 1).unwrap();
     assert_eq!((view.chars.as_str(), view.fields.len()), ("abce", 1));
@@ -273,7 +273,7 @@ fn typing_over_cd_to_give_ce_keeps_the_markers_and_the_field_in_the_saved_file()
 #[test]
 fn the_whole_text_form_is_still_there_for_programs_and_a_range_is_one_undo_step() {
     let file = Scratch::new(&labelled_drawing());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     run(&mut s, "shape.set_text", json!({"id": 1, "text": "Z", "start": 0, "end": 1}));
     assert_eq!(text_view(s.document().unwrap(), 1, 1).unwrap().chars, "Zbcd");
@@ -294,7 +294,7 @@ fn a_cell_that_reads_the_text_is_worked_out_again_after_the_text_changes() {
     );
     let other = shape(2, r#"<Section N="User"><Row N="Same"><Cell N="Value" V="9" F="1+1"/></Row></Section>"#);
     let file = Scratch::new(&VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&format!("{echo}{other}"))).build());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": file.text()}));
     let user = |s: &Session, id: u32, name: &str| {
         let d = s.document().unwrap();

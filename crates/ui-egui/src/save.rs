@@ -28,10 +28,18 @@
 //! with `drop_macros`, **Save as .vsdm** (or `.vssm`, `.vstm`: the macro-enabled type of the one chosen), which runs `file.save_as` onto that name and keeps the project, and Cancel. The
 //! save is still under way while the card is up, so a New, an Open or a close that waits on it waits for the answer.
 //!
+//! **draw.io diagrams**. A drawing made of a diagram has no file, so Save asks for a name: the diagram type comes first, named
+//! `<stem>.drawio` in the folder the diagram came from, and the person may pick another. The window keeps the name of the file it came from and the form it was stored in (the open's answer,
+//! [`DiagramOrigin`]): a compressed diagram is saved compressed, and where the window's own name card is used it asks before it saves under that name (`file_host.rs`). After a diagram save
+//! the import's card, which says Save asks before it replaces the file, is taken away: Save then writes the drawing's own file. **A drawing opened from a diagram inside an SVG or a
+//! PNG** is offered that image first, named `<stem>.drawio.svg` or `.drawio.png`. A dialog that changes only the last part of such a name when the person
+//! picks another type gives `flow.drawio.drawio`: the window takes out the part it left ([`mended`]). **One that writes only the last part of the type** (a Mac's panel has no
+//! type of two parts) gives `flow.png`: Save As offers no plain picture, so that is saved as `flow.drawio.png` ([`picture_kind`]).
+//!
 //! **The save note** (`save_note.rs`). A save across the VSDX and OpenDocument formats that carries data the type has no place for, a macro project, objects or signatures is told in
 //! a card over the drawing, in the engine's words for the save result's `carried` field, once for the save.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 use diacraft_engine::file_access::ScopeHandle;
@@ -41,7 +49,10 @@ use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::ask::{Card, Replacing, SaveAgain, SaveWithout, is_there};
-use crate::save_kinds::{SavePicker, SaveRequest, macro_twin, save_kinds};
+use crate::save_kinds::{
+    DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, SavePicker, SaveRequest, extension_of, is_diagram_image, is_drawio, kind_of, macro_twin, save_kinds,
+    stem_of,
+};
 use crate::theme::Tokens;
 
 /// The extension a name chosen without one gets, when the drawing has no file of a type to take it from: a new drawing is a `.diacraft` drawing, DiaCraft's own format and its
@@ -54,11 +65,92 @@ pub enum Then {
     /// A new, empty drawing.
     New,
     /// A new drawing made from the built-in template with this id (`file.new {template}`; File > New's tiles).
-    Template(String),
+    Template(String, diacraft_engine::stencil::Units),
+    /// Finish the active File > New setup with its completed command parameters.
+    FinishWizard(std::sync::Arc<Value>),
     /// Open this file.
     Open(PathBuf),
+    /// Open this file from a row of the list of recent drawings: a file that is gone is told.
+    OpenRecent(PathBuf),
+    /// Open a copy of this file: a new drawing with no file (a recent drawing's row).
+    OpenCopy(PathBuf),
     /// Close the window.
     Close,
+}
+
+/// What the window keeps of the diagram the drawing was made from, until another drawing is shown: the open's answer says it (`file.open`'s `file`), and the engine keeps none of it, since an
+/// import is a new drawing with no file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DiagramOrigin {
+    /// The name of the file the drawing was opened from, as the person knows it; empty when it is not known.
+    pub(crate) name: String,
+    /// Whether the file stored its drawing compressed, so that a save of it keeps that form.
+    pub(crate) compressed: bool,
+    /// The kind of image the diagram was inside, which Save offers first; `None` for a diagram file.
+    pub(crate) image: Option<&'static str>,
+}
+
+impl DiagramOrigin {
+    /// The origin a `file.open` result describes: a diagram opened as a new drawing, or `None` for any other file.
+    fn of(result: &Value, from: Option<&Path>) -> Option<DiagramOrigin> {
+        let file = result.get("file")?;
+        let diagram = file.get("variant").and_then(Value::as_str) == Some(DRAWIO_EXTENSION)
+            && file.get("new_from_import").and_then(Value::as_bool) == Some(true);
+        let form = file.get("form").and_then(Value::as_str);
+        diagram.then(|| DiagramOrigin {
+            name: from.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            compressed: form == Some("compressed"),
+            image: match form {
+                Some("svg") => Some(DRAWIO_SVG),
+                Some("png") => Some(DRAWIO_PNG),
+                _ => None,
+            },
+        })
+    }
+}
+
+/// `name` as the name of a diagram: `<stem>.drawio`. A name that ends in `.drawio` stays, one that ends in `.dio` takes `.drawio`, and any other, a dotted stem among them, gets it added.
+/// A diagram inside an `image` is `<stem>.drawio.svg` or `<stem>.drawio.png`, the stem without a `.drawio` of its own.
+fn diagram_name(name: &str, image: Option<&str>) -> String {
+    let path = Path::new(name);
+    if let Some(image) = image {
+        let stem = match extension_of(name) {
+            Some(e) if is_drawio(e) => stem_of(name),
+            _ => name,
+        };
+        return format!("{stem}.{image}");
+    }
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(e) if is_drawio(e) => path.with_extension(DRAWIO_EXTENSION).to_string_lossy().into_owned(),
+        _ => format!("{name}.{DRAWIO_EXTENSION}"),
+    }
+}
+
+/// A Save dialog that changes only the last part of a name gives `flow.drawio.drawio` for `flow.drawio.svg` when the person picks the diagram type (and `flow.drawio.vsdx` for a VSDX
+/// one): the part of the image's name it left is taken out. Only for a dialog that was asked with an image's name, only for a type the dialog offers, and never onto a file that is
+/// there, which the dialog did not ask about.
+fn mended(suggested: &str, chosen: PathBuf) -> PathBuf {
+    if !extension_of(suggested).is_some_and(is_diagram_image) {
+        return chosen;
+    }
+    let better = chosen.to_str().and_then(|text| {
+        let extension = extension_of(text).filter(|e| kind_of(e).is_some())?;
+        let stem = stem_of(text);
+        let at = stem.len().checked_sub(".drawio".len())?;
+        let stem = stem.get(..at).filter(|_| stem.get(at..).is_some_and(|end| end.eq_ignore_ascii_case(".drawio")))?;
+        Some(format!("{stem}.{extension}"))
+    });
+    match better {
+        Some(better) if !is_there(&better) => PathBuf::from(better),
+        _ => chosen,
+    }
+}
+
+/// The diagram picture a name that ends as a plain picture is saved as: `drawio.svg` for `.svg` and `drawio.png` for `.png`, in any case. `None` for any other name, one that ends in
+/// `.drawio.svg` or `.drawio.png` among them.
+fn picture_kind(name: &str) -> Option<&'static str> {
+    let extension = extension_of(name)?;
+    [("svg", DRAWIO_SVG), ("png", DRAWIO_PNG)].into_iter().find_map(|(plain, kind)| extension.eq_ignore_ascii_case(plain).then_some(kind))
 }
 
 /// The window's part of saving.
@@ -67,6 +159,8 @@ pub(crate) struct Saving {
     picker: Option<SavePicker>,
     /// The Save dialog, running on its thread, and what to do after the save that follows it.
     pick: Option<Receiver<Option<PathBuf>>>,
+    /// The name the Save dialog was asked with.
+    suggested: String,
     /// The question about unsaved changes on the screen, and what it is about.
     pub(crate) asking: Option<Then>,
     /// What to do when the save that is under way has worked.
@@ -92,6 +186,8 @@ pub(crate) struct Saving {
     pub(crate) note: Option<crate::save_note::SaveNote>,
     /// How many saves have made a note in this session: each note has a number of its own.
     pub(crate) notes_made: u64,
+    /// The diagram the drawing was made from, until another drawing is shown.
+    pub(crate) diagram: Option<DiagramOrigin>,
 }
 
 impl DiacraftApp {
@@ -158,6 +254,7 @@ impl DiacraftApp {
         // With a host (the browser) the page names the file, or the window's own card does (`file_host.rs`).
         if self.has_file_host() {
             let request = self.save_request();
+            self.saving.suggested.clone_from(&request.name);
             if let Some(rx) = self.ask_for_name(ctx, crate::file_host::Purpose::Save, request) {
                 self.saving.pick = Some(rx);
             }
@@ -168,6 +265,7 @@ impl DiacraftApp {
             return;
         };
         let request = self.save_request();
+        self.saving.suggested.clone_from(&request.name);
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-save-dialog".into()).spawn(move || {
@@ -182,11 +280,32 @@ impl DiacraftApp {
         }
     }
 
+    /// A file was opened (`file_open.rs`): the diagram it came from, or none for any other file. It comes after `drawing_replaced`, which forgets the last.
+    pub(crate) fn set_diagram_origin(&mut self, result: &Value, from: Option<&Path>) {
+        self.saving.diagram = DiagramOrigin::of(result, from);
+    }
+
+    /// Whether the drawing was made from a diagram and has no file yet: its Save offers the diagram type first.
+    fn is_unsaved_diagram(&self) -> bool {
+        self.saving.diagram.is_some() && self.session.path().is_none()
+    }
+
+    /// Whether `name` is the name of the diagram this drawing came from (in any case: a file system may not tell the cases apart).
+    pub(crate) fn names_the_opened_diagram(&self, name: &str) -> bool {
+        self.saving.diagram.as_ref().is_some_and(|d| !d.name.is_empty() && d.name.to_lowercase() == name.to_lowercase())
+    }
+
     /// The extension of the type the drawing is saved as: **the type it was read as, or last saved as** (what the package is, which the engine sniffed), and not what the
     /// file is called, which may be anything (an `.odg` called `a.vsdx`, a VSDX file called `v.odg`: the engine refuses to save either as the type its name says). A drawing
-    /// with no file of a type (a new one, and one made from a template: the bytes it has are the template's, and are no file) is saved as [`DEFAULT_EXTENSION`], `.diacraft`.
+    /// with no file of a type (a new one, and one made from a template: the bytes it has are the template's, and are no file) is saved as [`DEFAULT_EXTENSION`], `.diacraft`. A drawing made of
+    /// a diagram that has no file yet is saved as a diagram, and a `.dio` file as `.drawio`, the one name the dialog offers.
     fn own_extension(&self) -> &'static str {
-        self.session.source().filter(|f| f.format().is_some()).and_then(|f| f.extension()).unwrap_or(DEFAULT_EXTENSION)
+        match self.session.source().filter(|f| f.format().is_some()).and_then(|f| f.extension()) {
+            Some(extension) if is_drawio(extension) => DRAWIO_EXTENSION,
+            Some(extension) => extension,
+            None if self.is_unsaved_diagram() => self.saving.diagram.as_ref().and_then(|d| d.image).unwrap_or(DRAWIO_EXTENSION),
+            None => DEFAULT_EXTENSION,
+        }
     }
 
     /// What the Save dialog is asked: [the name it starts with](DiacraftApp::suggested_file_name), and the kinds of file it offers, **the drawing's own first**: the dialog
@@ -205,11 +324,15 @@ impl DiacraftApp {
     /// drawing with no file, its name with `.diacraft` when it has no extension.
     fn suggested_file_name(&self) -> String {
         let name = self.display_name();
+        // The title of a drawing made of a diagram is the file's stem, which may hold a dot of its own (`plan.v2`).
+        if self.is_unsaved_diagram() {
+            return diagram_name(&name, self.saving.diagram.as_ref().and_then(|d| d.image));
+        }
         let has_file = self.session.source().is_some_and(|f| f.is_named());
         let own = self.own_extension();
         let path = std::path::Path::new(&name);
-        if has_file && let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-            return format!("{stem}.{own}");
+        if has_file && !name.is_empty() {
+            return format!("{}.{own}", stem_of(&name));
         }
         if path.extension().is_some() { name } else { format!("{name}.{own}") }
     }
@@ -226,17 +349,24 @@ impl DiacraftApp {
 
     /// Writes the drawing to the file the Save dialog returned. **A name with no file type gets the drawing's own type here** (`.diacraft` for a new drawing, `.vsdx` for one
     /// opened from a VSDX file, `.odg` for a drawing that came from an `.odg`): the fallback for a dialog that did not set the extension of the kind chosen (see the module
-    /// docs). It comes after the dialog's own check of the name it was given, so when that file is there the person is asked before it is replaced (M2).
+    /// docs). **A name that ends in `.svg` or `.png` alone is the diagram inside that picture**: Save As offers no plain picture, so such a name is
+    /// `<stem>.drawio.svg` or `<stem>.drawio.png`, for a drawing that is offered that type (a stencil is not, and the engine says what it writes). Both changes come after the
+    /// dialog's own check of the name it was given, so when the file of the changed name is there the person is asked before it is replaced (M2).
     pub(crate) fn save_to(&mut self, ctx: &Context, path: PathBuf) {
         let Some(text) = path.to_str() else {
             self.opening.banner = Some("That file name is not text DiaCraft can use, so the drawing was not saved.".to_owned());
             self.saving.after = None;
             return;
         };
-        let typed = path.extension().is_none();
-        let text = if typed { format!("{text}.{}", self.own_extension()) } else { text.to_owned() };
-        if typed && is_there(&text) {
-            self.saving.replacing = Some(Replacing::Save(text));
+        let picture = picture_kind(text).filter(|kind| self.save_request().kinds.iter().any(|offered| offered.extension == *kind));
+        // The name the drawing is written under, and whether it is another than the one the dialog gave.
+        let (text, changed) = match picture {
+            Some(kind) => (format!("{}.{kind}", stem_of(text)), true),
+            None if path.extension().is_none() => (format!("{text}.{}", self.own_extension()), true),
+            None => (text.to_owned(), false),
+        };
+        if changed && is_there(&text) {
+            self.saving.replacing = Some(if picture.is_some() { Replacing::Picture(text) } else { Replacing::Save(text) });
             self.saving.replacing_scope = ScopeHandle::capture();
             ctx.request_repaint();
             return;
@@ -262,6 +392,11 @@ impl DiacraftApp {
         if drop_macros {
             params.insert("drop_macros".to_owned(), json!(true));
         }
+        // A diagram that came compressed is saved compressed, inside a picture or not.
+        let diagram = extension_of(text).is_some_and(|e| is_drawio(e) || is_diagram_image(e));
+        if diagram && self.saving.diagram.as_ref().is_some_and(|d| d.compressed) {
+            params.insert("compressed".to_owned(), json!(true));
+        }
         match self.execute("file.save_as", &Value::Object(params)) {
             Ok(done) => self.after_save(ctx, &done),
             Err(EngineError::ChangedOnDisk { .. }) => self.ask_changed(ctx, SaveAgain::As { path: text.to_owned(), drop_macros }),
@@ -278,12 +413,11 @@ impl DiacraftApp {
     /// The name the drawing is saved under to keep its macro project, when the type of `text` cannot hold one: the same name with the macro-enabled type of it (`.vsdx` is `.vsdm`, `.vssx`
     /// `.vssm`, `.vstx` `.vstm`), and the type. `None` when the type has no such twin, or the engine does not write the twin for this drawing (`Session::save_as_allows`).
     pub(crate) fn macro_enabled_name(&self, text: &str) -> Option<(String, &'static str)> {
-        let path = std::path::Path::new(text);
-        let twin = macro_twin(path.extension()?.to_str()?)?;
+        let twin = macro_twin(extension_of(text)?)?;
         if !self.session.save_as_allows(twin) {
             return None;
         }
-        Some((path.with_extension(twin).to_str()?.to_owned(), twin))
+        Some((format!("{}.{twin}", stem_of(text)), twin))
     }
 
     /// The answer to the macros card to keep the project: `file.save_as` onto `path`, the macro-enabled name, with no `drop_macros`. **A file that is there is asked about first**
@@ -329,13 +463,21 @@ impl DiacraftApp {
         };
         let head = format!("Saved {name}.");
         self.set_drawing_notice(&format!("{head}{suffix}"));
+        // A save by the person moves the drawing to the top of the list of recent drawings, and Save As puts the new file there.
+        if let Some(path) = self.session.path().map(std::path::Path::to_path_buf) {
+            self.record_recent(&path);
+        }
         self.opening.banner = None;
         // In the browser the engine wrote the file in memory: it is handed to the person now (a download, or a write to the file they chose).
         if let Some(path) = self.session.path().map(std::path::Path::to_path_buf) {
             self.hand_over(ctx, &path, &head, suffix.trim());
         }
-        // What the file carries (the design's 5.6): the note of this save, in the engine's words for the result's `carried` field.
+        // What the file carries (the design's 5.6): the note of this save, in the engine's words for the result's `carried` field; for a diagram, for its `written` field.
         self.set_save_note(done);
+        // The card of an import says Save asks before it replaces the file it came from, which is past once the drawing has been saved as a diagram: Save then writes its own file.
+        if done.get("written").is_some() {
+            self.dismiss_import_note();
+        }
         // The save note of an `.odg` (design decision 8): what a LibreOffice save would drop of the drawing, said once in a session in the banner, which a person
         // dismisses. A program is told in every result (`notes`).
         if !self.saving.note_shown
@@ -357,17 +499,25 @@ impl DiacraftApp {
     pub(crate) fn forget_save_questions(&mut self) {
         self.saving.macros = None;
         self.saving.changed = None;
-        if matches!(self.saving.replacing, Some(Replacing::Save(_) | Replacing::Macros(_))) {
+        if matches!(self.saving.replacing, Some(Replacing::Save(_) | Replacing::Picture(_) | Replacing::Macros(_) | Replacing::Opened { .. })) {
             self.saving.replacing = None;
         }
+        // The diagram the drawing that is gone came from (`set_diagram_origin` follows for one that is opened).
+        self.saving.diagram = None;
         self.saving.after = None;
         // The note is about the file the drawing that is gone was saved to.
         self.saving.note = None;
     }
 
     fn save_failed(&mut self, error: &EngineError) {
-        self.saving.after = None;
-        self.opening.banner = Some(save_failure_text(&self.display_name(), error));
+        let message = save_failure_text(&self.display_name(), error);
+        if matches!(self.saving.after.take(), Some(Then::FinishWizard(_)))
+            && let Some(setup) = &mut self.ui.new_page.wizard
+        {
+            setup.error = Some(message);
+        } else {
+            self.opening.banner = Some(message);
+        }
     }
 
     /// Takes the Save dialog's answer when it comes. Runs before every frame.
@@ -377,6 +527,7 @@ impl DiacraftApp {
         match rx.try_recv() {
             Ok(Some(path)) => {
                 self.saving.pick = None;
+                let path = mended(&self.saving.suggested, path);
                 self.save_to(ctx, path);
             }
             Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -441,11 +592,14 @@ impl DiacraftApp {
                 Ok(_) => self.ui.backstage = None,
                 Err(e) => self.set_notice(&e.to_string()),
             },
-            Then::Template(id) => match self.execute("file.new", &json!({"template": id})) {
+            Then::Template(id, units) => match self.execute("file.new", &json!({"template": id,"units":units.word()})) {
                 Ok(_) => self.ui.backstage = None,
                 Err(e) => self.set_notice(&e.to_string()),
             },
+            Then::FinishWizard(params) => self.finish_wizard(ctx, params),
             Then::Open(path) => self.open_path(ctx, path),
+            Then::OpenRecent(path) => self.open_path_as(ctx, path, crate::file_open::Origin::Recent),
+            Then::OpenCopy(path) => self.open_copy_now(ctx, path),
             Then::Close => {
                 self.saving.may_close = true;
                 // In a browser the window is not closed by a viewport command (the web runner has none for it): the page is asked, and says when the browser keeps the window.
@@ -476,8 +630,9 @@ impl DiacraftApp {
         let Some(then) = self.saving.asking.clone() else { return };
         let name = self.display_name();
         let words = match then {
-            Then::New | Then::Template(_) => "A new drawing replaces this one.",
-            Then::Open(_) => "The file you chose replaces this drawing.",
+            Then::New | Then::Template(..) | Then::FinishWizard(_) => "A new drawing replaces this one.",
+            Then::Open(_) | Then::OpenRecent(_) => "The file you chose replaces this drawing.",
+            Then::OpenCopy(_) => "A copy of the file you chose replaces this drawing.",
             Then::Close => "DiaCraft is closing.",
         };
         let heading = format!("Do you want to save changes to {name}?");

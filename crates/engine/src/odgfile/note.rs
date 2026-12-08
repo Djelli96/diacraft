@@ -74,7 +74,7 @@ struct Own<'a> {
 /// Whether a formula that parsed reads a shape other than the one it is in (the review: the note looked for `Sheet.<ID>` in the text and missed
 /// `B!Width`). The qualifiers of every reference and every call are walked, in the arguments of calls and the operands of operators too, with a stack of its own so that
 /// a tree of any depth is walked: `Sheet.<ID>` is another shape when the `ID` is not `own`'s; a name is another shape unless it is `own`'s name (and the `ID` after it,
-/// `B.2`, is `own`'s); `ThePage`, `TheDoc` and `Styles` name no shape, and a qualifier after `Pages[..]` or `Masters[..]` is a shape of another part, and a call that
+/// `B.2`, is `own`'s, or the two make `own`'s whole name); `ThePage`, `TheDoc` and `Styles` name no shape, and a qualifier after `Pages[..]` or `Masters[..]` is a shape of another part, and a call that
 /// returns a sheet (`LISTSHEETREF(2)!Width`) reads one the formula chooses: both count.
 fn reads_another_shape(expr: &Expr, own: Own<'_>) -> bool {
     let mut stack: Vec<&Expr> = vec![expr];
@@ -131,7 +131,11 @@ fn qualifiers_read_another<'e>(qualifiers: &'e [Qualifier], own: Own<'_>, stack:
                 }
             }
             [name, id] if name.index.is_none() && id.index.is_none() && !styles => {
-                let same = own.name.is_some_and(|n| name.name.eq_ignore_ascii_case(n)) && id.name.parse::<u32>().is_ok_and(|n| n == own.id);
+                // `<name>.<number>` is the shape whose whole name it is, whatever its `ID`, before the shape of that name and `ID`.
+                let same = own.name.is_some_and(|n| {
+                    format!("{}.{}", name.name, id.name).eq_ignore_ascii_case(n)
+                        || (name.name.eq_ignore_ascii_case(n) && id.name.parse::<u32>().is_ok_and(|number| number == own.id))
+                });
                 if elsewhere || !same {
                     return true;
                 }
@@ -399,6 +403,23 @@ mod tests {
             (1, 1),
             "the first shape reads the second twice and holds two rows; the second only the marker: {found:?}"
         );
+    }
+
+    /// `<name>.<n>!` reads the shape's whole name first, so a formula that names its own shape so (quoted or not) reads no other.
+    #[test]
+    fn a_formula_that_names_the_shape_by_its_whole_name_is_no_cross_shape_formula() {
+        let mut s = session_with(1);
+        s.edit("Test edit", |doc| {
+            let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
+            let shape = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
+            shape.name_u = Some(std::sync::Arc::from("Step.9"));
+            Ok(())
+        })
+        .unwrap();
+        give(&mut s, 0, "User", "k", "Step.9!Width+'Step.9'!Height");
+        assert_eq!(find(s.document().unwrap()).cross_shape_formulas, 0);
+        give(&mut s, 0, "User", "other", "Step.8!Width");
+        assert_eq!(find(s.document().unwrap()).cross_shape_formulas, 1, "another name");
     }
 
     #[test]

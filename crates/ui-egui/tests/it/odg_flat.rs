@@ -44,7 +44,7 @@ fn save_picker(path: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> SavePicker {
 fn window_opening(file: &Path, answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let (open, save) = (open_picker(file.to_path_buf()), save_picker(answer, asked));
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     w
 }
@@ -145,7 +145,7 @@ fn recording_picker(answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>, offered: &
 fn window_with_picker(file: &Path, picker: SavePicker) -> Window {
     let open = open_picker(file.to_path_buf());
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(picker));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     w
 }
@@ -263,7 +263,7 @@ fn odg_package_a_second_save_as_key_while_the_dialog_is_open_asks_for_no_second_
     };
     let open = open_picker(file.clone());
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(picker));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "plan.odg - DiaCraft", "{:?}", w.state().open_error());
     key_without_waiting(&mut w, Key::S, ctrl_shift());

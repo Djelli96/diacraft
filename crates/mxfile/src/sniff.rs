@@ -25,9 +25,9 @@ pub enum Kind {
     Document,
     /// A bare `mxGraphModel` or `diagram`, read as one page.
     Page,
-    /// An SVG image that may hold a drawing in its `content` (read).
+    /// An SVG image that may hold a drawing in its `content` (`embed` reads it, and says when it holds none).
     Svg,
-    /// A PNG image that may hold a drawing in a text chunk (read).
+    /// A PNG image that may hold a drawing in a text chunk (`embed` reads it, and says when it holds none).
     Png,
     /// An `mxlibrary`: a library of shapes, which is no drawing. It is claimed so that the read can refuse it in words (`drawio_library_not_drawing`) and not leave it to say
     /// only that it is no VSDX file.

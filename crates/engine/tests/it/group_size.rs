@@ -95,7 +95,8 @@ fn instances_made_members_hold_width_height_and_pin_as_formulas_of_their_group()
     assert!(own(d, g, "Width").is_some_and(|c| c.formula.text().is_none()), "the group's size is a number of its own");
     // Nothing else is tied: R9 adds no other cell, and the inherited ones are `calc`'s once a result differs.
     for id in 1..=3 {
-        let names: Vec<String> = shape_of(d, id).sheet.cells.keys().map(|n| n.as_str().to_owned()).collect();
+        // `LayerMember` is the layer a drop of a master that names layers put the shape on: it is no tie to the group.
+        let names: Vec<String> = shape_of(d, id).sheet.cells.keys().map(|n| n.as_str().to_owned()).filter(|n| n != "LayerMember").collect();
         assert_eq!(
             names,
             ["Height", "PinX", "PinY", "Width"],
@@ -226,7 +227,7 @@ fn box_master() -> MasterSpec {
 fn opened(dir: &Dir, shapes: &str) -> Session {
     let path = dir.path("in.vsdx");
     std::fs::write(&path, VsdxBuilder::new().master(box_master()).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(shapes)).build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -436,7 +437,7 @@ fn many_instances(n: u32) -> Vec<u8> {
 fn open_bytes(dir: &Dir, bytes: &[u8]) -> Session {
     let path = dir.path("many.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -524,7 +525,7 @@ fn a_file_that_holds_these_cells_is_untouched_by_an_unrelated_edit_and_reads_bac
     // Saved, read back, saved again: the same.
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for (k, id) in [21, 22].into_iter().enumerate() {
         assert_eq!(cells_dump(doc(&t), id), was[k], "member {id} as saved");
@@ -541,7 +542,7 @@ fn a_drawing_grouped_here_and_saved_reads_back_with_the_same_cells() {
     let g = group(&mut s, &[1, 2, 3]);
     let path = dir.path("grouped.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for id in 1..=3 {
         assert_eq!(cells_dump(doc(&t), id), cells_dump(doc(&s), id), "shape {id}");

@@ -147,9 +147,9 @@ fn panes_stack_and_two_can_share_a_space_with_tabs_along_the_bottom() {
 #[test]
 fn size_and_position_shows_the_shape_selected_and_its_name_is_in_the_title() {
     use egui_kittest::kittest::Queryable;
-    let (mut w, id) = window_with_a_shape();
+    let (mut w, _) = window_with_a_shape();
     open(&mut w, "size_position");
-    w.get_by_label(&format!("Size & Position - Rectangle.{id}"));
+    w.get_by_label("Size & Position - Rectangle");
     for name in ["pane.size.x", "pane.size.y", "pane.size.width", "pane.size.height", "pane.size.angle"] {
         assert!(is_enabled(&w, name), "{name} works");
     }
@@ -726,7 +726,7 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     click_on(&mut w, "textdialog.tab.Text Block");
     assert_eq!(w.state().window_state()["textDialog"], json!("Text Block"));
     for margin in ["left", "right", "top", "bottom"] {
-        assert!(!is_enabled(&w, &format!("textdialog.margin.{margin}")), "the {margin} margin is quiet: no command sets it");
+        assert!(is_enabled(&w, &format!("textdialog.margin.{margin}")), "the {margin} margin is set by `text.format`");
     }
     click_on(&mut w, "textdialog.valign.top");
     click_on(&mut w, "textdialog.ok");

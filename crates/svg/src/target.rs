@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
-use diacraft_render::export::{ExportError, MAX_EXPORT_BYTES, TextMode, pixmap_png};
+use diacraft_render::export::{ExportError, TextMode, pixmap_png};
 use diacraft_render::{Gradient, GradientKind, Paint, Pixmap, ShapeLabel, Target};
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Stroke};
 
@@ -44,13 +44,15 @@ pub(crate) struct SvgTarget {
     pub(crate) text: TextMode,
     /// Bytes written so far, the held ones in `Open::Blur` included.
     bytes: usize,
+    /// The most bytes the file may be.
+    cap: usize,
     overflow: bool,
     /// The first picture that could not be encoded: the file would lack it, so the export fails and says so.
     failed: Option<ExportError>,
 }
 
 impl SvgTarget {
-    pub(crate) fn new(to_px: Affine, size: (f64, f64), text: TextMode) -> SvgTarget {
+    pub(crate) fn new(to_px: Affine, size: (f64, f64), text: TextMode, cap: usize) -> SvgTarget {
         let scale = to_px.determinant().abs().sqrt();
         SvgTarget {
             to_px,
@@ -62,6 +64,7 @@ impl SvgTarget {
             open: Vec::new(),
             text,
             bytes: 0,
+            cap,
             overflow: false,
             failed: None,
         }
@@ -79,7 +82,7 @@ impl SvgTarget {
     /// Appends to the body, unless the file is already past its cap.
     pub(crate) fn put(&mut self, text: &str) {
         self.bytes = self.bytes.saturating_add(text.len());
-        if self.bytes > MAX_EXPORT_BYTES {
+        if self.bytes > self.cap {
             self.overflow = true;
             return;
         }
@@ -88,7 +91,7 @@ impl SvgTarget {
 
     fn put_def(&mut self, text: &str) {
         self.bytes = self.bytes.saturating_add(text.len());
-        if self.bytes > MAX_EXPORT_BYTES {
+        if self.bytes > self.cap {
             self.overflow = true;
             return;
         }
@@ -241,7 +244,7 @@ impl SvgTarget {
             return Err(e);
         }
         if self.overflow {
-            return Err(ExportError::TooLarge(format!("the file would pass {MAX_EXPORT_BYTES} bytes")));
+            return Err(ExportError::TooLarge(format!("the file would pass {} bytes", self.cap)));
         }
         let (w, h) = self.size;
         let mut out = String::with_capacity(self.defs.len() + self.body.len() + 512);
@@ -371,6 +374,9 @@ impl Target for SvgTarget {
     }
 
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
+        if self.overflow {
+            return;
+        }
         let png = match pixmap_png(image) {
             Ok(png) => png,
             Err(e) => {

@@ -15,7 +15,7 @@ use crate::{blank_session, run};
 
 /// Opens the file `path` in a session of its own.
 pub(crate) fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }

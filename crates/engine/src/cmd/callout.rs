@@ -8,9 +8,12 @@ use serde_json::{Value, json};
 use super::params::{optional_number, optional_whole, page_for, required_ids, units_per_inch};
 use super::{CommandSpec, has_document, optional_text, required_u32};
 use crate::Session;
-use crate::draw::{self, callouts};
+use crate::draw::{self, callout_fields, callouts};
 use crate::error::{Result, bad, failed};
 use crate::stencil::{self, CALLOUT_STYLES, CALLOUT_TEXT, CalloutStyle};
+
+/// The layer a drop of a basic tile puts its callout on (M14).
+const CALLOUT_LAYER: &str = "Callout";
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -35,7 +38,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              y: number, optional, inches from the page's bottom edge; \
              text: text, optional, what the callout says (default: Text); \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes of ids, else the first page that is not a background). \
-             The callouts are shapes with no master that take the page's theme, on the active layers and in front, and are one undo step. A callout tied to a shape moves, is copied and is deleted with it",
+             The callouts are shapes with no master on the active layers and in front, and are one undo step. A basic tile's callout takes the page's theme, and a decorative design keeps its own inks and, \
+             when it has more than one paint, is a group whose first shape is the callout. A callout tied to a shape moves, is copied and is deleted with it",
             has_document,
             insert
         ),
@@ -71,6 +75,19 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_document,
             list
         ),
+        cmd!(
+            "callout.fields",
+            "Configure Callout",
+            ["Insert", "Diagram Parts"],
+            None,
+            "id: whole number, a data callout (a Custom callout of the Callouts stencil) tied to a shape; page: whole number, optional, the id of the page (default: the first page with the shape); \
+             rows: array of texts, optional, the names of the tied shape's Shape Data rows the callout shows, in the order shown, at most 32 (left out, the choice stays); \
+             separator: text, optional, what stands between a label and its value, one line of at most 16 characters (left out, it stays, and a new callout puts a colon and a space); \
+             labels: true or false, optional, whether the labels are shown (left out, it stays, and a new callout shows them). \
+             With none of rows, separator and labels it only answers what the callout shows and could show",
+            has_document,
+            fields
+        ),
     ]
 }
 
@@ -80,17 +97,31 @@ fn target_page(s: &Session, p: &Value, ids: &[u32], cmd: &str) -> Result<u32> {
     page_for(doc, named, ids, cmd)
 }
 
-/// The tiles of the gallery → `{styles: [{id, name}], width, height}`, the size a callout is made at in inches.
-fn list_styles(_: &mut Session, _: &Value) -> Result<Value> {
-    let styles: Vec<Value> = CALLOUT_STYLES.iter().map(|st| json!({ "id": st.id, "name": st.name })).collect();
-    Ok(json!({ "styles": styles, "width": stencil::CALLOUT_WIDTH, "height": stencil::CALLOUT_HEIGHT }))
+/// The tiles of the gallery → `{styles: [{id, name, collection, width, height, board?, row?, column?}], width, height}`: `collection` is `basic` for the fourteen and `decorative` for the designs, whose
+/// board and place on it are given; each tile's size, and the size a basic callout is made at, are in inches, in the units of the drawing's own page.
+fn list_styles(s: &mut Session, _: &Value) -> Result<Value> {
+    let units = stencil::Units::of_drawing(s.document());
+    let styles: Vec<Value> = CalloutStyle::all()
+        .map(|st| {
+            let (width, height) = st.size_in(units);
+            let mut entry = json!({ "id": st.id, "name": st.name, "collection": st.collection(), "width": width, "height": height });
+            if let (Some((board, row, column)), Some(map)) = (st.board_place(), entry.as_object_mut()) {
+                map.insert("board".to_owned(), json!(board));
+                map.insert("row".to_owned(), json!(row));
+                map.insert("column".to_owned(), json!(column));
+            }
+            entry
+        })
+        .collect();
+    let (width, height) = CALLOUT_STYLES.first().map_or((stencil::CALLOUT_WIDTH, stencil::CALLOUT_HEIGHT), |st| st.size_in(units));
+    Ok(json!({ "styles": styles, "width": width, "height": height }))
 }
 
 fn style_of(p: &Value, cmd: &str) -> Result<&'static CalloutStyle> {
     match optional_text(p, "style", cmd)? {
         None => CALLOUT_STYLES.first().ok_or_else(|| failed(cmd, "the gallery has no tiles")),
         Some(id) => stencil::find_callout_style(id).ok_or_else(|| {
-            let known: Vec<&str> = CALLOUT_STYLES.iter().map(|st| st.id).collect();
+            let known: Vec<&str> = CalloutStyle::all().map(|st| st.id).collect();
             bad(cmd, format!("there is no callout style `{}`; the styles are {}", crate::error::shown(id), known.join(", ")))
         }),
     }
@@ -113,30 +144,47 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     let above = s.id_floor(page);
     let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
     let at = x.zip(y).map(|(x, y)| (x * k, y * k));
-    let added = s.edit("Add callout", |doc| {
+    let (added, passed) = s.edit("Add callout", |doc| {
         let before = doc.clone();
         let added = callouts::add_callouts(doc, page, style, &ids, at, text, above).map_err(|problem| problem.into_engine(ID))?;
         let made: Vec<u32> = added.iter().map(|a| a.id).collect();
-        // A page that has a theme gives it to the callouts (`theme/apply.rs`), and they join the active layers: all of them in one pass over their places, found
-        // in one walk of the page, where a pass for each walked the page twice for each to find it. A callout is one shape with no members of its own.
+        // A page that has a theme gives it to the basic callouts (`theme/apply.rs`), and the callouts join the active layers: all of them in one pass over their places, found
+        // in one walk of the page, where a pass for each walked the page twice for each to find it. A design of several paints is a group, and its members join with it.
         let named = draw::Named::of(doc, page, made.iter().copied()).map_err(|problem| problem.into_engine(ID))?;
         let mut refs = Vec::with_capacity(made.len());
         for id in &made {
             refs.push(named.require(*id).map_err(|problem| problem.into_engine(ID))?);
         }
-        crate::theme::follow_page_theme_refs(doc, page, &refs).map_err(|problem| problem.into_engine(ID))?;
-        crate::draw::layers::join_active_at(doc, page, &refs).map_err(|problem| problem.into_engine(ID))?;
+        // A decorative design keeps its own inks.
+        let mut passed = Vec::new();
+        if style.collection() == "basic" {
+            crate::theme::follow_page_theme_refs(doc, page, &refs).map_err(|problem| problem.into_engine(ID))?;
+            // A basic tile's callout goes on the layer Callout, as the reference's does, before the active layers.
+            for id in &made {
+                let said = crate::draw::layers::join_named(doc, page, *id, &[CALLOUT_LAYER]).map_err(|problem| problem.into_engine(ID))?;
+                passed.extend(said);
+            }
+        }
+        let mut joined = refs.clone();
+        for (at, a) in refs.iter().zip(&added) {
+            joined.extend((0..a.members).map(|n| at.child(n)));
+        }
+        crate::draw::layers::join_active_at(doc, page, &joined).map_err(|problem| problem.into_engine(ID))?;
         draw::settle(doc, &before, page, &made, &[]).map_err(|problem| problem.into_engine(ID))?;
         // A page with Auto Size on grows to take the callouts in, in the same undo step.
         draw::fit_page(doc, page, &made).map_err(|problem| problem.into_engine(ID))?;
-        Ok(added)
+        Ok((added, passed))
     })?;
     for a in &added {
-        s.note_id(page, a.id);
+        s.note_id(page, a.last_id());
     }
     let all: Vec<u32> = added.iter().map(|a| a.id).collect();
     let targets: Vec<Value> = added.iter().map(|a| json!(a.target)).collect();
-    Ok(json!({ "page": page, "id": all.first(), "ids": all, "targets": targets, "style": style.id }))
+    let mut answer = json!({ "page": page, "id": all.first(), "ids": all, "targets": targets, "style": style.id });
+    if !passed.is_empty() {
+        answer["notes"] = json!(passed);
+    }
+    Ok(answer)
 }
 
 /// Ties a callout to a shape → `{page, id, target, changed}`.
@@ -182,8 +230,51 @@ fn detach(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// What a shape is to callouts → `{page, id, is_callout, callouts, target, style, tip}`: the callouts tied to it, the shape it points at, the gallery tile it was made from and where the end of its
-/// leader is on the page in inches (the last two for a callout DiaCraft made).
+/// The names of the rows `callout.fields` shows: an array of texts.
+fn row_names(p: &Value, cmd: &str) -> Result<Option<Vec<String>>> {
+    let Some(value) = p.get("rows").filter(|v| !v.is_null()) else { return Ok(None) };
+    let refused = || bad(cmd, format!("`rows` must be an array of at most {} row names", callout_fields::MAX_CHOSEN));
+    let list = value.as_array().filter(|l| l.len() <= callout_fields::MAX_CHOSEN).ok_or_else(refused)?;
+    list.iter().map(|v| v.as_str().map(str::to_owned).ok_or_else(refused)).collect::<Result<Vec<_>>>().map(Some)
+}
+
+/// Reads and sets what a data callout shows → `{page, id, target, rows: [{row, label, value, chosen}], chosen, separator, labels, changed}`.
+fn fields(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "callout.fields";
+    let id = required_u32(p, "id", ID)?;
+    let labels = match p.get("labels") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(on)) => Some(*on),
+        Some(_) => return Err(bad(ID, "`labels` must be true or false")),
+    };
+    let request = callout_fields::Request { rows: row_names(p, ID)?, separator: optional_text(p, "separator", ID)?.map(str::to_owned), labels };
+    let page = target_page(s, p, &[id], ID)?;
+    let changed = if request == callout_fields::Request::default() {
+        false
+    } else {
+        s.edit_if("Configure callout", |doc| {
+            let changed = callout_fields::set(doc, page, id, &request).map_err(|problem| problem.into_engine(ID))?;
+            Ok((changed, changed))
+        })?
+    };
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let now = callout_fields::state(doc, page, id).map_err(|problem| problem.into_engine(ID))?;
+    let rows: Vec<Value> = now.rows.iter().map(|r| json!({ "row": r.row, "label": r.label, "value": r.shown, "chosen": r.chosen })).collect();
+    Ok(json!({
+        "page": page,
+        "id": id,
+        "target": now.target,
+        "rows": rows,
+        "chosen": now.chosen,
+        "separator": now.separator,
+        "labels": now.labels,
+        "changed": changed,
+    }))
+}
+
+/// What a shape is to callouts → `{page, id, is_callout, callouts, target, style, tip, text_shape, nearest_style}`:the callouts tied to it, the shape it points at, the gallery tile it was made from, where the
+/// end of its leader is on the page in inches and the shape that holds its words (the callout, or the top member of a design that is a group; `style`, `tip` and `text_shape` for a callout DiaCraft made), and
+/// for a callout of a reference style that a drawing holds, the tile nearest to it, else null.
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "callout.list";
     let id = required_u32(p, "id", ID)?;
@@ -200,5 +291,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
         "target": info.target,
         "style": info.style,
         "tip": tip,
+        "text_shape": info.words,
+        "nearest_style": info.nearest,
     }))
 }

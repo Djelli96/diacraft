@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use diacraft_desktop::logging::{
-    AppLogger, DEFAULT_FILTER, Filter, KEEP, LOG_FILE, MAX_FILE_BYTES, MAX_PENDING, Sink, format_line, log_dir_with, prefs_enabled_with, rotate,
-    timestamp,
+    AppLogger, DEFAULT_FILTER, Filter, KEEP, LOG_FILE, MAX_FILE_BYTES, MAX_PENDING, Sink, format_line, log_dir_in, log_dir_with, prefs_enabled_with,
+    rotate, timestamp,
 };
 use log::{Level, LevelFilter, Log};
 
@@ -65,6 +65,40 @@ fn the_log_lives_in_the_config_folder_under_diacraft_logs() {
     assert_eq!(windows, Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("diacraft").join("logs")));
     assert_eq!(log_dir_with("linux", &env(&[])), None, "no home, no place: standard error only");
     assert_eq!(log_dir_with("windows", &env(&[("HOME", "/h")])), None);
+}
+
+/// The owner's ruling (2026-11-29): the Windows `-portable.zip` ships an empty `portable` marker, and the log now follows it as the settings do: a file named
+/// `portable` next to the program (next to the `.app` on macOS) puts the log in `config/logs` beside the program. `DIACRAFT_CONFIG_DIR` still comes first, and
+/// a folder named `portable` is no marker.
+#[test]
+fn the_portable_marker_moves_the_log_beside_the_program() {
+    let dir = TempDir::new();
+    std::fs::write(dir.path().join("portable"), "").unwrap();
+    for os in ["linux", "windows", "macos"] {
+        assert_eq!(log_dir_in(os, &env(&[]), Some(dir.path())), Some(dir.path().join("config").join("logs")), "{os}: a marker next to the program");
+    }
+    // The variable is first, marker or not.
+    assert_eq!(log_dir_in("windows", &env(&[("DIACRAFT_CONFIG_DIR", "D:\\cfg")]), Some(dir.path())), Some(PathBuf::from("D:\\cfg").join("logs")));
+    // A folder of that name is not a marker (craft-settings tests is_file()), so the platform's folder is what is left.
+    let folder = TempDir::new();
+    std::fs::create_dir(folder.path().join("portable")).unwrap();
+    assert_eq!(log_dir_in("linux", &env(&[("HOME", "/home/u")]), Some(folder.path())), Some(PathBuf::from("/home/u/.config/diacraft/logs")));
+    // No marker: the platform's folder.
+    let plain = TempDir::new();
+    assert_eq!(
+        log_dir_in("windows", &env(&[("APPDATA", "C:\\Users\\u\\AppData\\Roaming")]), Some(plain.path())),
+        Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("diacraft").join("logs"))
+    );
+    // On macOS the marker is looked for next to the `.app`, and the log is in `config` beside the `.app`.
+    let bundle = TempDir::new();
+    let macos = bundle.path().join("DiaCraft.app").join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).unwrap();
+    std::fs::write(bundle.path().join("portable"), "").unwrap();
+    assert_eq!(
+        log_dir_in("macos", &env(&[("HOME", "/Users/u")]), Some(&macos)),
+        Some(bundle.path().join("config").join("logs")),
+        "the folder holding the app"
+    );
 }
 
 #[test]

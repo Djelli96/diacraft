@@ -136,15 +136,16 @@ fn structure_unit(s: &Session) -> Option<Option<String>> {
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
 
 /// A page with a container round two squares, a swimlane structure and the org chart's positions that hold fields: what the demo drawings of 0.2.3 hold.
 fn drawing() -> Session {
-    let mut s = Session::new();
-    run(&mut s, "file.new", json!({"template": "organization_chart"}));
+    let mut s = Session::isolated();
+    // US units: a drawing takes the system's measurement region and the container's margin is read in inches below.
+    run(&mut s, "file.new", json!({"template": "organization_chart", "units": "us"}));
     let a = id_of(&run(&mut s, "shape.drop", json!({"master": "orgchart.executive", "page": 1, "x": 2.0, "y": 6.0})));
     run(&mut s, "shapedata.set", json!({"id": a, "row": "Name", "value": "Ann Lee"}));
     run(&mut s, "shapedata.set", json!({"id": a, "row": "Title", "value": "Chief Executive"}));

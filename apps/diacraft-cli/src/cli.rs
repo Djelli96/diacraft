@@ -33,8 +33,24 @@ pub const COMMANDS: [&str; 10] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 14] =
-    ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg", "drawio", "dio"];
+pub const DRAWINGS: [&str; 16] = [
+    "diacraft",
+    "diacraft-stencil",
+    "diacraft-template",
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+    "odg",
+    "otg",
+    "fodg",
+    "drawio",
+    "dio",
+    "svg",
+    "svgz",
+];
 
 /// The types of picture `export` writes.
 pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
@@ -48,7 +64,23 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
     (
         "convert",
         "out",
-        &["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "png", "svg", "pdf"],
+        &[
+            "diacraft",
+            "diacraft-stencil",
+            "diacraft-template",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm",
+            "odg",
+            "otg",
+            "drawio",
+            "png",
+            "svg",
+            "pdf",
+        ],
     ),
     ("roundtrip", "file", &DRAWINGS),
     ("roundtrip", "out", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"]),
@@ -226,6 +258,7 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
                 .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
                 .arg(flag("convert", "drop-macros"))
                 .arg(flag("convert", "drop-objects"))
+                .arg(flag("convert", "compressed"))
                 .arg(option("convert", "page", "N"))
                 .arg(option("convert", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
                 .arg(option("convert", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
@@ -297,6 +330,12 @@ pub fn app_command() -> Command {
                 .action(ArgAction::Append)
                 .value_hint(ValueHint::DirPath)
                 .help("The same for the files the control channel writes: a save, an export, a print or a screenshot (needs --control)"),
+        )
+        .arg(
+            Arg::new("automation-open-links")
+                .long("automation-open-links")
+                .action(ArgAction::SetTrue)
+                .help("Let window.followLink, on the control channel, open a web, FTP or mail address of a link (needs --control)"),
         )
         .arg(
             Arg::new("reset-graphics")

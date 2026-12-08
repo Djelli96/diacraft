@@ -10,7 +10,7 @@ use diacraft_doc::{CellAddr, Document, Owner, Resolver, ShapeRef, SheetRef};
 use diacraft_render::{Rendered, Renderer, View};
 use serde_json::{Value, json};
 
-use super::{MasterSpec, find_master, stencils};
+use super::{MasterSpec, Points, find_master, stencils};
 use crate::Session;
 use crate::draw::connection_points;
 
@@ -24,9 +24,7 @@ fn flowchart() -> &'static [MasterSpec] {
 }
 
 pub(super) fn blank() -> Session {
-    let mut s = Session::new();
-    s.execute("file.new", &json!({})).unwrap();
-    s
+    Session::with_test_document(crate::snap::blank_drawing()).unwrap()
 }
 
 pub(super) fn run(s: &mut Session, id: &str, params: Value) -> Value {
@@ -102,7 +100,7 @@ struct Probe {
     on: &'static [(f64, f64)],
 }
 
-const PROBES: [Probe; 18] = [
+const PROBES: [Probe; 23] = [
     Probe {
         id: "process",
         inside: &[(0.5, 0.5), (0.05, 0.1)],
@@ -123,17 +121,18 @@ const PROBES: [Probe; 18] = [
         on: &[(0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0), (0.0586, 0.1464), (0.9414, 0.1464), (0.0586, 0.8536), (0.9414, 0.8536)],
     },
     Probe {
+        // The slant is a quarter of the height, 0.15 of the width at the drop size; the side points are on the box's sides, off the slanted edges (M7).
         id: "data",
         inside: &[(0.5, 0.5)],
         outside: &[(0.98, 0.05), (0.02, 0.95)],
-        on: &[(0.0667, 0.5), (0.9333, 0.5), (0.5667, 1.0), (0.4333, 0.0)],
+        on: &[(0.075, 0.5), (0.925, 0.5), (0.575, 1.0), (0.425, 0.0)],
     },
     Probe {
-        // The right half of the bottom dips to the bottom of the box and the left half bulges up to a fifth: under the crest is bare.
+        // The right half of the bottom dips to the bottom of the box and the left half bulges up to a quarter: under the crest is bare.
         id: "document",
         inside: &[(0.5, 0.5), (0.75, 0.05)],
-        outside: &[(0.25, 0.1)],
-        on: &[(0.75, 0.0), (0.25, 0.2), (0.5, 0.1), (0.5, 1.0), (0.0, 0.55), (1.0, 0.55)],
+        outside: &[(0.25, 0.15)],
+        on: &[(0.75, 0.0), (0.25, 0.25), (0.5, 0.125), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5)],
     },
     Probe {
         id: "multiple_documents",
@@ -142,10 +141,11 @@ const PROBES: [Probe; 18] = [
         on: &[(0.0, 0.46), (0.5, 1.0), (1.0, 0.62), (0.43, 0.08), (0.5, 0.92), (0.5, 0.84)],
     },
     Probe {
+        // Subprocess: the two lines stand 0.12 of the width in from the sides, where the handle puts them (M8).
         id: "predefined_process",
         inside: &[(0.5, 0.5), (0.05, 0.5), (0.95, 0.5)],
         outside: &[(1.05, 0.5)],
-        on: &[(0.1067, 0.5), (0.8933, 0.5), (0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0)],
+        on: &[(0.12, 0.5), (0.88, 0.5), (0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0)],
     },
     Probe {
         id: "manual_input",
@@ -172,17 +172,18 @@ const PROBES: [Probe; 18] = [
         on: &[(0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0), (0.1464, 0.1464), (0.8536, 0.8536)],
     },
     Probe {
+        // Outgoing, a pentagon: the shoulders at 0.4 of the height, the point at the bottom; the other four forms are hidden (M18).
         id: "off_page_reference",
         inside: &[(0.5, 0.7), (0.5, 0.3)],
         outside: &[(0.05, 0.05), (0.95, 0.05)],
         on: &[(0.5, 0.0), (0.0, 0.7), (1.0, 0.7), (0.5, 1.0), (0.25, 0.2), (0.75, 0.2)],
     },
     Probe {
-        // The top face is filled, and the rim in front of it is a stroke across the fill.
+        // A cylinder on its side: its ends an eighth of the height deep, the right one seen whole (M18).
         id: "database",
-        inside: &[(0.5, 0.5), (0.5, 0.9), (0.5, 0.1)],
-        outside: &[(0.03, 0.98), (0.03, 0.02), (0.97, 0.98), (0.97, 0.02)],
-        on: &[(0.5, 1.0), (0.5, 0.0), (0.0, 0.5), (1.0, 0.5), (0.5, 0.76)],
+        inside: &[(0.5, 0.5), (0.2, 0.5), (0.93, 0.5)],
+        outside: &[(0.01, 0.05), (0.99, 0.95), (0.01, 0.95), (0.99, 0.05)],
+        on: &[(0.5, 1.0), (0.5, 0.0), (0.0, 0.5), (1.0, 0.5), (0.85, 0.5)],
     },
     Probe {
         id: "internal_storage",
@@ -213,6 +214,31 @@ const PROBES: [Probe; 18] = [
         inside: &[(0.25, 0.25), (0.75, 0.75), (0.25, 0.75), (0.75, 0.25)],
         outside: &[(0.05, 0.05)],
         on: &[(0.5, 0.5), (0.5, 0.25), (0.5, 0.75), (0.25, 0.5), (0.75, 0.5), (0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0)],
+    },
+    Probe {
+        id: "external_data",
+        inside: &[(0.5, 0.5), (0.05, 0.5)],
+        outside: &[(0.97, 0.5), (0.01, 0.05)],
+        on: &[(0.0, 0.5), (0.925, 0.5), (0.5, 0.0), (0.5, 1.0)],
+    },
+    Probe {
+        id: "custom_1",
+        inside: &[(0.5, 0.5), (0.05, 0.9)],
+        outside: &[(0.5, 0.97)],
+        on: &[(0.5, 0.8), (0.25, 0.9), (0.0, 0.5), (1.0, 0.5), (0.5, 0.0)],
+    },
+    Probe {
+        id: "custom_2",
+        inside: &[(0.5, 0.5), (0.1, 0.95)],
+        outside: &[(0.05, 0.5), (0.95, 0.5)],
+        on: &[(0.12, 0.5), (0.88, 0.5), (0.5, 0.0), (0.5, 1.0)],
+    },
+    Probe { id: "custom_3", inside: &[(0.5, 0.5)], outside: &[(0.98, 0.98)], on: &[(0.94, 0.9), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5), (0.5, 0.0)] },
+    Probe {
+        id: "custom_4",
+        inside: &[(0.5, 0.5), (0.5, 0.9)],
+        outside: &[(1.05, 0.5)],
+        on: &[(0.5, 0.8), (0.2, 0.8), (0.0, 0.5), (1.0, 0.5), (0.5, 0.0), (0.5, 1.0)],
     },
 ];
 
@@ -261,6 +287,18 @@ pub(super) fn instance_geometry(d: &Document, id: u32) -> Vec<Vec<(String, f64, 
     geometry_of(d, &sheet_of(d, id))
 }
 
+/// The connection points a spec puts off the drawn outline, as shares of the box: Data's side points on the box's sides beside its slanted edges (M7) and the Database's fourth point,
+/// outside its box (M7).
+const OFF_OUTLINE: [(&str, f64, f64); 3] = [("data", 0.0, 0.5), ("data", 1.0, 0.5), ("database", 1.075, 0.5)];
+
+/// Whether point `index` of `spec`, dropped at [`CENTRE`] at its default size, is one the specs put off the outline.
+fn off_outline(spec: &MasterSpec, x: f64, y: f64) -> bool {
+    OFF_OUTLINE.iter().any(|&(id, fx, fy)| {
+        let at = place(spec, (fx, fy));
+        id == spec.id && (at.0 - x).abs() < 1e-6 && (at.1 - y).abs() < 1e-6
+    })
+}
+
 #[test]
 fn every_flowchart_master_drops_with_its_size_its_geometry_and_its_connection_points() {
     for spec in flowchart() {
@@ -287,7 +325,8 @@ fn every_flowchart_master_drops_with_its_size_its_geometry_and_its_connection_po
         let points = connection_points(d, 1, id);
         assert_eq!(points.len(), spec.point_count(), "{}", spec.name);
         for p in &points {
-            assert!((3.0 - spec.width / 2.0 - 1e-9..=3.0 + spec.width / 2.0 + 1e-9).contains(&p.x), "{}: point {} x", spec.name, p.index);
+            let outside = spec.id == "database" && p.x > 3.0 + spec.width / 2.0 + 1e-9;
+            assert!(outside || (3.0 - spec.width / 2.0 - 1e-9..=3.0 + spec.width / 2.0 + 1e-9).contains(&p.x), "{}: point {} x", spec.name, p.index);
             assert!((4.0 - spec.height / 2.0 - 1e-9..=4.0 + spec.height / 2.0 + 1e-9).contains(&p.y), "{}: point {} y", spec.name, p.index);
             assert!((p.dir_x.abs() + p.dir_y.abs() - 1.0).abs() < 1e-9, "{}: point {} direction", spec.name, p.index);
         }
@@ -300,6 +339,11 @@ fn every_masters_connection_points_are_on_its_drawn_outline() {
     // second batch are held to the catalogue's own check of their points (`catalogue_tests.rs`), which reads the outline and not the pixels: a dashed outline (a C4 boundary) can leave a gap where a point is,
     // and so has a dashed stem (a lifeline's). The catalogue's invariants hold those masters to the points lying on the outline they draw.
     for spec in stencils().iter().filter(|s| s.default_open).flat_map(|s| s.masters()) {
+        // The Arrow Shapes of the specification (ordinals 9 on, and Bent Arrow) hold the observed points, some on their axis inside the figure: their vectors check them.
+        // A Cross-Functional master's drop is a structure or part of one (`tests/it/stencil_xfunc.rs`).
+        if spec.identity.0 == 5 && spec.identity.1 >= 8 || spec.makes_structure() {
+            continue;
+        }
         let (s, id) = dropped(spec);
         let r = render(&s);
         assert!(r.skipped.is_empty(), "{}: {:?}", spec.name, r.skipped);
@@ -312,7 +356,17 @@ fn every_masters_connection_points_are_on_its_drawn_outline() {
         if pattern.is_some_and(|n| n > 1.0) {
             continue;
         }
+        // A master whose source gives its points (`Points::Observed`, a centre point among them) holds exactly that many, each a number; its family's tests hold their places.
+        if let Some(Points::Observed(n)) = spec.catalog().map(|c| c.points) {
+            let points = connection_points(s.document().unwrap(), 1, id);
+            assert_eq!(points.len(), usize::from(n), "{}", spec.id);
+            assert!(points.iter().all(|p| p.x.is_finite() && p.y.is_finite()), "{}", spec.id);
+            continue;
+        }
         for p in connection_points(s.document().unwrap(), 1, id) {
+            if off_outline(spec, p.x, p.y) {
+                continue;
+            }
             assert!(ink_near(&r, (p.x, p.y)) > 0, "{}: connection point {} at ({:.3}, {:.3}) is not on the outline", spec.name, p.index, p.x, p.y);
         }
     }
@@ -366,10 +420,10 @@ fn a_filled_symbol_keeps_its_fill_under_an_inner_stroke() {
     let database = find_master("database").unwrap();
     let (s, _) = dropped(database);
     let r = render(&s);
-    let rim = place(database, (0.5, 0.76));
+    let rim = place(database, (0.85, 0.5));
     assert!(ink_near(&r, rim) > 0);
-    assert_eq!(px(&r, rim.0, rim.1 + 0.05), [255, 255, 255, 255], "above the rim: the top face");
-    assert_eq!(px(&r, rim.0, rim.1 - 0.05), [255, 255, 255, 255], "below the rim: the body");
+    assert_eq!(px(&r, rim.0 + 0.05, rim.1), [255, 255, 255, 255], "right of the rim: the end's face");
+    assert_eq!(px(&r, rim.0 - 0.05, rim.1), [255, 255, 255, 255], "left of the rim: the body");
 }
 
 #[test]
@@ -393,7 +447,7 @@ fn a_resized_terminator_keeps_round_ends_and_a_resized_data_symbol_keeps_its_sla
     let g = instance_geometry(d, data);
     near(g[0][1].1, 2.8, "the bottom right corner");
     near(g[0][3].1, 0.2, "the top left corner");
-    // The database's rim is still a half-ellipse: the ratio of the semi-axes follows the box, 1.0 wide and 0.144 tall.
+    // The database's ends are still half-ellipses: an eighth of the height deep (0.15) and half of it tall (0.6), whatever the width.
     let res = Resolver::new(d);
     let sheet = sheet_of(d, database);
     let keys = res.effective_sections(&sheet, "Geometry").unwrap();
@@ -402,16 +456,16 @@ fn a_resized_terminator_keeps_round_ends_and_a_resized_data_symbol_keeps_its_sla
         let addr = CellAddr::in_row("Geometry", keys[0].ix, row.key.clone(), "D");
         res.resolve(&sheet, &addr).unwrap().value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap()
     });
-    near(ratio.unwrap(), 1.0 / 0.144, "the rim's ratio");
-    // Connection points follow: the right point of the data symbol is 0.1 in from the right edge (half the slant).
+    near(ratio.unwrap(), 0.15 / 0.6, "the end's ratio");
+    // Connection points follow: the right point of the data symbol is on the box's right side (M7).
     let points = connection_points(d, 1, data);
-    near(points[3].x, 3.0 + 1.5 - 0.1, "the data symbol's right point");
+    near(points[1].x, 3.0 + 1.5, "the data symbol's right point");
     // And the drawing: the wide terminator still has its corners bare and its ends round, the wide database its rim.
     let r = render(&s);
     assert_eq!(px(&r, 1.53, 3.73)[3], 0, "the corner of the wide terminator is bare");
     assert!(ink_near(&r, (1.5, 4.0)) > 0 && ink_near(&r, (4.5, 4.0)) > 0, "both ends");
     assert!(ink_near(&r, (3.0, 3.7)) > 0 && ink_near(&r, (3.0, 4.3)) > 0, "the straight edges run the whole way");
-    assert!(ink_near(&r, (8.0, 3.4 + 1.2 * 0.76)) > 0, "the rim of the wide database");
+    assert!(ink_near(&r, (9.0 - 0.3, 4.0)) > 0, "the rim of the wide database");
 }
 
 #[test]
@@ -419,7 +473,14 @@ fn the_stencil_list_command_serves_both_stencils_and_shape_drop_takes_a_master_o
     // With no document open, as the window asks it.
     let mut none = Session::new();
     let listed = none.execute("stencil.list", &json!({})).unwrap();
-    assert_eq!(listed, super::list());
+    // The catalogue's listing, sized for the system's measurement region, as a new drawing is.
+    let mut want = super::list();
+    for group in want["stencils"].as_array_mut().unwrap() {
+        for master in group["masters"].as_array_mut().unwrap() {
+            super::size_for(master, crate::template::system_units());
+        }
+    }
+    assert_eq!(listed, want);
     let all = listed["stencils"].as_array().unwrap();
     assert_eq!(
         all.iter().map(|s| s["name"].as_str().unwrap()).collect::<Vec<_>>(),
@@ -430,15 +491,33 @@ fn the_stencil_list_command_serves_both_stencils_and_shape_drop_takes_a_master_o
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ]
     );
-    assert_eq!(all[0]["masters"].as_array().unwrap().len(), 12);
+    // Basic Shapes keep their first twelve.
+    let basic: Vec<&str> = all[0]["masters"].as_array().unwrap().iter().filter_map(|m| m["id"].as_str()).collect();
+    for id in [
+        "rectangle",
+        "square",
+        "ellipse",
+        "circle",
+        "triangle",
+        "right_triangle",
+        "diamond",
+        "pentagon",
+        "hexagon",
+        "octagon",
+        "parallelogram",
+        "trapezoid",
+    ] {
+        assert!(basic.contains(&id), "{id}: {basic:?}");
+    }
     assert_eq!(all[1]["masters"].as_array().unwrap().len(), flowchart().len());
     // Every listed master, of either stencil, can be dropped by the id the list gives.
     let mut s = blank();
     for stencil in all {
-        for master in stencil["masters"].as_array().unwrap() {
+        // A Separator on a bare page is refused.
+        for master in stencil["masters"].as_array().unwrap().iter().filter(|m| !m["id"].as_str().unwrap().starts_with("xfunc.separator")) {
             let r = run(&mut s, "shape.drop", json!({"master": master["id"], "page": 1, "x": 5.0, "y": 4.0}));
             // The instance is named for its master and numbered (`Rectangle.1`).
             assert!(r["name"].as_str().unwrap().starts_with(master["name"].as_str().unwrap()), "{r}");
@@ -474,7 +553,7 @@ fn a_page_with_one_of_each_symbol_is_saved_and_read_back_the_same() {
     let mut placed = Vec::new();
     for (i, spec) in flowchart().iter().enumerate() {
         let (col, row) = (i % 6, i / 6);
-        let (x, y) = (1.0 + 1.8 * col as f64, 7.0 - 2.4 * row as f64);
+        let (x, y) = (1.0 + 1.8 * col as f64, 7.0 - 2.0 * row as f64);
         placed.push((id_of(&run(&mut s, "shape.drop", json!({"master": spec.id, "page": 1, "x": x, "y": y}))), spec));
     }
     // A connector from the process to the decision beside it, glued to their connection points, and a label.

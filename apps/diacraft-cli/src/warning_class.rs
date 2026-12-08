@@ -43,7 +43,7 @@ pub(crate) struct Told {
 type Row = (&'static [&'static str], &'static str, Words);
 
 /// Where a producer's sentences are cut by a name (`{n} parts ...`), the phrases are the fixed text between.
-const ROWS: [Row; 45] = [
+const ROWS: [Row; 49] = [
     // ---- the VSDX writer (`crates/vsdx/src/write`): its sentences may name a part, so each class is told in words of its own
     (
         &["saved as a stencil"],
@@ -128,6 +128,10 @@ const ROWS: [Row; 45] = [
     (&["the document holds", "that this save does not write"], "document_data_unwritten", Words::Own),
     (&["new shape", " held ", "that this save does not write"], "new_shape_unwritten", Words::Own),
     (&["has an outline that is written as a rectangle"], "outline_approximated", Words::Own),
+    (&["is written as a custom shape in place of its own element"], "object_stand_in", Words::Own),
+    (&["may draw this turned 3-D scene stretched"], "scene_turn_approximate", Words::Own),
+    (&["could not be read back with every outline as a path"], "outlines_over_budget", Words::Own),
+    (&["has a line drawn with a pattern from a stencil"], "line_pattern_solid", Words::Own),
     (&["a DiaCraft id that an earlier shape holds"], "duplicate_ids", Words::Own),
     (&["so the save wrote them as plain text, and the field's element is not in the file"], "field_written", Words::Own),
     (&["is not kept: it is not the box of the group's members"], "group_frame_not_kept", Words::Own),
@@ -262,6 +266,7 @@ mod tests {
             SaveNote::MetaNotUpdated,
             SaveNote::NewShapeUnwritten { page: 1, shape: 2, attributes: 3, elements: 4, data: true, foreign: true },
             SaveNote::OutlineApproximated { page: 1, shape: 2 },
+            SaveNote::OutlinesOverBudget { shapes: 3 },
             SaveNote::DuplicateIds { page: 1, shapes: vec![2, 3], count: 4 },
             SaveNote::FieldWritten { page: 1, shape: 2, element: "date" },
             SaveNote::GroupFrameNotKept { page: 1, shape: 2, glued: vec![3], glued_total: 2 },

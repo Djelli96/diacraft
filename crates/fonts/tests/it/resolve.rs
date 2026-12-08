@@ -1,12 +1,64 @@
 //! Which face draws a name (the name, then its stand-in, then the default).
 
 use diacraft_fonts::synth::SynthFont;
-use diacraft_fonts::{FontDb, FontStyle, GenericClass, MatchKind, Origin};
+use diacraft_fonts::{Face, FontDb, FontStyle, GenericClass, MatchKind, Origin};
 
 use crate::{BOLD, ITALIC, REGULAR, bundled, only};
 
 fn face(family: &str) -> SynthFont {
     SynthFont::new(family).ascii(500)
+}
+
+/// The bytes of `font`, with its `OS/2` `usWidthClass` set to `width` (a built face states 5).
+fn at_width(font: &SynthFont, width: u16) -> Vec<u8> {
+    let mut bytes = font.build();
+    let at = crate::add::table_offset(&bytes, b"OS/2").expect("a built face has an OS/2 table") + 6;
+    bytes[at..at + 2].copy_from_slice(&width.to_be_bytes());
+    bytes
+}
+
+/// The width in points of `text` at `points` points: the face's nominal advances (the em is 1,000 units).
+fn width_points(face: &Face, text: &str, points: f64) -> f64 {
+    let units: f64 = face.shape(text, &Default::default()).iter().map(|g| f64::from(g.x_advance)).sum();
+    units / face.units_per_em() * points
+}
+
+/// "Book Test Sans" (normal width, "x" 500 units) and "Book Test Sans Narrow" (width class 3, "x" 400 units), which shares the
+/// typographic family name. `narrow_first` decides which is added first, since load order used to decide between them.
+fn book_sans(narrow_first: bool) -> FontDb {
+    let mut narrow = SynthFont::new("Book Test Sans").advance('x', 400);
+    narrow.legacy_family = Some("Book Test Sans Narrow".to_owned());
+    let normal = at_width(&SynthFont::new("Book Test Sans").advance('x', 500), 5);
+    let narrow = at_width(&narrow, 3);
+    let order = if narrow_first { [narrow, normal] } else { [normal, narrow] };
+    let mut db = FontDb::empty();
+    for bytes in order {
+        assert_eq!(db.add_font_data(bytes).added, 1);
+    }
+    db
+}
+
+#[test]
+fn book_c9_a_family_name_picks_its_normal_width_face() {
+    // A narrow face shares the family's typographic name, so a request for the family must take the normal-width face
+    // whatever order the faces were loaded in. "xxxx" at 10 pt is 20 pt wide in the 500-unit face and 16 pt in the 400-unit one.
+    for narrow_first in [true, false] {
+        let db = book_sans(narrow_first);
+        let r = db.resolve("Book Test Sans", REGULAR);
+        assert_eq!(r.kind, MatchKind::Named, "narrow first: {narrow_first}");
+        assert_eq!(width_points(&r.face, "xxxx", 10.0), 20.0, "narrow first: {narrow_first}");
+    }
+}
+
+#[test]
+fn book_c9_a_request_for_the_narrow_family_gets_the_narrow_face() {
+    // Asking for the narrow face's own family name still gets it.
+    for narrow_first in [true, false] {
+        let db = book_sans(narrow_first);
+        let r = db.resolve("Book Test Sans Narrow", REGULAR);
+        assert_eq!(r.kind, MatchKind::Named, "narrow first: {narrow_first}");
+        assert_eq!(width_points(&r.face, "xxxx", 10.0), 16.0, "narrow first: {narrow_first}");
+    }
 }
 
 #[test]

@@ -13,6 +13,10 @@ workspace = true
 diacraft-help = { workspace = true }
 # The dates of the sitemap (`site/seo.rs`): all date handling goes through jiff (AGENTS.md).
 jiff = { workspace = true }
+# The icon importer's reader of filled sets (`icons/filled.rs`): a stroke's outline, its dashes and the areas each paint shows, worked
+# out with the path operations the engine draws its shape operations with. Both are in the workspace already.
+craft-pathops = { workspace = true }
+kurbo = { workspace = true }
 roxmltree = "0.21.2"
 serde_json = { workspace = true }
 # The hashes of the web app's parts and assets (`cargo xtask site --web`, `site/parts.rs`); the library is in the lock already.

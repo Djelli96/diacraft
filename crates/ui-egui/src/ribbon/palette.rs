@@ -8,6 +8,9 @@
 //! Recent Colors or Colors dialog colour is a fixed colour, which no theme changes. **Use Default** sends `default`, which hands the cells to the theme.
 //! A palette of a control whose command takes no theme colour (a gradient stop, the colour between the marks of a pattern, a shadow) shows only Standard Colors, Recent Colors and More Colors.
 //!
+//! **Background Color** opens the same palette beside its row of the Backgrounds menu, with no No Fill: its theme colours are those of the design page the ground is drawn on, and
+//! its Use Default shows the design's own ink (`page_design_ui.rs`).
+//!
 //! **The colours are read from the engine**: `theme.colors` gives the swatches of the page on view, read once for each drawing, revision and page. The Standard Colors are the
 //! engine's list too, and Recent Colors are the window's (`UiState::recent_colours`, ten at most, newest first, kept while the window is open: the application stores no settings yet).
 //! **The colours of the swatches are the drawing's data**, painted as they are; every other colour is a token.
@@ -89,6 +92,11 @@ impl DiacraftApp {
     /// The palette of the page on view, read from the engine once for each drawing, revision and page.
     pub(crate) fn palette_view(&mut self) -> Option<Arc<PaletteView>> {
         let page = self.page_on_view()?;
+        self.palette_view_of(page)
+    }
+
+    /// The palette of the page `page`, read from the engine once for each drawing, revision and page.
+    pub(crate) fn palette_view_of(&mut self, page: u32) -> Option<Arc<PaletteView>> {
         let key: Key = (self.ui.generation, self.session.revision(), page);
         if let Some((held, view)) = &self.ui.palette
             && *held == key
@@ -198,12 +206,24 @@ pub fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palett
         _ => None,
     };
     let key = palette.key;
-    let view = if palette.themed { app.palette_view() } else { None };
+    // Background Color's theme colours are those of the design page its ground is drawn on: the page a theme swatch's formula follows.
+    let ground = if key == crate::page_design_ui::BACKGROUND_KEY { app.background_ground().ok() } else { None };
+    let view = match (palette.themed, &ground) {
+        (false, _) => None,
+        (true, Some(ground)) => app.palette_view_of(ground.host),
+        (true, None) => app.palette_view(),
+    };
     let mut picked: Option<Pick> = None;
     ui.set_min_width(WIDTH);
     if palette.themed {
-        // Use Default: the colour the theme gives, shown as a swatch of it.
-        let default_colour = view.as_ref().and_then(|v| default_swatch(v, key));
+        // Use Default: the colour the theme gives, shown as a swatch of it; for Background Color, the design's own ink.
+        let default_colour = match &ground {
+            Some(ground) => {
+                let (r, g, b) = ground.ink.rgb();
+                Some(Rgb(r, g, b))
+            }
+            None => view.as_ref().and_then(|v| default_swatch(v, key)),
+        };
         let use_default =
             row(app, ui, cx, format!("palette.{key}.default"), palette.default.text, enabled, false, |painter, r| match default_colour {
                 Some(Rgb(red, green, blue)) => {

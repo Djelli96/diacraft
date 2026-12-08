@@ -153,7 +153,7 @@ fn refusal(s: &mut Session, id: u32) -> String {
 #[test]
 fn a_rectangle_has_four_straight_edges() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "rectangle", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 2.0);
     let edges = edges_of(&mut s, id);
     assert_eq!(kinds(&edges), ["straight"; 4]);
     // The master's rectangle is drawn counterclockwise from its lower-left corner: a move (row 1) and four lines (rows 2 to 5).
@@ -168,7 +168,7 @@ fn a_rectangle_has_four_straight_edges() {
 #[test]
 fn the_ellipse_is_one_closed_edge() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let edges = edges_of(&mut s, id);
     assert_eq!(kinds(&edges), ["closed"]);
     assert_eq!(rows_of(&edges[0]), (1, 1), "the one `Ellipse` row");
@@ -300,7 +300,7 @@ fn a_zero_length_step_is_no_edge_and_leaves_no_gap_in_the_numbers() {
 #[test]
 fn an_inherited_section_is_read_through_the_master() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "diamond", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.diamond", 3.0, 2.0);
     // The instance holds no `Geometry` section of its own: its four edges are the master's.
     let at_shape = doc(&s).find_shape(diacraft_doc::Owner::Page(1), id).unwrap();
     assert!(doc(&s).shape(&at_shape).unwrap().sheet.sections.iter().all(|sec| sec.name.as_str() != "Geometry"));
@@ -315,7 +315,7 @@ fn an_inherited_section_is_read_through_the_master() {
 fn a_point_on_a_corner_is_on_no_edge() {
     // The diamond's four points are its vertices (rows 0 to 3): corners, so on no edge, and kept.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "diamond", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.diamond", 3.0, 2.0);
     let answer = shape_answer(&mut s, id);
     assert!(answer["edges"].as_array().unwrap().iter().all(|e| points_of(e).is_empty()), "{answer}");
     assert_eq!(answer["other"], json!([0, 1, 2, 3]));
@@ -402,7 +402,7 @@ fn the_points_of_an_edge_come_in_their_order_along_it() {
 #[test]
 fn the_ellipses_four_points_are_on_its_one_edge_from_its_start() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let answer = shape_answer(&mut s, id);
     // The ellipse starts at its right end and runs counterclockwise: right (row 3), top (0), left (1), bottom (2).
     assert_eq!(points_of(&answer["edges"][0]), [3, 0, 1, 2]);
@@ -423,8 +423,8 @@ fn a_group_is_refused_in_words() {
 #[test]
 fn a_connector_is_refused_in_words() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     assert_eq!(
         refusal(&mut s, connector),
@@ -459,7 +459,7 @@ fn the_text_tool_box_has_the_outline_it_is_made_with() {
 #[test]
 fn a_shape_on_a_locked_layer_is_refused_in_words() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 3.0);
     run(&mut s, "layer.add", json!({"name": "Frozen"}));
     run(&mut s, "layer.assign", json!({"ids": [id], "layers": ["Frozen"]}));
     run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": true}));
@@ -472,7 +472,7 @@ fn a_shape_on_a_locked_layer_is_refused_in_words() {
 #[test]
 fn the_query_tells_the_rectangles_edges_and_points() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "rectangle", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 2.0);
     let before = snapshot(&s);
     let answer = query(&mut s, json!({"id": id}));
     assert_eq!(snapshot(&s), before, "a query changes nothing and is no undo step");
@@ -537,7 +537,7 @@ fn a_member_of_a_turned_group_is_told_on_the_page() {
 #[test]
 fn a_curved_edges_path_has_at_most_32_points_on_the_curve() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let edge = edges_of(&mut s, id).remove(0);
     let path = edge["path"].as_array().unwrap();
     assert!(path.len() > 4 && path.len() <= 32, "{}", path.len());
@@ -552,8 +552,8 @@ fn a_curved_edges_path_has_at_most_32_points_on_the_curve() {
 #[test]
 fn a_mixed_list_tells_a_connectors_words_beside_a_rectangles_edges() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "ellipse", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.ellipse", 6.0, 4.0);
     let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     let answer = query(&mut s, json!({"ids": [a, connector, b, a]}));
     let shapes = answer["shapes"].as_array().unwrap();
@@ -570,7 +570,7 @@ fn a_mixed_list_tells_a_connectors_words_beside_a_rectangles_edges() {
 #[test]
 fn the_calls_params_are_checked_in_words() {
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "rectangle", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.rectangle", 3.0, 2.0);
     let msg = |s: &mut Session, params: Value| s.execute("shape.connection_edges", &params).unwrap_err().to_string();
     assert!(msg(&mut s, json!({})).contains("give `id` or `ids`"));
     assert!(msg(&mut s, json!({"id": id, "ids": [id]})).contains("not both"));
@@ -713,7 +713,7 @@ fn a_page_scale_that_is_no_scale_is_read_as_one_to_one_and_says_so_once() {
 fn a_closed_edge_with_points_has_as_many_gaps_as_points_and_an_empty_one_halves_its_length() {
     // The ellipse's four points are a quarter of its length apart: a doubling makes gaps of an eighth of 3.9663 inch, 0.4958 inch.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let edge = edges_of(&mut s, id).remove(0);
     assert_eq!(edge["adds"], 4, "a closed edge of N points gets N");
     assert_near("gap", f(&edge["gap"]), f(&edge["length"]) / 8.0);
@@ -888,13 +888,13 @@ fn arc_calls_are_counted_by_the_pieces_each_point_is_tried_against() {
     // The ellipse is `n` cubics. Reading it costs a length for each, each of its four points is tried against every piece and placed by one more length, and its path
     // is 32 places: the units the loops walk, counted.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 3.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 3.0, 2.0);
     let n = edges_of(&mut s, id)[0]["steps"].as_u64().unwrap() as usize;
     assert!(n >= 4, "a full turn is at least four cubics: {n}");
     let answer = query_edges(doc(&s), 1, &[id], DEFAULT_MIN_GAP).unwrap();
     assert_eq!(answer.work.arc_calls, n + 4 * (n + 1) + MAX_PATH_POINTS, "{n} pieces");
     // A rectangle's sides are straight: no length, and its path is its two ends, so its points cost the visits only.
-    let id = drop_shape(&mut s, "rectangle", 6.0, 2.0);
+    let id = drop_shape(&mut s, "legacy.rectangle", 6.0, 2.0);
     let answer = query_edges(doc(&s), 1, &[id], DEFAULT_MIN_GAP).unwrap();
     assert_eq!(answer.work.arc_calls, 4, "each point is tried against the one piece of the one side whose box it is in");
 }

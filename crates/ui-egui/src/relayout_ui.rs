@@ -132,7 +132,14 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
                     if let Some(style) = style_of(tile.style, tile.direction, None) {
                         paint_style(ui.painter(), rect, style, t, enabled);
                     }
-                    let ring = if resp.hovered() && enabled { Stroke::new(1.5, t.accent_hover) } else { Stroke::new(1.0, t.input_border) };
+                    let focused = enabled && resp.has_focus();
+                    let ring = if focused {
+                        Stroke::new(1.5, t.accent)
+                    } else if resp.hovered() && enabled {
+                        Stroke::new(1.5, t.accent_hover)
+                    } else {
+                        Stroke::new(1.0, t.input_border)
+                    };
                     ui.painter().rect_stroke(rect, CornerRadius::same(3), ring, StrokeKind::Inside);
                     resp.clone().on_hover_text(if enabled { tile.name.to_owned() } else { format!("{} (nothing to lay out)", tile.name) });
                     app.note(format!("menu.relayout.{}", tile_key(tile)), rect, enabled);
@@ -331,6 +338,8 @@ pub struct RelayoutDialog {
 pub struct SpacingDialog {
     pub(crate) horizontal: String,
     pub(crate) vertical: String,
+    /// The box **Use same spacing for both**: while it is ticked the vertical space takes the horizontal one's and its box is greyed.
+    pub(crate) same: bool,
     error: Option<String>,
 }
 
@@ -421,11 +430,8 @@ impl DiacraftApp {
             let t = format!("{v:.3}");
             t.trim_end_matches('0').trim_end_matches('.').to_owned()
         };
-        self.ui.relayout.spacing = Some(SpacingDialog {
-            horizontal: show(now["spacing"]["x"].as_f64().unwrap_or(0.375)),
-            vertical: show(now["spacing"]["y"].as_f64().unwrap_or(0.375)),
-            error: None,
-        });
+        let (x, y) = (now["spacing"]["x"].as_f64().unwrap_or(0.375), now["spacing"]["y"].as_f64().unwrap_or(0.375));
+        self.ui.relayout.spacing = Some(SpacingDialog { horizontal: show(x), vertical: show(y), same: (x - y).abs() < 1.0e-9, error: None });
         Ok(())
     }
 
@@ -495,7 +501,9 @@ impl DiacraftApp {
     fn apply_spacing_dialog(&mut self) {
         let Some(d) = self.ui.relayout.spacing.as_ref() else { return };
         let parse = |t: &str| t.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
-        let (Some(horizontal), Some(vertical)) = (parse(&d.horizontal), parse(&d.vertical)) else {
+        let horizontal = parse(&d.horizontal);
+        let vertical = if d.same { horizontal } else { parse(&d.vertical) };
+        let (Some(horizontal), Some(vertical)) = (horizontal, vertical) else {
             if let Some(d) = self.ui.relayout.spacing.as_mut() {
                 d.error = Some("Type each distance in inches, a number more than 0.".to_owned());
             }
@@ -603,14 +611,29 @@ impl DiacraftApp {
                     .color(t.text_dim),
             );
             ui.add_space(4.0);
-            for (label, key, text) in [("Horizontal", "spacing.horizontal", &mut d.horizontal), ("Vertical", "spacing.vertical", &mut d.vertical)] {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
-                    let edit = ui.add(egui::TextEdit::singleline(text).desired_width(70.0).char_limit(12).font(theme::font(size::LABEL)));
-                    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, key));
-                    seen.push((key.to_owned(), edit.rect, true));
-                });
+            let same = d.same;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Horizontal").font(theme::font(size::LABEL)).color(t.text));
+                let edit = ui.add(egui::TextEdit::singleline(&mut d.horizontal).desired_width(70.0).char_limit(12).font(theme::font(size::LABEL)));
+                edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "spacing.horizontal"));
+                seen.push(("spacing.horizontal".to_owned(), edit.rect, true));
+            });
+            // With the box ticked the vertical space is the horizontal one's, and its box takes no typing.
+            if same {
+                d.vertical.clone_from(&d.horizontal);
             }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Vertical").font(theme::font(size::LABEL)).color(if same { t.text_disabled } else { t.text }));
+                let edit = ui.add_enabled(
+                    !same,
+                    egui::TextEdit::singleline(&mut d.vertical).desired_width(70.0).char_limit(12).font(theme::font(size::LABEL)),
+                );
+                edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "spacing.vertical"));
+                seen.push(("spacing.vertical".to_owned(), edit.rect, !same));
+            });
+            ui.add_space(4.0);
+            let same_box = ui.checkbox(&mut d.same, RichText::new("Use same spacing for both").font(theme::font(size::LABEL)).color(t.text));
+            seen.push(("spacing.same".to_owned(), same_box.rect, true));
             ui.add_space(6.0);
             if let Some(error) = &d.error {
                 let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());

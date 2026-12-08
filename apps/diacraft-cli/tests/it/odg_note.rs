@@ -83,16 +83,16 @@ fn run_gives_the_save_note_as_the_notes_field_of_the_save() {
 }
 
 /// **The open's answer names what the drawing does not hold**, first among `file.warnings`: the reader's head line, then a line with the count of each class
-/// (here a dimension line, which the drawing keeps only as a placeholder); `warning_count` counts each line.
+/// (here a form control, which the drawing keeps only as a placeholder); `warning_count` counts each line.
 #[test]
 fn run_gives_what_the_drawing_does_not_hold_first_among_the_open_s_warnings() {
     let dir = TempDir::new("odg-notkept");
     let bytes = drawing(false);
-    // The drawing with a dimension line beside its rectangles.
+    // The drawing with a form control beside its rectangles.
     let package = diacraft_odg::Package::read(&bytes, &diacraft_odg::Limits::default()).unwrap();
     let content = String::from_utf8(package.part("content.xml").unwrap().to_vec()).unwrap().replacen(
         "</draw:page>",
-        r#"<draw:measure svg:x1="1cm" svg:y1="8cm" svg:x2="6cm" svg:y2="8cm"/></draw:page>"#,
+        r#"<draw:control draw:control="c1" svg:x="1cm" svg:y="8cm" svg:width="3cm" svg:height="1cm"/></draw:page>"#,
         1,
     );
     let styles = package.part("styles.xml").unwrap().to_vec();
@@ -109,11 +109,7 @@ fn run_gives_what_the_drawing_does_not_hold_first_among_the_open_s_warnings() {
     let lines = json_lines(&out.stdout);
     let file = &lines[0]["result"]["file"];
     assert_eq!(file["warnings"][0], diacraft_odg::NOT_KEPT_HEAD, "{file}");
-    assert_eq!(
-        file["warnings"][1],
-        "1 shape of a kind DiaCraft keeps only as a placeholder (a dimension line, a callout, a form control or a 3-D scene), which a copy writes as a plain shape",
-        "{file}"
-    );
+    assert_eq!(file["warnings"][1], "1 form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape", "{file}");
     assert!(file["warning_count"].as_u64().unwrap() >= 2, "{file}");
     // A drawing that holds all of its file is told nothing of the kind.
     let plain = dir.write("plain.odg", &drawing(false));

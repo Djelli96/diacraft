@@ -96,7 +96,7 @@ fn child() {
     let dir = Dir::new();
     let open = |bytes: &[u8]| {
         let path = dir.write("a.odg", bytes);
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("the file did not open: {e}"));
         s
     };
@@ -208,7 +208,7 @@ fn a_file_of_rectangles_with_nearly_all_deleted_saves_and_a_refusal_never_names_
     for (n, keep) in [(4_000usize, 10usize), (8_000, 10)] {
         let dir = Dir::new();
         let path = dir.write("a.odg", &rects_page(n));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({ "path": path }));
         let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().skip(keep).map(|x| x.id).collect();
         for part in ids.chunks(4_000) {
@@ -231,10 +231,10 @@ fn a_file_of_rectangles_with_nearly_all_deleted_saves_and_a_refusal_never_names_
 fn rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_again_and_not_flattened_again() {
     let dir = Dir::new();
     let path = dir.write("a.odg", &rects_page(3));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let add = |s: &mut Session, count: usize| {
-        let made = run(s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
+        let made = run(s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
         let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
         s.edit("Test edit", |doc| {
             let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
@@ -256,7 +256,7 @@ fn rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_
     let second = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("10,000 more after 35,000: the save was refused: {e}"));
     let took = started.elapsed();
     assert_eq!(second["edited"], true);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 3 + 35_000 + 10_000, "all the shapes are in the file");
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
@@ -264,17 +264,18 @@ fn rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_
 }
 
 /// **What the save costs follows the drawing and the history once each** (the cost of the walk of what the engine holds): a save after 1,000 one-shape edits, of a
-/// drawing four times as big, costs about four times, never the drawing again for each step of the history. Timed back to back, so that a loaded machine slows both.
+/// drawing four times as big, costs about four times, never the drawing again for each step of the history. Counted, not timed: `diacraft_doc::work::list_reads`
+/// counts the elements the save reads out of the drawing's lists, and a count does not move with the load of the machine.
 #[test]
 fn a_save_after_a_thousand_one_shape_edits_costs_the_drawing_and_the_history_once_each() {
-    let time = |n: usize| {
+    let reads = |n: usize| {
         let dir = Dir::new();
         let path = dir.write("a.odg", &rects_page(n));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         s.execute("file.open", &json!({ "path": path })).unwrap();
         let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().step_by(n / 1_000).take(1_000).map(|x| x.id).collect();
         for id in ids {
-            // A shape written as a command that writes one does (the commands themselves cost more than the save at this size, and are not what is timed).
+            // A shape written as a command that writes one does (the commands themselves cost more than the save at this size, and are not what is counted).
             s.edit("Test edit", |doc| {
                 let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
                 let at = page.shapes.iter().position(|x| x.id == id).unwrap();
@@ -286,12 +287,12 @@ fn a_save_after_a_thousand_one_shape_edits_costs_the_drawing_and_the_history_onc
             })
             .unwrap();
         }
-        let started = std::time::Instant::now();
+        diacraft_doc::work::reset();
         let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{n} shapes, 1,000 edits: refused: {e}"));
         assert_eq!(saved["edited"], true);
-        started.elapsed()
+        diacraft_doc::work::list_reads()
     };
-    let (small, large) = (time(20_000), time(80_000));
-    eprintln!("1,000 edits then a save: 20,000 shapes {small:?}, 80,000 shapes {large:?}");
-    assert!(large < small * 10 + std::time::Duration::from_secs(2), "four times the drawing, about four times the time: {small:?} then {large:?}");
+    let (small, large) = (reads(20_000), reads(80_000));
+    eprintln!("1,000 edits then a save: 20,000 shapes read {small} lists' elements, 80,000 shapes {large}");
+    assert!(small > 0 && large <= small * 5, "four times the drawing, about four times the elements read: {small} then {large}");
 }

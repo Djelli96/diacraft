@@ -53,7 +53,7 @@ fn the_box_opens_on_the_text_every_shape_of_the_notation_stencils_shows() {
     let (mut opened, mut skipped, mut inheriting) = (0_usize, 0_usize, 0_usize);
     let mut failed: Vec<String> = Vec::new();
     let mut families: Vec<&str> = Vec::new();
-    for spec in all_masters().filter(|spec| FAMILIES.iter().any(|f| spec.id.split('.').next() == Some(*f))) {
+    for spec in all_masters().filter(|spec| spec.report().is_none() && FAMILIES.iter().any(|f| spec.id.split('.').next() == Some(*f))) {
         let mut w = edit_window([1280.0, 900.0]);
         let page = page_of(&w);
         let dropped = command(&mut w, "shape.drop", json!({"master": spec.id, "page": page, "x": 4.0, "y": 6.0}));
@@ -118,9 +118,10 @@ fn the_box_opens_on_the_text_every_shape_of_the_notation_stencils_shows() {
 /// A use case shows the words `Use Case`: the box opens on them, Escape with nothing typed writes nothing, and typing on it selected replaces them.
 #[test]
 fn a_use_case_opens_on_its_words_and_typing_over_them_replaces_them() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_of(&w);
-    let dropped = command(&mut w, "shape.drop", json!({"master": "uml-usecase.use-case", "page": page, "x": 4.0, "y": 6.0}));
+    let dropped = command(&mut w, "shape.drop", json!({"master": "legacy.uml-usecase.use-case", "page": page, "x": 4.0, "y": 6.0}));
     let case = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     assert_eq!(shown(&w, case), "Use Case");
     run_command(&mut w, "edit.select", json!({"ids": [case]}));
@@ -143,9 +144,10 @@ fn a_use_case_opens_on_its_words_and_typing_over_them_replaces_them() {
 /// A member of a group that is selected on its own, and the group: each opens on the text it shows, and ending the box over one with nothing changed writes nothing to either.
 #[test]
 fn a_member_selected_on_its_own_opens_on_its_shown_text_and_the_group_does_not_take_it() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_of(&w);
-    let dropped = command(&mut w, "shape.drop", json!({"master": "uml-class.class", "page": page, "x": 4.0, "y": 6.0}));
+    let dropped = command(&mut w, "shape.drop", json!({"master": "legacy.uml-class.class", "page": page, "x": 4.0, "y": 6.0}));
     let class = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     let members: Vec<u32> = {
         let doc = w.state().session().document().unwrap();
@@ -177,9 +179,10 @@ fn a_member_selected_on_its_own_opens_on_its_shown_text_and_the_group_does_not_t
 /// Chen's shapes are dropped with no text: the box opens empty, as it always did, and what is typed is the shape's own (the underline of a key attribute is the row's, found by inheritance).
 #[test]
 fn a_chen_shape_has_no_text_to_open_on_and_takes_what_is_typed() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_of(&w);
-    for (at, master) in ["chen.entity", "chen.relationship", "chen.attribute", "chen.key-attribute"].iter().enumerate() {
+    for (at, master) in ["legacy.chen.entity", "legacy.chen.relationship", "legacy.chen.attribute", "legacy.chen.key-attribute"].iter().enumerate() {
         let dropped = command(&mut w, "shape.drop", json!({"master": master, "page": page, "x": 3.0 + 2.0 * at as f64, "y": 6.0}));
         let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
         assert_eq!(shown(&w, id), "", "{master}: no words are shown");

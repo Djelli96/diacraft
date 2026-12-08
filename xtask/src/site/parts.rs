@@ -17,7 +17,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+pub(super) use xtask::sha256;
 
 /// The most a part may be: what the loader reads and the check holds. A CDN's limit for a file is 25 MiB, and a part this size is fetched as one request.
 pub(super) const PART_LIMIT: u64 = 8 * 1024 * 1024;
@@ -27,8 +27,10 @@ pub(super) const MAX_PARTS: usize = 16;
 pub(super) const MAX_MODULE: u64 = 64 * 1024 * 1024;
 
 /// The most the module may be in all: room over what it is when this was written (docs/website.md, "The web app"), so that growth is seen when it happens. The limit of a file
-/// (25 MiB) is not what it is held to any more, since it is in parts: the cost is the time a visitor waits.
-pub(super) const MODULE_BUDGET: u64 = 21 * 1024 * 1024;
+/// (25 MiB) is not what it is held to any more, since it is in parts: the cost is the time a visitor waits. **34 MiB** (35,651,584 bytes) is the owner's ruling of 2026-12-03
+/// (Q57 (a)), raised from 32 MiB (Q40 (a), 2026-11-30) after the 0.2.6 module measured 31,295,148 bytes on `901a4a3f8`. The 0.2.7 plan goes back down, with only a few basic stencils
+/// built in; until then the module is held to the ruling's figure. A module above 32 MiB is cut into five parts, since each is at most [`PART_LIMIT`].
+pub(super) const MODULE_BUDGET: u64 = 34 * 1024 * 1024;
 
 /// The most bytes of manifest anything reads.
 pub(super) const MAX_MANIFEST: u64 = 64 * 1024;
@@ -51,11 +53,6 @@ pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 8] = [
     ("no-stencils", "assets/illustrations/no-stencils.png", "no-stencils", "png", 64 << 10),
     ("imported-file", "assets/illustrations/imported-file.png", "imported-file", "png", 64 << 10),
 ];
-
-/// The SHA-256 of `bytes`, in lower-case hexadecimal.
-pub(super) fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// The first sixteen hexadecimal digits of a digest: what a file's name carries.
 pub(super) fn short(digest: &str) -> &str {

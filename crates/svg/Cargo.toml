@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "DiaCraft SVG export: a page of a document written as SVG (paths, gradients, clips, pictures, and text as text where the face allows)"
+description = "DiaCraft SVG: a page of a document written as SVG, and pasted SVG read into editable shapes within budgets"
 publish = false
 
 [lints]
@@ -12,12 +12,24 @@ workspace = true
 
 [dependencies]
 diacraft-color = { workspace = true }
+# The reader of pasted SVG: its XML is read by the container's bounded reader (no declarations, no entities of the file's own, nothing fetched).
+diacraft-container = { workspace = true }
 diacraft-doc = { workspace = true }
 diacraft-render = { workspace = true }
 kurbo = { workspace = true }
+# The values of SVG attributes (path data, transforms, lengths, colours, paints): the parsers `usvg` reads with (MIT OR Apache-2.0).
+svgtypes = { workspace = true }
+# The likely width of a letter, for the box of a pasted label.
+unicode-width = { workspace = true }
 
 [dev-dependencies]
+# The reader's tests hold what it made to the evaluator (`diacraft_calc`) and run the engine's commands on it through a session of the testkit.
+diacraft-calc = { workspace = true }
+diacraft-geom = { workspace = true }
+# Synthetic faces for the tests of a made-up bold or slant: a family with a regular face only, and one with a bold face.
+diacraft-fonts = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
+serde_json = { workspace = true }
 png = { workspace = true }
 # Reads the SVG back in the tests: its strict XML parser, which knows nothing of the writer.
 diacraft-opc = { workspace = true }

@@ -1,0 +1,48 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-maps-charts.radio-station-1" => draw::radio_station_1,
+        "ee-maps-charts.radio-station-2" => draw::radio_station_2,
+        "ee-maps-charts.portable-station" => draw::portable_station,
+        "ee-maps-charts.mobile-station" => draw::mobile_station,
+        "ee-maps-charts.controlling-station" => draw::controlling_station,
+        "ee-maps-charts.direction-finding" => draw::direction_finding,
+        "ee-maps-charts.end-station" => draw::end_station,
+        "ee-maps-charts.radio-relay-station" => draw::radio_relay_station,
+        "ee-maps-charts.passive-relay" => draw::passive_relay,
+        "ee-maps-charts.space-station" => draw::space_station,
+        "ee-maps-charts.earth-tracking-station" => draw::earth_tracking_station,
+        "ee-maps-charts.subscriber-equipment" => draw::subscriber_equipment,
+        "ee-maps-charts.telegraph-repeater" => draw::telegraph_repeater,
+        "ee-maps-charts.telegraph-repeater-qualifiers" => draw::telegraph_repeater_qualifiers,
+        "ee-maps-charts.telegraph-equipment" => draw::telegraph_equipment,
+        "ee-maps-charts.telegraph-equipment-qualifiers" => draw::telegraph_equipment_qualifiers,
+        "ee-maps-charts.telephone" => draw::telephone,
+        "ee-maps-charts.generating-station" => draw::generating_station,
+        "ee-maps-charts.elec-heat-station" => draw::elec_heat_station,
+        "ee-maps-charts.hydroelectric-station-1" => draw::hydroelectric_station_1,
+        "ee-maps-charts.hydroelectric-station-2" => draw::hydroelectric_station_2,
+        "ee-maps-charts.hydroelectric-station-3" => draw::hydroelectric_station_3,
+        "ee-maps-charts.hydroelectric-station-4" => draw::hydroelectric_station_4,
+        "ee-maps-charts.thermoelectric-station" => draw::thermoelectric_station,
+        "ee-maps-charts.coal-fueled-station" => draw::coal_fueled_station,
+        "ee-maps-charts.oil-gas-fueled-station" => draw::oil_gas_fueled_station,
+        "ee-maps-charts.nuclear-station" => draw::nuclear_station,
+        "ee-maps-charts.geothermic-station" => draw::geothermic_station,
+        "ee-maps-charts.solar-station" => draw::solar_station,
+        "ee-maps-charts.wind-station" => draw::wind_station,
+        "ee-maps-charts.plasma-station-mhd" => draw::plasma_station_mhd,
+        "ee-maps-charts.prime-mover" => draw::prime_mover,
+        "ee-maps-charts.substation" => draw::substation,
+        "ee-maps-charts.converting-station" => draw::converting_station,
+        "ee-maps-charts.switching-station" => draw::switching_station,
+        "ee-maps-charts.rectifier-substation" => draw::rectifier_substation,
+        _ => return None,
+    })
+}

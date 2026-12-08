@@ -176,7 +176,7 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
 }
 
 /// The name a background page added without one is given: `VBackground-N` for the first number from 1 that no page has taken.
-fn background_name(doc: &Document) -> Option<String> {
+pub(super) fn background_name(doc: &Document) -> Option<String> {
     let taken = taken_names(doc);
     (1..=MAX_PAGES as u64 + 1).map(|n| format!("VBackground-{n}")).find(|name| !taken.contains(&page_name_key(name)))
 }

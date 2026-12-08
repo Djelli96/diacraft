@@ -13,7 +13,7 @@ use diacraft_doc::{Document, RawNode, Shape};
 use serde_json::json;
 
 use crate::odg_build::{DRAWING, Dir, Drawing, id_of, open_bytes_in, part_bytes, part_of, rect};
-use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, refused, save, shift};
+use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, refused, save, save_loose, shift};
 use crate::run;
 
 /// A small PNG.
@@ -449,7 +449,7 @@ fn a_copy_of_a_text_frame_that_holds_no_object_is_saved_as_before() {
         let mut s = open_bytes_in(&dir, "a.odg", &package_of(&shapes, &[("Pictures/p.png", png(), "image/png")]));
         let t = id_of(s.document().unwrap(), 0, "T");
         run(&mut s, "shape.duplicate", json!({ "ids": [t] }));
-        assert_eq!(save(&mut s)["edited"], true, "{what}");
+        assert_eq!(save_loose(&mut s)["edited"], true, "{what}");
     }
 }
 

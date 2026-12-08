@@ -16,7 +16,7 @@ fn execute_runs_a_command_and_bumps_revision() {
     let (mut window, tx) = controlled();
     let before = window.state().session().revision();
     let made = call(&mut window, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
-    assert_eq!(made["pages"], json!([{"id": 1, "name": "Page-1"}]));
+    assert_eq!(made["pages"], json!([{"id": 1, "name": "Page-1", "background": false}]));
     let after_new = window.state().session().revision();
     assert!(after_new > before, "file.new moves the revision: {before} -> {after_new}");
 

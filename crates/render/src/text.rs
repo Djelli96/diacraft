@@ -23,7 +23,7 @@ use std::sync::Arc;
 use diacraft_color::Rgba;
 use diacraft_doc::lang;
 use diacraft_doc::{CellAddr, RowKey, SectionKey, SheetRef, Text, TextPart};
-use diacraft_fonts::Face;
+use diacraft_fonts::{Face, FontDb};
 use diacraft_text::{BlockFormat, CharFormat, GlyphRun, Laid, Note, ParaFormat, Run, TabStop, lay_out};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
@@ -108,17 +108,19 @@ impl Caches {
     }
 }
 
-/// The text a shape shows: its own `Text`, or when it has none its master shape's. An own `Text` with nothing in it is the shape's
-/// text and shows nothing: the master's plays no part.
+/// The text a shape shows: its own `Text`, or when it has none its master shape's, **each field of it showing the shape's own `Field` row**
+/// (the characters stored in the master's `fld` are the master's displayed form; `diacraft_calc::inherited_parts`, the one reader
+/// the engine's readers share). An own `Text` with nothing in it is the shape's text and shows nothing: the master's plays no part.
 fn text_of(cx: &Cx<'_, '_>, at: &diacraft_doc::ShapeRef) -> Option<Arc<Text>> {
     let shape = cx.res.shape(at)?;
     if let Some(own) = &shape.text {
         return Some(Arc::clone(own));
     }
-    match cx.res.master_step(at) {
+    let master = match cx.res.master_step(at) {
         Ok(Some(step)) => cx.res.shape(&step.shape).and_then(|m| m.text.clone()),
         _ => None,
-    }
+    }?;
+    Some(diacraft_calc::inherited_text(&cx.res, at, &master))
 }
 
 fn char_format(cx: &Cx<'_, '_>, at: &SheetRef, ix: u32, layer: Option<&LayerColour>) -> CharFormat {
@@ -229,7 +231,8 @@ fn block_format(cx: &Cx<'_, '_>, at: &SheetRef, height: Option<f64>) -> BlockFor
     }
 }
 
-/// The runs of a text, with the formats in force for each stretch, their character count and whether the block was cut.
+/// The runs of a text, with the formats in force for each stretch, their character count and whether the block was cut. The runs of a `Character` row named in
+/// `sizes` take that size in place of the cell's.
 /// `places`, when given, takes for each character of the text's characters (its fields and markers left out, which are what an editor edits) the laid character it starts at, and
 /// one more entry for the end: where [`crate::ShapeText::chars`] comes from.
 fn build_runs(
@@ -237,11 +240,17 @@ fn build_runs(
     at: &SheetRef,
     text: &Text,
     layer: Option<&LayerColour>,
+    sizes: &[(u32, f64)],
     max_chars: usize,
     mut places: Option<&mut Vec<usize>>,
 ) -> (Vec<Run>, usize, bool) {
     let (mut cp, mut pp, mut tp) = (0u32, 0u32, 0u32);
     let mut chars: HashMap<u32, Arc<CharFormat>> = HashMap::new();
+    // The sizes of `sizes` by their row, the first of a row's entries winning: found once, not looked for again at every row of characters.
+    let mut size_of_row: HashMap<u32, f64> = HashMap::new();
+    for &(row, size) in sizes {
+        size_of_row.entry(row).or_insert(size);
+    }
     let mut paras: HashMap<(u32, u32), Arc<ParaFormat>> = HashMap::new();
     let mut runs = Vec::new();
     let mut total = 0;
@@ -296,7 +305,13 @@ fn build_runs(
             }
         }
         if taken > 0 {
-            let char_fmt = Arc::clone(chars.entry(cp).or_insert_with(|| Arc::new(char_format(cx, at, cp, layer))));
+            let char_fmt = Arc::clone(chars.entry(cp).or_insert_with(|| {
+                let mut format = char_format(cx, at, cp, layer);
+                if let Some(size) = size_of_row.get(&cp) {
+                    format.size = *size;
+                }
+                Arc::new(format)
+            }));
             let para_fmt = Arc::clone(paras.entry((pp, tp)).or_insert_with(|| Arc::new(para_format(cx, at, pp, tab_stops(cx, at, tp)))));
             runs.push(Run::new(piece, char_fmt, para_fmt));
             total += taken;
@@ -310,6 +325,69 @@ fn build_runs(
         places.push(total);
     }
     (runs, total, cut)
+}
+
+/// How the text of a shape lies in its block.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextFit {
+    /// A line is wider than the block, or the lines together are taller than it.
+    pub overflow: bool,
+    /// A line ends inside a word.
+    pub broken_word: bool,
+}
+
+impl TextFit {
+    /// Whether the text stands in its block with every word whole.
+    pub fn fits(self) -> bool {
+        !self.overflow && !self.broken_word
+    }
+}
+
+/// Lays out the text of shapes of one drawing as the renderer does, for a command that fits words to their blocks (see [`with_text_measurer`]).
+pub struct TextMeasurer<'x, 'a, 'c> {
+    cx: &'x Cx<'a, 'c>,
+    fonts: &'x FontDb,
+}
+
+impl TextMeasurer<'_, '_, '_> {
+    /// How the text of the shape at `at` lies in its block, with the `Size` (paper inches) of each `Character` row in `sizes` taken from there. `scale` takes a drawing unit to a
+    /// paper inch. `None` for a shape that shows no text.
+    pub fn fit(&self, at: &diacraft_doc::ShapeRef, sizes: &[(u32, f64)], scale: f64) -> Option<TextFit> {
+        let cx = self.cx;
+        let text = text_of(cx, at)?;
+        let sheet = crate::read::sheet_of(at);
+        let (runs, chars, cut) = build_runs(cx, &sheet, &text, None, sizes, MAX_BLOCK_CHARS, None);
+        if chars == 0 {
+            return None;
+        }
+        let (width, height) = (cx.num(&sheet, "TxtWidth") * scale, cx.num(&sheet, "TxtHeight") * scale);
+        let block = block_format(cx, &sheet, height.is_finite().then_some(height));
+        let laid = lay_out(&runs, &block, width.is_finite().then_some(width), self.fonts);
+        Some(TextFit { overflow: laid.overflow || cut, broken_word: breaks_a_word(&runs, &laid) })
+    }
+}
+
+/// Calls `read` with a measurer of the text of `doc` in the faces `fonts`.
+pub fn with_text_measurer<R>(doc: &diacraft_doc::Document, fonts: &FontDb, read: impl FnOnce(&TextMeasurer<'_, '_, '_>) -> R) -> R {
+    let mut ctx = crate::read::eval_ctx();
+    let cx = Cx::new(doc, &mut ctx);
+    read(&TextMeasurer { cx: &cx, fonts })
+}
+
+/// Whether a letter or a digit is part of a word that spaces set apart: an ideograph and a Hangul syllable may end a line wherever it stands.
+fn in_a_word(c: char) -> bool {
+    c.is_alphanumeric() && !matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..)
+}
+
+/// Whether a line of a paragraph ends between two characters of one word. A line holds the spaces at its end, so a break at a space is not one.
+fn breaks_a_word(runs: &[Run], laid: &Laid) -> bool {
+    let chars: Vec<char> = runs.iter().flat_map(|run| run.text.chars()).collect();
+    laid.lines.windows(2).any(|pair| {
+        let [above, below] = pair else { return false };
+        let at = below.chars.start;
+        let word = |i: usize| chars.get(i).copied().is_some_and(in_a_word);
+        above.paragraph == below.paragraph && above.chars.end == at && at.checked_sub(1).is_some_and(word) && word(at)
+    })
 }
 
 /// Take the longest whole-scalar prefix that fits the remaining input-byte allowance.
@@ -372,7 +450,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if cx.flag(&sheet, "HideText", false) {
             return;
         }
-        let (runs, chars, cut) = build_runs(cx, &sheet, &text, layer, MAX_BLOCK_CHARS, None);
+        let (runs, chars, cut) = build_runs(cx, &sheet, &text, layer, &[], MAX_BLOCK_CHARS, None);
         if cut {
             cx.note(SkipKind::TextNote, || format!("{}: part of the text block exceeds the layout limit", who()));
         }
@@ -431,7 +509,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let text = text_of(cx, at);
         let mut chars = Vec::new();
         let (mut runs, total, cut) = match &text {
-            Some(text) => build_runs(cx, &sheet, text, layer, MAX_BLOCK_CHARS, Some(&mut chars)),
+            Some(text) => build_runs(cx, &sheet, text, layer, &[], MAX_BLOCK_CHARS, Some(&mut chars)),
             None => {
                 chars.push(0);
                 (Vec::new(), 0, false)
@@ -578,13 +656,15 @@ impl<T: Target> Frame<'_, '_, '_, T> {
     }
 
     /// Offers a run to the target as text. True when nothing is left to draw for it: the target wrote it, or it lies wholly outside the
-    /// target. A run the target cannot write as text, one with a made-up weight or slant (which the target has no way to say), one with
-    /// no face, and one that would pass the glyph budget are not offered or are declined, and the caller draws them as outlines.
+    /// target. A run the target cannot write as text, one with no face, and one that would pass the glyph budget are not offered or are
+    /// declined, and the caller draws them as outlines. A made-up weight or slant goes with the run, for the target to write as its format
+    /// can: the letters stay text, so they can be selected and searched.
     fn offer_text(&mut self, run: &GlyphRun, source: TextSource<'_>, to_paper: Affine, glyphs: &mut usize) -> bool {
         // A letter on its side (vertical text) is no `<text>`: a target sets that upright.
         let plain = !run.turned
-            && run.embolden <= 0.0
-            && run.slant == 0.0
+            && run.embolden.is_finite()
+            && run.embolden >= 0.0
+            && run.slant.is_finite()
             && run.x_scale.is_finite()
             && run.x_scale > 0.0
             && run.size.is_finite()
@@ -610,7 +690,17 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             Err(Refused::OutOfRange) => return false,
         }
         let color = Rgba { a: alpha_of(run.color.a, run.opacity), ..run.color };
-        let text = TextRun { face: &run.face, size: run.size, x_scale: run.x_scale, color, glyphs: &run.glyphs, source, to_paper };
+        let text = TextRun {
+            face: &run.face,
+            size: run.size,
+            x_scale: run.x_scale,
+            embolden: run.embolden,
+            slant: run.slant,
+            color,
+            glyphs: &run.glyphs,
+            source,
+            to_paper,
+        };
         if self.canvas.text_run(&text) {
             *glyphs += run.glyphs.len();
             return true;
@@ -677,7 +767,7 @@ mod tests {
         let cx = Cx::new(&doc, &mut eval);
         let text = Text { parts, ..Text::default() };
         let mut places = Vec::new();
-        let (runs, _, cut) = build_runs(&cx, &SheetRef::Page(1), &text, None, max_chars, Some(&mut places));
+        let (runs, _, cut) = build_runs(&cx, &SheetRef::Page(1), &text, None, &[], max_chars, Some(&mut places));
         (runs, places, cut)
     }
 
@@ -692,6 +782,22 @@ mod tests {
         let (runs, _, cut) = build(parts, 3);
         assert_eq!(runs.len(), 3, "no empty runs for the parts beyond the limit");
         assert!(cut);
+    }
+
+    /// CodeRabbit s5-12 #1: the sizes asked take their row's runs, the first entry of a row winning, as a scan of the list found it.
+    #[test]
+    fn a_size_asked_for_a_row_is_taken_by_its_runs_and_the_first_entry_of_a_row_wins() {
+        let doc = Document::new_blank();
+        let mut eval = eval_ctx();
+        let cx = Cx::new(&doc, &mut eval);
+        let parts = vec![TextPart::Chars("a".into()), TextPart::Cp(1), TextPart::Chars("b".into()), TextPart::Cp(2), TextPart::Chars("c".into())];
+        let text = Text { parts, ..Text::default() };
+        let size_of_runs = |sizes: &[(u32, f64)]| {
+            let (runs, ..) = build_runs(&cx, &SheetRef::Page(1), &text, None, sizes, 100, None);
+            runs.iter().map(|r| r.char.size).collect::<Vec<_>>()
+        };
+        let own = size_of_runs(&[]);
+        assert_eq!(size_of_runs(&[(1, 0.5), (0, 0.25), (1, 0.75)]), [0.25, 0.5, own[2]]);
     }
 
     #[test]

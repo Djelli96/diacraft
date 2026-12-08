@@ -22,14 +22,20 @@
 //! of the notation stencils) **is left by the fill settings** (ours), and follows the line colour the group is given. Both are [`targets_reached`]'s `through_group`.
 //! **A group one of whose members to be formatted is
 //! on a locked layer is refused in words** (a shape on a locked layer is not edited, and the specifications say nothing of a group whose
-//! member is on one), each member judged by its own list.
+//! member is on one), each member judged by its own list. **A member whose `LockFromGroupFormat` is on is passed over by a format given to a group it is in**, with
+//! what it holds, and formatted when it is named itself; a shape named whose `LockFormat` is on is passed over by the command
+//! (`cmd/protect.rs`), while a member reached through a group follows only `LockFromGroupFormat` (the project rule).
+//! **Tab stops are the exception** (census answer): a whole list of them goes to the group named **and to every shape inside it,
+//! at every depth**, the groups and the shapes with no words included ([`tab_targets`]), and `text.settings` answers a group's stops from the group itself.
 
 mod editor;
 mod effects;
 mod face;
 mod look;
+mod next;
 mod quick;
 mod runs;
+mod settings;
 mod shape_cells;
 #[cfg(test)]
 mod tests;
@@ -56,7 +62,14 @@ pub use effects::{
 pub use look::{Align, Case, Direction, FxLook, Indent, Mixed, RangeLook, ShapeLook, VAlign, look_of, look_of_in, look_of_range, look_of_range_in};
 /// The resolved reading of cells the window's controls use, for the `.odg` save to flatten a new shape by (`odgfile/flatten.rs`).
 pub(crate) use look::{Reader as LookReader, Val as LookVal, eval_ctx as look_eval_ctx};
+pub(crate) use next::take_next_format;
+pub use next::{MAX_NEXT_CELLS, NEXT_SHAPE_CHILD, format_next_shape, next_cells, next_shape_look};
 pub use quick::{MAX_QUICK_SHAPES, QuickLook, QuickStyle, QuickTile, format_quick_style, quick_tiles};
+pub use settings::{
+    BulletSize, LineSpacing, MARGIN_CELLS, MAX_BULLET_CHARS, MAX_SCALE_PERCENT, MAX_SHARE_PERCENT, MAX_SPACING_POINTS, MAX_TAB_STOPS,
+    MAX_TEXT_INCHES, MIN_SCALE_PERCENT, Position, TabAlign, TabSlots, TabStop, TextSettings, text_settings,
+};
+pub(crate) use shape_cells::paint_first_ink;
 pub use shape_cells::{Paint, ShapeFormat, format_shapes, parse_paint};
 pub use text::{MAX_BULLET, MAX_SIZE_POINTS, TextFormat, TextPaint, format_text};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
@@ -116,6 +129,8 @@ pub(crate) enum New {
     /// A colour picked from the page's theme (`theme/palette.rs`): its formula (`THEMEGUARD(THEMEVAL("AccentColor2"))`) and the colour it works out to now, which the
     /// cell holds until the recalculation that follows the write works it out on the shape.
     Theme { formula: String, value: String },
+    /// A formula of its own and the value it holds until it is worked out: the `USE` of a line end's master.
+    Formula { formula: String, value: String },
 }
 
 impl New {
@@ -145,7 +160,7 @@ impl New {
                 cell.formula = fresh.formula;
                 cell.value = fresh.value;
             }
-            New::Theme { formula, value } => {
+            New::Theme { formula, value } | New::Formula { formula, value } => {
                 let fresh = Cell::with_formula(formula, Some(Value::from_text(value)));
                 cell.formula = fresh.formula;
                 cell.value = fresh.value;
@@ -434,6 +449,21 @@ pub(crate) struct Target {
     /// Whether the shape was **reached through a group**: the person named a group it is in, and not the shape itself. A shape that is named is a member of no group as far
     /// as the command goes, whether or not a group named holds it too.
     pub(crate) through_group: bool,
+    /// The `ID` named that the walk was for when it reached the shape (the first named that did: a shape inside two shapes named is taken once, for the first).
+    pub(crate) named: u32,
+    /// Whether the shape is the one named, and not one inside it.
+    pub(crate) top: bool,
+}
+
+/// Which shapes a walk takes of the shapes named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reach {
+    /// Every shape without members, to any depth ([`targets`]).
+    Leaves,
+    /// The shapes without members, and every group that shows words of its own ([`text_targets`]).
+    WithWords,
+    /// **Every shape**, groups and shapes with no words among them ([`tab_targets`]).
+    Every,
 }
 
 /// The shapes a command formats for the shapes `ids` on a page: each without members, found inside the shapes named to any depth, once
@@ -446,8 +476,45 @@ pub(crate) fn targets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Shap
     Ok(targets_reached(doc, page, ids)?.into_iter().map(|target| target.at).collect())
 }
 
+/// The shapes `text.format` formats for the shapes `ids` on a page (ours): [`targets`], and **every group among them, or inside them, that shows
+/// words of its own** ([`holds_words`]: an org chart position's name and title), each before its members. A group with no words of its own is formatted through
+/// its members alone.
+pub(crate) fn text_targets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeRef>, Problem> {
+    Ok(walk_targets(doc, page, ids, Reach::WithWords)?.into_iter().map(|target| target.at).collect())
+}
+
+/// The shapes a whole list of tab stops goes to for the shapes `ids` of a page (ours; census answer):
+/// **every shape inside the shapes named, at every depth, the groups and the shapes with no words among them, and the shapes named themselves**, each once, in the order the shapes are
+/// named and each group before its members. A group holds a `Tabs` row of its own as a shape does, and the dialog gives its list to the group and to everything in it. The limits of
+/// [`targets`] hold: a member with `LockFromGroupFormat` is passed over with what it holds, and a member on a locked layer refuses the walk.
+pub(crate) fn tab_targets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Target>, Problem> {
+    walk_targets(doc, page, ids, Reach::Every)
+}
+
+/// Whether the shape at `at` shows words of its own: a text, its own or its master's, that holds a character or a field. What lets a group's text be formatted
+/// and a range of it be taken: a group that shows none holds no characters to format.
+pub(crate) fn holds_words(doc: &Document, at: &ShapeRef) -> bool {
+    holds_words_with(&diacraft_doc::Resolver::new(doc), at)
+}
+
+/// [`holds_words`] with a resolver the caller keeps for many shapes.
+fn holds_words_with(res: &diacraft_doc::Resolver<'_>, at: &ShapeRef) -> bool {
+    crate::draw::shown_parts_with(res, at).iter().any(|part| match part {
+        diacraft_doc::TextPart::Chars(chars) => !chars.is_empty(),
+        diacraft_doc::TextPart::Fld { .. } => true,
+        _ => false,
+    })
+}
+
 /// [`targets`], each with whether it was reached through a group.
 pub(crate) fn targets_reached(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Target>, Problem> {
+    walk_targets(doc, page, ids, Reach::Leaves)
+}
+
+/// [`targets_reached`], and with `reach` every group that shows words of its own as well, or every shape.
+fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<Vec<Target>, Problem> {
+    // One resolver for the words of every group looked at (it maps the pages and the masters once).
+    let words = (reach == Reach::WithWords).then(|| diacraft_doc::Resolver::new(doc));
     let mut named: HashSet<u32> = HashSet::with_capacity(ids.len());
     let mut seen: HashSet<Vec<u32>> = HashSet::new();
     let mut out: Vec<Target> = Vec::new();
@@ -455,6 +522,8 @@ pub(crate) fn targets_reached(doc: &Document, page: u32, ids: &[u32]) -> Result<
     // A member of a group named that is on a locked layer is not formatted through the group: each judged by its own list.
     let mut locks = crate::draw::layers::Locks::default();
     let worked = crate::draw::worked::Worked::new(doc);
+    // A member whose `LockFromGroupFormat` is on is not formatted through a group, nor what it holds.
+    let from_group = crate::draw::protect::LockReader::new(doc);
     // Where each shape named is, in one walk of the page (none named: no walk, and the page is not looked at).
     let places = crate::draw::find_named(doc, page, &ids.iter().copied().collect::<HashSet<u32>>())?;
     for id in ids {
@@ -468,7 +537,11 @@ pub(crate) fn targets_reached(doc: &Document, page: u32, ids: &[u32]) -> Result<
         visited = visited.saturating_add(1);
         while let Some(at) = stack.pop() {
             let Some(shape) = doc.shape(&at) else { continue };
-            if shape.children.is_empty() || at.path.len() >= MAX_SHAPE_DEPTH {
+            if at.path.len() > depth && !places.contains_key(&shape.id) && from_group.on(&at, crate::draw::protect::Lock::FromGroupFormat) {
+                continue;
+            }
+            let leaf = shape.children.is_empty() || at.path.len() >= MAX_SHAPE_DEPTH;
+            if leaf || reach == Reach::Every || words.as_ref().is_some_and(|res| holds_words_with(res, &at)) {
                 if at.path.len() > depth
                     && let Some(layer) = locks.of(&worked, page, shape, || SheetRef::Shape(at.clone()))?
                 {
@@ -480,9 +553,11 @@ pub(crate) fn targets_reached(doc: &Document, page: u32, ids: &[u32]) -> Result<
                     }
                     // Reached through a group when it is below the shape named and is not named itself (a shape named is found by the walk of the page above).
                     let through_group = at.path.len() > depth && !places.contains_key(&shape.id);
-                    out.push(Target { at, through_group });
+                    out.push(Target { at: at.clone(), through_group, named: *id, top: at.path.len() == depth });
                 }
-                continue;
+                if leaf {
+                    continue;
+                }
             }
             // Every member is looked at: charged before any is put down, so that a group of a million members costs one refusal.
             visited = visited.saturating_add(shape.children.len());

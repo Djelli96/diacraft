@@ -19,7 +19,8 @@ fn id(answer: Value) -> u32 {
 
 fn drawing(second_page: bool) -> Session {
     let mut s = Session::new();
-    run(&mut s, "file.new", json!({}));
+    // US units: a blank drawing takes the system's measurement region and these tests read a width in inches.
+    run(&mut s, "file.new", json!({"units": "us"}));
     if second_page {
         run(&mut s, "page.add", json!({"name": "Other"}));
     }

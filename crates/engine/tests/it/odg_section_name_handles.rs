@@ -129,7 +129,7 @@ fn a_resize_keeps_draw_modifiers_for_an_x_handle_a_y_handle_both_a_shifted_view_
             }
             assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
             // The file opened again holds the same modifiers.
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
             for (n, was) in held.iter().enumerate() {
                 let now = modifier(again.document().unwrap(), n);

@@ -2,7 +2,7 @@
 //! placement is `diacraft-layout`'s (its tests hold the algorithms); these hold what the engine makes of it: the shapes move as one edit, the connectors are routed again, the settings
 //! are written into the page's own cells, a shape on a locked layer stays, and a layout that changes nothing is no edit.
 
-use diacraft_doc::{CellAddr, Document, Resolver, SheetRef};
+use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shape_corners;
 use serde_json::json;
@@ -313,10 +313,11 @@ fn a_hostile_call_is_refused_in_words_and_changes_nothing() {
 
 #[test]
 fn auto_space_makes_the_gaps_between_columns_equal_to_the_spacing_and_keeps_the_rows() {
-    // Shapes 1.5 wide at x = 1, 3, 8 (gaps 0.5 and 3.5) on one row; the space asked is 1: the first stays, the others go to a gap of 1. Their y is kept (a row, so one group along y).
+    // Shapes 1.5 wide at x = 1, 3, 8 (gaps 0.5 and 3.5) on one row, selected; the space asked is 1: the first stays, the others go to a gap of 1. Their y is kept (a row, so one group
+    // along y).
     let mut s = blank_session();
     let shapes: Vec<u32> = [1.0, 3.0, 8.0].iter().map(|x| drop_shape(&mut s, "rectangle", *x, 4.0)).collect();
-    let r = run(&mut s, "shape.autospace", json!({"horizontal": 1.0, "vertical": 1.0}));
+    let r = run(&mut s, "shape.autospace", json!({"ids": shapes, "horizontal": 1.0, "vertical": 1.0}));
     assert_eq!((r["columns"].as_u64(), r["rows"].as_u64(), r["moved"].as_u64()), (Some(3), Some(1), Some(2)), "{r}");
     let d = doc(&s);
     let at: Vec<P> = shapes.iter().map(|id| centre(d, *id)).collect();
@@ -324,9 +325,86 @@ fn auto_space_makes_the_gaps_between_columns_equal_to_the_spacing_and_keeps_the_
     assert!(at.iter().all(|p| near(p.1, 4.0)), "the row keeps its y: {at:?}");
     // The same again is no edit.
     let steps = snapshot(&s).undo_steps;
-    let again = run(&mut s, "shape.autospace", json!({"horizontal": 1.0, "vertical": 1.0}));
+    let again = run(&mut s, "shape.autospace", json!({"ids": shapes, "horizontal": 1.0, "vertical": 1.0}));
     assert_eq!(again["moved"], 0, "{again}");
     assert_eq!(snapshot(&s).undo_steps, steps);
+}
+
+#[test]
+fn auto_space_leaves_a_data_graphic_with_its_shape_and_keeps_its_place_formulas() {
+    // Three shapes 1 by 0.5 inches with gaps of 0.5 and 2 inches, each with a data graphic, joined by connectors (with nothing
+    // selected only shapes joined by connectors are spaced). The page's spacing is 0.375; each shape is measured together with its graphic (the owner's ruling on Q14),
+    // and each graphic follows its shape by its own formulas, which are not written.
+    let mut s = blank_session();
+    let shapes: Vec<u32> = [1.0, 2.5, 5.0]
+        .iter()
+        .map(|left| {
+            let id = drop_shape(&mut s, "rectangle", left + 0.5, 4.0);
+            run(&mut s, "shape.resize", json!({"id": id, "x": left, "y": 3.75, "width": 1.0, "height": 0.5}));
+            run(
+                &mut s,
+                "shapedata.define",
+                json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "40"}]}),
+            );
+            id
+        })
+        .collect();
+    let applied = run(&mut s, "data_graphic.apply", json!({"design": "estuary-gauge", "ids": shapes, "field": "Progress"}));
+    let graphics: Vec<u32> = applied["graphics"].as_array().unwrap().iter().map(|g| u32::try_from(g["graphic"].as_u64().unwrap()).unwrap()).collect();
+    assert_eq!(graphics.len(), 3, "{applied}");
+    for pair in shapes.windows(2) {
+        join(&mut s, pair[0], pair[1]);
+    }
+    let formula = |d: &Document, id: u32, cell: &str| {
+        let at = d.find_shape(Owner::Page(1), id).unwrap_or_else(|| panic!("no shape {id}"));
+        match d.shape(&at).map(|shape| shape.sheet.lookup(&CellAddr::direct(cell))) {
+            Some(Lookup::Found(c)) => c.formula.text().map(str::to_owned),
+            _ => None,
+        }
+    };
+    let offsets = |d: &Document| -> Vec<P> {
+        graphics
+            .iter()
+            .zip(&shapes)
+            .map(|(graphic, host)| {
+                let (g, h) = (centre(d, *graphic), centre(d, *host));
+                (g.0 - h.0, g.1 - h.1)
+            })
+            .collect()
+    };
+    let before = doc(&s);
+    let held: Vec<(Option<String>, Option<String>)> =
+        graphics.iter().map(|id| (formula(before, *id, "PinX"), formula(before, *id, "PinY"))).collect();
+    assert!(held.iter().all(|(x, y)| x.is_some() && y.is_some()), "each graphic's place is a formula: {held:?}");
+    let was = offsets(before);
+    let first = with_graphic(before, shapes[0], graphics[0]).0;
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!(r["shapes"].as_u64(), Some(3), "the graphics are not shapes of the scope: {r}");
+    let d = doc(&s);
+    let b: Vec<_> = shapes.iter().zip(&graphics).map(|(shape, graphic)| with_graphic(d, *shape, *graphic)).collect();
+    assert!(
+        near(b[0].0, first) && near(b[1].0 - b[0].2, 0.375) && near(b[2].0 - b[1].2, 0.375),
+        "the gaps go between each shape taken with its graphic, and the first stays: {b:?}"
+    );
+    let now = offsets(d);
+    assert!(
+        was.iter().zip(&now).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1)),
+        "each graphic keeps its offset from its shape: {was:?} became {now:?}"
+    );
+    for (graphic, (was_x, was_y)) in graphics.iter().zip(&held) {
+        let after = (formula(d, *graphic, "PinX"), formula(d, *graphic, "PinY"));
+        assert_eq!(&after, &(was_x.clone(), was_y.clone()), "graphic {graphic} keeps its place formulas");
+    }
+    // A selection that names the graphics too spaces the same three shapes to the same places: a data graphic is no shape of the scope, named or not.
+    let spaced: Vec<P> = shapes.iter().map(|id| centre(doc(&s), *id)).collect();
+    run(&mut s, "edit.undo", json!({}));
+    let named: Vec<u32> = shapes.iter().chain(&graphics).copied().collect();
+    let r = run(&mut s, "shape.autospace", json!({"ids": named}));
+    assert_eq!(r["shapes"].as_u64(), Some(3), "the graphics named are not shapes of the scope: {r}");
+    let again: Vec<P> = shapes.iter().map(|id| centre(doc(&s), *id)).collect();
+    assert!(spaced.iter().zip(&again).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1)), "{spaced:?} and {again:?}");
+    let now = offsets(doc(&s));
+    assert!(was.iter().zip(&now).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1)), "each graphic keeps its offset: {was:?} became {now:?}");
 }
 
 #[test]
@@ -336,7 +414,7 @@ fn auto_space_takes_the_pages_spacing_when_none_is_given_and_spacing_options_set
     let q = run(&mut s, "page.spacing", json!({"horizontal": 2.0, "vertical": 0.5}));
     assert_eq!((q["horizontal"].as_f64(), q["vertical"].as_f64()), (Some(2.0), Some(0.5)), "{q}");
     assert_eq!((page_cell(doc(&s), "AvenueSizeX"), page_cell(doc(&s), "AvenueSizeY")), (Some(2.0), Some(0.5)));
-    run(&mut s, "shape.autospace", json!({}));
+    run(&mut s, "shape.autospace", json!({"ids": shapes}));
     let d = doc(&s);
     assert!(
         near(centre(d, shapes[1]).0 - centre(d, shapes[0]).0, 3.5),
@@ -354,8 +432,12 @@ fn auto_space_takes_the_pages_spacing_when_none_is_given_and_spacing_options_set
 
 #[test]
 fn auto_space_spaces_rows_from_the_top_and_leaves_a_shape_on_a_locked_layer() {
+    // A column of three joined each to the next, nothing selected: the middle one is on a locked layer, and the other two are still joined by a connector (to it), so they are spaced.
+    // The gap between the top and the bottom one is 3 (7.5 to 4.5), within 4 x the space asked, so it closes ((i): a gap wider than 4 x the space would be kept).
     let mut s = blank_session();
-    let shapes: Vec<u32> = [8.0, 6.0, 2.0].iter().map(|y| drop_shape(&mut s, "rectangle", 3.0, *y)).collect();
+    let shapes: Vec<u32> = [8.0, 6.0, 4.0].iter().map(|y| drop_shape(&mut s, "rectangle", 3.0, *y)).collect();
+    join(&mut s, shapes[0], shapes[1]);
+    join(&mut s, shapes[1], shapes[2]);
     run(&mut s, "layer.add", json!({"name": "Frozen"}));
     run(&mut s, "layer.assign", json!({"ids": [shapes[1]], "layers": ["Frozen"]}));
     run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": true}));
@@ -370,6 +452,405 @@ fn auto_space_spaces_rows_from_the_top_and_leaves_a_shape_on_a_locked_layer() {
     );
 }
 
+// ---- Auto Space with nothing selected: only the shapes joined by connectors (the owner's ruling of 2026-11-29 on Q10) ------------------------------
+
+/// Three squares of 1 inch centred at x = 2, 3.5 and 6.5 on y = 5, so the gaps are 0.5 and 2 inches (the starting squares).
+fn three_squares(s: &mut Session) -> Vec<u32> {
+    [2.0, 3.5, 6.5]
+        .iter()
+        .map(|x| {
+            let id = drop_shape(s, "rectangle", *x, 5.0);
+            run(s, "shape.resize", json!({"id": id, "x": x - 0.5, "y": 4.5, "width": 1.0, "height": 1.0}));
+            id
+        })
+        .collect()
+}
+
+/// A connector glued from shape `a` to shape `b`, each end at the shape's connection point nearest the other.
+fn join(s: &mut Session, a: u32, b: u32) -> u32 {
+    id_of(&run(s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})))
+}
+
+/// The x of the middle of each shape.
+fn xs(d: &Document, ids: &[u32]) -> Vec<f64> {
+    ids.iter().map(|id| centre(d, *id).0).collect()
+}
+
+fn at_x(d: &Document, ids: &[u32], want: &[f64]) -> bool {
+    let have = xs(d, ids);
+    have.len() == want.len() && have.iter().zip(want).all(|(a, b)| near(*a, *b))
+}
+
+/// What a call that changes nothing leaves as it was: the drawing, the undo and redo lists and the revision (the journal notes every call, so it is not one of them).
+fn marks(s: &Session) -> (Option<Document>, usize, usize, u64) {
+    let shot = snapshot(s);
+    (shot.document, shot.undo_steps, shot.redo_steps, shot.revision)
+}
+
+/// The `Connect` rows of a connector on page 1: the end's cell and the shape it is glued to.
+fn glue_of(d: &Document, wire: u32) -> Vec<(Option<String>, u32)> {
+    d.page(1).unwrap().connects.iter().filter(|c| c.from_sheet == wire).map(|c| (c.from_cell.as_deref().map(str::to_owned), c.to_sheet)).collect()
+}
+
+#[test]
+fn auto_space_with_nothing_selected_leaves_unconnected_shapes_where_they_are_and_makes_no_undo_step() {
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    let before = marks(&s);
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(0), Some(0)), "no shape is joined by a connector: {r}");
+    assert!(at_x(doc(&s), &squares, &[2.0, 3.5, 6.5]), "{:?}", xs(doc(&s), &squares));
+    assert_eq!(marks(&s), before, "nothing moved: the drawing, the undo list and the revision are as they were");
+}
+
+#[test]
+fn auto_space_with_nothing_selected_spaces_a_chain_joined_by_connectors_and_keeps_it_glued() {
+    let mut s = us_page(0.375);
+    let squares = three_squares(&mut s);
+    let wires = [join(&mut s, squares[0], squares[1]), join(&mut s, squares[1], squares[2])];
+    let steps = snapshot(&s).undo_steps;
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(3), Some(2)), "{r}");
+    let d = doc(&s);
+    // (i), case A: the leftmost stays, the 0.5-inch gap becomes the page's spacing, 0.375 inch, and the 2-inch gap (over 4 x 0.375) is kept, the third square moving
+    // along with the second.
+    assert!(at_x(d, &squares, &[2.0, 3.375, 6.375]), "{:?}", xs(d, &squares));
+    assert!(squares.iter().all(|id| near(centre(d, *id).1, 5.0)), "the row keeps its y");
+    assert_eq!(snapshot(&s).undo_steps, steps + 1, "one undo step");
+    let on = |p: P, b: (f64, f64, f64, f64)| p.0 >= b.0 - 1e-6 && p.0 <= b.2 + 1e-6 && p.1 >= b.1 - 1e-6 && p.1 <= b.3 + 1e-6;
+    for (i, wire) in wires.iter().enumerate() {
+        let glued = glue_of(d, *wire);
+        assert!(
+            glued.contains(&(Some("BeginX".to_owned()), squares[i])) && glued.contains(&(Some("EndX".to_owned()), squares[i + 1])),
+            "connector {wire} stays glued: {glued:?}"
+        );
+        let path = route(d, *wire);
+        let (a, b) = (bounds(d, squares[i]), bounds(d, squares[i + 1]));
+        assert!(on(path[0], a) && on(*path.last().unwrap(), b), "connector {wire} runs from its shape to the next: {path:?} {a:?} {b:?}");
+    }
+    // The same again moves nothing and is no step.
+    let before = marks(&s);
+    assert_eq!(run(&mut s, "shape.autospace", json!({}))["moved"], 0);
+    assert_eq!(marks(&s), before);
+}
+
+#[test]
+fn auto_space_with_nothing_selected_spaces_a_joined_pair_and_leaves_a_loose_shape() {
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    join(&mut s, squares[0], squares[1]);
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(2), Some(1)), "only the pair takes part: {r}");
+    assert!(at_x(doc(&s), &squares, &[2.0, 3.375, 6.5]), "the pair is spaced and the loose square stays: {:?}", xs(doc(&s), &squares));
+}
+
+#[test]
+fn a_shape_glued_only_to_itself_and_connectors_with_a_free_end_join_no_shapes() {
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    // Both ends of one connector on the first square; one end of another on the second, its other end free; and a third with no end glued, under the squares.
+    let looped = id_of(&run(&mut s, "connector.add", json!({"from": {"id": squares[0], "point": 1}, "to": {"id": squares[0], "point": 3}})));
+    let dangling = id_of(&run(&mut s, "connector.add", json!({"from": {"id": squares[1]}, "to": {"x": 3.5, "y": 8.0}})));
+    let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 2.0}, "to": {"x": 6.5, "y": 2.0}})));
+    let d = doc(&s);
+    assert_eq!(glue_of(d, looped).iter().filter(|(_, to)| *to == squares[0]).count(), 2, "both ends on the first square: {:?}", glue_of(d, looped));
+    assert_eq!(glue_of(d, dangling).len(), 1, "one end glued: {:?}", glue_of(d, dangling));
+    assert!(glue_of(d, free).is_empty(), "no end glued: {:?}", glue_of(d, free));
+    let before = marks(&s);
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(0), Some(0)), "{r}");
+    assert!(at_x(doc(&s), &squares, &[2.0, 3.5, 6.5]), "{:?}", xs(doc(&s), &squares));
+    assert_eq!(marks(&s), before, "nothing moved, and no undo step");
+}
+
+/// The box of a shape taken together with its data graphic: left, bottom, right, top.
+fn with_graphic(d: &Document, shape: u32, graphic: u32) -> (f64, f64, f64, f64) {
+    let (a, b) = (bounds(d, shape), bounds(d, graphic));
+    (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+}
+
+/// The formula a cell of a shape of page 1 holds on its own sheet.
+fn formula_of(d: &Document, id: u32, cell: &str) -> Option<String> {
+    let at = d.find_shape(Owner::Page(1), id)?;
+    match d.shape(&at).map(|shape| shape.sheet.lookup(&CellAddr::direct(cell))) {
+        Some(Lookup::Found(c)) => c.formula.text().map(str::to_owned),
+        _ => None,
+    }
+}
+
+/// Gives each of `shapes` (1 inch wide) a data graphic (Estuary Gauge on a number field), standing under it by its own formulas, and makes each graphic run from `left` inches before
+/// its shape's left edge to `right` inches past its right edge: its `Width` is written, and its `PinX` formula is moved by half the difference, so that it still follows its shape.
+/// → the graphics, in the order of the shapes.
+fn graphics_reaching(s: &mut Session, shapes: &[u32], left: f64, right: f64) -> Vec<u32> {
+    for id in shapes {
+        run(s, "shapedata.define", json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "40"}]}));
+    }
+    let applied = run(s, "data_graphic.apply", json!({"design": "estuary-gauge", "ids": shapes, "field": "Progress"}));
+    let graphics: Vec<u32> = applied["graphics"].as_array().unwrap().iter().map(|g| u32::try_from(g["graphic"].as_u64().unwrap()).unwrap()).collect();
+    assert_eq!(graphics.len(), shapes.len(), "{applied}");
+    for graphic in &graphics {
+        let pin = formula_of(doc(s), *graphic, "PinX").unwrap_or_else(|| panic!("graphic {graphic} stands by a PinX formula"));
+        run(s, "sheet.set_cell", json!({"id": graphic, "cell": "Width", "formula": format!("{} in", left + 1.0 + right)}));
+        run(s, "sheet.set_cell", json!({"id": graphic, "cell": "PinX", "formula": format!("{pin}+{} in", (right - left) / 2.0)}));
+    }
+    for (shape, graphic) in shapes.iter().zip(&graphics) {
+        let (a, b) = (bounds(doc(s), *shape), bounds(doc(s), *graphic));
+        assert!(
+            near(b.0, a.0 - left) && near(b.2, a.2 + right),
+            "graphic {graphic} runs from {left} before to {right} past shape {shape}: {b:?} {a:?}"
+        );
+    }
+    graphics
+}
+
+/// Each graphic's middle less its shape's.
+fn offsets_of(d: &Document, shapes: &[u32], graphics: &[u32]) -> Vec<P> {
+    shapes
+        .iter()
+        .zip(graphics)
+        .map(|(shape, graphic)| {
+            let (a, b) = (centre(d, *shape), centre(d, *graphic));
+            (b.0 - a.0, b.1 - a.1)
+        })
+        .collect()
+}
+
+fn same_offsets(a: &[P], b: &[P]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| near(p.0, q.0) && near(p.1, q.1))
+}
+
+#[test]
+fn auto_space_measures_each_shape_with_its_data_graphic_case_c() {
+    // (the owner's ruling of 2026-11-29 on Q14, 14.1) on the case C: the three squares joined in a chain, each graphic reaching 1.3125 inches past its square's right edge
+    // and not past its left, nothing selected. The gap goes from each graphic's right end to the next square's left edge: 0.375 + 1.3125 = 1.6875 inches between the squares.
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    join(&mut s, squares[0], squares[1]);
+    join(&mut s, squares[1], squares[2]);
+    let graphics = graphics_reaching(&mut s, &squares, 0.0, 1.3125);
+    let was = offsets_of(doc(&s), &squares, &graphics);
+    let steps = snapshot(&s).undo_steps;
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(3), Some(2)), "the graphics are not shapes of the scope: {r}");
+    let d = doc(&s);
+    assert!(at_x(d, &squares, &[2.0, 4.6875, 7.375]), "{:?}", xs(d, &squares));
+    for i in 0..2 {
+        let (graphic, next) = (bounds(d, graphics[i]), bounds(d, squares[i + 1]));
+        assert!(near(next.0 - graphic.2, 0.375), "0.375 from graphic {} to square {}: {graphic:?} {next:?}", graphics[i], squares[i + 1]);
+    }
+    assert_eq!(snapshot(&s).undo_steps, steps + 1, "one undo step");
+    assert!(same_offsets(&was, &offsets_of(d, &squares, &graphics)), "each graphic keeps its offset from its square");
+    assert!(
+        graphics.iter().all(|g| formula_of(d, *g, "PinX").is_some() && formula_of(d, *g, "PinY").is_some()),
+        "the graphics still stand by their formulas"
+    );
+}
+
+#[test]
+fn auto_space_measures_a_selection_with_its_data_graphics_too() {
+    // For a selection (14.2 keeps a selection spaced, connected or not): three loose squares with the graphics of case C, all selected.
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    let graphics = graphics_reaching(&mut s, &squares, 0.0, 1.3125);
+    let was = offsets_of(doc(&s), &squares, &graphics);
+    let r = run(&mut s, "shape.autospace", json!({"ids": squares}));
+    assert_eq!(r["shapes"].as_u64(), Some(3), "{r}");
+    let d = doc(&s);
+    assert!(at_x(d, &squares, &[2.0, 4.6875, 7.375]), "{:?}", xs(d, &squares));
+    assert!(same_offsets(&was, &offsets_of(d, &squares, &graphics)));
+}
+
+#[test]
+fn auto_space_counts_a_graphic_that_sticks_out_on_the_left_from_its_left_edge() {
+    // Each graphic runs from 0.5 inch before its square's left edge to the square's right edge. The chain, nothing selected: the gap goes from the box before to the next graphic's
+    // left edge. The second graphic's left edge goes from 2.5 to 2.5 + 0.375 = 2.875, so its square to 3.375..4.375 (centre 3.875); the third graphic's to 4.375 + 0.375 = 4.75, so its
+    // square to 5.25..6.25 (centre 5.75).
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    join(&mut s, squares[0], squares[1]);
+    join(&mut s, squares[1], squares[2]);
+    let graphics = graphics_reaching(&mut s, &squares, 0.5, 0.0);
+    run(&mut s, "shape.autospace", json!({}));
+    let d = doc(&s);
+    assert!(at_x(d, &squares, &[2.0, 3.875, 5.75]), "{:?}", xs(d, &squares));
+    for i in 0..2 {
+        let (before, graphic) = (bounds(d, squares[i]), bounds(d, graphics[i + 1]));
+        assert!(near(graphic.0 - before.2, 0.375), "0.375 from square {} to graphic {}: {before:?} {graphic:?}", squares[i], graphics[i + 1]);
+    }
+}
+
+#[test]
+fn auto_space_spaces_a_selection_of_unconnected_shapes_as_before() {
+    let mut s = blank_session();
+    let squares = three_squares(&mut s);
+    let steps = snapshot(&s).undo_steps;
+    let r = run(&mut s, "shape.autospace", json!({"ids": squares}));
+    assert_eq!((r["shapes"].as_u64(), r["moved"].as_u64()), (Some(3), Some(2)), "{r}");
+    assert!(at_x(doc(&s), &squares, &[2.0, 3.375, 4.75]), "a selection is spaced, connected or not: {:?}", xs(doc(&s), &squares));
+    assert_eq!(snapshot(&s).undo_steps, steps + 1, "one undo step");
+}
+
+// ----: a chain keeps its wide gaps, and a part-selected chain is spaced around its selection (the owner's ruling of 2026-11-29 on Q30) ---------
+
+/// A blank drawing in US units whose page spacing is pinned to `spacing` inches on both axes: the vectors are in inches at a given spacing, and a new drawing's units and spacing must
+/// not be left to the system the tests run on.
+fn us_page(spacing: f64) -> Session {
+    let mut s = blank_session();
+    run(&mut s, "page.spacing", json!({"horizontal": spacing, "vertical": spacing}));
+    assert!(near(diacraft_engine::draw::units_per_inch(doc(&s), 1), 1.0), "a US drawing: one drawing unit to the inch");
+    let layout = run(&mut s, "page.layout", json!({}));
+    assert_eq!((layout["spacing"]["x"].as_f64(), layout["spacing"]["y"].as_f64()), (Some(spacing), Some(spacing)), "the page's spacing: {layout}");
+    s
+}
+
+/// Squares of `size` inches, one centred at each point of `at`.
+fn squares(s: &mut Session, at: &[P], size: f64) -> Vec<u32> {
+    at.iter()
+        .map(|&(x, y)| {
+            let id = drop_shape(s, "rectangle", x, y);
+            run(s, "shape.resize", json!({"id": id, "x": x - size / 2.0, "y": y - size / 2.0, "width": size, "height": size}));
+            id
+        })
+        .collect()
+}
+
+/// Points on one row at `y`.
+fn on_row(xs: &[f64], y: f64) -> Vec<P> {
+    xs.iter().map(|x| (*x, y)).collect()
+}
+
+/// The middle of each shape.
+fn centres(d: &Document, ids: &[u32]) -> Vec<P> {
+    ids.iter().map(|id| centre(d, *id)).collect()
+}
+
+fn same_places(have: &[P], want: &[P]) -> bool {
+    have.len() == want.len() && have.iter().zip(want).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1))
+}
+
+/// One vector: squares of `size` inches centred at `from`, joined in a chain from each to the next by connectors glued at both ends, the page's
+/// spacing `spacing`, and Auto Space with nothing selected (`select` `None`) or with the squares `select` names selected (the connectors not). Expect the middles `to`, one undo step
+/// when a square moved and none when nothing did, and each connector still glued to its two squares.
+fn chain_case(spacing: f64, size: f64, from: &[P], select: Option<&[usize]>, to: &[P]) {
+    let mut s = us_page(spacing);
+    let ids = squares(&mut s, from, size);
+    let wires: Vec<u32> = ids.windows(2).map(|w| join(&mut s, w[0], w[1])).collect();
+    let params = match select {
+        None => json!({}),
+        Some(which) => json!({"ids": which.iter().map(|i| ids[*i]).collect::<Vec<u32>>()}),
+    };
+    let before = marks(&s);
+    let r = run(&mut s, "shape.autospace", params);
+    let d = doc(&s);
+    let have = centres(d, &ids);
+    assert!(same_places(&have, to), "squares of {size} at {from:?}, spacing {spacing}, selected {select:?}: expected {to:?}, have {have:?} ({r})");
+    if same_places(from, to) {
+        assert_eq!(marks(&s), before, "nothing moved: no undo step ({from:?}, spacing {spacing})");
+    } else {
+        assert_eq!(snapshot(&s).undo_steps, before.1 + 1, "one undo step ({from:?}, spacing {spacing})");
+    }
+    for (i, wire) in wires.iter().enumerate() {
+        let glued = glue_of(d, *wire);
+        assert!(
+            glued.contains(&(Some("BeginX".to_owned()), ids[i])) && glued.contains(&(Some("EndX".to_owned()), ids[i + 1])),
+            "connector {wire} stays glued: {glued:?}"
+        );
+    }
+}
+
+#[test]
+fn v13_with_nothing_selected_a_gap_of_at_most_four_spacings_closes_and_a_wider_one_is_kept() {
+    // (i) at 0.375: the line is 1.5 inches, the boundary closing; a kept gap moves along with the square before it.
+    for (third, want) in [(6.0, 4.75), (6.1, 5.975), (6.2, 6.075), (6.25, 6.125), (6.5, 6.375)] {
+        chain_case(0.375, 1.0, &on_row(&[2.0, 3.5, third], 5.0), None, &on_row(&[2.0, 3.375, want], 5.0));
+    }
+}
+
+#[test]
+fn v14_at_a_half_inch_spacing_the_line_is_two_inches_and_a_call_that_moves_nothing_is_no_step() {
+    for (third, want) in [(6.25, 5.0), (6.45, 5.0), (6.5, 5.0), (6.55, 6.55), (6.75, 6.75)] {
+        chain_case(0.5, 1.0, &on_row(&[2.0, 3.5, third], 5.0), None, &on_row(&[2.0, 3.5, want], 5.0));
+    }
+}
+
+#[test]
+fn v15_the_line_does_not_grow_with_the_shapes_size() {
+    for (third, want) in [(7.025, 5.875), (7.175, 7.05), (7.375, 7.25)] {
+        chain_case(0.375, 2.0, &on_row(&[1.125, 3.625, third], 5.0), None, &on_row(&[1.125, 3.5, want], 5.0));
+    }
+}
+
+#[test]
+fn v16_a_connected_column_is_packed_from_the_top() {
+    let column = |ys: &[f64]| ys.iter().map(|y| (3.5, *y)).collect::<Vec<P>>();
+    chain_case(0.375, 1.0, &column(&[8.0, 6.5, 4.0]), None, &column(&[8.0, 6.625, 5.25]));
+    // Not measured, ours as written: a column's gap wider than 4 x spacing is kept, as along x.
+    chain_case(0.375, 1.0, &column(&[8.0, 6.5, 3.5]), None, &column(&[8.0, 6.625, 3.625]));
+}
+
+#[test]
+fn v17_a_chain_a_little_off_the_row_moves_along_x_only() {
+    chain_case(0.375, 1.0, &[(2.0, 5.0), (3.5, 5.25), (6.5, 5.0)], None, &[(2.0, 5.0), (3.375, 5.25), (6.375, 5.0)]);
+}
+
+#[test]
+fn v18_a_part_selected_chain_closes_the_selected_gaps_and_keeps_the_others() {
+    let from = on_row(&[2.0, 3.5, 6.5], 5.0);
+    chain_case(0.375, 1.0, &from, Some(&[0, 1, 2]), &on_row(&[2.0, 3.375, 4.75], 5.0));
+    chain_case(0.375, 1.0, &from, Some(&[0, 1]), &on_row(&[2.0, 3.375, 6.375], 5.0));
+    chain_case(0.375, 1.0, &from, Some(&[1, 2]), &on_row(&[2.0, 3.375, 4.75], 5.0));
+}
+
+#[test]
+fn v19_an_unselected_square_keeps_a_gap_that_would_close_with_nothing_selected() {
+    chain_case(0.375, 1.0, &on_row(&[2.0, 3.5, 6.5, 8.0], 5.0), Some(&[1, 2]), &on_row(&[2.0, 3.375, 4.75, 6.25], 5.0));
+    chain_case(0.375, 1.0, &on_row(&[2.0, 3.5, 5.0, 6.5], 5.0), Some(&[0, 2]), &on_row(&[2.0, 3.5, 4.875, 6.375], 5.0));
+}
+
+#[test]
+fn a_chain_whose_connectors_run_against_the_row_is_spaced_in_the_order_along_the_row() {
+    // Not measured, ours as written: the connectors run from the right square to the left, and the order along the axis decides.
+    chain_case(0.375, 1.0, &on_row(&[6.5, 3.5, 2.0], 5.0), None, &on_row(&[6.375, 3.375, 2.0], 5.0));
+}
+
+#[test]
+fn a_branched_chain_is_spaced_by_its_groups_in_order_along_each_axis() {
+    // Not measured, ours as written: squares at x 2, 3.5 and 6.5 on y 5 and a fourth over the second at y 8, the second joined to each of the others. The columns are
+    // the first, the second with the fourth, and the third (gaps 0.5 and 2); the rows are the fourth, then the other three (a gap of 2). So x 2, 3.375, 6.375 and 3.375, and no y moves.
+    let mut s = us_page(0.375);
+    let ids = squares(&mut s, &[(2.0, 5.0), (3.5, 5.0), (6.5, 5.0), (3.5, 8.0)], 1.0);
+    for other in [ids[0], ids[2], ids[3]] {
+        join(&mut s, ids[1], other);
+    }
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!((r["columns"].as_u64(), r["rows"].as_u64()), (Some(3), Some(2)), "{r}");
+    let have = centres(doc(&s), &ids);
+    assert!(same_places(&have, &[(2.0, 5.0), (3.375, 5.0), (6.375, 5.0), (3.375, 8.0)]), "{have:?}");
+}
+
+#[test]
+fn selected_loose_shapes_stay_and_a_group_with_a_selected_shape_counts_as_selected() {
+    // Ours, since no case mixed them ((ii)): the chain of V18 and a loose square at x 9, the right two of the chain and the loose square selected. The chain is spaced
+    // around its selection and the loose square is not moved.
+    let mut s = us_page(0.375);
+    let ids = squares(&mut s, &on_row(&[2.0, 3.5, 6.5, 9.0], 5.0), 1.0);
+    join(&mut s, ids[0], ids[1]);
+    join(&mut s, ids[1], ids[2]);
+    let r = run(&mut s, "shape.autospace", json!({"ids": [ids[1], ids[2], ids[3]]}));
+    let have = centres(doc(&s), &ids);
+    assert!(same_places(&have, &on_row(&[2.0, 3.375, 4.75, 9.0], 5.0)), "{have:?} ({r})");
+    // A fourth square over the third, joined to it, and only the fourth selected: the third column holds a selected and an unselected square, so it closes its 2-inch gap; the second
+    // keeps its 0.5. Along y the fourth's row is first and stays, and the row of the other three, with no selected square, keeps its gap.
+    let mut s = us_page(0.375);
+    let ids = squares(&mut s, &[(2.0, 5.0), (3.5, 5.0), (6.5, 5.0), (6.5, 7.0)], 1.0);
+    join(&mut s, ids[0], ids[1]);
+    join(&mut s, ids[1], ids[2]);
+    join(&mut s, ids[2], ids[3]);
+    let r = run(&mut s, "shape.autospace", json!({"ids": [ids[3]]}));
+    let have = centres(doc(&s), &ids);
+    assert!(same_places(&have, &[(2.0, 5.0), (3.5, 5.0), (4.875, 5.0), (4.875, 7.0)]), "{have:?} ({r})");
+}
+
 #[test]
 fn avoid_page_breaks_is_a_page_cell_and_auto_space_leaves_no_shape_across_a_break() {
     // The page is two sheets across (20 wide, 7.5 high: one sheet down) with one break at `at`. The second shape is 0.5 from the first; asked for a gap of 2 auto space puts it
@@ -381,7 +862,7 @@ fn avoid_page_breaks_is_a_page_cell_and_auto_space_leaves_no_shape_across_a_brea
     assert_eq!((x.len(), breaks["y"].as_array().unwrap().len()), (1, 0), "two sheets across and one down, one break: {breaks}");
     let at = x[0].as_f64().unwrap();
     let shapes: Vec<u32> = [at - 3.0, at - 1.0].iter().map(|x| drop_shape(&mut s, "rectangle", *x, 4.0)).collect();
-    run(&mut s, "shape.autospace", json!({"horizontal": 2.0}));
+    run(&mut s, "shape.autospace", json!({"ids": shapes, "horizontal": 2.0}));
     let across = |d: &Document, id: u32| {
         let b = bounds(d, id);
         b.0 < at - 1e-6 && b.2 > at + 1e-6
@@ -391,7 +872,7 @@ fn avoid_page_breaks_is_a_page_cell_and_auto_space_leaves_no_shape_across_a_brea
     let r = run(&mut s, "page.avoid_page_breaks", json!({"on": true}));
     assert_eq!(r["on"], true);
     assert_eq!(page_cell(doc(&s), "AvoidPageBreaks"), Some(1.0));
-    run(&mut s, "shape.autospace", json!({"horizontal": 2.0}));
+    run(&mut s, "shape.autospace", json!({"ids": shapes, "horizontal": 2.0}));
     let b = bounds(doc(&s), shapes[1]);
     assert!(!across(doc(&s), shapes[1]) && !across(doc(&s), shapes[0]), "{:?}", shapes.iter().map(|id| bounds(doc(&s), *id)).collect::<Vec<_>>());
     assert!(near(b.0, at + 0.05), "the nearer side is the right one, and the break is a twentieth of an inch from the shape: {b:?} at {at}");
@@ -467,4 +948,29 @@ fn auto_size_grows_the_page_by_whole_sheets_and_the_page_breaks_show_their_borde
     // The page itself did not change: the paper decides the divisions, not the size.
     assert_eq!(page_cell(doc(&s), "PageWidth"), Some(22.0));
     assert_eq!(check_session(&s), Ok(()));
+}
+
+/// Auto Space counts against the most a layout places only the shapes it keeps, so a page of loose shapes past that count, with nothing to lay out, is not
+/// refused.
+#[test]
+fn auto_space_does_not_refuse_a_page_of_more_loose_shapes_than_a_layout_places() {
+    let mut d = diacraft_testkit::fixtures::blank_document();
+    let page = std::sync::Arc::make_mut(d.pages.get_mut(0).unwrap());
+    let mut shapes = Vec::new();
+    for k in 1..=u32::try_from(diacraft_engine::draw::relayout::MAX_NODES + 1).unwrap() {
+        let mut shape = diacraft_doc::Shape::new(k);
+        let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
+        let (x, y) = (f64::from(k % 200) * 0.5, f64::from(k / 200) * 0.5);
+        for (name, value) in [("PinX", x), ("PinY", y), ("Width", 0.2), ("Height", 0.2), ("LocPinX", 0.1), ("LocPinY", 0.1)] {
+            sheet.cells.insert(
+                diacraft_doc::CellName::new(name),
+                diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(&value.to_string())).with_unit("IN"),
+            );
+        }
+        shapes.push(std::sync::Arc::new(shape));
+    }
+    page.shapes = diacraft_doc::ShapeList::from_vec(shapes);
+    let mut s = Session::with_test_document(d).unwrap();
+    let r = run(&mut s, "shape.autospace", json!({}));
+    assert_eq!(r["moved"], 0, "{r}");
 }

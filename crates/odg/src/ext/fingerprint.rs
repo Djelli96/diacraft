@@ -506,6 +506,12 @@ pub(crate) fn is_custom_end(name: &str, cell: &Cell) -> bool {
     matches!(name, "BeginArrow" | "EndArrow") && cell.value.as_ref().and_then(diacraft_doc::Value::number) == Some(254.0)
 }
 
+/// Whether the cell `name` is a `LinePattern` that says 254, a master as the line's pattern: the writer writes a solid stroke for it, which the reader rebuilds as 1, and the cell
+/// itself is tier 2.
+pub(crate) fn is_custom_line_pattern(name: &str, cell: &Cell) -> bool {
+    name == "LinePattern" && cell.value.as_ref().and_then(diacraft_doc::Value::number) == Some(254.0)
+}
+
 /// The `NameU` of the built-in master that is DiaCraft's filled diamond: a custom end whose `USE` names it is written as the diamond's own marker.
 pub(crate) const FILLED_DIAMOND: &str = "Filled Diamond";
 

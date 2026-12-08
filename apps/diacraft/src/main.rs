@@ -1,11 +1,14 @@
 //! DiaCraft desktop app.
 //!
-//! Usage: `diacraft [--control <port> [--automation-read-root <dir>]... [--automation-write-root <dir>]...] [--reset-graphics] [FILE]`, `diacraft --version`, `diacraft --help` (or `-h`). `FILE` is a drawing to open.
+//! Usage: `diacraft [--control <port> [--automation-read-root <dir>]... [--automation-write-root <dir>]... [--automation-open-links]] [--reset-graphics] [FILE]`, `diacraft --version`, `diacraft --help` (or `-h`). `FILE` is a drawing to open.
 //!
 //! `--control <port>` (or `DIACRAFT_CONTROL_PORT`; a port from 1 to 65535, or the app does not start) starts
 //! a loopback JSON-lines control server: `{"id":1,"method":"ui.inspect","params":{}}` is answered by
 //! `{"id":1,"ok":true,"result":…}`. If the port is already in use, the app logs why, says so in its status bar
 //! and runs without the channel. The methods are in `docs/control-protocol.md`.
+//!
+//! `--internal-open-address <address>`, as the first argument, is not an option of the app: on Linux the app starts itself so to hand a link's address to the browser with the click's
+//! activation token (`open_link`). It opens that address, if it passes the window's checks, and ends.
 //!
 //! **A start that fails says so** (`failure`): the window's graphics are tried one way after another before the start gives up (`fallback`), and a start that ends
 //! with no window (no graphics adapter can show it, a bad command line, an internal error) is logged, written to standard error and, where nothing would show that
@@ -31,8 +34,9 @@ use diacraft_desktop::fallback::{self, Climb, Rung, Step};
 use diacraft_desktop::graphics::{GraphicsEnv, Memory, System};
 use diacraft_desktop::marker::{self, Store};
 use diacraft_desktop::sentinel::{self, Sentinel};
-use diacraft_desktop::{control_server, dialogs, logging, printing, startup};
+use diacraft_desktop::{control_server, dialogs, logging, printing, startup, system_clipboard};
 use diacraft_engine::guard;
+use diacraft_engine::prefs::RecentStore;
 use diacraft_ui_egui::prefs_host::{Profile, WindowPrefs};
 use diacraft_ui_egui::{DiacraftApp, WindowButton, WindowButtons};
 
@@ -57,6 +61,11 @@ fn say(mut out: impl Write, text: &str) {
 }
 
 fn main() -> ExitCode {
+    // The helper a link's opening starts on Linux (`open_link`): before anything else, so that it reads no settings, writes no log and opens no window.
+    #[cfg(target_os = "linux")]
+    if let Some(status) = diacraft_desktop::open_link::run_as_helper(std::env::args_os().skip(1)) {
+        return ExitCode::from(status);
+    }
     // Not `std::env::args`, which panics on an argument that is not valid Unicode.
     let args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
     // Every way a start ends with no window goes through `failure::exit_with`: a panic too, wherever in the start it is (the parser, the settings, the logger, the window).
@@ -99,13 +108,19 @@ struct Launch {
     fonts: diacraft_engine::measure::SharedFonts,
     roots: Option<Arc<diacraft_engine::file_access::AutomationRoots>>,
     control_port: Option<u16>,
+    /// `--automation-open-links`.
+    open_links: bool,
     path: Option<String>,
     /// Document requests belong to this launch, so a graphics retry keeps files received before a window exists.
     #[cfg(not(target_arch = "wasm32"))]
     document_opens: diacraft_ui_egui::DocumentOpens,
-    /// The notices the window starts with besides the control server's and the graphics': the window icon's, and the settings'.
-    notes: [Option<String>; 2],
+    /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings' and the list of recent drawings'.
+    notes: [Option<String>; 3],
     profile: Profile<WindowPrefs>,
+    /// The list of recent drawings: `recent.toml` in the platform's folder for state, none under `DIACRAFT_NO_PREFS`.
+    recent: RecentStore,
+    /// Where Delete file's safety copies go (Windows): `deleted-copies` beside the list of recent drawings, in DiaCraft's folder for state; `None` with no such folder.
+    copies: Option<std::path::PathBuf>,
     /// This start's mark (`sentinel`): the window takes it away once it is ready, and says which earlier starts did not finish.
     start: Arc<Sentinel>,
 }
@@ -127,9 +142,14 @@ fn run(options: &Options) -> ExitCode {
         ),
         None => {}
     }
+    if options.open_links {
+        log::info!("window.followLink may open web, FTP and mail addresses (--automation-open-links)");
+    }
     // The person's settings: `config.toml` and the files beside it, none under `DIACRAFT_NO_PREFS` or an empty `DIACRAFT_CONFIG_DIR`. What is wrong with them is logged
     // here and shown in the status bar once the window is up; the window saves what changes, and when it closes.
     let (profile, prefs_note, settings_dir) = open_prefs();
+    // The list of recent drawings: apart from `config.toml`, in the platform's folder for state. What is wrong with it is said as the settings' is.
+    let (recent, recent_note, copies) = open_recent();
     // The machine's fonts are read on a thread of its own from here on, and shared with the engine at once: the first frame never waits for
     // them (a cold disk takes seconds). What needs them waits, on its own thread (`startup`).
     let fonts = startup::begin();
@@ -144,11 +164,14 @@ fn run(options: &Options) -> ExitCode {
         fonts,
         roots,
         control_port: options.control_port,
+        open_links: options.open_links,
         path: options.path.clone(),
         #[cfg(not(target_arch = "wasm32"))]
         document_opens: document_opens.clone(),
-        notes: [icon_notice, prefs_note],
+        notes: [icon_notice, prefs_note, recent_note],
         profile,
+        recent,
+        copies,
         start: Arc::clone(&start),
     }));
     // The window's graphics are tried one way after another until a window opens (`fallback`): a try that fails before the app is built leaves `launch` as it was, and the adapter it
@@ -222,7 +245,8 @@ fn native_options(
     memory: &Arc<Memory>,
     #[cfg(target_os = "macos")] document_opens: diacraft_ui_egui::DocumentOpens,
 ) -> eframe::NativeOptions {
-    let mut native_options = eframe::NativeOptions { viewport: viewport.clone(), ..eframe::NativeOptions::default() };
+    // The clipboard's keys come to the window as keys: a clipboard that holds shapes and no text would raise no paste of the toolkit's own.
+    let mut native_options = eframe::NativeOptions { viewport: viewport.clone(), clipboard_shortcuts: false, ..eframe::NativeOptions::default() };
     // On macOS and Windows, the GPU that draws the window is checked to run commands first, and on macOS it is the power-saving one
     // (`graphics`). A try after the usual one chooses its own way (`fallback`).
     native_options.wgpu_options = fallback::configure_rung(native_options.wgpu_options, System::this(), env, rung, Arc::clone(memory));
@@ -264,10 +288,16 @@ fn create_app(
         .with_file_picker(dialogs::open_picker())
         .with_stencil_picker(dialogs::stencil_picker())
         .with_picture_picker(dialogs::picture_picker())
+        .with_employee_picker(dialogs::employee_picker())
         .with_save_picker(dialogs::save_picker())
         .with_export_picker(dialogs::export_picker())
         .with_print_service(Arc::new(printing::SystemPrint))
-        .with_print_pdf_picker(dialogs::print_pdf_picker());
+        .with_print_pdf_picker(dialogs::print_pdf_picker())
+        // A web or mail address a person's click asks for goes to the system's browser.
+        .with_url_opener(diacraft_desktop::open_link::opener());
+    if launch.open_links {
+        app = app.with_automation_open_links();
+    }
     // `diacraft FILE`: read on a thread once the window is up, so the window shows at once.
     if let Some(path) = launch.path {
         app = app.opening_at_start(path);
@@ -276,12 +306,22 @@ fn create_app(
     {
         app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
     }
-    let [icon_notice, prefs_note] = launch.notes;
+    let [icon_notice, prefs_note, recent_note] = launch.notes;
     // First: a start that did not finish is what a person is most likely looking for, and the status bar cuts a long notice at its end.
-    if let Some(notice) = join_notices([launch.start.notice(), notice, icon_notice, prefs_note, fallback_notice(cc, rung)]) {
+    if let Some(notice) = join_notices([launch.start.notice(), notice, icon_notice, prefs_note, recent_note, fallback_notice(cc, rung)]) {
         app = app.with_notice(notice);
     }
-    app = app.with_prefs(launch.profile);
+    app = app.with_prefs(launch.profile).with_recent(launch.recent);
+    // The window takes the clipboard's keys itself, as the native options ask the toolkit to give them.
+    app = app.with_raw_clipboard_keys();
+    // Copy and Cut of shapes hand the system clipboard one item in several formats, and Paste reads it (CLIP.LIB); with none, the window gives their text to egui's.
+    match system_clipboard::Desktop::system() {
+        Ok(clipboard) => app = app.with_system_clipboard(Box::new(clipboard)),
+        Err(why) => log::warn!("no system clipboard of our own: {why}"),
+    }
+    // Delete file on a recent drawing's row moves the file to the platform's bin; where the bin cannot take it, the window warns and asks again before a permanent
+    // delete.
+    app = app.with_system_bin(Arc::new(diacraft_desktop::system_bin::DesktopBin::system(launch.copies)));
     if let Some(buttons) = window_buttons(frame) {
         app = app.with_window_buttons(buttons);
         #[cfg(target_os = "macos")]
@@ -293,6 +333,8 @@ fn create_app(
     if splash_enabled() {
         app = app.with_start_splash();
     }
+    // Last, after the settings, the file and the requests: with Show New screen on launch on and no file named for this start, the File view's Home page (and -3).
+    app = app.with_launch_page();
     // The window is ready once it has drawn: this start's mark goes then.
     sentinel::watch(&cc.egui_ctx, launch.start);
     Ok(Box::new(app))
@@ -337,8 +379,22 @@ fn open_prefs() -> (Profile<WindowPrefs>, Option<String>, Option<PathBuf>) {
     (profile, sentence, report.dir)
 }
 
+/// Opens the list of recent drawings and logs where it is and what is wrong with it, once: never a path of the list. The sentence is for the status bar.
+fn open_recent() -> (RecentStore, Option<String>, Option<std::path::PathBuf>) {
+    let (recent, report) = RecentStore::open_from_env();
+    match &report.dir {
+        Some(dir) => log::info!("recent drawings in {} ({})", dir.display(), report.rule),
+        None => log::info!("recent drawings: {}", report.rule),
+    }
+    for note in &report.notes {
+        log::warn!("recent drawings: {note}");
+    }
+    let copies = report.dir.map(|dir| dir.join(diacraft_desktop::system_bin::COPIES_FOLDER));
+    (recent, (!report.notes.is_empty()).then(|| report.notes.join("; ")), copies)
+}
+
 /// The notices the window starts with, one sentence: those there are, in order.
-fn join_notices(parts: [Option<String>; 5]) -> Option<String> {
+fn join_notices(parts: [Option<String>; 6]) -> Option<String> {
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("; "))
 }

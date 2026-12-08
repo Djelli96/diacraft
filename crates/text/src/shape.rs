@@ -60,6 +60,9 @@ pub(crate) struct Cluster {
     pub space: bool,
     /// Where the cluster starts in the paragraph's text, in bytes.
     pub byte: usize,
+    /// No face draws the cluster, and its face maps one of its characters to a picture it has no ink for (a colour emoji face's glyph): the
+    /// cluster is counted as missing although its glyph is not the missing-glyph box.
+    pub undrawn: bool,
 }
 
 /// A face with what has to be made up for it.
@@ -183,14 +186,22 @@ impl<'a, 'r> Shaping<'a, 'r> {
         self.covering_entry(face, false, false)
     }
 
-    fn covers(&self, entry: usize, chars: &[char]) -> bool {
-        self.entries.get(entry).is_some_and(|e| chars.iter().all(|c| is_ignorable(*c) || e.face.covers(*c)))
+    /// Does the entry's face draw every character of `chars`, spaces, controls and joiners aside ([`Face::draws`])? A face that has a
+    /// character only as a picture, whose outline puts no ink on the page, does not: the test the search for a fallback makes of every face.
+    fn draws(&self, entry: usize, chars: &[char]) -> bool {
+        self.entries.get(entry).is_some_and(|e| chars.iter().all(|c| is_ignorable(*c) || e.face.draws(*c)))
     }
 
-    /// The face for one cluster: the first of the slot's face and `Font` that has all its glyphs, else any face that does, else the
-    /// first of them, which draws its missing-glyph box.
-    fn face_for(&mut self, rq: &Request, chars: &[char]) -> usize {
-        let Some(style) = self.style(rq.run).cloned() else { return self.entry("", false, false) };
+    /// Does the entry's face map one of `chars` to a glyph it does not draw: a picture whose outline has no ink? Only a face that holds
+    /// pictures of glyphs can; a character the face does not map at all is left to the missing-glyph box the shaper gives it.
+    fn maps_a_picture_only(&self, entry: usize, chars: &[char]) -> bool {
+        self.entries.get(entry).is_some_and(|e| chars.iter().any(|c| !is_ignorable(*c) && e.face.covers(*c) && !e.face.draws(*c)))
+    }
+
+    /// The face for one cluster, and whether it draws the cluster: the first of the slot's face and `Font` that draws all its glyphs, else
+    /// any face that does, else the first of them, which draws its missing-glyph box (or a picture it has no ink for, said as missing).
+    fn face_for(&mut self, rq: &Request, chars: &[char]) -> (usize, bool) {
+        let Some(style) = self.style(rq.run).cloned() else { return (self.entry("", false, false), true) };
         let (bold, italic) = match rq.slot {
             FontSlot::Complex => (style.complex_bold, style.complex_italic),
             _ => (style.bold, style.italic),
@@ -205,11 +216,11 @@ impl<'a, 'r> Shaping<'a, 'r> {
             chain[0] = Some(self.entry(slot_name, bold, italic));
         }
         chain[1] = Some(self.entry(style.font, bold, italic));
-        if let Some(i) = chain.into_iter().flatten().find(|i| self.covers(*i, chars)) {
-            return i;
+        if let Some(i) = chain.into_iter().flatten().find(|i| self.draws(*i, chars)) {
+            return (i, true);
         }
         let fallback = chain.into_iter().flatten().next().unwrap_or(0);
-        self.covering_face(chars, bold, italic).unwrap_or(fallback)
+        self.covering_face(chars, bold, italic).map_or((fallback, false), |i| (i, true))
     }
 
     /// A face found by searching the whole database for one that has all of a cluster's glyphs. What was found, or that nothing was, is
@@ -315,7 +326,7 @@ fn build_clusters(sh: &mut Shaping<'_, '_>, para: &Paragraph, text: &str, base_r
             Kind::SoftHyphen => &['-'],
             _ => &[' '],
         };
-        let face = sh.face_for(&Request { slot, run: first.run }, probe);
+        let (face, drawn) = sh.face_for(&Request { slot, run: first.run }, probe);
         let Some(style) = sh.style(first.run).cloned() else { continue };
         let (size, y_off, line_size) = sh.sizes(&style, slot, face, first.small_cap);
         shaped.clusters.push(Cluster {
@@ -335,6 +346,7 @@ fn build_clusters(sh: &mut Shaping<'_, '_>, para: &Paragraph, text: &str, base_r
             // A space with a mark on it is not a space a line may end with: the mark would be lost.
             space: text_cluster && r.len() == 1 && is_break_space(first.ch),
             byte: bytes.get(r.start).copied().unwrap_or(0),
+            undrawn: text_cluster && !drawn && sh.maps_a_picture_only(face, &chars),
         });
     }
     shaped
@@ -441,7 +453,7 @@ fn finish_widths(sh: &mut Shaping<'_, '_>, shaped: &mut Shaped) {
     let Shaped { clusters, glyphs, .. } = shaped;
     for c in clusters.iter_mut() {
         let own = glyphs.get(c.glyphs.clone()).unwrap_or(&[]);
-        if c.kind == Kind::Text && c.size > 0.0 && own.iter().any(|g| g.gid == 0) {
+        if c.kind == Kind::Text && c.size > 0.0 && (c.undrawn || own.iter().any(|g| g.gid == 0)) {
             sh.missing_glyphs += 1;
         }
         let glyph_sum: f64 = own.iter().map(|g| g.adv).sum();

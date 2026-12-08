@@ -5,8 +5,9 @@
 //! container's box; the container that takes it is the **innermost** one (the smallest box) that it is inside, and a shape is a direct member of at most one container, which is
 //! the innermost one it is inside: a shape moved into an inner container leaves the outer one, which holds the inner container. A shape leaves its container when its middle is
 //! no longer in the container's box. A locked container takes and loses no member: a shape that is in one stays in it, and cannot be moved out of it, and one dropped over it does
-//! not join. A shape never joins a container it holds, itself or through its members, and a list takes no member by a drop. A **container** that is dropped, moved or pasted joins
-//! another only when its whole box is inside (a copy a quarter inch off its original has its middle in the original, and is not inside it).
+//! not join. A shape never joins a container it holds, itself or through its members, and a list takes no member by this step (a classifier list takes
+//! its items by `items::arrive`, which writes codes 2 and 5, never 1 and 4). A **container** that is dropped, moved or pasted joins
+//! another only when its whole box is inside (a copy a paste step off its original may have its middle in the original, and is not inside it).
 //!
 //! A shape whose `Relationships` formula is not a list of ties (a `SUM` of `DEPENDSON` calls) is never rewritten: the automatic steps (a move's membership, a
 //! fit) leave it and its containers as they are and say nothing, and a command that names it is refused in words.
@@ -158,11 +159,28 @@ impl Graph {
         Ok(())
     }
 
-    /// Puts `member` in the list `list` at the place `at` of its order (the end when `None`), on both sides: the list names it under 2 and it names the list under 5 (a shape is in one list).
-    /// **A tie that would put a list inside what it holds is refused in words**.
+    /// Takes `member` out of the list `list`, on both sides.
+    pub(super) fn list_leave(&mut self, page: &Page<'_>, list: u32, member: u32) -> Result<(), Problem> {
+        // A call that the leaver empties goes with it, as after a delete.
+        if self.load(page, list)?.remove(LIST_MEMBERS, member) {
+            self.dirty.insert(list);
+        }
+        let m = self.load(page, member)?;
+        if m.remove(IN_LIST, list) {
+            self.dirty.insert(member);
+        }
+        Ok(())
+    }
+
+    /// Puts `member` in the list `list` at the place `at` of its order (the end when `None`), on both sides: the list names it under 2 and it names the list under 5 (a shape is in one list,
+    /// so a list it was in no longer names it). **A tie that would put a list inside what it holds is refused in words**.
     pub(super) fn list_put(&mut self, page: &Page<'_>, list: u32, member: u32, at: Option<usize>) -> Result<(), Problem> {
         if self.would_loop(page, list, member)? {
             return Err(holds_words(member, list));
+        }
+        let was: Vec<u32> = self.load(page, member)?.ids(IN_LIST).into_iter().filter(|old| *old != list && page.has(*old)).collect();
+        for old in was {
+            self.list_leave(page, old, member)?;
         }
         let l = self.load(page, list)?;
         let mut order = l.ids(LIST_MEMBERS);
@@ -273,12 +291,16 @@ pub(super) fn underlying(page: &Page<'_>, graph: &mut Graph, id: u32, arriving: 
             continue;
         }
         let cand = page.candidate(*c)?;
-        if cand.locked || !cand.takes || !cand.usable {
+        if super::lock_shuts_out(page, *c, id)? || !cand.takes || !cand.usable {
             continue;
         }
         let Some(b) = cand.rect else { continue };
         let strict = arriving.is_some_and(|now| page.is_container(id) && !now.contains(c));
         if !(if strict { b.holds(&me) } else { b.contains(centre) }) {
+            continue;
+        }
+        // A container that requires a category the shape lacks, or excludes one it has, is passed over for the one under it.
+        if !page.admits(*c, id)? {
             continue;
         }
         let area = b.area();
@@ -308,11 +330,12 @@ fn is_candidate(page: &Page<'_>, id: u32) -> bool {
 /// another joins it. A shape that moves with its container (the container is among the shapes moved) is left alone, and so is one in a locked container, one in
 /// a container on a locked layer, or one whose ties, or those of its containers, are no list. → the containers whose members changed, so
 /// that the caller fits them.
-pub(super) fn arrive(page: &Page<'_>, graph: &mut Graph, ids: &[u32]) -> Result<Vec<u32>, Problem> {
+pub(super) fn arrive(page: &Page<'_>, graph: &mut Graph, ids: &[u32], still: &HashSet<u32>) -> Result<Vec<u32>, Problem> {
     let moved: HashSet<u32> = ids.iter().copied().collect();
     let mut affected = Unique::new();
     'shapes: for id in ids {
-        if !page.has(*id) || !is_candidate(page, *id) || !page.usable(*id)? {
+        // A shape the move left where it was (`still`) keeps the containers it had.
+        if still.contains(id) || !page.has(*id) || !is_candidate(page, *id) || !page.usable(*id)? {
             continue;
         }
         // A member of a list DiaCraft lays out is in its place by the list: it is not made a member of the frame that holds the list (`lists::after_move`).
@@ -331,7 +354,7 @@ pub(super) fn arrive(page: &Page<'_>, graph: &mut Graph, ids: &[u32]) -> Result<
             if !cand.usable {
                 continue 'shapes;
             }
-            locked |= cand.locked;
+            locked |= super::lock_holds(page, *c, *id)?;
             frozen |= cand.on_locked_layer;
         }
         if frozen {

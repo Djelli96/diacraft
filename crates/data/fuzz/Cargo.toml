@@ -1,0 +1,24 @@
+[package]
+name = "diacraft-data-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-data = { path = ".." }
+diacraft-opc = { path = "../../opc" }
+
+[workspace]
+
+[[bin]]
+name = "wizard_table"
+path = "fuzz_targets/wizard_table.rs"
+test = false
+doc = false
+bench = false

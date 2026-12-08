@@ -88,7 +88,7 @@ fn a_connector_given_its_styles_fill_back_by_use_default_is_white_inside_its_hol
 }
 
 pub fn reopened(dir: &Dir, name: &str) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path(name) }));
     again
 }

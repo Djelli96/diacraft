@@ -72,8 +72,8 @@ fn point_of(d: &Document, id: u32, index: u32) -> (P, P) {
 /// Two rectangles, A at (`a`) and B at (`b`), joined from A's point `p` to B's point `q`.
 fn joined(a: P, b: P, p: u32, q: u32) -> (diacraft_engine::Session, u32, u32, u32) {
     let mut s = blank_session();
-    let ia = drop_shape(&mut s, "rectangle", a.0, a.1);
-    let ib = drop_shape(&mut s, "rectangle", b.0, b.1);
+    let ia = drop_shape(&mut s, "legacy.rectangle", a.0, a.1);
+    let ib = drop_shape(&mut s, "legacy.rectangle", b.0, b.1);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": ia, "point": p}, "to": {"id": ib, "point": q}})));
     (s, ia, ib, c)
 }

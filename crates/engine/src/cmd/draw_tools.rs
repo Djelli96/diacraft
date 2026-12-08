@@ -26,7 +26,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              ends of a drag: a rectangle's and an ellipse's opposite corners, a line's and an arc's ends), the pencil and the freeform tool read the whole stroke; \
              shift: true or false, optional (default false), Shift held: a square, a circle, or a straight segment from the first point held to a step of 45 degrees; \
              tolerance: number, optional, 0.0001 to 10 inches (default 0.03125), the most the lines and arcs of the pencil, or the curve of the freeform tool, may stand from the stroke; \
-             smoothing: number, optional, 0 to 1 (default 0.4), how much the freeform stroke is smoothed before the curve is fitted; \
+             smoothing: number, optional, 0 to 1 (default 0.5), how much the freeform stroke is smoothed before the curve is fitted; \
              continue: whole number, optional, the id of a shape on the page whose open path goes on from its end vertex (the line, arc, freeform and pencil tools): the first point is \
              taken to be that vertex, and the shape's box grows to the new path; \
              close: true or false, optional (default false), the last point is put on the first vertex of the path (the stroke's own with the pencil and freeform tools, the shape's with \
@@ -132,6 +132,8 @@ fn draw_command(s: &mut Session, p: &Value) -> Result<Value> {
                 let made = edit::add_drawn_shape_above(doc, page, tool, &drawn, above).map_err(|problem| problem.into_engine(ID))?;
                 // A page that has a theme gives it to the new shape, in the same undo step (`theme/apply.rs`).
                 crate::theme::follow_page_theme(doc, page, made.id).map_err(|problem| problem.into_engine(ID))?;
+                // The formatting set with nothing selected goes on the new shape, after the theme, in the same undo step (`formatting/next.rs`).
+                crate::formatting::take_next_format(doc, page, made.id).map_err(|problem| problem.into_engine(ID))?;
                 crate::draw::layers::join_active(doc, page, made.id).map_err(|problem| problem.into_engine(ID))?;
                 // A page with Auto Size on grows to take the shape in (`draw/page_fit.rs`), in the same undo step.
                 draw::fit_page(doc, page, &[made.id]).map_err(|problem| problem.into_engine(ID))?;

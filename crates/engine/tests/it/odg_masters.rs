@@ -31,7 +31,11 @@ pub fn assert_link_holds(made: &Document, read: &Document, at: usize, what: &str
     for name in ["Geometry", "Connection"] {
         let keys = res.effective_sections(&place, name).unwrap_or_default();
         let own: Vec<_> = b.sheet.sections.iter().filter(|s| s.name.as_str() == name).collect();
-        if name == "Connection" && own.is_empty() && !a.sheet.sections.iter().any(|s| s.name.as_str() == name) {
+        // A group draws through its members and holds no geometry of its own: a group master's top-level shape. One whose
+        // master's group draws a figure of its own resolves it in the file as in the session.
+        let is_group = b.kind == diacraft_doc::ShapeType::Group || !a.children.is_empty() || !b.children.is_empty();
+        let held_by_neither = own.is_empty() && !a.sheet.sections.iter().any(|s| s.name.as_str() == name);
+        if held_by_neither && (name == "Connection" || is_group) {
             let made_res = Resolver::new(made);
             let made_place = SheetRef::Shape(ShapeRef::top(Owner::Page(made.pages.get(0).unwrap().id), u32::try_from(at).unwrap()));
             let rows = |r: &Resolver<'_>, p: &SheetRef| -> Vec<usize> {
@@ -44,9 +48,6 @@ pub fn assert_link_holds(made: &Document, read: &Document, at: usize, what: &str
             );
             continue;
         }
-        // A group draws through its members and holds no geometry of its own: a group master's top-level shape.
-        // The shape of the file is a group by its kind, or the session's shape or the file's has members.
-        let is_group = b.kind == diacraft_doc::ShapeType::Group || !a.children.is_empty() || !b.children.is_empty();
         assert!(name != "Geometry" || is_group || !own.is_empty(), "{what}: the shape of the file holds its geometry");
         assert_eq!(keys.len(), own.len(), "{what}: the {name} sections the shape resolves are its own");
         for key in keys {
@@ -72,14 +73,15 @@ fn a_shape_of_each_stencil_keeps_its_master_link_through_a_save_a_reopen_and_the
     let mut dropped = Vec::new();
     // The seven stencils of the first batches (the second batch's have their own checks, `stencils2_<stencil>.rs`).
     for (n, stencil) in diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open).enumerate() {
-        let master = stencil.masters().first().unwrap();
+        // A Cross-Functional lane's drop makes a structure, so its first part that drops alone stands for the stencil.
+        let master = stencil.masters().iter().find(|m| !m.makes_structure()).unwrap();
         let made = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 1.0 + 2.0 * n as f64, "y": 5.0 }));
         dropped.push((format!("{}/{}", stencil.id, master.id), made["id"].as_u64().unwrap()));
     }
     assert_eq!(dropped.len(), 7, "seven stencils");
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     for (key, id) in &dropped {
         let at = s.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| u64::from(x.id) == *id).unwrap();
@@ -89,7 +91,7 @@ fn a_shape_of_each_stencil_keeps_its_master_link_through_a_save_a_reopen_and_the
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     // The file read again by a session of its own saves as no edit as well, and an edit of its shapes is written as the edit it is and the links hold.
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     let unedited = save(&mut again);
     assert_eq!(unedited["edited"], false, "{unedited}");
@@ -99,7 +101,7 @@ fn a_shape_of_each_stencil_keeps_its_master_link_through_a_save_a_reopen_and_the
     run(&mut again, "shape.set_text", json!({ "id": id, "text": "after" }));
     let edited = save(&mut again);
     assert_eq!(edited["edited"], true, "{edited}");
-    let mut third = Session::new();
+    let mut third = Session::isolated();
     run(&mut third, "file.open", json!({ "path": dir.path("a.odg") }));
     let at = again.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| u64::from(x.id) == *id).unwrap();
     assert_link_holds(again.document().unwrap(), third.document().unwrap(), at, key);
@@ -136,7 +138,7 @@ fn a_group_dropped_from_a_master_of_several_shapes_keeps_its_links_and_its_membe
     assert!(content.contains("<draw:g"), "a group in the file: {content}");
     let document = String::from_utf8(part_bytes(&dir.read("a.odg"), "DiaCraft/document.xml").expect("the document file")).unwrap();
     assert!(document.contains(&format!("master=\"{}\"", in_session.master.unwrap())), "the group's entry names the master: {document}");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     let read = again.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap().clone();
     assert_eq!((read.master, read.master_shape), (in_session.master, in_session.master_shape), "the group's links");
@@ -161,7 +163,7 @@ fn a_group_dropped_from_a_master_of_several_shapes_keeps_its_links_and_its_membe
     };
     assert_eq!(members(again.document().unwrap()), members(s.document().unwrap()), "no member twice and none lost");
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
-    let mut later = Session::new();
+    let mut later = Session::isolated();
     run(&mut later, "file.open", json!({ "path": dir.path("a.odg") }));
     let unedited = save(&mut later);
     assert_eq!(unedited["edited"], false, "{unedited}");
@@ -213,7 +215,7 @@ fn a_master_whose_shapes_and_connects_hold_kept_nodes_saves_again_as_no_edit_in_
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true);
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
-    let mut later = Session::new();
+    let mut later = Session::isolated();
     run(&mut later, "file.open", json!({ "path": dir.path("a.odg") }));
     assert_eq!(kept_nodes(master_named(later.document().unwrap(), "Kept")), own, "the .odg file carries them");
     let unedited = save(&mut later);
@@ -230,7 +232,7 @@ fn a_master_whose_shapes_and_connects_hold_kept_nodes_keeps_them_in_a_vsdx_throu
     let stencils = StencilDir::new();
     let dir = Dir::new();
     let drawing = VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "P").shapes(&shape(1, &box_cells(1.0, 1.0)))).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &drawing) }));
     let opened = open(&mut s, &stencils.write("kept.vssx", &bytes));
     let stencil = opened["id"].as_str().unwrap().to_owned();
@@ -246,7 +248,7 @@ fn a_master_whose_shapes_and_connects_hold_kept_nodes_keeps_them_in_a_vsdx_throu
     for kept in ["zz:kept=\"1\"", "<!-- kept -->", "zz:also=\"2\"", "<!-- kept too -->"] {
         assert!(text.contains(kept), "the master part keeps {kept}: {text}");
     }
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.vsdx") }));
     assert_eq!(kept_nodes(master_named(again.document().unwrap(), "Kept")), own, "the file read again holds them");
     let unedited = run(&mut again, "file.save", json!({}));

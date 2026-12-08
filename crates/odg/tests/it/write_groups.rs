@@ -7,7 +7,7 @@ use diacraft_doc::{Cell, CellName, Document, Shape, ShapeList, ShapeType};
 use diacraft_odg::SaveNote;
 
 use crate::drawing::{Drawing, cm};
-use crate::write_core::{Open, custom, num_of, open, open_bytes, part, real, set_num, shape_mut};
+use crate::write_core::{Open, custom, num_of, open, open_bytes, part, real, set_num, set_num_new, shape_mut};
 use crate::write_new::{connector, push_shape, rectangle, with_side_middles};
 
 pub(crate) fn cell(formula: Option<&str>, value: f64) -> Cell {
@@ -105,6 +105,51 @@ fn a_new_group_is_written_as_a_draw_g_with_its_members_placed_on_the_page_and_re
     assert!(!again.edited && again.bytes == saved.bytes, "what was read is saved as no edit");
 }
 
+/// A group of the file whose members are all new is written anew where it stood (the Planting Key built again with other parts), and one that keeps a member of the file's and
+/// gains one is refused as before.
+#[test]
+fn a_group_whose_members_are_all_new_is_written_anew_where_it_stood() {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    with_a_group(&mut o);
+    let first = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let back = open_bytes(first.bytes.clone());
+    let next = back.index.next_id(0).unwrap();
+    let made_again = |keep_one: bool| {
+        let mut doc = back.doc.clone();
+        let group = Arc::make_mut(Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes.get_mut(1).unwrap());
+        let kept = keep_one.then(|| Arc::clone(group.children.get(0).unwrap()));
+        let mut members: Vec<Arc<Shape>> =
+            [member(next, "A", (4.0, 2.0), (2.0, 1.0)), member(next + 1, "B", (3.0, 3.0), (6.5, 4.5)), member(next + 2, "C", (1.0, 1.0), (4.0, 3.0))]
+                .into_iter()
+                .map(Arc::new)
+                .collect();
+        if let Some(kept) = kept {
+            members[0] = kept;
+        }
+        group.edit_members(|list| *list = ShapeList::from_vec(members));
+        doc
+    };
+    let refused = real(&made_again(true), &first.bytes, &back.index).expect_err("a member added to a group the file holds");
+    assert!(refused.to_string().contains("a new shape put in a group"), "{refused}");
+    let doc = made_again(false);
+    let saved = real(&doc, &first.bytes, &back.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let content = part(&saved.bytes, "content.xml");
+    assert_eq!(content.matches("<draw:g ").count() + content.matches("<draw:g>").count(), 1, "the old element went: {content}");
+    assert_eq!(element(&content, "g").matches("<draw:custom-shape").count(), 3, "{content}");
+    let again = open_bytes(saved.bytes.clone());
+    let page = again.doc.pages.get(0).unwrap();
+    assert_eq!(page.shapes.len(), 2, "the shape and the group");
+    assert_eq!(page.shapes.get(1).unwrap().children.len(), 3, "after the shape it stood after");
+    for at in 0..3 {
+        for name in ["PinX", "PinY", "Width", "Height"] {
+            let (made, read) = (num(&doc, &[1, at], name), num(&again.doc, &[1, at], name));
+            assert!((made - read).abs() < 1e-6, "member {at}'s {name}: {made} against {read}");
+        }
+    }
+    let unchanged = real(&again.doc, &saved.bytes, &again.index).unwrap();
+    assert!(!unchanged.edited && unchanged.bytes == saved.bytes, "what was read is saved as no edit");
+}
+
 fn part_exists(bytes: &[u8], name: &str) -> bool {
     let package = diacraft_odg::Package::read(bytes, &diacraft_odg::Limits::default()).unwrap();
     package.part(name).is_some()
@@ -190,8 +235,8 @@ fn a_connector_in_a_new_group_is_written_through_the_groups_frame() {
     assert!(written.contains(r#"svg:x1="10cm" svg:y1="16.7cm" svg:x2="16cm" svg:y2="16.7cm""#), "{written}");
 }
 
-/// What the writer cannot write as a `draw:g` is refused in words and nothing is written: a group turned or flipped, a member or a frame that is not numbers, and a shape of
-/// the file in a group. (A frame that is not the box of its members, and a pin that is not at its middle, are written as the members and said in a note:
+/// What the writer cannot write as a `draw:g` is refused in words and nothing is written: a member or a frame that is not numbers, and a shape of the file in a group. (A turned or
+/// flipped group is written: `write_groups_flip.rs`.) (A frame that is not the box of its members, and a pin that is not at its middle, are written as the members and said in a note:
 /// `a_new_group_whose_frame_is_not_the_box_of_its_members_is_written_as_its_members_with_one_note` below.)
 #[test]
 fn a_new_group_the_reader_cannot_rebuild_is_refused_in_words() {
@@ -204,22 +249,6 @@ fn a_new_group_the_reader_cannot_rebuild_is_refused_in_words() {
         }
     };
     let members = |first: u32| vec![member(first, "A", (4.0, 2.0), (2.0, 1.0)), member(first + 1, "B", (3.0, 3.0), (6.5, 4.5))];
-    // A group turned: the group's angle.
-    let words = why(&|o| {
-        let first = o.index.next_id(0).unwrap();
-        let mut g = group(first + 2, (10.0, 12.0, 18.0, 18.0), members(first));
-        Arc::make_mut(&mut g.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5));
-        push_shape(&mut o.doc, g);
-    });
-    assert!(words.contains("a group that is turned or flipped") && !words.contains("later task"), "{words}");
-    // A group flipped.
-    let words = why(&|o| {
-        let first = o.index.next_id(0).unwrap();
-        let mut g = group(first + 2, (10.0, 12.0, 18.0, 18.0), members(first));
-        Arc::make_mut(&mut g.sheet).cells.insert(CellName::new("FlipX"), cell(None, 1.0));
-        push_shape(&mut o.doc, g);
-    });
-    assert!(words.contains("a group that is turned or flipped"), "{words}");
     // A member whose frame is not numbers (a text where a width should be), in the group itself and in a group in it; and a frame of the group that is not numbers.
     let words = why(&|o| {
         let first = o.index.next_id(0).unwrap();
@@ -274,14 +303,18 @@ fn the_box_of_a_turned_member_is_its_turned_frames_and_the_groups_frame_is_check
         real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}")).notes
     };
     assert_eq!(notes((10.0, 12.0, 12.0, 16.0)), [], "the frame is the turned member's box: 2 by 4");
-    let wrong = notes((10.0, 12.0, 14.0, 14.0));
-    assert!(
-        matches!(wrong.as_slice(), [SaveNote::GroupFrameNotKept { page: 0, .. }]),
-        "the unturned rectangle's size is not the turned one's box: {wrong:?}"
-    );
+    // Another frame is no box: the entry keeps it (the owner's Q36 (a)), and the save says nothing.
+    let kept = |box_: (f64, f64, f64, f64)| {
+        let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+        let first = o.index.next_id(0).unwrap();
+        push_shape(&mut o.doc, group(first + 1, box_, vec![turned(first)]));
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+        (saved.notes.clone(), frames_kept(&saved.bytes))
+    };
+    assert_eq!(kept((10.0, 12.0, 12.0, 16.0)), (vec![], 0), "the turned member's box: no frame to keep");
+    assert_eq!(kept((10.0, 12.0, 14.0, 14.0)), (vec![], 1), "the unturned rectangle's size is not the turned one's box: its frame is kept");
     // A box turned the other way is neither.
-    let sideways = notes((10.0, 12.0, 14.0, 16.0));
-    assert!(matches!(sideways.as_slice(), [SaveNote::GroupFrameNotKept { page: 0, .. }]), "{sideways:?}");
+    assert_eq!(kept((10.0, 12.0, 14.0, 16.0)), (vec![], 1));
 }
 
 /// A group whose name the file cannot hold, or on a style sheet, is refused in words and nothing is written: each of the two bad names (the `NameU` and the `Name`
@@ -578,27 +611,36 @@ fn a_group_in_a_group_with_a_name_each_reads_back_with_its_own_data() {
     assert!(said.contains("a group with no name that is unique among the page's groups"), "{said}");
 }
 
-/// The review: a group's own text is never dropped: a new group whose text holds characters, a field or a mark is refused in words (R45 writes it as
-/// one more member, which is not written yet); a text with nothing in it is no text, and the group saves.
+/// The review: a group's own text is never dropped. ORG.GROUPS.ODG: a new group whose text holds characters or a mark is written with its face (one more member that holds
+/// the words) and reads back with that text; a text with nothing in it is no text, and the group saves with no face.
 #[test]
-fn the_text_of_a_new_group_is_refused_in_words_and_a_text_with_nothing_in_it_is_none() {
+fn the_text_of_a_new_group_is_written_in_its_face_and_a_text_with_nothing_in_it_is_none() {
     let with = |parts: Vec<diacraft_doc::TextPart>| {
         let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
         let first = o.index.next_id(0).unwrap();
         let mut g = pair(first, 10.0, None);
         g.text = Some(Arc::new(diacraft_doc::Text { parts, ..Default::default() }));
         push_shape(&mut o.doc, g);
-        real(&o.doc, &o.bytes, &o.index).map(|_| ()).map_err(|e| e.to_string())
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+        let faces = crate::write_core::part(&saved.bytes, "content.xml").matches(":face=\"text\"").count();
+        let back = open_bytes(saved.bytes);
+        (faces, back.doc.pages.get(0).unwrap().shapes.get(1).unwrap().text.as_ref().map(|t| t.parts.clone()))
     };
-    let said = with(vec![diacraft_doc::TextPart::Chars(Arc::from("the group says"))]).unwrap_err();
-    assert!(said.contains("a new group with text of its own"), "{said}");
-    let mixed = with(vec![diacraft_doc::TextPart::Chars(Arc::from("")), diacraft_doc::TextPart::Chars(Arc::from("x"))]).unwrap_err();
-    assert!(mixed.contains("a new group with text of its own"), "{mixed}");
-    assert_eq!(with(vec![diacraft_doc::TextPart::Chars(Arc::from(""))]), Ok(()), "an empty run is no text");
-    assert_eq!(with(Vec::new()), Ok(()), "no part is no text");
+    let said = vec![diacraft_doc::TextPart::Chars(Arc::from("the group says"))];
+    assert_eq!(with(said.clone()), (1, Some(said)));
+    // An empty run says nothing: the text reads back without it, as any shape's does.
+    let mixed = vec![diacraft_doc::TextPart::Chars(Arc::from("")), diacraft_doc::TextPart::Chars(Arc::from("x"))];
+    assert_eq!(with(mixed), (1, Some(vec![diacraft_doc::TextPart::Chars(Arc::from("x"))])));
+    assert_eq!(with(vec![diacraft_doc::TextPart::Chars(Arc::from(""))]).0, 0, "an empty run is no text");
+    assert_eq!(with(Vec::new()).0, 0, "no part is no text");
 }
 
 // ------------------------------------------------------------------------------------------------------------------: the frame against the box of the members
+
+/// How many `group` entries of DiaCraft's document file keep a frame (`box` and `frame`), none for a package with no document file (the owner's Q36 (a)).
+pub(crate) fn frames_kept(bytes: &[u8]) -> usize {
+    if crate::write_core::has_part(bytes, PATH) { part(bytes, PATH).matches(" frame=\"").count() } else { 0 }
+}
 
 /// The places `(page, group)` of the notes of a save that say a group's own frame is not kept, in the order the save gave them.
 pub(crate) fn unkept(notes: &[SaveNote]) -> Vec<(usize, u32)> {
@@ -711,8 +753,8 @@ fn a_group_with_a_turned_member_whose_cells_are_at_nine_places_is_the_box_of_its
 }
 
 /// The precision a group's frame is held to is a millionth of an inch, in each of the six places it is judged: the box's four edges (the members' lower-left corner against
-/// the frame's origin, and their far corner against its size) and the pin's two cells. Half a millionth is the box; a millionth and a half is not, and the group is written as
-/// its members with a note.
+/// the frame's origin, and their far corner against its size) and the pin's two cells. Half a millionth is the box; a millionth and a half is not, and the group's frame is
+/// kept in its entry, with no note (the owner's Q36 (a): it was written as its members with a note).
 #[test]
 fn a_frame_a_millionth_of_an_inch_from_the_box_is_the_box_and_one_further_is_not_in_each_of_its_six_places() {
     let build = |place: &str, by: f64| {
@@ -747,24 +789,28 @@ fn a_frame_a_millionth_of_an_inch_from_the_box_is_the_box_and_one_further_is_not
         let id = g.id;
         push_shape(&mut o.doc, g);
         let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{place} by {by}: not saved: {e}"));
-        (id, unkept(&saved.notes))
+        (id, unkept(&saved.notes), frames_kept(&saved.bytes))
     };
     for place in ["width", "height", "x0", "y0", "x1", "y1", "pin x", "pin y"] {
         for sign in [1.0, -1.0] {
-            let (_, near) = build(place, sign * 0.5e-6);
-            assert_eq!(near, [], "{place} by half a millionth of an inch (sign {sign}): the box");
-            let (id, far) = build(place, sign * 1.5e-6);
-            assert_eq!(far, [(0, id)], "{place} by a millionth and a half (sign {sign}): not the box, and one note names the group");
+            let (_, near, kept) = build(place, sign * 0.5e-6);
+            assert_eq!((near, kept), (vec![], 0), "{place} by half a millionth of an inch (sign {sign}): the box");
+            let (_, far, kept) = build(place, sign * 1.5e-6);
+            assert_eq!(
+                (far, kept),
+                (vec![], 1),
+                "{place} by a millionth and a half (sign {sign}): not the box, so its entry keeps the frame, with no note"
+            );
         }
     }
 }
 
-/// A group whose frame is not the box of its members is written as its members, with one note, **whatever the frame is**: a margin on its right and top, a
-/// margin on its left and bottom (the members are measured from the frame's corner, so they are where they were on the page), and a pin set away from the middle (which
-/// moves the group's frame, and the members with it, by the pin's place). The `draw:g` holds the members at the page places the group's map gives them, the same markup the
-/// group that is the box gets, and the file read again has the box of the members, with the pin at its middle.
+/// Replaced by the owner's Q36 (a) of 2026-12-05: a group whose frame is not the box of its members is written as its members **and its frame is kept in
+/// its entry, whatever the frame is and whether its name is its own**: a margin on its right and top, a margin on its left and bottom (the members are measured from the frame's corner, so
+/// they are where they were on the page), and a pin set away from the middle (which moves the group's frame, and the members with it, by the pin's place). The `draw:g` holds the members at the
+/// page places the group's map gives them, the same markup the group that is the box gets, the save says nothing, and the file read again has the frame the model has.
 #[test]
-fn a_new_group_whose_frame_is_not_the_box_of_its_members_is_written_as_its_members_with_one_note() {
+fn a_new_group_whose_frame_is_not_the_box_of_its_members_is_written_as_its_members_and_keeps_its_frame() {
     let on_the_page = |build: &dyn Fn(u32) -> Shape| {
         let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
         let first = o.index.next_id(0).unwrap();
@@ -789,44 +835,42 @@ fn a_new_group_whose_frame_is_not_the_box_of_its_members_is_written_as_its_membe
         ("a margin all round", Box::new(|first: u32| group(first + 2, (9.0, 11.0, 19.0, 19.0), members(first, 1.0)))),
         ("a frame narrower than its members", Box::new(|first: u32| group(first + 2, (10.0, 12.0, 14.0, 18.0), members(first, 0.0)))),
     ] {
-        let (o, id, saved) = on_the_page(&*build);
-        assert_eq!(unkept(&saved.notes), [(0, id)], "{what}: one note, naming the page and the group");
-        assert_eq!(saved.notes.len(), 1, "{what}: and nothing else is said: {:?}", saved.notes);
+        let (o, _, saved) = on_the_page(&*build);
+        assert_eq!(saved.notes, [], "{what}: the frame is kept, and nothing is said");
+        assert_eq!(frames_kept(&saved.bytes), 1, "{what}: the group's entry keeps it");
         assert_eq!(
             element(&part(&saved.bytes, "content.xml"), "g"),
             markup,
             "{what}: the members are written where they were on the page, as for the group that is the box"
         );
         let back = open_bytes(saved.bytes.clone());
-        for (name, expected) in
-            [("PinX", cm(14.0)), ("PinY", cm(15.0)), ("Width", cm(8.0)), ("Height", cm(6.0)), ("LocPinX", cm(4.0)), ("LocPinY", cm(3.0))]
-        {
-            let read = num(&back.doc, &[1], name);
-            assert!((read - expected).abs() < 1e-6, "{what}: the reopened group's {name} is {read} and the box's {expected}");
+        for name in ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY"] {
+            let (read, had) = (num(&back.doc, &[1], name), num(&o.doc, &[1], name));
+            assert!((read - had).abs() < 1e-6, "{what}: the reopened group's {name} is {read} and the model's {had}");
         }
-        let _ = o;
         let again = real(&back.doc, &saved.bytes, &back.index).unwrap();
         assert!(!again.edited && again.bytes == saved.bytes && again.notes.is_empty(), "{what}: what was read is saved as no edit, and says nothing");
     }
     // A pin set away from the middle: the group's map moves its members by the pin, which the cells say, so they are written where the cells put them.
-    let (_, id, pinned) = on_the_page(&|first| {
+    let (pinned_open, _, pinned) = on_the_page(&|first| {
         let mut g = group(first + 2, (10.0, 12.0, 18.0, 18.0), members(first, 0.0));
         set_num(&mut g, "LocPinX", cm(1.0));
         g
     });
-    assert_eq!(unkept(&pinned.notes), [(0, id)], "a pin set away from the middle of its box");
+    assert_eq!((unkept(&pinned.notes), frames_kept(&pinned.bytes)), (vec![], 1), "a pin set away from the middle of its box: kept");
     let written = element(&part(&pinned.bytes, "content.xml"), "g");
     assert!(written.contains(r#"svg:width="4cm" svg:height="2cm" svg:x="13cm" svg:y="15.7cm""#), "A is where the group's cells put it: {written}");
     let back = open_bytes(pinned.bytes.clone());
-    for (name, expected) in [("PinX", cm(17.0)), ("Width", cm(8.0))] {
-        let read = num(&back.doc, &[1], name);
-        assert!((read - expected).abs() < 1e-6, "the reopened group's {name} is {read} and the box's {expected}");
+    for name in ["PinX", "Width", "LocPinX"] {
+        let (read, had) = (num(&back.doc, &[1], name), num(&pinned_open.doc, &[1], name));
+        assert!((read - had).abs() < 1e-6, "the reopened group's {name} is {read} and the model's {had}");
     }
 }
 
-/// Each new group that is not the box of its members has its own note, in the order the page holds them, and the page it is on: two on one page, and one on the second page.
+/// Each new group that is not the box of its members keeps its own frame, in the order the page holds them, and on the page it is on: two on one page, and one on the second page. The save
+/// says nothing (the owner's Q36 (a); each group had a note naming it and its page before).
 #[test]
-fn each_group_that_is_not_the_box_of_its_members_has_a_note_naming_it_and_its_page() {
+fn each_group_that_is_not_the_box_of_its_members_keeps_its_frame_and_the_save_says_nothing() {
     let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")).page(&custom("s2", "1cm")));
     let (first, second) = (o.index.next_id(0).unwrap(), o.index.next_id(1).unwrap());
     let wide = |first: u32, x: f64| {
@@ -839,18 +883,14 @@ fn each_group_that_is_not_the_box_of_its_members_has_a_note_naming_it_and_its_pa
     push_shape(&mut o.doc, wide(first + 6, 2.0));
     Arc::make_mut(o.doc.pages.get_mut(1).unwrap()).shapes.push(Arc::new(wide(second, 4.0)));
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
-    assert_eq!(
-        unkept(&saved.notes),
-        [(0, first + 2), (0, first + 8), (1, second + 2)],
-        "the two margins of the first page, in its order, and not the box between them; then the second page's: {:?}",
-        saved.notes
-    );
+    assert_eq!(saved.notes, [], "the margins are kept, and said nothing of");
+    assert_eq!(frames_kept(&saved.bytes), 3, "the two margins of the first page, and not the box between them; then the second page's");
 }
 
 /// A group in a group is judged by the leaves: the reader makes each group's frame from its members, so the frame of a group round another is the box of the other's
-/// members, and **not of the other's own frame**, which the file does not keep. (a) The inner group has a margin and the outer is the box of the leaves: one note, for the
-/// inner group. (b) The outer's frame is the box of the inner's frame, margin and all, and so is not the box of the leaves: a note for each, the outer first. (c) A chain of
-/// groups, each with a margin, has a note for each; and **a member that is a group turned is refused** in the words of its turn, whatever the group round it is.
+/// members, and **not of the other's own frame**. (a) The inner group has a margin and the outer is the box of the leaves: the inner's frame is kept, and no note. (b) The outer's
+/// frame is the box of the inner's frame, margin and all, and so is not the box of the leaves: both are kept. (c) A chain of groups, each with a margin, keeps each frame; and a member
+/// that is a group turned keeps its turn in its entry (the owner's Q36 (a); each had a note before).
 #[test]
 fn a_group_in_a_group_is_judged_by_the_box_of_the_leaves_and_not_by_the_frame_of_the_group_inside_it() {
     let nested = |outer_box: (f64, f64, f64, f64)| {
@@ -867,20 +907,23 @@ fn a_group_in_a_group_is_judged_by_the_box_of_the_leaves_and_not_by_the_frame_of
     };
     // (a) The leaves' box is 6 by 2: the outer is that, the inner is not its member's box.
     let (inner, outer, saved) = nested((10.0, 12.0, 16.0, 14.0));
-    assert_eq!(unkept(&saved.notes), [(0, inner)], "only the inner group's frame is not kept ({outer} is the box of the leaves): {:?}", saved.notes);
+    let _ = outer;
+    assert_eq!((unkept(&saved.notes), frames_kept(&saved.bytes)), (vec![], 1), "only the inner group's frame is kept: {:?}", saved.notes);
+    let _ = inner;
     let back = open_bytes(saved.bytes.clone());
     let inner_read = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap().children.get(0).unwrap().clone();
     assert_eq!((inner_read.kind.clone(), inner_read.children.len()), (ShapeType::Group, 1));
     let read = |name: &str| inner_read.sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap_or(f64::NAN);
     assert!(
-        (read("Width") - cm(4.0)).abs() < 1e-6 && (read("Height") - cm(2.0)).abs() < 1e-6,
-        "the inner group is read back as the box of its member: {} by {}",
+        (read("Width") - cm(5.0)).abs() < 1e-6 && (read("Height") - cm(3.0)).abs() < 1e-6,
+        "the inner group is read back on its kept frame: {} by {}",
         read("Width"),
         read("Height")
     );
     // (b) The outer's frame is the box of the inner's frame and the beside member (6 by 3): not the box of the leaves.
     let (inner, outer, saved) = nested((10.0, 12.0, 16.0, 15.0));
-    assert_eq!(unkept(&saved.notes), [(0, outer), (0, inner)], "a note for each, the outer first: {:?}", saved.notes);
+    let _ = (inner, outer);
+    assert_eq!((unkept(&saved.notes), frames_kept(&saved.bytes)), (vec![], 2), "both frames are kept: {:?}", saved.notes);
     // (c) A chain of five groups, each with a margin of 1 on the right: a note for each, outermost first.
     let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
     let first = o.index.next_id(0).unwrap();
@@ -893,21 +936,24 @@ fn a_group_in_a_group_is_judged_by_the_box_of_the_leaves_and_not_by_the_frame_of
     }
     push_shape(&mut o.doc, chain);
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
-    ids.reverse();
-    assert_eq!(unkept(&saved.notes), ids.iter().map(|id| (0, *id)).collect::<Vec<_>>(), "{:?}", saved.notes);
-    // A member group that is turned.
+    let _ = ids;
+    assert_eq!((unkept(&saved.notes), frames_kept(&saved.bytes)), (vec![], 5), "a frame kept for each of the five: {:?}", saved.notes);
+    // A member group that is turned, in a group with no name of its own: its turn rides in its entry, keyed by its place, and nothing is said (the owner's Q36 (a)).
     let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
     let first = o.index.next_id(0).unwrap();
     let mut inner = group(first + 1, (0.0, 0.0, 4.0, 2.0), vec![member(first, "A", (4.0, 2.0), (2.0, 1.0))]);
     Arc::make_mut(&mut inner.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5));
     push_shape(&mut o.doc, group(first + 2, (10.0, 12.0, 14.0, 14.0), vec![inner]));
-    let words = real(&o.doc, &o.bytes, &o.index).map(|_| ()).unwrap_err().to_string();
-    assert!(words.contains("a group that is turned or flipped"), "{words}");
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert_eq!(unkept(&saved.notes), [], "{:?}", saved.notes);
+    assert!(part(&saved.bytes, PATH).contains(" turn=\""), "the turn rides in the entry");
+    let back = open_bytes(saved.bytes.clone());
+    assert!((num(&back.doc, &[1, 0], "Angle") - 0.5).abs() < 1e-9, "the inner group reads back turned");
 }
 
 /// An inner group that is not at its outer group's corner is carried into the outer's frame by its own place (its pin less its local pin, in x and in y), and the box of the
 /// leaves is the box of that: the inner's frame is 4 by 2 at (2, 1) in the outer's frame round a member of the same size, and a member 2 by 2 sits at the outer's corner, so the
-/// leaves take up (0, 0) to (6, 3). An outer frame of that size is the box (no note), and one of 6 by 2 or of 4 by 3 is not.
+/// leaves take up (0, 0) to (6, 3). An outer frame of that size is the box (no frame kept), and one of 6 by 2 or of 4 by 3 is not (its frame is kept, and no note: the owner's Q36 (a)).
 #[test]
 fn an_inner_group_away_from_the_outers_corner_is_carried_into_its_frame_by_its_own_place() {
     let notes = |outer_box: (f64, f64, f64, f64)| {
@@ -918,13 +964,13 @@ fn an_inner_group_away_from_the_outers_corner_is_carried_into_its_frame_by_its_o
         let id = outer.id;
         push_shape(&mut o.doc, outer);
         let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
-        (id, unkept(&saved.notes))
+        (id, unkept(&saved.notes), frames_kept(&saved.bytes))
     };
-    assert_eq!(notes((10.0, 12.0, 16.0, 15.0)).1, [], "the box of the leaves is 6 by 3");
-    let (id, wrong) = notes((10.0, 12.0, 16.0, 14.0));
-    assert_eq!(wrong, [(0, id)], "6 by 2 is not that box");
-    let (id, wrong) = notes((10.0, 12.0, 14.0, 15.0));
-    assert_eq!(wrong, [(0, id)], "4 by 3 is not that box");
+    assert_eq!(notes((10.0, 12.0, 16.0, 15.0)).2, 0, "the box of the leaves is 6 by 3");
+    let (_, said, kept) = notes((10.0, 12.0, 16.0, 14.0));
+    assert_eq!((said, kept), (vec![], 1), "6 by 2 is not that box");
+    let (_, said, kept) = notes((10.0, 12.0, 14.0, 15.0));
+    assert_eq!((said, kept), (vec![], 1), "4 by 3 is not that box");
 }
 
 /// What the pass that finds each group's box costs, counted and never timed: one step for each new shape of the page, whatever the groups hold and however deep they are
@@ -982,4 +1028,21 @@ fn the_note_that_a_groups_frame_is_not_kept_says_which_group_on_which_page_and_w
     assert!(some.contains("the connectors glued to the group itself (12, 15) keep their ends where they were in the file"), "{some}");
     let many = SaveNote::GroupFrameNotKept { page: 0, shape: 7, glued: vec![1, 2, 3, 4, 5, 6, 7, 8], glued_total: 11 }.to_string();
     assert!(many.contains("(1, 2, 3, 4, 5, 6, 7, 8 and 3 more)"), "{many}");
+}
+
+/// A new group holding a line that is flipped on its own. The markup of a line says no flips (it says its ends), so the flip DiaCraft's data carries for the
+/// member must stand when the file is read back. Red on `task/FIX.ODGFLIP`; the fix is, integrated after it.
+#[test]
+fn a_new_group_holding_a_flipped_line_saves_and_reads_back_with_the_line_still_flipped() {
+    for flip in ["FlipX", "FlipY"] {
+        let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+        let first = o.index.next_id(0).unwrap();
+        let mut line = connector(first + 1, (1.0, 5.0, 6.0, 6.0));
+        set_num_new(&mut line, flip, 1.0);
+        let members = vec![member(first, "A", (4.0, 2.0), (2.0, 1.0)), line];
+        push_shape(&mut o.doc, group(first + 2, (10.0, 12.0, 18.0, 18.0), members));
+        let written = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{flip}: not saved: {e}"));
+        let read = open_bytes(written.bytes.clone());
+        assert_eq!(num(&read.doc, &[1, 1], flip), 1.0, "{flip}");
+    }
 }

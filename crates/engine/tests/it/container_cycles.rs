@@ -9,7 +9,7 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, Shape, Value};
 use diacraft_engine::Session;
 use serde_json::{Value as Json, json};
 
-use crate::container::{add_container, boxed, info, members, ties};
+use crate::container::{MARGIN, add_container, boxed, info, members, ties};
 use crate::edit::{doc, drop_shape, num};
 use crate::odg_build::Dir;
 use crate::shapeops::{error_of, put, rect, session_with};
@@ -75,8 +75,8 @@ fn a_container_added_round_a_container_holds_it_and_is_not_held_by_it_and_both_a
     let b = boxed(doc(&s), a);
     run(&mut s, "shape.resize", json!({"id": a, "x": b.0, "y": b.1, "width": b.2 - b.0 + 2.0, "height": b.3 - b.1}));
     let (grown, held, round) = (boxed(doc(&s), a), boxed(doc(&s), inner), boxed(doc(&s), outer));
-    assert!(held.2 >= grown.2 + 0.25 - 1e-6, "the inner container grew round the shape: {held:?} {grown:?}");
-    assert!(round.2 >= held.2 + 0.25 - 1e-6, "the outer container grew round the inner one: {round:?} {held:?}");
+    assert!(held.2 >= grown.2 + MARGIN - 1e-6, "the inner container grew round the shape: {held:?} {grown:?}");
+    assert!(round.2 >= held.2 + MARGIN - 1e-6, "the outer container grew round the inner one: {round:?} {held:?}");
     // Attaching the outer container to an edge of the inner one is refused in words.
     let e = error_of(&mut s, "container.attach_edge", &json!({"id": outer, "container": inner, "edge": "left"}));
     assert!(e.to_string().contains("a container is not attached to what it holds"), "{e}");
@@ -272,7 +272,7 @@ fn a_file_whose_two_containers_hold_each_other_opens_with_the_loop_broken_in_wor
         let dir = Dir::new();
         let path = dir.path(&format!("loop.{ext}"));
         run(&mut s, "file.save_as", json!({ "path": path }));
-        let mut back = Session::new();
+        let mut back = Session::isolated();
         let opened = run(&mut back, "file.open", json!({ "path": path }));
         let warnings = opened["file"]["warnings"].to_string();
         assert!(
@@ -320,7 +320,7 @@ fn a_vsdx_file_whose_containers_hold_each_other_saved_in_place_with_no_edit_keep
     let path = dir.path("loop.vsdx");
     run(&mut two_that_hold_each_other(), "file.save_as", json!({ "path": path }));
     let looped = std::fs::read(&path).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     assert!(!s.is_dirty(), "an open is not an edit");
     run(&mut s, "file.save", json!({}));
@@ -341,7 +341,7 @@ fn a_vsdx_file_whose_containers_hold_each_other_saved_in_place_with_no_edit_keep
     );
     assert!(changed.iter().any(|name| name.starts_with("/visio/pages/page")), "{changed:?}");
     assert_eq!(before.keys().collect::<Vec<_>>(), after.keys().collect::<Vec<_>>(), "no part added or taken out");
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     let opened = run(&mut back, "file.open", json!({ "path": path }));
     assert!(!opened["file"]["warnings"].to_string().contains("made a loop"), "the reopen finds no loop: {opened}");
     assert_tree(&mut back);
@@ -380,7 +380,7 @@ fn a_file_with_a_loop_of_ten_thousand_containers_opens_as_a_chain_with_one_tie_t
     let dir = Dir::new();
     let path = dir.path("ring.diacraft");
     run(&mut s, "file.save_as", json!({ "path": path }));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     let opened = run(&mut back, "file.open", json!({ "path": path }));
     let warnings = opened["file"]["warnings"].to_string();
     assert!(warnings.contains(&format!("shape 1 is no longer a member of container {N}")), "{warnings}");
@@ -425,7 +425,7 @@ fn a_file_with_a_loop_of_ten_thousand_containers_opens_within_a_small_multiple_o
     );
     let open = |path: &str| {
         seconds(|| {
-            let mut s = Session::new();
+            let mut s = Session::isolated();
             run(&mut s, "file.open", json!({ "path": path }));
         })
     };

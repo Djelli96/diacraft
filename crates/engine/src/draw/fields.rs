@@ -342,7 +342,7 @@ fn row_names(doc: &Document, at: &ShapeRef, section: &str) -> Result<Vec<RowFact
 }
 
 /// Whether a row's name can be written in a formula as `Prop.<name>`.
-fn writable(name: &str) -> bool {
+pub(crate) fn writable(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.starts_with(|c: char| c.is_ascii_digit())
 }
 
@@ -557,7 +557,7 @@ fn next_ix(doc: &Document, at: &ShapeRef) -> Result<(u32, usize), Problem> {
     let mut highest: Option<u32> = None;
     let mut count = 0usize;
     // The fields the shape shows: its own text's, or its master's when it holds none.
-    for part in shown_parts(doc, at) {
+    for part in shown_parts(doc, at).iter() {
         if let TextPart::Fld { ix, .. } = part {
             highest = highest.max(Some(*ix));
             count += 1;
@@ -677,7 +677,7 @@ pub fn insert_field(doc: &mut Document, page: u32, id: u32, at_char: Option<usiz
     // The place counts the characters the shape shows: its own text, or its master's when it holds none, which the field is put into as the shape's own.
     let (old_parts, ext) = {
         let shape = doc.shape(&at).ok_or_else(|| Problem::failed("the shape went away"))?;
-        (shown_parts(doc, &at).to_vec(), shape.text.as_ref().map(|t| t.ext.clone()).unwrap_or_default())
+        (shown_parts(doc, &at).into_owned(), shape.text.as_ref().map(|t| t.ext.clone()).unwrap_or_default())
     };
     let total: usize = old_parts.iter().map(|p| if let TextPart::Chars(s) = p { s.chars().count() } else { 0 }).fold(0, usize::saturating_add);
     let at_char = at_char.unwrap_or(total);
@@ -797,10 +797,27 @@ struct Found {
     at: ShapeRef,
     /// The distinct `IX` of its `fld`s, in the order they first appear.
     fields: Vec<u32>,
+    /// The fields are its master's text's, which it shows holding none of its own: a refresh works its rows out and writes no `Text`.
+    inherited: bool,
 }
 
 fn has_fields(shape: &diacraft_doc::Shape) -> bool {
     shape.text.as_ref().is_some_and(|t| t.parts.iter().any(|p| matches!(p, TextPart::Fld { .. })))
+}
+
+/// The parts of the master's text that the shape `at` shows, **when it holds no `Text` of its own and that text has a field** (`text.update_fields` and an edit's
+/// own refresh count an inherited text's fields among the fields they examine). `None` for any other shape; one linked to no master is not looked up.
+fn inherited_fields<'a>(res: &Resolver<'a>, at: &ShapeRef, shape: &diacraft_doc::Shape) -> Option<&'a [TextPart]> {
+    if shape.text.is_some() || (shape.master.is_none() && shape.master_shape.is_none()) {
+        return None;
+    }
+    let master = super::text_edit::master_text(res, at)?;
+    master.parts.iter().any(|p| matches!(p, TextPart::Fld { .. })).then_some(master.parts.as_slice())
+}
+
+/// Whether the shape `at` shows a field: one of its own text, or one of its master's that it shows holding none ([`inherited_fields`]).
+fn shows_fields(res: &Resolver<'_>, at: &ShapeRef, shape: &diacraft_doc::Shape) -> bool {
+    has_fields(shape) || inherited_fields(res, at, shape).is_some()
 }
 
 /// How many `fld`s the shape's text holds.
@@ -850,25 +867,31 @@ impl Tally {
         (self.skipped, self.over)
     }
 
-    /// Counts the shape's fields, and keeps the shape when it holds at most [`MAX_FIELDS`] of them and the budget lasts.
-    fn take(&mut self, page: u32, at: ShapeRef, shape: &diacraft_doc::Shape) {
-        if self.over || !self.charge(fld_count(shape)) {
+    /// Counts the fields the shape shows (its own text's, or its master's when it holds none: [`inherited_fields`]), and keeps the shape when it shows at most [`MAX_FIELDS`] of them and the
+    /// budget lasts.
+    fn take(&mut self, res: &Resolver<'_>, page: u32, at: ShapeRef, shape: &diacraft_doc::Shape) {
+        if self.over {
+            return;
+        }
+        let (parts, inherited): (&[TextPart], bool) = match &shape.text {
+            Some(own) => (own.parts.as_slice(), false),
+            None => match inherited_fields(res, &at, shape) {
+                Some(parts) => (parts, true),
+                None => return,
+            },
+        };
+        if !self.charge(parts.iter().filter(|p| matches!(p, TextPart::Fld { .. })).count()) {
             return;
         }
         let mut seen: HashSet<u32> = HashSet::new();
-        let fields: Vec<u32> = shape
-            .text
-            .iter()
-            .flat_map(|t| t.parts.iter())
-            .filter_map(|p| if let TextPart::Fld { ix, .. } = p { Some(*ix) } else { None })
-            .filter(|ix| seen.insert(*ix))
-            .collect();
-        self.found.push(Found { page, at, fields });
+        let fields: Vec<u32> =
+            parts.iter().filter_map(|p| if let TextPart::Fld { ix, .. } = p { Some(*ix) } else { None }).filter(|ix| seen.insert(*ix)).collect();
+        self.found.push(Found { page, at, fields, inherited });
     }
 }
 
 /// The shapes with fields on a page, in order, walking at most `max` shapes in all (`visited` counts over the pages): `Err(())` past it, and the walk stops when the tally's budget is spent.
-fn walk_page(doc: &Document, page: u32, visited: &mut usize, max: usize, tally: &mut Tally) -> Result<(), ()> {
+fn walk_page(doc: &Document, res: &Resolver<'_>, page: u32, visited: &mut usize, max: usize, tally: &mut Tally) -> Result<(), ()> {
     let Some(top) = doc.shapes_of(Owner::Page(page)) else { return Ok(()) };
     let mut stack: Vec<(&ShapeList, Vec<u32>, usize)> = vec![(top, Vec::new(), 0)];
     while let Some((list, base, at)) = stack.pop() {
@@ -883,12 +906,67 @@ fn walk_page(doc: &Document, page: u32, visited: &mut usize, max: usize, tally: 
         }
         let mut path = base.clone();
         path.push(u32::try_from(at).unwrap_or(u32::MAX));
-        tally.take(page, ShapeRef { owner: Owner::Page(page), path: path.clone() }, shape);
+        tally.take(res, page, ShapeRef { owner: Owner::Page(page), path: path.clone() }, shape);
         if !shape.children.is_empty() && path.len() < diacraft_doc::MAX_SHAPE_DEPTH {
             stack.push((&shape.children, path, 0));
         }
     }
     Ok(())
+}
+
+/// The shapes with fields that `scope` names, counted against the call's budget ([`Tally`]): a walk of the pages, of one page, or the shapes named. `strict` refuses, in words, a
+/// drawing of more shapes or fields than one call looks at; without it the walk stops where the budget ends.
+fn tally_of(doc: &Document, scope: Scope<'_>, strict: bool) -> Result<Tally, Problem> {
+    let max_walk = if strict { MAX_WALK } else { MAX_AUTO_WALK };
+    let mut tally = Tally::new(if strict { MAX_FIELDS_PER_CALL } else { MAX_AUTO_FIELDS });
+    let mut visited = 0usize;
+    // One reader of the document for the walk, which finds the master text of each shape that shows one.
+    let walk_res = Resolver::new(doc);
+    match scope {
+        Scope::All | Scope::PageNames => {
+            for p in doc.pages.iter() {
+                if walk_page(doc, &walk_res, p.id, &mut visited, max_walk, &mut tally).is_err() {
+                    if strict {
+                        return Err(Problem::failed(format!(
+                            "the drawing has more than {MAX_WALK} shapes, and the fields of that many are not looked for in one call: name a page"
+                        )));
+                    }
+                    break;
+                }
+            }
+        }
+        Scope::Page(page) => {
+            require_page(doc, page)?;
+            if walk_page(doc, &walk_res, page, &mut visited, max_walk, &mut tally).is_err() && strict {
+                return Err(Problem::failed(format!(
+                    "the page has more than {MAX_WALK} shapes, and the fields of that many are not looked for in one call"
+                )));
+            }
+        }
+        Scope::Shapes(page, ids) => {
+            // Found in one walk of the page, where a search for each walked the page from its top for each; the first one named that is missing is refused.
+            let named = super::scan::Named::of(doc, page, ids.iter().copied())?;
+            for id in ids {
+                let at = named.require(*id)?;
+                if let Some(shape) = doc.shape(&at) {
+                    tally.take(&walk_res, page, at.clone(), shape);
+                }
+            }
+        }
+        Scope::Refs(page, refs) => {
+            for at in refs {
+                if let Some(shape) = doc.shape(at) {
+                    tally.take(&walk_res, page, at.clone(), shape);
+                }
+            }
+        }
+    }
+    if tally.over && strict {
+        return Err(Problem::failed(format!(
+            "the drawing has more than {MAX_FIELDS_PER_CALL} fields, and at most {MAX_FIELDS_PER_CALL} are counted in one call: name a page or a shape"
+        )));
+    }
+    Ok(tally)
 }
 
 /// Works the text of fields out again and puts what changed in, as one edit. A field whose row reads the clock or the file's name is left alone when `env` knows neither
@@ -902,57 +980,24 @@ pub fn refresh(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool) ->
     refresh_within(doc, scope, env, strict, None)
 }
 
+/// **A drawing made from a template is a new drawing**: the template's own document dates are not the
+/// drawing's. It has no last-save, last-edit or print date until it is saved, edited or printed, and its creation date is the time it is made, kept in
+/// the drawing so that a later refresh and every file of it show that time; its fields are worked out here, once, with the session's clock, as
+/// `text.update_fields` works them out.
+pub fn new_from_template(doc: &mut Document, env: &Env) {
+    let props = Arc::make_mut(&mut doc.props);
+    props.created = env.now.and_then(diacraft_calc::utc_iso).map(Arc::from);
+    props.modified = None;
+    props.last_printed = None;
+    // A refresh that cannot be made leaves the texts as they were; the row, which is right, is what a save writes.
+    let _ = refresh(doc, Scope::All, env, false);
+}
+
 /// [`refresh`] within `left` steps of the evaluator when given (at most [`MAX_STEPS`] of them), which it takes what the fields took off, whether or not it finishes: a caller that refreshes
 /// the fields of many pages in one edit shares one budget among them.
 fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool, left: Option<&mut u64>) -> Result<Refreshed, Problem> {
-    let max_walk = if strict { MAX_WALK } else { MAX_AUTO_WALK };
-    let mut tally = Tally::new(if strict { MAX_FIELDS_PER_CALL } else { MAX_AUTO_FIELDS });
-    let mut visited = 0usize;
     let names_only = scope.shows_names_only();
-    match scope {
-        Scope::All | Scope::PageNames => {
-            for p in doc.pages.iter() {
-                if walk_page(doc, p.id, &mut visited, max_walk, &mut tally).is_err() {
-                    if strict {
-                        return Err(Problem::failed(format!(
-                            "the drawing has more than {MAX_WALK} shapes, and the fields of that many are not looked for in one call: name a page"
-                        )));
-                    }
-                    break;
-                }
-            }
-        }
-        Scope::Page(page) => {
-            require_page(doc, page)?;
-            if walk_page(doc, page, &mut visited, max_walk, &mut tally).is_err() && strict {
-                return Err(Problem::failed(format!(
-                    "the page has more than {MAX_WALK} shapes, and the fields of that many are not looked for in one call"
-                )));
-            }
-        }
-        Scope::Shapes(page, ids) => {
-            // Found in one walk of the page, where a search for each walked the page from its top for each; the first one named that is missing is refused.
-            let named = super::scan::Named::of(doc, page, ids.iter().copied())?;
-            for id in ids {
-                let at = named.require(*id)?;
-                if let Some(shape) = doc.shape(&at) {
-                    tally.take(page, at.clone(), shape);
-                }
-            }
-        }
-        Scope::Refs(page, refs) => {
-            for at in refs {
-                if let Some(shape) = doc.shape(at) {
-                    tally.take(page, at.clone(), shape);
-                }
-            }
-        }
-    }
-    if tally.over && strict {
-        return Err(Problem::failed(format!(
-            "the drawing has more than {MAX_FIELDS_PER_CALL} fields, and at most {MAX_FIELDS_PER_CALL} are counted in one call: name a page or a shape"
-        )));
-    }
+    let tally = tally_of(doc, scope, strict)?;
     let (found, skipped) = (tally.found, tally.skipped);
     if found.is_empty() {
         return Ok(Refreshed { skipped, ..Refreshed::default() });
@@ -962,6 +1007,9 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
     // Worked out on the document as it is; nothing is changed until all are.
     let mut changes: Vec<TextChanges> = Vec::new();
     let mut results: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
+    // The shapes that show their master's text whose rows were worked out to another text, and how many fields: their rows are written, and no `Text`.
+    let mut rows_only: Vec<(u32, ShapeRef)> = Vec::new();
+    let mut rows_updated = 0usize;
     let mut examined = 0usize;
     // Whether the fields passed the budget the call shares: the call is refused, after what they took is charged.
     let mut passed = false;
@@ -984,13 +1032,23 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
                     }
                 }
             }
+            // What each field shows now: the shape's own text's, or for a text its master gives it, the shape's own rows as the readers show them.
+            let inherited_now: Cow<'_, [TextPart]> = if f.inherited {
+                super::text_edit::master_text(&res, &f.at).map_or(Cow::Borrowed(&[][..]), |m| diacraft_calc::inherited_parts(&res, &f.at, &m.parts))
+            } else {
+                Cow::Borrowed(&[][..])
+            };
+            let shown_parts: &[TextPart] = if f.inherited { &inherited_now } else { shape.text.as_ref().map_or(&[][..], |t| t.parts.as_slice()) };
             let mut shown_now: HashMap<u32, &str> = HashMap::new();
-            for part in shape.text.iter().flat_map(|t| t.parts.iter()) {
+            for part in shown_parts {
                 if let TextPart::Fld { ix, text } = part {
                     shown_now.entry(*ix).or_insert(text.as_ref());
                 }
             }
+            let mut row_written = false;
             let mut new_texts: Vec<(u32, String)> = Vec::new();
+            // Whether the budget ended in this shape: no further field is worked out, and what was written for it stands and is settled like any other.
+            let mut spent = false;
             // The `IX` values the shape's master gives rows for, found once for the shape and only when a field has no row of its own.
             let mut inherited: Option<HashSet<u32>> = None;
             for ix in &f.fields {
@@ -1003,18 +1061,29 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
                 if keeps_its_text(&res, &f.at, *ix, names_only, backgrounds.contains(&f.page)) {
                     continue;
                 }
-                // A row that reads the file's name is left alone by a refresh that does not know it.
+                // A row that reads the file's name is left alone by a refresh that does not know it: its own formula's, or for a master's text the formula it inherits.
                 if !env.complete
-                    && value_cell.and_then(|c| c.formula.text()).is_some_and(|s| {
+                    && (value_cell.and_then(|c| c.formula.text()).is_some_and(|s| {
                         let upper = s.to_ascii_uppercase();
                         upper.contains("FILENAME") || upper.contains("DIRECTORY")
-                    })
+                    }) || (f.inherited && value_formula(&res, &f.at, *ix).is_some_and(|s| s.contains("FILENAME") || s.contains("DIRECTORY"))))
                 {
                     continue;
                 }
                 examined += 1;
                 let worked = work_row(&mut ev, &res, &cells, &f.at, *ix, language.as_deref());
-                if let Some(text) = &worked.shown
+                if f.inherited {
+                    // A field of the master's text: the shape's own row keeps the value it shows (`F` `Inh` where the shape holds no formula of it, as the reference application
+                    // saves it), and the shape is given no `Text`.
+                    if let Some(text) = &worked.shown
+                        && shown_now.get(ix).copied() != Some(text.as_str())
+                        && let Some(edit) = cache_edit(&worked.value)
+                    {
+                        results.push((sheet.clone(), row_addr(*ix, "Value"), edit));
+                        rows_updated += 1;
+                        row_written = true;
+                    }
+                } else if let Some(text) = &worked.shown
                     && shown_now.get(ix).copied() != Some(text.as_str())
                 {
                     new_texts.push((*ix, text.clone()));
@@ -1031,11 +1100,18 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
                     }
                     // A budget the call shares with the pages it reached is spent: the call is refused as a routing that passes it is.
                     passed = left.is_some();
-                    break 'shapes;
+                    spent = true;
+                    break;
                 }
             }
             if !new_texts.is_empty() {
                 changes.push((f.page, f.at.clone(), new_texts));
+            }
+            if row_written {
+                rows_only.push((f.page, f.at.clone()));
+            }
+            if spent {
+                break 'shapes;
             }
         }
         ev.stats().steps
@@ -1065,7 +1141,8 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
         shape.text = Some(Arc::new(Text { parts, ext: text.ext.clone() }));
     }
     write_results(doc, results)?;
-    for (page, at, _) in &changes {
+    updated += rows_updated;
+    for (page, at) in changes.iter().map(|(page, at, _)| (page, at)).chain(rows_only.iter().map(|(page, at)| (page, at))) {
         match left.as_deref_mut() {
             // The commit that works out what reads the text, and the routing of the pages it reaches, take their steps off the budget the call shares.
             Some(left) => super::settle::settle_text_within(doc, *page, at, left)?,
@@ -1083,14 +1160,32 @@ fn ev_exhausted(ev: &Evaluator<'_, '_>) -> bool {
 /// file name. A failure leaves the texts as they were.
 pub fn refresh_changed(doc: &mut Document, page: u32, cells: &[(SheetRef, CellAddr)]) {
     let mut refs: Vec<ShapeRef> = Vec::new();
-    for (sheet, _) in cells {
-        let SheetRef::Shape(at) = sheet else { continue };
-        if at.owner != Owner::Page(page) || refs.contains(at) {
-            continue;
-        }
-        if doc.shape(at).is_some_and(|s| has_fields(s)) {
-            refs.push(at.clone());
+    {
+        let res = Resolver::new(doc);
+        for (sheet, _) in cells {
+            let SheetRef::Shape(at) = sheet else { continue };
+            if at.owner != Owner::Page(page) || refs.contains(at) {
+                continue;
+            }
+            let Some(shape) = doc.shape(at) else { continue };
+            // A field of its own text, or of its master's that it shows.
+            if shows_fields(&res, at, shape) {
+                refs.push(at.clone());
+            }
+            // The members of a group the edit changed show what the group is now, where their fields read it (a calendar's dates read its Month row): a
+            // member's own cells are worked out by the commit, which names no member, so the members that show fields (their own or their master's) are refreshed with
+            // the group, one level down.
+            for (place, member) in shape.children.iter().enumerate() {
+                if refs.len() >= MAX_AUTO_SHAPES {
+                    break;
+                }
+                let child = at.child(u32::try_from(place).unwrap_or(u32::MAX));
+                if shows_fields(&res, &child, member) && !refs.contains(&child) {
+                    refs.push(child);
+                }
+            }
             if refs.len() >= MAX_AUTO_SHAPES {
+                refs.truncate(MAX_AUTO_SHAPES);
                 break;
             }
         }
@@ -1100,6 +1195,16 @@ pub fn refresh_changed(doc: &mut Document, page: u32, cells: &[(SheetRef, CellAd
     }
     // A refresh that cannot be made leaves the text as it was; the row, which is right, is what a save writes.
     let _ = refresh(doc, Scope::Refs(page, &refs), &Env::none(), false);
+}
+
+/// The edit's own refresh of the fields of the shapes `refs` of a page, each looked at where it is, with no clock and no file name: what
+/// `org_group::refresh_fields_after_edit` asks for the members whose fields read their position's data. A failure leaves the texts as they were.
+pub(crate) fn refresh_shapes(doc: &mut Document, page: u32, refs: &[ShapeRef]) {
+    if refs.is_empty() {
+        return;
+    }
+    // A refresh that cannot be made leaves the text as it was; the row, which is right, is what a save writes.
+    let _ = refresh(doc, Scope::Refs(page, refs), &Env::none(), false);
 }
 
 /// [`refresh_changed`] for a page **a commit reached** (a cell of its shapes was worked out because it reads one of another page, so the text of a field that shows it is stale): the
@@ -1114,17 +1219,21 @@ pub(super) fn refresh_reached(
     steps: &mut u64,
 ) -> Result<(), Problem> {
     let mut refs: Vec<ShapeRef> = Vec::new();
-    let mut seen: HashSet<&ShapeRef> = HashSet::new();
-    for (sheet, _) in cells {
-        if refs.len() >= MAX_AUTO_SHAPES {
-            break;
-        }
-        let SheetRef::Shape(at) = sheet else { continue };
-        if at.owner != Owner::Page(page) || !seen.insert(at) {
-            continue;
-        }
-        if doc.shape(at).is_some_and(|s| has_fields(s)) {
-            refs.push(at.clone());
+    {
+        let res = Resolver::new(doc);
+        let mut seen: HashSet<&ShapeRef> = HashSet::new();
+        for (sheet, _) in cells {
+            if refs.len() >= MAX_AUTO_SHAPES {
+                break;
+            }
+            let SheetRef::Shape(at) = sheet else { continue };
+            if at.owner != Owner::Page(page) || !seen.insert(at) {
+                continue;
+            }
+            // A field of its own text, or of its master's that it shows.
+            if doc.shape(at).is_some_and(|s| shows_fields(&res, at, s)) {
+                refs.push(at.clone());
+            }
         }
     }
     if refs.is_empty() {

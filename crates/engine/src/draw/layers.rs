@@ -150,8 +150,16 @@ fn row_ix(row: &EffectiveRow<'_>) -> Option<u32> {
     }
 }
 
+// How many times this thread read a page's layer table: what the tests of a cost that grows with the table count.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TABLE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The layers of a page, in row order: a vacant row (`Status` 1 or 2 with no name) is no layer. `shapes` is left 0.
 pub fn read_layers(doc: &Document, page: u32) -> Result<Vec<Layer>, Problem> {
+    #[cfg(test)]
+    TABLE_READS.with(|c| c.set(c.get().saturating_add(1)));
     require_page(doc, page)?;
     let res = Resolver::new(doc);
     let worked = Worked::new(doc);
@@ -768,34 +776,77 @@ fn next_ix(doc: &Document, page: u32) -> Result<u32, Problem> {
 /// Adds a layer to the end of the page's table → its `IX`.
 pub fn add_layer(doc: &mut Document, page: u32, settings: &Settings) -> Result<u32, Problem> {
     let layers = read_layers(doc, page)?;
-    if layers.len() >= MAX_LAYERS {
+    let ix = next_ix(doc, page)?;
+    let mut writes = Vec::new();
+    new_row(&mut writes, page, ix, &layers, settings)?;
+    write_cells(doc, writes)?;
+    Ok(ix)
+}
+
+/// Adds several layers to the end of the page's table in one edit, the table read once. Each answer is its new row's `IX`, or why that layer is not made (its name,
+/// or a full table).
+pub(crate) fn add_layers(doc: &mut Document, page: u32, wanted: &[Settings]) -> Result<Vec<Result<u32, Problem>>, Problem> {
+    let mut layers = read_layers(doc, page)?;
+    let mut ix = next_ix(doc, page)?;
+    let mut writes = Vec::new();
+    let mut made = Vec::with_capacity(wanted.len());
+    for settings in wanted {
+        match new_row(&mut writes, page, ix, &layers, settings) {
+            Ok(layer) => {
+                layers.push(layer);
+                made.push(Ok(ix));
+                ix = ix.checked_add(1).ok_or_else(|| Problem::failed("no layer numbers are left on the page"))?;
+            }
+            Err(why) => made.push(Err(why)),
+        }
+    }
+    if !writes.is_empty() {
+        write_cells(doc, writes)?;
+    }
+    Ok(made)
+}
+
+/// The writes of a new layer's row `ix` among the layers `others`, and the layer it makes. Nothing is added to `writes` for one that is refused.
+fn new_row(writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>, page: u32, ix: u32, others: &[Layer], settings: &Settings) -> Result<Layer, Problem> {
+    if others.len() >= MAX_LAYERS {
         return Err(Problem::failed(format!("a page holds at most {MAX_LAYERS} layers")));
     }
-    let name = checked_name(settings.name.as_deref().unwrap_or(""), &layers, None)?;
+    let name = checked_name(settings.name.as_deref().unwrap_or(""), others, None)?;
     let (lock, active) = (settings.lock.unwrap_or(false), settings.active.unwrap_or(false));
     if lock && active {
         return Err(Problem::bad("a locked layer cannot be active"));
     }
     let transparency = settings.transparency.map_or(Ok("0".to_owned()), transparency_text)?;
-    let ix = next_ix(doc, page)?;
-    let mut writes = Vec::with_capacity(11);
+    let layer = Layer {
+        ix,
+        name: name.clone(),
+        name_univ: name.clone(),
+        visible: settings.visible.unwrap_or(true),
+        print: settings.print.unwrap_or(true),
+        active,
+        lock,
+        snap: settings.snap.unwrap_or(true),
+        glue: settings.glue.unwrap_or(true),
+        colour: settings.colour.unwrap_or(None),
+        transparency: settings.transparency.unwrap_or(0.0),
+        shapes: 0,
+    };
     for (cell, text) in [
         ("Name", name.clone()),
         ("NameUniv", name),
-        ("Visible", flag_text(settings.visible.unwrap_or(true)).to_owned()),
-        ("Print", flag_text(settings.print.unwrap_or(true)).to_owned()),
+        ("Visible", flag_text(layer.visible).to_owned()),
+        ("Print", flag_text(layer.print).to_owned()),
         ("Active", flag_text(active).to_owned()),
         ("Lock", flag_text(lock).to_owned()),
-        ("Snap", flag_text(settings.snap.unwrap_or(true)).to_owned()),
-        ("Glue", flag_text(settings.glue.unwrap_or(true)).to_owned()),
-        ("Color", colour_text(settings.colour.unwrap_or(None))),
+        ("Snap", flag_text(layer.snap).to_owned()),
+        ("Glue", flag_text(layer.glue).to_owned()),
+        ("Color", colour_text(layer.colour)),
         ("ColorTrans", transparency),
         ("Status", "0".to_owned()),
     ] {
-        put(&mut writes, page, ix, cell, &text);
+        put(writes, page, ix, cell, &text);
     }
-    write_cells(doc, writes)?;
-    Ok(ix)
+    Ok(layer)
 }
 
 /// What [`set_layer`] changed besides what it was asked.
@@ -1009,6 +1060,63 @@ pub fn join_active_at(doc: &mut Document, page: u32, refs: &[ShapeRef]) -> Resul
         .map(|at| (SheetRef::Shape(at.clone()), CellAddr::direct("LayerMember"), CellEdit::Value(Value::from_text(&text))))
         .collect();
     write_cells(doc, writes)
+}
+
+// ---------- a built-in master's layers ----------
+
+/// The most layer names one [`join_named`] call reads: a master names two at most, and a list past this is cut.
+pub const MAX_JOINED_NAMES: usize = 16;
+
+/// Puts the shape `id` of `page` on the page's layers named `names`, as well as the layers it is on: what a drop of a master that names layers does.
+///
+/// * A name is matched with the page's layers in any letter case (the exact name first), by `Name` or `NameUniv`; a layer the page lacks is made with a new layer's values.
+/// * A locked layer takes no new member: it is passed over. So is a name a layer cannot have and a layer a full table has no room for.
+/// * With nothing to join, nothing is written, so a caller's [`join_active`] still puts a shape with no list on the active layers.
+///
+/// → words for each name passed over, which a command tells; nothing fails for them. A shape that is not on the page is refused.
+pub fn join_named(doc: &mut Document, page: u32, id: u32, names: &[&str]) -> Result<Vec<String>, Problem> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let at = super::require_shape_indexed(doc, page, id)?;
+    let mut table = read_layers(doc, page)?;
+    let mut wanted: BTreeSet<u32> = BTreeSet::new();
+    let mut passed = Vec::new();
+    for name in names.iter().take(MAX_JOINED_NAMES) {
+        let name = name.trim();
+        let found = table
+            .iter()
+            .find(|l| l.name == name)
+            .or_else(|| table.iter().find(|l| l.name.eq_ignore_ascii_case(name) || l.name_univ.eq_ignore_ascii_case(name)));
+        match found {
+            Some(layer) if layer.lock => passed.push(format!(
+                "layer \"{}\" is locked, and a locked layer takes no new shape: shape {id} is not on it",
+                crate::text::shown(&layer.name, 64)
+            )),
+            Some(layer) => {
+                wanted.insert(layer.ix);
+            }
+            None => match add_layer(doc, page, &Settings { name: Some(name.to_owned()), ..Settings::default() }) {
+                Ok(ix) => {
+                    wanted.insert(ix);
+                    table = read_layers(doc, page)?;
+                }
+                Err(problem) => passed.push(format!("shape {id} is not on the layer \"{}\": {}", crate::text::shown(name, 64), problem.message)),
+            },
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(passed);
+    }
+    let Some(shape) = doc.shape(&at) else { return Err(Problem::failed("the shape went away")) };
+    let sheet = || SheetRef::Shape(at.clone());
+    let held: BTreeSet<u32> = shape_layers_worked(&Worked::new(doc), sheet, shape, &mut MemberBudget::default())?.into_iter().collect();
+    if shape.sheet.cell("LayerMember").is_some() && wanted.is_subset(&held) {
+        return Ok(passed);
+    }
+    let next: BTreeSet<u32> = held.union(&wanted).copied().collect();
+    write_cells(doc, vec![(SheetRef::Shape(at), CellAddr::direct("LayerMember"), CellEdit::Value(Value::from_text(&member_text(&next))))])?;
+    Ok(passed)
 }
 
 // ---------- removing ----------
@@ -1333,5 +1441,131 @@ mod tests {
         let text = doc.shape(&at).unwrap().sheet.cell("LayerMember").and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned());
         assert_eq!(text.as_deref(), Some("0;1;2;1000;2000;2047"), "the shape list, renumbered");
         assert_eq!(read_layers(&doc, page).unwrap().len(), MAX_LAYERS / 2);
+    }
+
+    // ---------- joining the layers a master names ----------
+
+    fn dropped(doc: &mut Document, id: &str) -> u32 {
+        let spec = crate::stencil::find_master(id).unwrap();
+        crate::draw::drop_shape(doc, 1, spec, 3.0, 3.0).unwrap().id
+    }
+
+    fn names_of(doc: &Document, id: u32) -> Vec<String> {
+        let table = read_layers(doc, 1).unwrap();
+        let at = doc.find_shape(Owner::Page(1), id).unwrap();
+        shape_layers(doc.shape(&at).unwrap()).iter().map(|ix| table.iter().find(|l| l.ix == *ix).unwrap().name.clone()).collect()
+    }
+
+    fn layer(doc: &mut Document, name: &str, lock: bool, active: bool) -> u32 {
+        let settings = Settings { name: Some(name.to_owned()), lock: Some(lock), active: Some(active), ..Settings::default() };
+        add_layer(doc, 1, &settings).unwrap()
+    }
+
+    #[test]
+    fn joining_a_layer_the_page_lacks_makes_it_with_the_new_layer_values_and_the_next_shape_uses_it() {
+        let mut doc = Document::new_blank();
+        let first = dropped(&mut doc, "rectangle");
+        assert!(join_named(&mut doc, 1, first, &["Flowchart"]).unwrap().is_empty());
+        assert_eq!(names_of(&doc, first), ["Flowchart"]);
+        let made = &read_layers(&doc, 1).unwrap()[0];
+        assert!(made.visible && made.print && made.snap && made.glue && !made.lock && !made.active);
+        assert_eq!(made.name_univ, "Flowchart");
+        let second = dropped(&mut doc, "rectangle");
+        join_named(&mut doc, 1, second, &["Flowchart"]).unwrap();
+        assert_eq!(names_of(&doc, second), ["Flowchart"]);
+        assert_eq!(read_layers(&doc, 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn joining_two_layers_matches_a_name_in_any_letter_case() {
+        let mut doc = Document::new_blank();
+        layer(&mut doc, "flowchart", false, false);
+        let id = dropped(&mut doc, "rectangle");
+        join_named(&mut doc, 1, id, &["Connector", "Flowchart"]).unwrap();
+        assert_eq!(names_of(&doc, id), ["flowchart", "Connector"]);
+        assert_eq!(read_layers(&doc, 1).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_locked_layer_takes_no_new_shape_and_the_answer_says_so() {
+        let mut doc = Document::new_blank();
+        let locked = layer(&mut doc, "Flowchart", true, false);
+        let id = dropped(&mut doc, "rectangle");
+        let skipped = join_named(&mut doc, 1, id, &["Connector", "Flowchart"]).unwrap();
+        assert_eq!(names_of(&doc, id), ["Connector"]);
+        assert!(matches!(skipped.as_slice(), [words] if words.contains("Flowchart") && words.contains("locked")), "{skipped:?}");
+        assert_eq!(read_layers(&doc, 1).unwrap().iter().find(|l| l.ix == locked).map(|l| l.lock), Some(true));
+    }
+
+    #[test]
+    fn a_shape_whose_only_named_layer_is_locked_is_left_to_the_active_layers() {
+        let mut doc = Document::new_blank();
+        layer(&mut doc, "Flowchart", true, false);
+        layer(&mut doc, "Draft", false, true);
+        let id = dropped(&mut doc, "rectangle");
+        assert_eq!(join_named(&mut doc, 1, id, &["Flowchart"]).unwrap().len(), 1);
+        assert!(names_of(&doc, id).is_empty(), "nothing is written");
+        join_active(&mut doc, 1, id).unwrap();
+        assert_eq!(names_of(&doc, id), ["Draft"]);
+    }
+
+    #[test]
+    fn named_layers_go_before_the_active_ones_and_keep_the_layers_a_shape_is_on() {
+        let mut doc = Document::new_blank();
+        layer(&mut doc, "Draft", false, true);
+        let own = layer(&mut doc, "Mine", false, false);
+        let id = dropped(&mut doc, "rectangle");
+        assign_layers(&mut doc, 1, &[id], &[own], Mode::Replace, true).unwrap();
+        assert!(join_named(&mut doc, 1, id, &["Flowchart"]).unwrap().is_empty());
+        assert_eq!(names_of(&doc, id), ["Mine", "Flowchart"]);
+        join_active(&mut doc, 1, id).unwrap();
+        assert_eq!(names_of(&doc, id), ["Mine", "Flowchart"], "a shape with a list joins no active layer");
+        // A name a layer cannot have is passed over, with words, and writes nothing.
+        let skipped = join_named(&mut doc, 1, id, &["Flowchart", "layout", ""]).unwrap();
+        assert_eq!(skipped.len(), 2, "{skipped:?}");
+        assert_eq!(names_of(&doc, id), ["Mine", "Flowchart"]);
+        assert_eq!(read_layers(&doc, 1).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_full_layer_table_passes_over_a_new_layer_and_a_shape_that_is_not_there_is_refused() {
+        let mut doc = Document::new_blank();
+        let writes = (0..u32::try_from(MAX_LAYERS).unwrap())
+            .map(|ix| {
+                (SheetRef::Page(1), CellAddr::in_row("Layer", None, RowKey::Ix(ix), "Name"), CellEdit::Value(Value::from_text(&format!("L{ix}"))))
+            })
+            .collect();
+        write_cells(&mut doc, writes).unwrap();
+        let id = dropped(&mut doc, "rectangle");
+        let skipped = join_named(&mut doc, 1, id, &["Flowchart", "L7"]).unwrap();
+        assert!(matches!(skipped.as_slice(), [words] if words.contains("Flowchart")), "{skipped:?}");
+        assert_eq!(names_of(&doc, id), ["L7"]);
+        assert!(join_named(&mut doc, 1, 999, &["Flowchart"]).is_err());
+        assert!(join_named(&mut doc, 1, 999, &[]).unwrap().is_empty(), "no names: nothing is looked for");
+    }
+
+    #[test]
+    fn a_drop_and_its_layer_are_one_undo_step_and_survive_saving_as_vsdx() {
+        let mut s = crate::Session::new();
+        s.execute("file.new", &serde_json::json!({})).unwrap();
+        let id = s.edit("Drop shape", |doc| {
+            let id = dropped(doc, "rectangle");
+            join_named(doc, 1, id, &["Flowchart"]).unwrap();
+            Ok(id)
+        });
+        let id = id.unwrap();
+        assert_eq!(names_of(s.document().unwrap(), id), ["Flowchart"]);
+        s.execute("edit.undo", &serde_json::json!({})).unwrap();
+        assert!(read_layers(s.document().unwrap(), 1).unwrap().is_empty());
+        s.execute("edit.redo", &serde_json::json!({})).unwrap();
+        assert_eq!(names_of(s.document().unwrap(), id), ["Flowchart"]);
+        let path = std::env::temp_dir().join(format!("diacraft-layers-{}.vsdx", std::process::id()));
+        s.execute("file.save_as", &serde_json::json!({"path": path})).unwrap();
+        let mut again = crate::Session::new();
+        let opened = again.execute("file.open", &serde_json::json!({"path": path}));
+        // The file is the test's own and goes whatever it holds.
+        std::fs::remove_file(&path).unwrap();
+        opened.unwrap();
+        assert_eq!(names_of(again.document().unwrap(), id), ["Flowchart"]);
     }
 }

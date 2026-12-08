@@ -25,6 +25,7 @@ mod model_diff;
 mod model_exact;
 mod model_ext;
 mod model_found;
+mod model_gauge;
 mod model_hostile;
 mod model_legacy;
 mod model_memory;

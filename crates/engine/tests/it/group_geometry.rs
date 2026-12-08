@@ -132,8 +132,8 @@ pub(crate) fn group(s: &mut Session, ids: &[u32]) -> u32 {
 /// Rectangle 1, ellipse 2 (Basic Shapes), decision 3 and terminator 4 (Basic Flowchart), spread over the page.
 pub(crate) fn four() -> Session {
     let mut s = blank_session();
-    assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
-    assert_eq!(drop_shape(&mut s, "ellipse", 6.0, 2.0), 2);
+    assert_eq!(drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0), 1);
+    assert_eq!(drop_shape(&mut s, "legacy.ellipse", 6.0, 2.0), 2);
     assert_eq!(drop_shape(&mut s, "decision", 2.0, 5.0), 3);
     assert_eq!(drop_shape(&mut s, "terminator", 6.0, 5.0), 4);
     s
@@ -159,7 +159,8 @@ fn an_instance_is_resized_when_its_width_or_its_height_is_not_its_master_shapes(
     assert!((1..=4).all(|id| !is_resized(doc(&s), id)), "a drop holds the master's size");
     resize(&mut s, 1, 3.0, 2.5);
     run(&mut s, "shape.size", json!({"ids": [2], "height": 1.5}));
-    run(&mut s, "shape.size", json!({"ids": [3], "width": 1.5000001}));
+    // The Decision (shape 3) is 1 inch wide on a US page, so a width a tenth of a millionth off its master's is 1.0000001.
+    run(&mut s, "shape.size", json!({"ids": [3], "width": 1.0000001}));
     let d = doc(&s);
     assert_eq!(
         (is_resized(d, 1), is_resized(d, 2), is_resized(d, 3), is_resized(d, 4)),
@@ -507,7 +508,7 @@ fn a_saved_drawing_reads_back_with_the_same_copy_the_same_rows_and_the_same_pict
     let picture = render(&s);
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for id in 1..=3 {
         assert!(!local_dump(doc(&s), id).is_empty(), "shape {id} holds the copy");
@@ -582,7 +583,7 @@ fn opened_instances(dir: &Dir) -> Session {
         VsdxBuilder::new().master(box_with_two_paths()).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&page_of_instances())).build(),
     )
     .unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -649,7 +650,7 @@ fn a_copy_a_file_holds_already_is_kept_as_it_is_and_through_a_save() {
         VsdxBuilder::new().master(box_with_two_paths()).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&format!("{copy}{plain}"))).build(),
     )
     .unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let (held, rows, before) = (local_dump(doc(&s), 16), effective(doc(&s), 16), render(&s));
     assert!(held.len() > 20, "the copy is there: {}", held.len());
@@ -660,7 +661,7 @@ fn a_copy_a_file_holds_already_is_kept_as_it_is_and_through_a_save() {
     assert_same_picture(&s, &before, "an earlier copy, grouped");
     let out = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": out}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": out}));
     assert_eq!(local_dump(doc(&t), 16), held);
 }
@@ -740,7 +741,7 @@ fn the_members_of_a_dropped_group_master_hold_their_master_shapes_geometry_and_t
     // Saved and read back: the same, and a second drop gives the same copy to its members.
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for id in &ids {
         assert_eq!(local_dump(doc(&t), *id), local_dump(doc(&s), *id), "member {id} as saved");
@@ -802,7 +803,7 @@ fn a_master_of_several_shapes_drops_as_a_group_whose_members_hold_their_geometry
     // Grouped with another shape: the group instance is a member and has nothing to copy, and is tied to the new group; its own members are as they were.
     let (own2, own3) = (local_dump(d, 2), local_dump(d, 3));
     let (cells2, cells3) = (cells_dump(d, 2), cells_dump(d, 3));
-    let rect = drop_shape(&mut s, "rectangle", 8.0, 4.0);
+    let rect = drop_shape(&mut s, "legacy.rectangle", 8.0, 4.0);
     let outer = group(&mut s, &[1, rect]);
     assert_eq!((local_dump(doc(&s), 2), local_dump(doc(&s), 3)), (own2, own3));
     assert_eq!((cells_dump(doc(&s), 2), cells_dump(doc(&s), 3)), (cells2, cells3));
@@ -832,7 +833,7 @@ fn big_drawing(rows: u32, n: u32) -> Vec<u8> {
 fn open_bytes(dir: &Dir, bytes: &[u8]) -> Session {
     let path = dir.path("big.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }

@@ -12,7 +12,8 @@ fn every_master_of_uml_component_is_dropped_labelled_resized_turned_copied_undon
 
 #[test]
 fn every_master_of_uml_component_draws_with_nothing_skipped_and_its_ink_inside_its_box() {
-    support::render_inside_its_box("uml-component");
+    // Each master drops with the text its spec gives, which fits its box; a lifeline's stem hangs below its head.
+    support::render_inside_its_box_but("uml-component", |_| None, &[]);
 }
 
 #[test]

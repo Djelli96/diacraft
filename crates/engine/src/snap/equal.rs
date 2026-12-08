@@ -52,7 +52,6 @@ use super::{
     Anchor, Axis, Edges, Hit, MAX_OWN_POINTS, P, Query, Rect, STRENGTH_MAX, SnapPage, SnapSettings, Snapped, Strength, Subject, Target, Use,
 };
 use crate::draw::{Turn, drop_shape, rotate_shapes};
-use crate::stencil::find_master;
 
 /// A seeded generator: no clock, no entropy.
 struct Rng(u64);
@@ -217,12 +216,13 @@ fn page_of(r: &mut Rng, c: &Config) -> (Document, Vec<Rect>) {
     }
     let mut doc = DocBuilder::new().page(1, page).build();
     if c.masters {
-        for name in ["rectangle", "rectangle", "ellipse"] {
-            if r.chance(0.6)
-                && let Some(spec) = find_master(name)
-            {
+        for name in ["legacy.rectangle", "legacy.rectangle", "legacy.ellipse"] {
+            if r.chance(0.6) {
+                // The recorded counts are of the legacy boxes, read for the drop alone.
+                let _legacy = crate::stencil::synthetic::legacy::install();
                 let (x, y) = (r.between(1.0, 14.0) + off, r.between(1.0, 14.0) + off);
-                if let Ok(info) = drop_shape(&mut doc, 1, spec, x, y) {
+                let dropped = crate::stencil::synthetic::legacy::master(name).map(|spec| drop_shape(&mut doc, 1, spec, x, y));
+                if let Some(Ok(info)) = dropped {
                     // A turned page turns its stencil shapes as well, which draw paths: under today's policy the box is round their corners, as the old function had it
                     // (row 14 is off in `Policy::TODAY`, and a turned ellipse is where the two boxes differ).
                     let angle = if c.turned && r.chance(0.5) { r.between(0.0, std::f64::consts::TAU) } else { 0.0 };

@@ -114,7 +114,7 @@ fn scenario_file(dir: &Dir, format: &str, shapes: u32, pages: u32) -> String {
             } else {
                 dir.write("a.vsdx", &vsdx_with(shapes, pages, 8, 16 << 20))
             };
-            let mut s = Session::new();
+            let mut s = Session::isolated();
             s.execute("file.open", &json!({ "path": source })).unwrap_or_else(|e| panic!("open: {e}"));
             let out = dir.path("a.diacraft");
             s.execute("file.save_as", &json!({ "path": out })).unwrap_or_else(|e| panic!("save: {e}"));
@@ -145,7 +145,7 @@ fn par_open_times() {
     let before = load();
     let mut times: Vec<f64> = Vec::new();
     for run in 0..runs {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         let started = Instant::now();
         let result = s.execute("file.open", &json!({ "path": path }));
         let spent = started.elapsed().as_secs_f64() * 1000.0;
@@ -182,7 +182,7 @@ fn par_open_stages() {
         let (doc, _) = diacraft_vsdx::read(&bytes, &limits).unwrap();
         let read_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
-        let held = diacraft_sheetxml::model::held_bytes(&doc);
+        let held = diacraft_sheetxml::model::held_bytes_of([&doc], u64::MAX);
         let held_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
         drop(doc);
@@ -200,7 +200,7 @@ const CHILD: &str = "PAR_OPEN_CHILD";
 #[ignore = "run by the test below in a process of its own"]
 fn par_open_child() {
     let Ok(path) = std::env::var(CHILD) else { return };
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let said = match s.execute("file.open", &json!({ "path": path })) {
         Ok(value) => value.to_string(),
         Err(e) => format!("refused: {e}"),
@@ -236,7 +236,7 @@ fn a_file_opened_by_the_engine_is_the_same_document_and_the_same_words_at_any_nu
     let odg = dir.write("a.odg", &odg_with(600, 6));
     let pictures = dir.write("b.vsdx", &vsdx_with(60, 6, 6, 200_000));
     let diacraft = {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         s.execute("file.open", &json!({ "path": pictures })).unwrap_or_else(|e| panic!("open: {e}"));
         let out = dir.path("a.diacraft");
         s.execute("file.save_as", &json!({ "path": out })).unwrap_or_else(|e| panic!("save: {e}"));

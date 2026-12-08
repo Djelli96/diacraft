@@ -1,0 +1,1543 @@
+# key	master	width_mm	height_mm
+Amazon Athena	cloud-analytics.serverless-query-service	12.7	12.7
+Amazon CloudSearch	cloud-analytics.managed-search-service	12.7	12.7
+Amazon Elasticsearch Service	cloud-analytics.search-and-log-analytics	12.7	12.7
+Amazon EMR Cluster	cloud-analytics.big-data-cluster	12.7	12.7
+Amazon EMR	cloud-analytics.big-data-platform	12.7	12.7
+Amazon Kinesis Data Analytics	cloud-analytics.stream-analytics	12.7	12.7
+Amazon Kinesis Data Firehose	cloud-analytics.stream-delivery	12.7	12.7
+Amazon Kinesis Data Streams	cloud-analytics.data-stream	12.7	12.7
+Amazon Kinesis Video Streams	cloud-apps-media.video-stream-ingestion	12.7	12.7
+Amazon Kinesis	cloud-analytics.streaming-data-platform	12.7	12.7
+Amazon Managed Streaming for Kafka	cloud-analytics.managed-event-streaming	12.7	12.7
+Amazon Quicksight	cloud-analytics.business-intelligence-dashboards	12.7	12.7
+Amazon Redshift Dense compute node	cloud-analytics.data-warehouse-compute-node	12.7	12.7
+Amazon Redshift Dense storage node	cloud-analytics.data-warehouse-storage-node	12.7	12.7
+Amazon Redshift	cloud-analytics.data-warehouse	12.7	12.7
+Analytics	cloud-analytics.analytics	12.7	12.7
+AWS Data lake Resource icon	cloud-analytics.data-lake	12.7	12.7
+AWS Data Pipeline	cloud-analytics.data-pipeline	12.7	12.7
+AWS Glue Crawlers	cloud-analytics.data-crawler	12.7	12.7
+AWS Glue Data catalog	cloud-analytics.data-catalogue	12.7	12.7
+AWS Glue	cloud-analytics.etl-service	12.7	12.7
+AWS Lake Formation	cloud-analytics.data-lake-builder	12.7	12.7
+EMR engine MapR M3	cloud-analytics.big-data-engine-edition-a	12.7	10.16
+EMR engine MapR M5	cloud-analytics.big-data-engine-edition-b	12.7	10.16
+EMR engine MapR M7	cloud-analytics.big-data-engine-edition-c	12.7	10.16
+EMR engine	cloud-analytics.big-data-engine	12.7	10.16
+HDFS cluster	cloud-analytics.distributed-file-system-cluster	12.7	12.7
+Search documents	cloud-analytics.search-documents	12.7	12.7
+Amazon AppSync	cloud-integration.graph-query-api	12.7	12.7
+Amazon EventBridge	cloud-integration.event-bus-service	12.7	12.7
+Amazon MQ	cloud-integration.managed-message-broker	12.7	12.7
+Amazon Simple Notification Service	cloud-integration.notification-service	12.7	12.7
+Amazon Simple Queue Service	cloud-integration.message-queue-service	12.7	12.7
+Application Integration	cloud-integration.application-integration	12.7	12.7
+AWS Console Mobile Application	cloud-management.console-mobile-app	12.7	12.7
+AWS Express Workflows	cloud-integration.express-workflow	12.7	12.7
+AWS Step Functions	cloud-integration.workflow-service	12.7	12.7
+Custom event bus	cloud-integration.custom-event-bus	12.7	11.43
+Default event bus	cloud-integration.default-event-bus	12.7	9.65
+Email Notification	cloud-integration.email-notification	12.7	12.7
+Event	cloud-integration.event	12.7	12.7
+HTTP Notification	cloud-integration.http-notification	12.7	12.7
+Message	cloud-integration.message	12.7	11.43
+Queue	cloud-integration.queue	12.7	11.43
+SaaS event bus	cloud-integration.partner-event-bus	12.7	12.7
+Topic	cloud-integration.topic	12.7	12.7
+Amazon Sumerian	cloud-apps-media.3-d-scene-builder	12.7	12.7
+AR VR	cloud-apps-media.ar-and-vr	12.7	12.7
+Amazon Managed Blockchain	cloud-specialised.managed-blockchain-network	12.7	12.7
+Amazon Quantum Ledger Database	cloud-databases.ledger-database	12.7	12.7
+Blockchain resource	cloud-specialised.blockchain-resource	12.7	5.08
+Blockchain	cloud-specialised.blockchain	12.7	12.7
+Alexa For Business	cloud-apps-media.workplace-voice-assistant	12.7	12.7
+Amazon Chime	cloud-apps-media.online-meetings	12.7	12.7
+Amazon WorkMail	cloud-apps-media.hosted-email-and-calendar	12.7	12.7
+Business Applications	cloud-apps-media.business-applications	12.7	12.7
+A1 Instance	cloud-compute.arm-instance	12.7	12.7
+Amazon Application Auto Scaling	cloud-compute.application-auto-scaling	12.7	12.7
+Amazon EC2 Container Registry	cloud-containers.container-registry	12.7	12.7
+Amazon EC2	cloud-compute.virtual-machines	12.7	12.7
+Amazon Elastic Container Service	cloud-containers.container-service	12.7	12.7
+Amazon Elastic Kubernetes Service	cloud-containers.managed-container-orchestration	12.7	12.7
+Amazon Lightsail	cloud-compute.simple-virtual-server	12.7	12.7
+AMI	cloud-compute.machine-image	12.7	12.7
+Auto Scaling	cloud-compute.auto-scaling	12.7	12.7
+AWS Batch	cloud-compute.batch-computing	12.7	12.7
+AWS Compute Optimizer	cloud-compute.right-sizing-advisor	12.7	12.7
+AWS Elastic Beanstalk Application	cloud-compute.application-platform-application	12.7	12.7
+AWS Elastic Beanstalk Deployment	cloud-compute.application-platform-deployment	12.7	12.7
+AWS Elastic Beanstalk	cloud-compute.application-platform	12.7	12.7
+AWS Fargate	cloud-containers.serverless-containers	12.7	12.7
+AWS Lambda	cloud-compute.serverless-functions	12.7	12.7
+AWS Local Zones	cloud-compute.local-zone	12.7	12.7
+AWS Outposts	cloud-compute.on-premises-cloud-rack	12.7	12.7
+AWS Serverless Application Repository	cloud-compute.serverless-application-catalogue	12.7	12.7
+AWS Thinkbox Deadline	cloud-compute.render-farm-manager	12.7	12.7
+AWS Thinkbox Draft	cloud-compute.render-tool	12.7	12.7
+AWS Thinkbox Frost	cloud-compute.render-tool	12.7	12.7
+AWS Thinkbox Krakatoa	cloud-compute.render-tool	12.7	12.7
+AWS Thinkbox Sequoia	cloud-compute.render-tool	12.7	12.7
+AWS Thinkbox Stoke	cloud-compute.render-tool	12.7	12.7
+AWS Thinkbox XMesh	cloud-compute.render-tool	12.7	12.7
+AWS Wavelength	cloud-compute.mobile-network-edge-zone	12.7	12.7
+Bottlerocket	cloud-containers.container-host-os	12.7	12.7
+C4 Instance	cloud-compute.compute-optimised-instance	12.7	12.7
+C5 Instance	cloud-compute.compute-optimised-instance	12.7	12.7
+C5n Instance	cloud-compute.compute-optimised-instance	12.7	12.7
+Compute	cloud-compute.compute	12.7	12.7
+Container Registry Image	cloud-containers.container-image	12.7	12.7
+Container1	cloud-containers.container	12.7	10.16
+Container2	cloud-containers.container	12.7	10.16
+Container3	cloud-containers.container	12.7	10.16
+D2 Instance	cloud-compute.storage-optimised-instance	12.7	12.7
+DB on Instance	cloud-databases.database-on-a-virtual-machine	12.7	12.7
+EC2 Image Builder	cloud-compute.image-builder	12.7	12.7
+Elastic IP Address	cloud-networking.static-public-ip-address	12.7	6.35
+F1 Instance	cloud-compute.fpga-instance	12.7	12.7
+G3 Instance	cloud-compute.gpu-instance	12.7	12.7
+H1 Instance	cloud-compute.storage-optimised-instance	12.7	12.7
+High Memory Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+I3 Instance	cloud-compute.storage-optimised-instance	12.7	12.7
+Instance with CloudWatch	cloud-compute.monitored-instance	12.7	12.7
+Instance	cloud-compute.instance	12.7	12.7
+Instances	cloud-compute.instances	12.7	12.7
+Lambda Function	cloud-compute.serverless-function	12.7	12.7
+M4 Instance	cloud-compute.general-purpose-instance	12.7	12.7
+M5 Instance	cloud-compute.general-purpose-instance	12.7	12.7
+M5a Instance	cloud-compute.general-purpose-instance	12.7	12.7
+Optimized Instance	cloud-compute.optimised-instance	12.7	12.7
+P2 Instance	cloud-compute.gpu-instance	12.7	12.7
+P3 Instance	cloud-compute.gpu-instance	12.7	12.7
+Parallel Cluster	cloud-compute.hpc-cluster	12.7	12.7
+R4 Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+R5 Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+R5a Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+Registry	cloud-containers.container-registry	12.7	12.7
+Rescue	cloud-compute.instance-rescue	12.7	12.7
+Service	cloud-containers.container-service-unit	12.7	12.7
+Spot instance	cloud-compute.spot-instance	12.7	12.7
+T3 Instance light bg copy	cloud-compute.burstable-instance	12.7	12.7
+T3 Instance	cloud-compute.burstable-instance	12.7	12.7
+T3a Instance	cloud-compute.burstable-instance	12.7	12.7
+Task	cloud-containers.container-task	12.7	12.7
+VMware Cloud On AWS	cloud-compute.hosted-virtualisation-platform	12.7	12.7
+X1 Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+X1e Instance	cloud-compute.memory-optimised-instance	12.7	12.7
+z1d Instance	cloud-compute.high-frequency-instance	12.7	12.7
+Region	cloud-groups.region	66.29	68.07
+AWS Cloud 1	cloud-groups.cloud	66.29	68.07
+Corporate data center	cloud-groups.corporate-data-center	66.29	68.07
+Elastic Beanstalk  Container	cloud-groups.application-platform-environment	66.29	68.07
+Public Subnet	cloud-groups.public-subnet	66.29	68.07
+Server Contents	cloud-groups.server-contents	66.29	68.07
+Generic Group 1	cloud-groups.generic-group	66.29	68.07
+Private Subnet 2	cloud-groups.private-subnet-2	66.29	68.07
+Spot Fleet	cloud-groups.spot-instance-fleet	66.29	68.07
+Security Group	cloud-groups.security-group	66.29	68.07
+VPC	cloud-groups.virtual-network	66.29	68.07
+Availability Zone	cloud-groups.availability-zone	66.29	68.07
+AWS Step Functions workflow	cloud-groups.workflow	66.29	68.07
+Generic Group 2	cloud-groups.generic-group-2	66.29	68.07
+EC2 instance contents	cloud-groups.instance-contents	66.29	68.07
+Private Subnet 1	cloud-groups.private-subnet	66.29	68.07
+AWS Cloud 2	cloud-groups.cloud-2	66.29	68.07
+Auto Scaling Group	cloud-groups.auto-scaling-group	66.29	68.07
+AWS Budgets	cloud-management.budgets	12.7	12.7
+AWS Cost and Usage Report	cloud-management.cost-and-usage-report	12.7	12.7
+AWS Cost Explorer	cloud-management.cost-explorer	12.7	12.7
+AWS Cost Management	cloud-management.cost-management	12.7	12.7
+Reserved Instance Reporting	cloud-management.reservation-reporting	12.7	12.7
+Savings Plans	cloud-management.savings-plan	12.7	12.7
+AWS IQ	cloud.expert-marketplace	12.7	12.7
+AWS Managed Services	cloud-management.managed-operations-service	12.7	12.7
+AWS Professional Services	cloud.professional-services	12.7	12.7
+AWS Support	cloud.support-plan	12.7	12.7
+Customer Enablement	cloud.customer-enablement	12.7	12.7
+Amazon Connect	cloud-apps-media.contact-centre	12.7	12.7
+Amazon Pinpoint	cloud-apps-media.customer-messaging	12.7	12.7
+Amazon Simple Email Service	cloud-apps-media.email-sending-service	12.7	12.7
+Customer Engagement	cloud-apps-media.customer-engagement	12.7	12.7
+Email	cloud-apps-media.email	12.7	12.7
+Amazon Aurora instance alt	cloud-databases.cloud-native-relational-database-instance	12.7	12.7
+Amazon Aurora instance	cloud-databases.cloud-native-relational-database-instance	12.7	12.7
+Amazon Aurora	cloud-databases.cloud-native-relational-database	12.7	12.7
+Amazon DynamoDB Accelerator (DAX)	cloud-databases.key-value-cache-accelerator	12.7	12.7
+Amazon DynamoDB	cloud-databases.key-value-and-document-database	12.7	12.7
+Amazon ElastiCache	cloud-databases.in-memory-cache	12.7	12.7
+Amazon Managed Apache Cassandra Service	cloud-databases.wide-column-database	12.7	12.7
+Amazon Neptune	cloud-databases.graph-database	12.7	12.7
+Amazon RDS instance alt	cloud-databases.relational-database-instance	12.7	12.7
+Amazon RDS instance	cloud-databases.relational-database-instance	12.7	12.7
+Amazon RDS on VMware	cloud-databases.on-premises-managed-database	12.7	12.7
+Amazon RDS	cloud-databases.managed-relational-database	12.7	12.7
+Amazon Redshift	cloud-analytics.data-warehouse	12.7	12.7
+Amazon Timestream	cloud-databases.time-series-database	12.7	12.7
+Attribute	cloud-databases.attribute	12.7	12.7
+Attributes	cloud-databases.attributes	12.7	12.7
+AWS Database Migration Service	cloud-migration.database-migration-service	12.7	12.7
+Cache Node	cloud-databases.cache-node	12.7	12.7
+Database Migration Workflow	cloud-migration.database-migration-workflow	7.62	12.7
+Database	cloud-databases.database	12.7	12.7
+Dense Compute Node	cloud-analytics.data-warehouse-compute-node	12.7	12.7
+Dense Storage Node	cloud-analytics.data-warehouse-storage-node	12.7	12.7
+ElastiCache For Memcached	cloud-databases.in-memory-key-value-cache	12.7	12.7
+ElastiCache For Redis	cloud-databases.in-memory-data-store	12.7	12.7
+Global Secondary Index	cloud-databases.global-secondary-index	12.7	12.7
+Item	cloud-databases.item	12.7	12.7
+Items	cloud-databases.items	12.7	12.7
+MariaDB instance alt	cloud-databases.relational-database-instance	12.7	12.7
+MariaDB instance	cloud-databases.relational-database-instance	12.7	12.7
+MySQL instance alt	cloud-databases.relational-database-instance	12.7	12.7
+MySQL instance	cloud-databases.relational-database-instance	12.7	12.7
+Oracle instance alt	cloud-databases.relational-database-instance	12.7	12.7
+Oracle instance	cloud-databases.relational-database-instance	12.7	12.7
+PIOP	cloud-databases.provisioned-iops-storage	12.7	12.7
+PIOPS	cloud-databases.provisioned-iops-storage	12.7	12.7
+PostgreSQL instance alt	cloud-databases.relational-database-instance	12.7	12.7
+PostgreSQL instance	cloud-databases.relational-database-instance	12.7	12.7
+SQL Server instance alt	cloud-databases.relational-database-instance	12.7	12.7
+SQL Server instance	cloud-databases.relational-database-instance	12.7	12.7
+Table	cloud-databases.table	12.7	12.7
+Amazon DynamoDB DAX	cloud-databases.key-value-cache-accelerator	12.7	12.7
+AWS Cloud Development Kit	cloud-devtools.infrastructure-as-code-kit	12.7	12.7
+AWS Cloud9	cloud-devtools.cloud-ide	12.7	12.7
+AWS CodeBuild	cloud-devtools.build-service	12.7	12.7
+AWS CodeCommit	cloud-devtools.source-repository	12.7	12.7
+AWS CodeDeploy	cloud-devtools.deployment-service	12.7	12.7
+AWS CodePipeline	cloud-devtools.delivery-pipeline	12.7	12.7
+AWS CodeStar	cloud-devtools.project-hub	12.7	12.7
+AWS Command Line Interface	cloud-devtools.command-line-interface	12.7	12.7
+AWS Tools And SDKs	cloud-devtools.sdks-and-tools	12.7	12.7
+AWS X Ray	cloud-devtools.distributed-tracing	12.7	12.7
+Cloud9 Resource	cloud-devtools.cloud-ide-workspace	12.7	12.7
+Developer Tools	cloud-devtools.developer-tools	12.7	12.7
+Amazon Appstream 2.0	cloud-apps-media.application-streaming	12.7	12.7
+Amazon WorkDocs	cloud-apps-media.document-collaboration	12.7	12.7
+Amazon WorkLink	cloud-apps-media.secure-mobile-web-access	12.7	12.7
+Amazon Workspaces	cloud-apps-media.virtual-desktops	12.7	12.7
+End User Computing	cloud-apps-media.end-user-computing	12.7	12.7
+Amazon GameLift	cloud-apps-media.game-server-hosting	12.7	12.7
+Game Tech	cloud-apps-media.game-technology	12.7	12.7
+AWS Email	cloud-apps-media.email	12.7	10.16
+AWS Marketplace	cloud.software-marketplace	12.7	12.7
+Client	cloud.client	12.7	12.7
+Disk	cloud.disk	12.7	12.7
+Forums	cloud.forums	12.7	12.7
+General	cloud.general	12.7	12.7
+Generic database	cloud.database	10.16	12.7
+Generic Firewall	cloud-security.firewall	12.7	12.7
+Internet alt1	cloud.internet	12.7	12.7
+Internet alt2	cloud.internet-2	12.7	10.16
+Internet gateway	cloud-networking.internet-gateway	12.7	10.16
+Mobile client	cloud.mobile-client	8.89	12.7
+Multimedia	cloud.multimedia	12.7	12.7
+Office building	cloud.office-building	12.7	12.7
+SAML token	cloud-security.saml-token	12.7	12.7
+SDK	cloud-devtools.sdk	10.67	12.7
+SSL padlock	cloud-security.tls-padlock	12.7	12.7
+Tape storage	cloud-storage.tape-storage	12.7	7.62
+Toolkit	cloud-devtools.toolkit	10.67	12.7
+Traditional server	cloud.traditional-server	10.67	12.7
+User	cloud.user	12.7	12.7
+Users	cloud.users	12.7	12.7
+Amazon FreeRTOS	cloud-iot.microcontroller-real-time-os	12.7	12.7
+AWS IoT 1 Click	cloud-iot.one-click-device-service	12.7	12.7
+AWS IoT Analytics	cloud-iot.iot-analytics	12.7	12.7
+AWS IoT Button	cloud-iot.iot-button	12.7	12.7
+AWS IoT Core	cloud-iot.iot-hub	12.7	12.7
+AWS IoT Device Defender	cloud-iot.device-security-audit	12.7	12.7
+AWS IoT Events	cloud-iot.iot-event-detection	12.7	12.7
+AWS IoT Greengrass	cloud-iot.edge-runtime	12.7	12.7
+AWS IoT SiteWise	cloud-iot.industrial-data-collection	12.7	12.7
+AWS IoT Things Graph	cloud-iot.device-workflow-designer	12.7	12.7
+Channel	cloud-iot.channel	12.7	12.7
+Connector	cloud-iot.connector	12.7	5.08
+Data Set	cloud-iot.data-set	12.7	12.7
+Data Store	cloud-iot.data-store	10.16	12.7
+Internet of Things	cloud-iot.internet-of-things	12.7	12.7
+IoT Action	cloud-iot.action	12.7	12.7
+IoT Actuator	cloud-iot.actuator	12.7	12.7
+IoT Alexa enabled device	cloud-iot.voice-enabled-device	12.7	12.7
+IoT Alexa skill	cloud-iot.voice-assistant-skill	12.7	12.7
+IoT Alexa voice service	cloud-iot.voice-assistant-service	12.7	12.7
+IoT Bank	cloud-iot.bank	12.7	12.7
+IoT Bicycle	cloud-iot.bicycle	12.7	12.7
+IoT Camera	cloud-iot.camera	12.7	12.7
+IoT Car	cloud-iot.car	12.7	12.7
+IoT Cart	cloud-iot.cart	12.7	12.7
+IoT Certificate manager	cloud-iot.device-certificate-manager	10.16	12.7
+IoT Coffee pot	cloud-iot.coffee-pot	12.7	12.7
+IoT Desired state	cloud-iot.desired-state	12.7	12.7
+IoT Device gateway	cloud-iot.device-gateway	12.7	12.7
+IoT Device Jobs Resource	cloud-iot.device-jobs	10.16	12.7
+IoT Door lock	cloud-iot.door-lock	12.7	12.7
+IoT Echo	cloud-iot.smart-speaker	10.16	12.7
+IoT Factory	cloud-iot.factory	12.7	12.7
+IoT Fire TV stick	cloud-iot.streaming-media-stick	12.7	12.7
+IoT Fire TV	cloud-iot.streaming-media-player	12.7	12.7
+IoT Generic	cloud-iot.generic-thing	12.7	12.7
+IoT Hardware board	cloud-iot.hardware-board	12.7	12.7
+IoT House	cloud-iot.house	12.7	12.7
+IoT HTTP 2 protocol	cloud-iot.http-2-protocol	12.7	12.7
+IoT HTTP protocol	cloud-iot.http-protocol	12.7	12.7
+IoT Lambda function	cloud-compute.serverless-function	12.7	12.7
+IoT Lightbulb	cloud-iot.light-bulb	12.7	12.7
+IoT Medical emergency	cloud-iot.medical-emergency	12.7	12.7
+IoT MQTT protocol	cloud-iot.mqtt-protocol	12.7	12.7
+IoT Over the air update	cloud-iot.over-the-air-update	12.7	12.7
+IoT Police emergency	cloud-iot.police-emergency	12.7	12.7
+IoT Policy	cloud-iot.device-policy	12.7	12.7
+IoT Reported state	cloud-iot.reported-state	12.7	12.7
+IoT Rule	cloud-iot.rule	10.16	12.7
+IoT Sensor	cloud-iot.sensor	12.7	12.7
+IoT Servo	cloud-iot.servo	12.7	12.7
+IoT Shadow	cloud-iot.device-shadow	12.7	12.7
+IoT Simulator	cloud-iot.device-simulator	12.7	12.7
+IoT Thermostat	cloud-iot.thermostat	12.7	12.7
+IoT Topic	cloud-integration.topic	12.7	12.7
+IoT Travel	cloud-iot.travel	12.7	12.7
+IoT Utility	cloud-iot.utility-meter	12.7	12.7
+IoT Windfarm	cloud-iot.wind-farm	12.7	12.7
+Notebook	cloud-iot.notebook	10.67	12.7
+Pipeline	cloud-iot.pipeline	12.7	12.7
+Amazon Augmented AI	cloud-ai.human-review-of-predictions	12.7	12.7
+Amazon CodeGuru	cloud-ai.ai-code-review	12.7	12.7
+Amazon Comprehend	cloud-ai.natural-language-analysis	12.7	12.7
+Amazon Elastic Inference	cloud-ai.inference-accelerator	12.7	12.7
+Amazon Forecast	cloud-ai.forecasting	12.7	12.7
+Amazon Fraud Detector	cloud-ai.fraud-detection	12.7	12.7
+Amazon Kendra	cloud-ai.enterprise-search	12.7	12.7
+Amazon Lex	cloud-ai.conversational-bot-builder	12.7	12.7
+Amazon Personalize	cloud-ai.recommendations	12.7	12.7
+Amazon Polly	cloud-ai.text-to-speech	12.7	12.7
+Amazon Rekognition Image	cloud-ai.image-recognition	12.7	12.7
+Amazon Rekognition Video	cloud-ai.video-recognition	12.7	12.7
+Amazon Rekognition	cloud-ai.image-and-video-recognition	12.7	12.7
+Amazon SageMaker Ground Truth	cloud-ai.data-labelling	12.7	12.7
+Amazon SageMaker Model	cloud-ai.ml-model	12.7	12.7
+Amazon SageMaker Notebook	cloud-ai.ml-notebook	12.7	12.7
+Amazon SageMaker Train	cloud-ai.ml-training	12.7	12.7
+Amazon SageMaker	cloud-ai.ml-platform	12.7	12.7
+Amazon Textract	cloud-ai.document-text-extraction	12.7	12.7
+Amazon Transcribe	cloud-ai.speech-to-text	12.7	12.7
+Amazon Translate	cloud-ai.translation	12.7	12.7
+Apache MXNet on AWS	cloud-ai.deep-learning-framework	12.7	12.7
+AWS Deep Learning AMIs	cloud-ai.deep-learning-machine-images	12.7	12.7
+AWS Deep Learning Containers	cloud-ai.deep-learning-containers	12.7	12.7
+AWS DeepComposer	cloud-ai.ai-music-keyboard	12.7	12.7
+AWS DeepLens	cloud-ai.ai-camera	12.7	12.7
+AWS DeepRacer	cloud-ai.ai-model-car	12.7	12.7
+Machine Learning	cloud-ai.machine-learning	12.7	12.7
+TensorFlow on AWS	cloud-ai.deep-learning-framework	12.7	12.7
+Account	cloud-management.account	12.7	12.7
+Alarm	cloud-management.alarm	12.7	12.7
+Amazon CloudWatch	cloud-management.monitoring	12.7	12.7
+Apps	cloud-management.apps	12.7	12.7
+Automation	cloud-management.automation	12.7	12.7
+AWS App Config	cloud-management.application-configuration	12.7	12.7
+AWS Auto Scaling	cloud-compute.auto-scaling	12.7	12.7
+AWS CloudFormation	cloud-management.infrastructure-templates	12.7	12.7
+AWS CloudTrail	cloud-management.audit-trail	12.7	12.7
+AWS Command Line Interface	cloud-devtools.command-line-interface	12.7	12.7
+AWS Config	cloud-management.configuration-tracking	12.7	12.7
+AWS Control Tower	cloud-management.landing-zone	12.7	12.7
+AWS License Manager	cloud-management.license-manager	12.7	12.7
+AWS Managed Services	cloud-management.managed-operations-service	12.7	12.7
+AWS Management Console	cloud-management.management-console	12.7	12.7
+AWS OpsWorks	cloud-management.configuration-management	12.7	12.7
+AWS Organizations	cloud-management.organisations	12.7	12.7
+AWS Personal Health Dashboard	cloud-management.service-health-dashboard	12.7	12.7
+AWS Service Catalog	cloud-management.service-catalogue	12.7	12.7
+AWS Systems Manager	cloud-management.systems-manager	12.7	12.7
+AWS Trusted Advisor	cloud-management.best-practice-advisor	12.7	12.7
+AWS Well Architected Tool	cloud-management.architecture-review	12.7	12.7
+Change Set	cloud-management.change-set	10.16	12.7
+Checklist Cost	cloud-management.checklist	12.7	12.7
+Checklist Fault Tolerant	cloud-management.checklist	12.7	12.7
+Checklist Performance	cloud-management.checklist	12.7	12.7
+Checklist Security	cloud-management.checklist	12.7	12.7
+Checklist	cloud-management.checklist	12.7	12.7
+Deployments	cloud-management.deployments	12.7	12.7
+Documents	cloud-management.documents	12.7	12.7
+Event (event-based)	cloud-management.event-based-event	12.7	12.7
+Event (time-based)	cloud-management.time-based-event	12.7	12.7
+Instances	cloud-compute.instances	12.7	12.7
+Inventory	cloud-management.inventory	12.7	12.7
+Layers	cloud-management.layers	12.7	12.7
+Maintenance Windows	cloud-management.maintenance-window	12.7	12.7
+Management and Governance	cloud-management.management-and-governance	12.7	12.7
+Monitoring	cloud-management.monitoring	12.7	12.7
+Organizational unit	cloud-management.organisational-unit	12.7	12.7
+Parameter Store	cloud-management.parameter-store	12.7	12.7
+Patch Manager	cloud-management.patch-manager	12.7	12.7
+Permissions	cloud-security.permissions	10.16	12.7
+Resources	cloud-management.resources	12.7	12.7
+Rule	cloud-management.rule	12.7	12.7
+Run Command	cloud-management.run-command	12.7	12.7
+Stack	cloud-management.stack	12.7	12.7
+Stack2	cloud-management.stack	12.7	12.7
+State Manager	cloud-management.state-manager	12.7	12.7
+Systems Manager OpsCenter	cloud-management.operations-centre	12.7	12.7
+Template	cloud-management.template	10.16	12.7
+Amazon Elastic Transcoder	cloud-apps-media.media-transcoder	12.7	12.7
+Amazon Kinesis Video Streams	cloud-apps-media.video-stream-ingestion	12.7	12.7
+AWS Elemental Conductor	cloud-apps-media.video-processing-orchestration	12.7	12.7
+AWS Elemental Delta	cloud-apps-media.video-delivery-packaging	12.7	12.7
+AWS Elemental Live	cloud-apps-media.live-video-encoder	12.7	12.7
+AWS Elemental MediaConnect	cloud-apps-media.live-video-transport	12.7	12.7
+AWS Elemental MediaLive	cloud-apps-media.live-video-encoding-service	12.7	12.7
+AWS Elemental Server	cloud-apps-media.file-based-video-processing	12.7	12.7
+Media Services	cloud-apps-media.media-services	12.7	12.7
+AWS Application Discovery Service	cloud-migration.application-discovery	12.7	12.7
+AWS DataSync Agent	cloud-migration.data-sync-agent	12.7	12.7
+AWS DataSync	cloud-migration.data-sync	12.7	12.7
+AWS FTP	cloud-migration.ftp-endpoint	12.7	12.7
+AWS FTPS	cloud-migration.ftps-endpoint	12.7	12.7
+AWS Migration Hub	cloud-migration.migration-hub	12.7	12.7
+AWS Server Migration Service	cloud-migration.server-migration	12.7	12.7
+AWS SFTP	cloud-migration.sftp-endpoint	12.7	12.7
+AWS Snowball Edge	cloud-migration.data-transfer-appliance-with-compute	12.7	12.7
+AWS Snowball	cloud-migration.data-transfer-appliance	12.7	12.7
+AWS Snowmobile	cloud-migration.data-transfer-truck	12.7	12.7
+AWS Transfer Family	cloud-migration.managed-file-transfer	12.7	12.7
+CloudEndure Migration	cloud-migration.replication-migration	12.7	12.7
+Migration and Transfer	cloud-migration.migration-and-transfer	12.7	12.7
+Amazon API Gateway Endpoint	cloud-networking.api-endpoint	12.7	12.7
+Amazon API Gateway	cloud-networking.api-gateway	12.7	12.7
+Amazon Pinpoint	cloud-apps-media.customer-messaging	12.7	12.7
+AWS Amplify	cloud-devtools.app-development-framework	12.7	12.7
+AWS AppSync	cloud-integration.graph-query-api	12.7	12.7
+AWS Device Farm	cloud-devtools.device-test-farm	12.7	12.7
+Mobile	cloud-devtools.mobile	12.7	12.7
+Amazon API Gateway Endpoint	cloud-networking.api-endpoint	12.7	12.7
+Amazon API Gateway	cloud-networking.api-gateway	12.7	12.7
+Amazon CloudFront	cloud-networking.content-delivery-network	12.7	12.7
+Amazon Route 53	cloud-networking.dns-service	12.7	12.7
+Amazon VPC	cloud-networking.virtual-network	12.7	12.7
+Application load balancer	cloud-networking.application-load-balancer	12.7	12.7
+AWS App Mesh	cloud-networking.service-mesh	12.7	12.7
+AWS Client VPN	cloud-networking.client-vpn	12.7	12.7
+AWS Cloud Map	cloud-networking.service-discovery	12.7	12.7
+AWS Direct Connect	cloud-networking.dedicated-private-connection	12.7	12.7
+AWS Global Accelerator	cloud-networking.global-traffic-accelerator	12.7	12.7
+AWS PrivateLink	cloud-networking.private-link	12.7	12.7
+AWS Site to Site VPN	cloud-networking.site-to-site-vpn	12.7	12.7
+AWS Transit Gateway	cloud-networking.transit-gateway	12.7	12.7
+Classic load balancer	cloud-networking.classic-load-balancer	12.7	12.7
+Customer Gateway	cloud-networking.customer-gateway	12.7	12.7
+Download Distribution	cloud-networking.download-distribution	12.7	12.7
+Edge Location	cloud-networking.edge-location	12.7	12.7
+Elastic Load Balancing	cloud-networking.load-balancing	12.7	12.7
+Elastic Network Adapter	cloud-networking.enhanced-network-adapter	12.7	12.7
+Elastic Network Interface	cloud-networking.network-interface	12.7	12.7
+Endpoints	cloud-networking.endpoints	12.7	12.7
+Flow Logs	cloud-networking.flow-logs	12.7	12.7
+Hosted Zone	cloud-networking.dns-zone	11.43	12.7
+Internet Gateway	cloud-networking.internet-gateway	12.7	12.7
+NAT Gateway	cloud-networking.nat-gateway	12.7	12.7
+Network Access Control List	cloud-networking.network-access-control-list	12.7	12.7
+Network load balancer	cloud-networking.network-load-balancer	12.7	12.7
+Networking and Content Delivery	cloud-networking.networking-and-content-delivery	12.7	12.7
+Peering	cloud-networking.network-peering	12.7	12.7
+Route Table	cloud-networking.route-table	12.7	12.7
+Router	cloud-networking.router	12.7	12.7
+Streaming Distribution	cloud-networking.streaming-distribution	12.7	12.7
+Traffic Mirroring	cloud-networking.traffic-mirroring	12.7	12.7
+VPN Connection	cloud-networking.vpn-connection	12.7	12.7
+VPN Gateway	cloud-networking.vpn-gateway	12.7	12.7
+AWS Braket	cloud-specialised.quantum-computing-service	12.7	12.7
+Quantum Technologies	cloud-specialised.quantum-technologies	12.7	12.7
+AWS RoboMaker	cloud-specialised.robotics-development-service	12.7	12.7
+Cloud Extension ROS	cloud-specialised.robot-software-cloud-extension	12.7	12.7
+Development Environment	cloud-specialised.development-environment	12.7	12.7
+Fleet Management	cloud-specialised.robot-fleet-management	12.7	12.7
+Robotics	cloud-specialised.robotics	12.7	12.7
+Simulation	cloud-specialised.simulation	12.7	12.7
+AWS Ground Station	cloud-specialised.satellite-ground-station	12.7	12.7
+Satellite	cloud-specialised.satellite	12.7	12.7
+Access Analyzer	cloud-security.access-analyser	12.7	12.7
+AD Connector	cloud-security.directory-connector	12.7	12.7
+Add on	cloud-security.add-on	12.7	11.43
+Amazon Cloud Directory	cloud-security.hierarchical-directory	12.7	12.7
+Amazon Cognito	cloud-security.user-sign-in	12.7	12.7
+Amazon Detective	cloud-security.security-investigation	12.7	12.7
+Amazon GuardDuty	cloud-security.threat-detection	12.7	12.7
+Amazon Inspector Agent	cloud-security.vulnerability-scanner-agent	12.7	12.7
+Amazon Inspector	cloud-security.vulnerability-scanner	12.7	12.7
+Amazon Macie	cloud-security.sensitive-data-discovery	12.7	12.7
+AWS Artifact	cloud-security.compliance-reports	12.7	12.7
+AWS Certificate Authority	cloud-security.private-certificate-authority	12.7	12.7
+AWS Certificate Manager	cloud-security.certificate-manager	12.7	12.7
+AWS CloudHSM	cloud-security.hardware-security-module	12.7	12.7
+AWS Directory Service	cloud-security.directory-service	12.7	12.7
+AWS Firewall Manager	cloud-security.firewall-manager	12.7	12.7
+AWS Key Management Service	cloud-security.key-management-service	12.7	12.7
+AWS Managed Microsoft AD	cloud-security.managed-directory-domain	12.7	12.7
+AWS Resource Access Manager	cloud-security.resource-sharing	12.7	12.7
+AWS Secrets Manager	cloud-security.secrets-manager	12.7	12.7
+AWS Security Hub	cloud-security.security-hub	12.7	12.7
+AWS Shield Advanced	cloud-security.ddos-protection-advanced	12.7	12.7
+AWS Shield	cloud-security.ddos-protection	12.7	12.7
+AWS Single Sign On	cloud-security.single-sign-on	12.7	12.7
+AWS STS Alternate	cloud-security.temporary-credentials	12.7	12.7
+AWS STS	cloud-security.temporary-credentials	12.7	12.7
+AWS WAF Filtering rule	cloud-security.web-application-firewall-rule	12.7	12.7
+AWS WAF	cloud-security.web-application-firewall	12.7	12.7
+Data Encryption Key	cloud-security.data-encryption-key	12.7	7.11
+Encrypted Data	cloud-security.encrypted-data	12.7	12.7
+MFA Token	cloud-security.mfa-token	12.7	12.7
+Permissions	cloud-security.permissions	12.7	12.7
+Role	cloud-security.role	12.7	10.16
+Security Hub Finding	cloud-security.security-finding	12.7	12.7
+Security Identity and Compliance	cloud-security.security-identity-and-compliance	12.7	12.7
+Simple AD	cloud-security.simple-directory	12.7	12.7
+Amazon Elastic Block Store EBS	cloud-storage.block-storage	12.7	12.7
+Amazon Elastic File System EFS	cloud-storage.shared-file-system	12.7	12.7
+Amazon FSx for Lustre	cloud-storage.high-performance-file-system	12.7	12.7
+Amazon FSx for Windows File Server	cloud-storage.managed-smb-file-server	12.7	12.7
+Amazon FSx	cloud-storage.managed-file-systems	12.7	12.7
+Amazon S3 Glacier	cloud-storage.archive-storage	12.7	12.7
+Archive	cloud-storage.archive	12.7	12.7
+AWS Backup	cloud-storage.backup-service	12.7	12.7
+AWS Snowball Edge	cloud-migration.data-transfer-appliance-with-compute	12.7	12.7
+AWS Snowball	cloud-migration.data-transfer-appliance	12.7	12.7
+AWS Snowmobile	cloud-migration.data-transfer-truck	12.7	12.7
+AWS Storage Gateway	cloud-storage.hybrid-storage-gateway	12.7	12.7
+Bucket with Objects	cloud-storage.bucket-with-objects	12.7	12.7
+Bucket	cloud-storage.bucket	12.7	12.7
+Cached Volume	cloud-storage.cached-volume	12.7	12.7
+CloudEndure Disaster Recovery	cloud-storage.disaster-recovery-replication	12.7	12.7
+EFS InfrequentAccess primary bg	cloud-storage.shared-file-system-infrequent-access	12.7	12.7
+EFS Standard primary bg	cloud-storage.shared-file-system-standard	12.7	12.7
+File Gateway	cloud-storage.file-gateway	12.7	12.7
+File system	cloud-storage.file-system	12.7	12.7
+General Access Points	cloud-storage.access-point	11.43	12.7
+Infrequent Access	cloud-storage.infrequent-access-storage-class	12.7	12.7
+Multiple volumes Resource Icon	cloud-storage.volumes	12.7	12.7
+Non Cached Volume	cloud-storage.stored-volume	12.7	12.7
+Object	cloud-storage.object	12.7	12.7
+Snapshot	cloud-storage.snapshot	12.7	12.7
+Snowball Import Export	cloud-migration.appliance-import-and-export	12.7	12.7
+Standard Storage class	cloud-storage.standard-storage-class	12.7	12.7
+Storage	cloud-storage.storage	12.7	12.7
+Tape Gateway	cloud-storage.tape-gateway	12.7	12.7
+Vault	cloud-storage.archive-vault	12.7	12.7
+Virtual Tape Library	cloud-storage.virtual-tape-library	12.7	12.7
+Volume Gateway	cloud-storage.volume-gateway	12.7	12.7
+Volume	cloud-storage.volume	12.7	12.7
+VPC Access Points	cloud-storage.network-restricted-access-point	11.43	12.7
+Azure Databricks	cloud-analytics.collaborative-analytics-workspace	12.7	12.7
+Azure ML	cloud-ai.ml-platform	12.7	12.7
+Bot Services	cloud-ai.bot-service	12.19	12.19
+Cognitive Services	cloud-ai.ai-services	15.75	12.19
+Analysis Services	cloud-analytics.analytical-model-service	12.19	12.19
+Azure Data Explorer Clusters	cloud-analytics.telemetry-analytics-cluster	12.19	12.19
+Azure Service Log Analytics	cloud-management.log-analytics	12.7	12.7
+Azure Synapse Analytics	cloud-analytics.analytics-workspace	10.67	12.19
+Data Factory	cloud-analytics.data-pipeline	12.19	12.19
+Data Lake Store Gen1	cloud-storage.data-lake-storage	14.22	12.19
+Event Hub Clusters	cloud-analytics.event-ingestion-cluster	12.19	12.19
+Event Hubs	cloud-analytics.event-ingestion-hub	12.19	12.19
+HD Insight Clusters	cloud-analytics.big-data-cluster	12.19	12.19
+Stream Analytics Jobs	cloud-analytics.stream-analytics	13.21	12.19
+App Configuration	cloud-management.application-configuration	12.7	12.7
+API Management Services	cloud-integration.api-management	12.19	12.19
+App Service Certificates	cloud-security.app-certificate	13.21	12.19
+App Service Domains	cloud-networking.domain-registration	12.19	10.16
+App Service Environments	cloud-compute.isolated-app-environment	12.19	12.19
+App Service Plans	cloud-compute.app-hosting-plan	11.68	12.7
+App Services	cloud-compute.web-app-hosting	12.19	12.19
+CDN Profiles	cloud-networking.content-delivery-network	16.76	10.16
+Notification Hubs	cloud-integration.push-notification-hub	12.7	13.21
+Search Services	cloud-analytics.managed-search-service	13.72	10.16
+Azure Blockchain Service	cloud-specialised.managed-blockchain-network	12.19	12.19
+Active Command		20.32	20.32
+Active Blue Bold Command		20.32	20.32
+Active Blue Command		20.32	20.32
+Active Bold Command		20.32	20.32
+Add Tile Command		20.32	20.32
+Add Command		20.32	20.32
+Add Team Member Command		20.32	20.32
+Alert Dialog Command		20.32	20.32
+All Services Command		20.32	17.78
+Apply Splitting Command		20.19	20.32
+Arrow Down Command		13.88	20.32
+Arrow Left Command		20.32	13.88
+Arrow Right Command		20.32	13.88
+Arrow Up Command		13.88	20.32
+Attachment Command		8.89	20.32
+Avatar Default Command		17.78	20.32
+Avatar Unknown Command		19.05	20.32
+Azure A Command		20.32	19.37
+Azure Quick Start Command		16.51	20.32
+Backlog Command		20.32	15.46
+Backup Now Command		20.32	15.84
+Blank Dashboard Command		20.32	13.97
+Book Command		20.32	20.32
+Bug Command		18.29	20.32
+Calendar Command		20.32	19.05
+Cancelled Command		20.32	20.32
+Capture Command		19.05	20.32
+Chamber Update Command		20.32	19.41
+Charges Command		16.26	20.32
+Check Command		20.32	14.56
+Chevron Down Command		20.32	11.2
+Chevron Up Command		20.32	11.2
+Clock Command		18.5	20.32
+Code Command		20.32	15.24
+Collapse Command		20.32	20.32
+Columns Command		20.32	11.43
+Commit Command		16.51	20.32
+Connect Command		20.32	20.32
+Console Command		20.32	19.81
+Copy Command		17.78	20.32
+Customer Command		20.32	20.32
+Customize Tile Command		20.32	20.32
+Description Info Command		19.05	20.32
+Details Command		18.35	20.32
+Diagnostics Command		20.32	20.32
+Disable Command		20.32	20.32
+Discard Command		20.32	20.32
+Disconnect Command		20.32	20.32
+Disconnect Session Command		20.32	16.12
+Double Chevron Command		19.83	20.32
+Download Command		12.45	20.32
+Download Invoice Command		15.97	20.32
+Drain Mode Command		20.32	19.97
+Edit Command		20.32	20.32
+Editor Column Command		20.32	18.47
+Error Command		20.32	20.32
+Expand Command		20.32	20.32
+Experience Estimator Command		20.32	14.21
+Favorite Command		20.32	20.32
+Feedback Command		20.32	20.32
+File Command		16.51	20.32
+Filter Command		20.32	17.78
+Filter Remove Command		20.32	17.78
+Folder Command		20.32	15.24
+Gear Command		20.32	20.32
+Get More Licenses Command		20.32	19.05
+Get Started Command		20.32	13.39
+Globe Command		20.32	20.32
+Go Command		20.32	20.32
+Guide Command		20.32	20.32
+Hamburger Command		20.32	13.06
+Happy Command		20.32	20.32
+Health Refresh Command		20.32	20.32
+Heart Pulse command		20.32	17.78
+Help Command		18.5	20.32
+Hide Command		20.32	15.24
+History Command		20.32	20.32
+Inactive Command		20.32	20.32
+Insert Command		20.19	20.32
+Integration Runtimes Command		20.32	10.16
+Key Command		20.32	20.32
+Launch Command		20.32	19.05
+Line Command		1.27	20.32
+Link Command		20.32	12.7
+Lock Command		15.24	20.32
+Log Command		18.97	20.32
+Mail Command		20.32	12.7
+Manage Quota Increase Command		20.32	19.77
+Maximize Command		20.32	20.32
+Message Command		20.32	18.67
+Monitor Command		20.32	20.32
+More Command		20.32	2.9
+Move Command		20.32	20.32
+Notifications Command		17.42	20.32
+Open Policy Intune Command		20.32	20.32
+Paused Command		10.16	20.32
+Pending Command		20.32	20.32
+Pending Blue Bold Command		20.32	20.32
+Pending Blue Command		20.32	20.32
+Pending Bold Command		20.32	20.32
+Person Command		17.78	20.32
+Person With Friend Command		20.07	20.32
+Pin Command		20.32	20.31
+Postpone Command		18.5	20.32
+Power Up Command		20.3	20.32
+Preview Features Command		20.32	16.57
+Price Sheet Command		15.98	20.32
+Print Command		20.32	20.32
+Properties Command		20.32	18.8
+Publish Command		20.32	17.78
+Purge Cache Command		20.22	20.32
+Query Command		20.32	20.32
+Question Command		11.43	20.32
+Queued Command		20.32	20.32
+Redo Command		15.34	20.32
+Refresh Command		20.32	20.32
+Region Command		12.57	20.32
+Reimage Command		20.32	19.05
+Release Command		19.05	20.32
+Rename Command		20.32	15.24
+Repair Command		20.32	20.32
+Request Command		20.32	20.32
+Request Quota Command		19.05	20.32
+Resource Command		17.61	20.32
+Resource Graph Explorer Command		20.32	19.58
+Resource Group Command		20.32	19.8
+Resource Map Command		20.32	20.32
+Retain Command		19.05	20.32
+Sad Command		20.32	20.32
+Save All Command		20.32	20.19
+Save Command		20.32	20.31
+Search Command		20.32	20.18
+Share Mobile Command		13.49	20.32
+Show Command		20.32	10.16
+Sign Out Command		17.78	20.32
+Smiley Neutral Command		20.32	20.32
+Snapshot Debugger Command		20.32	15.78
+Split Available Command		20.32	19.68
+Start Command		17.85	20.32
+Stop Command		20.32	20.32
+Subscription Command		13.06	20.32
+Subtract Command		20.32	1.45
+Support Command		16.51	20.32
+Swap Command		18.77	20.32
+Table Command		20.32	18.76
+Tags Command		16.51	20.32
+Tasks Command		15.24	20.32
+Temp Gauge A Command		8.75	20.32
+Temp Gauge B Command		8.75	20.32
+Tenant Command		20.32	18.12
+Thumbs Down Command		20.32	17.65
+Thumbs Up Command		20.32	17.4
+Tools Command		12.78	20.32
+Tool Tip Command		20.32	20.17
+Trash Outline Command		16.72	20.32
+Trend Down Command		20.32	13.63
+Trend Up Command		20.32	13.63
+Triangle Command		14.51	20.32
+Undo Command		15.34	20.32
+Unlock Command		15.24	20.32
+Unpin Command		20.32	20.32
+Unshare Command		19.47	20.32
+Upload Command		12.45	20.32
+Upsell Command		19.51	20.32
+Variables Command		20.32	19.35
+View Quota Command		17.77	20.32
+Warning Command		20.32	20.32
+Wrench Command		20.32	20.32
+App Services	cloud-compute.web-app-hosting	12.19	12.19
+Availability Sets	cloud-compute.availability-set	12.19	12.19
+Azure Workspaces	cloud-apps-media.virtual-desktop-workspace	12.7	12.7
+Cloud Services (Classic)	cloud-compute.classic-cloud-service	13.72	10.16
+Container Services (Deprecated)	cloud-containers.container-service	12.19	12.19
+Disks (Classic)	cloud-storage.managed-disk	12.19	12.19
+Disks Snapshots	cloud-storage.snapshot	12.19	12.19
+Disks	cloud-storage.managed-disk	12.19	12.19
+Function Apps	cloud-compute.serverless-functions	12.19	12.19
+Image Definitions	cloud-compute.image-definition	12.19	12.19
+Image Versions	cloud-compute.image-version	12.19	12.19
+Images	cloud-compute.machine-image	12.19	12.19
+Kubernetes Services	cloud-containers.managed-container-orchestration	12.19	12.19
+Mesh Applications	cloud-compute.microservice-mesh-application	12.19	12.19
+OS Images (Classic)	cloud-compute.machine-image	12.19	12.19
+Service Fabric Clusters	cloud-compute.microservice-cluster	12.19	12.19
+Shared Image Galleries	cloud-compute.image-gallery	12.19	12.19
+Virtual Machine	cloud-compute.virtual-machine	12.19	12.19
+Virtual Machines (Classic)	cloud-compute.virtual-machine	12.19	12.19
+VM Images (Classic)	cloud-compute.machine-image	12.19	12.19
+VM Scale Sets	cloud-compute.scale-set	12.19	12.19
+App Services	cloud-compute.web-app-hosting	12.19	12.19
+Azure Batch Accounts	cloud-compute.batch-computing	12.7	12.7
+Container Instances	cloud-containers.container-instance	12.7	12.7
+Container Registries	cloud-containers.container-registry	12.7	11.68
+Kubernetes Services	cloud-containers.managed-container-orchestration	12.19	12.19
+Service Fabric Clusters	cloud-compute.microservice-cluster	12.19	12.19
+Azure Cosmos DB	cloud-databases.multi-model-database	12.19	12.19
+Azure Data Explorer Clusters	cloud-analytics.telemetry-analytics-cluster	12.19	12.19
+Azure Database MariaDB Server	cloud-databases.managed-relational-database	11.18	12.7
+Azure Database MySQL Server	cloud-databases.managed-relational-database	11.18	12.7
+Azure Data Pipelines	cloud-analytics.data-pipeline	12.7	12.7
+Azure Database PostgreSQL Server	cloud-databases.managed-relational-database	11.18	12.7
+Azure SQL VM	cloud-databases.database-on-a-virtual-machine	12.19	12.19
+Azure Synapse Analytics	cloud-analytics.analytics-workspace	10.67	12.19
+Cache Redis	cloud-databases.in-memory-data-store	12.19	12.19
+Data Factory	cloud-analytics.data-pipeline	12.19	12.19
+Elastic Job Agents	cloud-databases.database-job-agent	12.19	12.19
+Instance Pools	cloud-databases.managed-instance-pool	12.19	12.19
+Managed Database	cloud-databases.managed-database	12.19	12.19
+SQL Data Warehouses	cloud-analytics.data-warehouse	12.19	12.19
+SQL Database	cloud-databases.sql-database	11.18	12.7
+SQL Elastic Pools	cloud-databases.elastic-database-pool	12.19	12.19
+SQL Managed Instance	cloud-databases.managed-sql-instance	12.19	12.19
+SQL Server	cloud-databases.sql-database-server	12.19	12.19
+Virtual Clusters	cloud-databases.virtual-cluster	12.19	12.19
+Application Insights	cloud-management.application-performance-monitoring	8.64	12.19
+Azure DevOps	cloud-devtools.devops-suite	8.13	12.19
+DevTest Labs	cloud-devtools.dev-and-test-labs	12.19	12.19
+Lab Services	cloud-devtools.lab-services	12.19	12.19
+Spring Cloud	cloud-compute.managed-microservice-runtime	12.7	12.7
+Applens Azure Ecosystem	cloud-management.service-diagnostics	20.32	20.32
+Azure Hybrid Center Azure Ecosystem	cloud-management.hybrid-centre	20.32	14.41
+Collaborative Service Azure Ecosystem	cloud.collaborative-service	20.32	19.98
+All Resources	cloud-management.all-resources	12.19	12.19
+Biz Talk	cloud-integration.integration-server	12.19	12.19
+Blob Block	cloud-storage.block-blob	12.19	10.16
+Blob Page	cloud-storage.page-blob	12.19	12.19
+Branch	cloud-devtools.branch	12.19	12.19
+Browser	cloud.browser	12.19	12.19
+Bug	cloud-devtools.bug	12.19	12.19
+Builds	cloud-devtools.builds	12.19	12.19
+Cache	cloud-databases.in-memory-cache	12.19	12.19
+Code	cloud-devtools.code	12.19	12.19
+Commit	cloud-devtools.commit	12.19	12.19
+Controls Horizontal	cloud.controls	12.19	12.19
+Controls	cloud.controls	12.19	12.19
+Cost Alerts	cloud-management.cost-alert	13.97	12.19
+Cost Analysis	cloud-management.cost-analysis	10.67	12.19
+Cost Budgets	cloud-management.budgets	12.19	12.19
+Cost Management	cloud-management.cost-management	12.7	12.19
+Counter	cloud-management.counter	13.97	12.19
+Cubes	cloud-analytics.cubes	12.19	12.19
+Dashboard	cloud-management.dashboard	12.19	12.19
+Dev Console	cloud-devtools.developer-console	12.19	12.19
+Download	cloud.download	12.19	12.19
+Error	cloud.error	12.19	12.19
+Extensions	cloud.extensions	12.19	12.19
+File	cloud-storage.file	9.65	12.19
+Files	cloud-storage.files	12.19	12.19
+Folder Blank	cloud-storage.folder	12.19	12.19
+Folder Website	cloud-storage.website-folder	12.19	11.18
+FTP	cloud-migration.ftp-endpoint	12.19	12.19
+Globe Error	cloud.globe-with-error	11.18	12.19
+Globe Success	cloud.globe-with-success	11.18	12.19
+Globe Warning	cloud.globe-with-warning	11.18	12.19
+Globe	cloud.globe	11.18	12.19
+Guide	cloud.guide	12.19	12.19
+Heart	cloud.heart	12.19	12.19
+Image	cloud.image	12.7	12.19
+Information	cloud.information	12.19	12.19
+Input Output	cloud.input-and-output	12.19	12.19
+Journey Hub	cloud.onboarding-hub	12.19	12.19
+Launch Portal	cloud-management.launch-portal	12.19	12.19
+Learn	cloud.learning	9.14	12.19
+Load Test	cloud-devtools.load-test	11.68	12.19
+Location	cloud.location	9.65	12.19
+Log Streaming	cloud-management.log-streaming	12.19	12.19
+Management Groups	cloud-management.management-group	12.19	12.19
+Management Portal	cloud-management.management-console	12.19	12.19
+Marketplace	cloud.software-marketplace	10.16	12.19
+Media File	cloud-apps-media.media-file	9.65	12.19
+Mobile Engagement	cloud-apps-media.mobile-engagement	9.65	12.19
+Mobile	cloud.mobile-client	9.65	12.19
+Power Up	cloud.power-up	12.19	12.19
+Power	cloud.power	12.19	12.19
+Powershell	cloud-devtools.command-shell	12.19	12.19
+Preview	cloud.preview	12.19	12.19
+Process Explorer	cloud-management.process-explorer	12.19	12.19
+Production Ready Database	cloud-databases.production-ready-database	12.19	12.19
+Quickstart Center	cloud.quick-start-centre	12.19	12.19
+Recent	cloud.recent	12.19	12.19
+Resource Group List	cloud-management.resource-group-list	12.19	12.19
+Resource Groups	cloud-management.resource-group	12.19	12.19
+Resource Linked	cloud-management.linked-resource	12.19	12.19
+Scale	cloud-compute.scale	12.19	12.19
+Scheduler	cloud-integration.scheduler	11.68	12.19
+Search	cloud.search	12.19	12.19
+Server Farm	cloud-compute.server-farm	12.19	12.19
+Service Bus	cloud-integration.enterprise-message-bus	12.19	12.19
+Service Health	cloud-management.service-health-dashboard	12.19	12.19
+SSD	cloud-storage.ssd	12.19	12.19
+Storage Azure Files	cloud-storage.shared-file-storage	12.19	12.19
+Storage Container	cloud-storage.storage-container	12.19	12.19
+Storage Queue	cloud-integration.storage-queue	12.19	12.19
+Subscriptions	cloud-management.subscription	9.14	12.19
+Table	cloud-storage.table-storage	12.19	12.19
+Tags	cloud-management.tags	12.19	12.19
+TFS VC Repository	cloud-devtools.version-control-repository	12.19	12.19
+Toolbox	cloud-devtools.toolbox	12.19	12.19
+Versions	cloud-devtools.versions	12.19	12.19
+Web Slots	cloud-compute.deployment-slots	12.19	12.19
+Web Test	cloud-devtools.web-test	12.19	12.19
+Website Power	cloud-compute.website-power	12.19	12.19
+Website Staging	cloud-compute.website-staging	10.67	12.19
+Workbooks	cloud-management.workbook	10.67	12.19
+Workflow	cloud-integration.workflow	12.19	12.19
+Active Directory Connect Health	cloud-security.directory-sync-health	11.18	12.19
+App Registrations	cloud-security.app-registration	12.19	12.19
+Azure Active Directory	cloud-security.identity-directory	11.18	12.19
+Azure AD Domain Services	cloud-security.managed-domain-services	11.18	12.19
+Enterprise Applications	cloud-security.enterprise-applications	12.19	12.19
+Groups	cloud-security.groups	13.72	12.19
+Identity Governance	cloud-security.identity-governance	11.18	12.19
+Users	cloud.users	11.18	12.19
+API Management Services	cloud-integration.api-management	13.21	12.19
+Azure Data Catalog	cloud-analytics.data-catalogue	12.19	12.19
+Data Factory	cloud-analytics.data-pipeline	12.19	12.19
+Event Grid Domains	cloud-integration.event-routing-domain	12.19	12.19
+Event Grid Subscriptions	cloud-integration.event-subscription	12.19	12.19
+Event Grid Topics	cloud-integration.event-topic	12.19	12.19
+Integration Accounts	cloud-integration.integration-account	12.19	12.19
+Logic Apps	cloud-integration.workflow-automation	13.21	12.19
+Relays	cloud-integration.relay	12.19	12.19
+Service Bus	cloud-integration.enterprise-message-bus	12.19	12.19
+SQL Data Warehouses	cloud-analytics.data-warehouse	12.19	12.19
+Event Grid Subscriptions	cloud-integration.event-subscription	12.19	12.19
+Event Hubs	cloud-analytics.event-ingestion-hub	12.19	12.19
+Function Apps	cloud-compute.serverless-functions	12.19	12.19
+IoT Central Applications	cloud-iot.iot-application-platform	12.19	12.19
+IOT Hub	cloud-iot.iot-hub	12.7	12.7
+Logic Apps	cloud-integration.workflow-automation	13.21	12.19
+Maps Accounts	cloud-iot.maps-service	12.7	12.7
+Notification Hub Namespaces	cloud-integration.push-notification-hub	11.18	13.21
+Stream Analytics Jobs	cloud-analytics.stream-analytics	13.21	12.19
+Activity Log	cloud-management.activity-log	10.67	12.19
+Advisor	cloud-management.best-practice-advisor	12.19	12.19
+Alerts	cloud-management.alerts	12.19	12.19
+Application Insights	cloud-management.application-performance-monitoring	8.64	12.19
+Automation Accounts	cloud-management.automation-account	12.19	12.19
+Azure Arc	cloud-management.hybrid-management	12.19	12.19
+Azure Lighthouse	cloud-management.cross-tenant-management	12.19	12.19
+Blueprints	cloud-management.blueprints	12.19	12.19
+Diagnostics Settings	cloud-management.diagnostics-settings	10.67	12.19
+Education	cloud.education	12.19	12.19
+MachinesAzureArc	cloud-management.hybrid-machine	10.67	12.19
+Managed Applications Center	cloud-management.managed-applications-centre	12.19	12.19
+Metrics	cloud-management.metrics	12.19	12.19
+Monitor	cloud-management.monitoring	12.19	12.19
+Network Watcher	cloud-networking.network-monitor	12.19	12.19
+Operation Log (Classic)	cloud-management.activity-log	10.67	12.19
+Policy	cloud-management.policy	12.19	12.19
+Recovery Services Vaults	cloud-storage.backup-vault	12.19	12.19
+Service Providers	cloud-management.service-providers	12.19	12.19
+Solutions	cloud-management.solutions	12.19	12.19
+User Privacy	cloud-management.user-privacy	12.19	12.19
+AAD Admin Units Menu		20.32	20.32
+AAD Cloud Sync Menu		20.32	18.65
+Account Protection Menu		16.64	20.32
+ACG Sharing Menu		20.32	20.32
+ACR Scope Maps Menu		20.32	17.97
+ACR Tasks Menu		20.32	19.6
+ACR Tokens Menu		20.32	13.85
+ACS Email Menu		20.32	20.21
+AD DS Replica Sets Menu		20.32	19.91
+Address Space Menu		20.32	12.16
+Admin Menu		18.26	20.32
+Advanced Tools Kudu Menu		16.71	20.32
+Agents Menu		20.32	19.16
+Agreements Menu		20.32	17.11
+AKS Configuration Menu		16.61	20.32
+AKS Configuration Objects Menu		20.32	20.32
+AKS Cron Job Menu		18.97	20.32
+AKS Ingress Menu		20.32	19.78
+AKS Jobs Menu		17.78	20.32
+AKS Customizations Menu		20.32	20.32
+AKS Logs Menu		16.91	20.32
+AKS Namespaces Menu		20.32	16.59
+AKS Node Pools Menu		20.32	19.58
+AKS Secret Menu		19.35	20.32
+AKS Services Menu		20.32	19.42
+AKS Storage Menu		17.75	20.32
+AKS Workloads Menu		20.32	15.74
+All Services Menu		20.32	13.54
+Alpha Sender ID Menu		20.32	19.69
+AMS Asset Menu		16.59	20.32
+AMS Face Detection Menu		20.32	20.32
+AMS Index Video Menu		20.32	15.07
+AMS Jobs Menu		18.75	20.32
+AMS Streaming Endpoint Menu		15	20.32
+AMS Transform Menu		16.59	20.32
+AMS Transform + Jobs Menu		20.26	20.32
+ANM Configurations Menu		20.32	15.89
+Anomaly Detector Menu		20.32	19.1
+Antivirus Menu		16.63	20.32
+API Access Menu		20.32	20.32
+API Definitions Menu		16.59	20.32
+APIM Organizations Menu		19.77	20.32
+App Group Menu		20.32	20.32
+App Roles Menu		20.32	19.12
+App Service Access Restriction Menu		20.28	20.32
+App Service Advisor Menu		12.62	20.32
+App Service Logs Menu		16.91	20.32
+Application Control Menu		20.32	20.32
+Aquila Instance Menu		20.29	20.32
+Arc Data Services Menu		19.51	20.32
+Arc Datastores Menu		15.33	20.32
+Arc Gateways Menu		20.32	14.5
+Arc Kubernetes Menu		20.32	20.3
+Arc Locations Menu		19.92	20.32
+Arc Machines Menu		19.42	20.32
+Arc Network Menu		20.32	20.32
+Arc PostgreSQL  Menu		19.51	20.32
+Arc Pricing Menu		20.32	17.23
+Arc SQL Managed Instance Menu		19.48	20.32
+Arc SQL Server Menu		19.43	20.32
+Arc Templates Menu		17.37	20.32
+Arc VMware Menu		19.43	20.32
+Artifact Menu		17.69	20.32
+ASA Cluster Menu		20.32	19.11
+ASC Feedback Menu		20.32	19.72
+ASC Home Menu		20.32	19.91
+Assessment Templates Menu		20.32	18.86
+Assignment Filter Menu		20.32	14.26
+Attack Surface Reduction Menu		17.38	20.32
+Attribute Mapping Menu		20.32	19.05
+Audit Reports Menu		19.1	20.32
+Auto Manage for Windows Server Menu		19.34	20.32
+Automation Tasks Menu		20.32	15.68
+Autonomous System Menu		20.31	20.32
+Autopilot Menu		20.32	10.28
+AVS Cluster Menu		19.05	20.32
+AVS Connectivity Menu		20.18	20.32
+AVS DHCP Menu		20.32	18.59
+AVS Identities Menu		20.32	16.11
+AVS Port Mirroring Menu		20.32	15.92
+AVS Segments Menu		20.32	20.08
+AWS Linked Account Menu		20.32	14.4
+AZS Images Menu		20.32	19.9
+AZS Objects Menu		20.32	18.82
+Azure Arc Appliance Menu		16.5	20.32
+Azure Arc VM Menu	cloud-management.hybrid-machine	17.29	20.32
+Azure Data Studio Menu		20.32	20.32
+Azure Extended Network Menu		20.32	12.17
+Azure Firewall HUB Menu		16.17	20.32
+Azure Firewall Menu	cloud-security.firewall	18.3	20.32
+Azure Firewall Policy Menu		20.32	14.74
+Azure Firewall Security Providers Menu		20.32	17.43
+Azure Lab Services Lab Menu		20.32	18.75
+Azure Lab Services Lab Plan Menu		20.32	20.23
+Azure Monitor Private Link Scope Menu		13.67	20.32
+Azure Service Health Menu		20.32	20.21
+Azure Stack Menu	cloud-compute.hybrid-cloud-appliance	20.32	14.23
+Azure Stack Volumes Menu		15.53	20.32
+Azure Video Analyzer Media Menu		18.59	20.32
+Backup Vault Menu	cloud-storage.backup-vault	20.32	17.32
+Baseline Analyzer Menu		20.32	19.47
+Billing Account Menu		20.32	15.1
+Billing Profile Menu		20.32	16.34
+Blob Inventory Menu		20.32	20.32
+Blockchain Accounts Menu		20.32	19.35
+Blockchain Apps Menu		14.52	20.32
+Blockchain Consortium Menu		20.21	20.32
+Blockchain Dev Kit Menu		20.19	20.32
+Blockchain Groups Menu		20.32	18.33
+Blockchain Member Menu		17.45	20.32
+Blockchain Networks Menu		20.32	14.81
+Blockchain Outbound Menu		20.32	18.41
+Blockchain Streaming Menu		20.32	17.27
+Blockchain Token Menu		17.83	20.32
+Blockchain Token Template Menu		20.32	19.96
+Blockchain Tokens Menu		20.32	16.49
+Chamber Data Pipeline File Menu		20.32	20.2
+Chamber Data Pipeline Menu		20.32	16.61
+Chamber Data Pipeline Request Menu		20.32	19.09
+Chamber Menu		17.36	20.32
+Chamber Profile Menu		20.32	19.82
+Change Analysis Menu		20.32	20.22
+Change Tracking Menu		19.92	20.32
+Chat Menu		20.32	17.16
+Chrome OS Menu		20.32	12.71
+Cloud Connector Menu		20.32	18.97
+Cloud Menu	cloud-groups.cloud	20.32	14.4
+Cloud Sync Connect Menu		19.82	20.32
+Cloud Sync Provision on Demand Menu		20.32	17.99
+Code Menu	cloud-devtools.code	20.32	14.72
+Collections Menu		20.32	20.32
+Compliance Offerings Menu		20.32	16.34
+Compression Menu		20.28	20.32
+Computer Vision Menu		20.26	20.32
+Configuration Explorer Menu		20.32	10.9
+Connected Mirror Menu		20.32	16.9
+Connected Registry Menu		20.32	18.57
+Connectors Tokens Menu		20.13	20.32
+Container Insights Controller Object Menu		16.77	20.32
+Container Insights Node Menu		20.22	20.32
+Container Menu	cloud-containers.container	20.32	17.86
+Container Revision Active Menu		16.59	20.32
+Container Revision Management Menu		20.32	20.32
+Container Scale Menu		20.32	19.05
+Content Moderator Menu		20.32	18.77
+Continuous Access Evaluation Menu		20.32	20.32
+CORS Menu		20.32	20.28
+Cost Alerts Menu		20.32	16.9
+Cost Allocation Menu		19.16	20.32
+Cost Analysis Menu	cloud-management.cost-analysis	16.42	20.32
+Cost Links Menu		20.32	20.23
+Cost Management Menu	cloud-management.cost-management	20.32	20.23
+Credentials Menu		16.6	20.32
+Credits Menu		20.32	17.92
+Cross Tenant Access Requests Menu		20.32	20.32
+23gzprb.bc3eb0e6-948e-4b87-9a676		20.32	12.86
+w4gzprb.a979c1fe-7891-49a3-a82e5		20.32	18.26
+Custom Attributes Catalog Menu		20.32	19.94
+Custom Attributes Menu		20.32	11.14
+Custom Location Menu		19.01	20.32
+Custom Metric Definitions Menu		18.92	20.32
+Custom Vision Menu		20.31	20.32
+Customer User Experience Menu		20.32	16.34
+Customer Controlled Recovery Menu		20.32	17.88
+Customer Insights Menu		18.47	20.32
+Daemon Sets Menu		19.69	20.32
+Dapr Menu		20.32	14.93
+Data Controller Menu		19.54	20.32
+Data Explorer Menu		20.32	16.59
+Data Network Menu		17.89	20.32
+Data Pipelines Menu		20.32	13.52
+Data Source Menu		20.32	19.24
+Data Warehouse Menu	cloud-analytics.data-warehouse	19.83	20.32
+Defaults Menu		20.32	20.32
+Delegations Menu		19.54	20.32
+Deployment Slots Menu	cloud-compute.deployment-slots	20.32	20.2
+Deployment Stacks Menu		14.64	20.32
+Deployments Menu	cloud-management.deployments	17.61	20.32
+Device Resource Menu		20.32	18.72
+Device Update Instance Menu		20.32	20.32
+Devices Menu		20.32	17.93
+Dev Spaces PROBLEM Menu		20.32	6.86
+Diagnostic Logs Menu		16.59	20.32
+Diagnostic Report Menu		17.47	20.32
+Diagnostic Tools A Menu		16.59	20.32
+Diagnostic Tools B Menu		19.67	20.32
+Digital Twins Connected Inputs Menu		14.97	20.32
+Directory Menu		16.79	20.32
+Domain Manager Menu		20.32	17.7
+Ecosystems Menu		20.32	18.88
+Edu Hub Course Overview Menu		19.86	20.32
+Edu Hub Credits Consumed Menu		20.32	18.1
+Edu Hub Due Date Menu		20.32	19.25
+Edu Hub Software Menu		20.32	18.74
+Edu Hub Templates Menu		18.37	20.32
+Edu Hub Get Started Menu		20.32	20.21
+Edu Hub Roster Menu		19.68	20.32
+Elixir Action Items Menu		16.59	20.32
+Elixir Chat Routing Menu		20.32	16.46
+Elixir Playbook Menu		20.32	20.09
+Elixir Practices Menu		16.59	20.32
+Elixir Reports Menu		16.59	20.32
+Elixir Solution Man Menu		20.32	16.59
+Email Domain Manager Menu		20.32	20.28
+Email Message Menu		20.32	20.32
+Encoding Menu		17.26	20.32
+Encryption Key Menu		16.63	20.32
+Endpoint Designer Menu		20.32	12.21
+Endpoint Detection Menu		16.94	20.32
+Endpoints Menu	cloud-networking.endpoints	10.12	20.32
+Experiments Menu		16.5	20.32
+Export Menu		20.32	15.76
+Extended Security Updates Menu	cloud-security.extended-security-updates	18.43	20.32
+Face Recognition Menu		20.26	20.32
+Favorites Menu		20.32	15.7
+Feature Manager Menu		20.32	15.88
+FHIR Converter Menu		20.32	15.97
+FHIR IoT Connector Menu		20.32	18.15
+FHIR Set Menu		20.32	17.76
+File Inaccessible Menu		19.05	20.32
+File Read Only Menu		19.05	20.32
+Files Menu	cloud-storage.files	20.32	16.59
+Firewall Menu	cloud-security.firewall	20.32	14.14
+Firewall Packet Capture Menu		20.32	17.49
+Firewall Proxy Manager Menu		19.09	20.32
+First Party Universal Print Connector Menu		20.32	20.16
+Folder Inaccessible Menu		20.32	18.2
+Folder Open Menu		20.32	14.78
+Folder Read and Write Menu		20.32	16.6
+Folder Read Only Menu		20.32	18.2
+Form Recognizer Menu		18.93	20.32
+Function Menu		20.32	16.49
+Fx Logic Menu		20.32	20.32
+Gear Menu		20.32	20.32
+Get Started Menu		16.72	20.32
+Git Ops Menu		20.32	19.32
+Globe Menu	cloud.globe	17.18	20.32
+GPU Menu		20.32	14.68
+GPU Pool Menu		20.32	19.58
+Graph Instance Active Menu		20.32	20.32
+Graph Instance Inactive Menu		20.32	20.32
+Graph Topology Menu		18.79	20.32
+Guest Configuration Menu		20.32	19.69
+Guided Scenario Menu		20.07	20.32
+Home Menu		20.32	19.7
+Host Pools Menu		20.32	20.32
+Hub Virtual Networks Menu		20.32	20.27
+Hot Patch Menu		19.67	20.32
+Hybrid Connections Menu		16.9	20.32
+IDPS Menu		16.63	20.32
+Immersive Reader Menu		20.32	19.19
+Inbound Access Rules Menu		20.31	20.32
+Inbound Menu		20.32	16.75
+Infrastructure Health Menu		20.32	20.16
+Ink Recognizer Menu		19.06	20.32
+Internal Support Menu		16.44	20.32
+Inventory Menu	cloud-management.inventory	20.32	18.55
+Invoice Menu		17.06	20.32
+Invoice Service Menu		17.32	20.32
+IoMT Connector Menu		20.32	18.95
+IoT Application Templates Menu		20.32	16.83
+IP Meter Menu		18.75	20.32
+Issued Credentials Menu		20.2	20.32
+Job Redirection Menu		20.14	20.32
+Keys Menu		19.19	20.32
+Lab Account Menu		19.63	20.32
+Language Understanding Menu		20.32	20.32
+Legal Menu		20.32	18.58
+Linked Subscription Menu		16.05	20.32
+Linux Workload Menu		19.09	20.32
+Live Streaming Menu		20.32	13.32
+Live Video Analytics Menu		20.32	14.47
+Location Pin Menu		11.96	20.32
+Lock Menu		15.32	20.32
+Logic App Designer Menu		20.31	20.32
+Logic App Workflow Menu		20.32	19.38
+Logical Networks Menu		20.32	11.46
+M Certified Application Menu		18.4	20.32
+MAC Address Menu		20.32	15.74
+Mac OS Menu		20.32	18.78
+Managed Networks Menu		20.32	18.65
+Mapping Data Flow Menu		20.32	20.32
+Markup Menu		20.32	18.64
+Medical Imaging Menu		20.32	14.58
+Model Menu		17.52	20.32
+MSIX Package Menu		16.8	20.32
+Multi Tenant Organization Menu		20.02	20.32
+Mutex Menu		20.32	12.93
+My Assessments Menu		20.32	19.72
+MySQL In App Menu		20.04	20.32
+Network Configuration Diagnostic Menu		20.32	19.19
+Network Insights Menu		19.2	20.32
+Network Security Perimeter Menu		20.3	20.32
+Network Traffic Menu		20.32	20.32
+Networking Menu		20.32	20.26
+Networking Page Menu		20.32	16.17
+NSG Flow Log Menu		16.94	20.32
+Object Replication Menu		18.91	20.32
+Office Pro Policies Menu		16.12	20.32
+Open Service Mesh Menu		20.32	16.67
+Orbital Connections Menu		20.32	20.07
+Orbital Endpoints Menu		19.05	20.32
+Orbital Gateways Menu		20.32	20.32
+OSCP Applications Menu		20.32	20.32
+OSCP Data Explorer Menu		17.44	20.32
+Outbound Access Rules Menu		20.3	20.32
+Outbound Menu		20.32	16.75
+Packaging And Origin Menu		20.28	20.32
+Parameters Menu		20.32	19.06
+Payment History Menu		20.32	18.85
+Payment Methods Menu		20.32	16.93
+Peer ASN Menu		20.3	20.32
+Peering Connection Menu		20.32	13.55
+w4gzprb.a979c1fe-7891-49a3-a82e5		20.32	18.26
+Personalizer Evaluations Menu		17.47	20.32
+Personalizer Events Menu		20.32	16.11
+Personalizer Getting Suggestions Menu		20.32	14.76
+Personalizer Menu		20.32	16.53
+Play Fab Account Pool Menu		20.32	15.37
+Play Fab Overview Menu		19.95	20.32
+Play Fab Services Menu		20.32	13.53
+Policies Menu		16.49	20.32
+Policy Set Menu		20.32	20.1
+Prefix Monitor Menu		20.32	19.1
+Premium Addons Menu		20.32	20.32
+Preview Features Menu		20.32	16.34
+Printer Share Menu		20.32	20.32
+Private Endpoints Menu		20.32	19.33
+Process Menu		20.26	20.32
+Pronunciation Assessment Menu		20.32	20.32
+Protectable Data Source Menu		20.32	19.87
+Providers In SAP Monitor Menu		20.32	16.29
+Provisioning Logs Menu		17.68	20.32
+QnA Maker Menu		19.91	20.32
+Query Pack Menu		20.32	20.3
+Quick Start Menu		20.32	14.4
+Quiet Time Menu		20.32	18.72
+Quota Menu		20.32	20.3
+Recently Used Menu		20.32	18.63
+Recurring Charges Menu		20.32	18.68
+Registered ASN Menu		20.28	20.32
+Registered Prefix Menu		20.32	18.15
+Registry Menu		19.58	20.32
+Repositories Menu		20.32	14.4
+Repository Groups Menu		20.32	19.16
+Resource Connector Menu		19.79	20.32
+Resource Guard Menu		16.92	20.32
+Resource Map Menu		20.32	20.31
+Resource Menu		17.52	20.32
+Revoke Access Menu		19.92	20.32
+Route Maps Menu		20.32	14.84
+Routes Menu		19.98	20.32
+Routes Received Menu		14.94	20.32
+Routing Menu		17.66	20.32
+Routing Policies Menu		16.49	20.32
+Rule Analytics Menu		20.32	14.22
+Ruleset Menu		16.61	20.32
+S Details Menu		16.59	20.32
+S Marketplace Menu		17.66	20.32
+S Overview Menu		20.32	19.91
+S Reports Menu		16.59	20.32
+Santa Cruz Device Menu		20.32	19.69
+SBOM Menu		20.15	20.32
+Scale Out Menu		20.26	20.32
+Schema Menu		16.59	20.32
+Scoping Filters Menu		20.32	20.25
+SCVMM Menu		20.32	20.23
+SDN Monitoring Menu		20.32	19.21
+SDW Chamber Workload Menu		20.32	19.04
+SDW Instance Menu		20.32	17.61
+SDWAN Menu		17.92	20.32
+Security Management Menu		20.16	20.32
+Sentinel Domain Object Attack Pattern Menu		17.76	20.32
+Sentinel Domain Object Campaign Menu		17.77	20.32
+Sentinel Domain Object Course Of Action Menu		20.32	17.38
+Sentinel Domain Object Identity Menu		20.32	17.68
+Sentinel Domain Object Indicator Menu		17.69	20.32
+Sentinel Domain Object Infrastructure Menu		20.32	17.68
+Sentinel Domain Object Intrusion Set Menu		17.77	20.32
+Sentinel Domain Object Observed Data Menu		20.32	17.68
+Sentinel Domain Object Reports Menu		17.76	20.32
+Sentinel Domain Object Threat Actor Menu		20.32	17.76
+Sentinel Domain Object Tool Menu		20.32	17.68
+Sentinel Domain Object Vulnerability Menu		20.32	17.77
+Sentinel Domain Object Malware Menu		20.32	17.76
+Servers Menu		13.19	20.32
+Service Endpoints Menu		19.05	20.32
+Shadow Mode Menu		16.23	20.32
+Shared Dashboards Menu		20.32	18.82
+Shared Storage Menu		20.32	19.65
+Shield Menu		16.94	20.32
+Short Codes Menu		20.32	19.69
+SIM Menu		16.6	20.32
+SIM Policy Menu		18.37	20.32
+SIP Service Menu		20.32	16.9
+SMB Over QUIC Menu		20.32	20.32
+S Mode Policy Menu		17.77	20.32
+SMS Messaging Menu		20.3	20.32
+Social Insights Menu		20.32	19.75
+Software Menu		15.59	20.32
+Space Menu		17.41	20.32
+Speech Menu		20.32	20.29
+SP Offers Menu		20.32	19.5
+SSL Termination Menu		20.32	20.27
+Stateful Sets Menu		20.32	20.32
+Static Apps Environments Menu		20.32	16.34
+Storage Menu	cloud-storage.storage	16.61	20.32
+Student Menu		20.32	20.3
+Subnet Menu	cloud-groups.subnet	20.32	12.16
+Surface Management Portal Menu		20.32	17.36
+Targets Menu		19.77	20.32
+Telephony Active Menu		20.31	20.32
+Telephony Default Menu		20.31	20.32
+Tenant Admin Menu		20.32	17.35
+Text Analytics Menu		16.59	20.32
+Threat Intelligence Menu		16.63	20.32
+Ti Indicator Menu		20.32	18.69
+Ti New Menu		20.32	19.01
+Timeline Menu		20.32	18.82
+Transfer Requests Menu		20.32	13.26
+Trends Menu		17.05	20.32
+Universal Print Connectors Menu		20.32	20.13
+Update Management Menu		20.32	18.77
+User Settings Menu		20.32	17.02
+User VPN Menu		20.32	19.7
+Vendor Resource Menu		19.54	20.32
+Video Indexer Menu		18.07	20.32
+Virtual Hubs Menu		20.32	20.26
+Virtual Network Connections Menu		20.32	20.17
+Virtual Network Functions Menu		20.32	18.53
+VM Health Menu		20.32	18.78
+VM Inspector Menu		20.32	20.31
+VMSS Health Repair Menu		20.21	20.32
+VMSS Upgrade Policy Menu		16.54	20.32
+VMware Vcenter Menu		16.49	20.32
+Voice And Video Calling Menu		20.32	13.32
+VPN Sites Menu		19.61	20.32
+WAC Cluster Menu		20.32	20.04
+WAC Computer Menu		20.32	16.16
+WAC Devices Menu		19.94	20.32
+WAC DHCP Menu		20.3	20.32
+WAC Edge Container Platform Menu		20.15	20.32
+WAC Network Configuration Menu		20.32	16.52
+WAC Packet Mon Menu		20.32	16
+WAC Processes Menu		20.32	16.34
+WAC Roles Features Menu		20.32	19.67
+WAC Storage Migration Menu		16.67	20.32
+WAC Storage Replica Menu		20.32	19.08
+WAC Virtual Switch Menu		20.32	20.32
+WC Drives Menu		16.6	20.32
+Web Categories Menu		19.2	20.32
+Web Categories Static Menu		20.32	15.26
+Web Environments Menu		20.32	19.5
+Web Protection Menu		16.64	20.32
+Webhook Menu		20.32	18.92
+Windows MAK Key Menu		12.79	20.32
+Windows Registry Key Menu		20.32	20.2
+Workspaces Menu		20.32	20.32
+Wrangling Data Flow Menu		20.32	19.5
+X Certificate Menu		20.32	18.62
+YAML for AKS Menu		16.59	20.32
+cbhzprb.ae3745aa-f063-4a3e-991b5		20.1	20.32
+ibhzprb.ba8f6b1c-0f2e-414f-96938		20.32	17.71
+Data Box Edge	cloud-migration.data-transfer-appliance-with-compute	16.26	12.19
+Data Box	cloud-migration.data-transfer-appliance	12.19	12.19
+Recovery Services Vaults	cloud-storage.backup-vault	13.21	11.18
+Remote Rendering	cloud-apps-media.remote-3-d-rendering	20.32	14.4
+Spatial Anchor Accounts	cloud-apps-media.spatial-anchors	19.91	20.32
+SAP	cloud-management.enterprise-resource-planning-monitoring	20.32	16.09
+Application Security Groups	cloud-security.application-security-group	10.16	12.19
+CDN Profiles	cloud-networking.content-delivery-network	16.76	10.16
+Connections	cloud-networking.connection	12.19	12.19
+DDoS Protection Plans	cloud-security.ddos-protection	12.19	12.19
+DNS Zones	cloud-networking.dns-zone	12.19	12.19
+ExpressRoute Circuits	cloud-networking.dedicated-private-connection	12.19	12.19
+Front Doors	cloud-networking.global-entry-point	12.19	12.19
+Load Balancers	cloud-networking.load-balancer	12.19	12.19
+NAT	cloud-networking.nat-gateway	12.19	12.19
+Network Interfaces	cloud-networking.network-interface	12.19	12.19
+Network Security Groups	cloud-security.network-security-group	10.16	12.19
+Network Watcher	cloud-networking.network-monitor	12.19	12.19
+Private Link	cloud-networking.private-link	12.19	12.19
+Proximity Placement Groups	cloud-compute.proximity-placement-group	12.19	12.19
+Public IP Addresses (Classic)	cloud-networking.public-ip-address	12.19	12.19
+Public IP Addresses	cloud-networking.public-ip-address	12.19	12.19
+Public IP Prefixes	cloud-networking.public-ip-prefix	12.19	12.19
+Reserved IP Addresses (Classic)	cloud-networking.static-public-ip-address	12.19	12.19
+Route Filters	cloud-networking.route-filter	15.75	12.19
+Service Endpoint Policies	cloud-networking.service-endpoint-policy	12.19	12.19
+Traffic Manager Profiles	cloud-networking.dns-traffic-manager	12.19	12.19
+Virtual Network Gateways	cloud-networking.vpn-gateway	12.19	12.19
+Virtual Networks (Classic)	cloud-networking.virtual-network	12.19	12.19
+Virtual Networks	cloud-networking.virtual-network	12.19	12.19
+Web Application Firewall Policies(WAF)	cloud-security.web-application-firewall	12.19	12.19
+ACS Solutions Builder	cloud-apps-media.communication-solutions-builder	20.32	15.41
+API Proxy	cloud-integration.api-proxy	20.32	11.21
+Aquila	cloud.code-named-service	20.32	19.99
+AVS VM	cloud-compute.hosted-virtualisation-machine	20.32	18.78
+Azure Edge Hardware Center	cloud-iot.edge-hardware-ordering	20.32	20.32
+Azure HPC Workbench	cloud-compute.hpc-workbench	16.63	20.32
+Azure Load Testing	cloud-devtools.load-testing	20.32	19.35
+Azure Monitor Dashboard	cloud-management.monitoring-dashboard	20.32	18.93
+Azure Network Manager	cloud-networking.network-manager	19.28	20.32
+Azure Sphere	cloud-iot.secured-microcontroller-platform	19.57	20.32
+Azure Support Center Blue	cloud.support-centre	18.08	20.32
+Azure Attestation	cloud-security.attestation-service	16.63	20.32
+Azurite	cloud-devtools.storage-emulator	20.32	19.69
+Ceres	cloud.code-named-service	17.64	20.32
+Compliance Center	cloud-security.compliance-centre	20.32	20.31
+Confidential Ledger	cloud-security.confidential-ledger	20.32	20.32
+Connected Cache	cloud-networking.connected-cache	20.32	16.51
+Connected Vehicle Platform	cloud-iot.connected-vehicle-platform	20.32	15.49
+Container App Environments	cloud-containers.container-app-environment	20.32	20.32
+Custom IP Prefix	cloud-networking.custom-ip-prefix	20.3	20.32
+Dashboard Hub	cloud-management.dashboard-hub	20.32	15.51
+Dedicated HSM	cloud-security.hardware-security-module	20.32	18.66
+Edge Management	cloud-iot.edge-management	19.74	20.32
+Exchange On Premises Access	cloud-security.on-premises-mail-access	11.95	20.32
+Fiji	cloud.code-named-service	16.33	20.32
+Grafana	cloud-management.managed-observability-dashboards	20.32	15.8
+Image Definition	cloud-compute.image-definition	20.32	18.99
+Image Version	cloud-compute.image-version	20.32	20.32
+Intune Trends	cloud-management.device-management-trends	17.02	20.32
+Marketplace Management	cloud-management.marketplace-management	17.48	20.32
+Mission AI Landing Zone	cloud-management.secure-landing-zone-for-ai	20.32	19.35
+Mission Landing Zone Edge	cloud-management.secure-landing-zone-at-the-edge	20.32	19.2
+Mission Landing Zone	cloud-management.secure-landing-zone	20.32	19.04
+Modular Data Center	cloud.modular-data-centre	20.32	20.19
+Play Fab Title	cloud-apps-media.game-title	20.32	14.01
+Private Mobile Network	cloud-networking.private-mobile-network	20.32	14.4
+Reserved Capacity Groups	cloud-management.reserved-capacity-group	17.51	20.32
+Reserved Capacity	cloud-management.reserved-capacity	17.51	20.32
+Savings Plan	cloud-management.savings-plan	20.29	20.32
+Sonic Dash	cloud-networking.smart-switch-platform	18.82	20.32
+Storage Tasks	cloud-storage.storage-tasks	20.31	20.32
+Update Center	cloud-management.update-centre	20.32	20.19
+VM Application Definition	cloud-compute.vm-application-definition	20.32	18.77
+VM Application Version	cloud-compute.vm-application-version	20.25	20.32
+Web App Database	cloud-compute.web-app-with-database	20.32	20.32
+Web Jobs	cloud-compute.background-jobs	19.67	20.32
+Windows Notification Services	cloud-integration.push-notification-service	20.32	20.32
+Worker Container App	cloud-containers.worker-container-app	20.32	19.71
+Application Gateways	cloud-networking.application-gateway	12.19	12.19
+Detonation	cloud-security.malware-detonation	12.19	12.19
+Disk Encryption Sets	cloud-security.disk-encryption-set	12.19	12.19
+Firewalls	cloud-security.firewall	13.21	12.19
+Instance Pools	cloud-databases.managed-instance-pool	12.19	12.19
+Internet Analyzer Profiles	cloud-networking.internet-performance-analyser	12.19	12.19
+IP Groups	cloud-networking.ip-address-group	12.19	12.19
+NAT	cloud-networking.nat-gateway	12.19	12.19
+Reservations	cloud-management.reservation	12.19	12.19
+Resource Groups	cloud-groups.resource-group	73.41	63.5
+Subnet with NSG	cloud-groups.subnet-with-security-group	73.41	63.5
+Subnet	cloud-groups.subnet	73.41	63.5
+Container Style 1	cloud-groups.group-container	76.2	50.8
+Container Style 2	cloud-groups.group-container-2	76.2	50.8
+Virtual Network	cloud-groups.virtual-network	73.41	63.5
+Azure Cloud Shell	cloud-devtools.cloud-shell	20.32	14.18
+Azure Sphere	cloud-iot.secured-microcontroller-platform	19.57	20.32
+Azure Workbooks	cloud-management.workbook	20.32	20.32
+IoT Edge	cloud-iot.edge-runtime	20.32	16.44
+Private Link Hub	cloud-networking.private-link-hub	17.72	20.32
+RTOS	cloud-iot.microcontroller-real-time-os	20.32	20.32
+Static Apps	cloud-compute.static-web-apps	20.32	16.34
+Time Series Data Sets	cloud-iot.time-series-data-set	15.32	20.32
+Web Environment	cloud-compute.web-environment	19.54	20.32
+Application Security Groups	cloud-security.application-security-group	10.67	12.19
+Azure Sentinel	cloud-security.security-information-and-event-management	10.67	12.19
+Extended Security Updates	cloud-security.extended-security-updates	12.19	12.19
+Key Vaults	cloud-security.key-vault	12.19	12.19
+Security Center	cloud-security.security-centre	10.67	12.19
+Azure Stack	cloud-compute.hybrid-cloud-appliance	19.78	20.32
+Capacity	cloud-compute.capacity	18.81	20.32
+Infrastructure Backup	cloud-compute.infrastructure-backup	17.76	20.32
+Multi Tenancy	cloud-compute.multi-tenancy	20.32	19.34
+Offers	cloud-compute.offers	20.32	19.96
+Plans	cloud-compute.plans	16.61	20.32
+Updates	cloud-compute.updates	20.32	20.1
+User Subscriptions	cloud-compute.user-subscriptions	20.32	19.81
+Cancelled Outline	cloud-status.cancelled-outline	20.32	20.32
+Cancelled	cloud-status.cancelled	20.32	20.32
+Diasbled Outline	cloud-status.disabled-outline	20.32	20.32
+Disabled	cloud-status.disabled	20.32	20.32
+Error	cloud-status.error	20.32	20.32
+Failed Outline	cloud-status.failed-outline	20.32	20.32
+Failed	cloud-status.failed	20.32	20.32
+Info Outline	cloud-status.info-outline	20.32	20.32
+Info	cloud-status.info	20.32	20.32
+None Outline	cloud-status.none-outline	20.32	20.32
+Pause WVD Portal	cloud-status.paused-portal	20.32	20.32
+Pause	cloud-status.paused	20.32	20.32
+Pending Outline	cloud-status.pending-outline	20.32	20.32
+Pending	cloud-status.pending	20.32	20.32
+Recommended	cloud-status.recommended	20.32	20.32
+Running Outline	cloud-status.running-outline	20.32	20.32
+Running	cloud-status.running	20.32	20.32
+Scheduled WVD Portal	cloud-status.scheduled-portal	20.32	20.32
+Scheduled	cloud-status.scheduled	20.32	20.32
+Skipped	cloud-status.skipped	20.32	20.32
+Stopped Outline	cloud-status.stopped-outline	20.32	20.32
+Stopped	cloud-status.stopped	20.32	20.32
+Success Blue	cloud-status.success-blue	20.32	20.32
+Success Outline	cloud-status.success-outline	20.32	20.32
+Success	cloud-status.success	20.32	20.32
+Unknown Outline	cloud-status.unknown-outline	20.32	20.32
+Unknown	cloud-status.unknown	20.32	20.32
+Update Outline	cloud-status.update-outline	20.32	20.32
+Update	cloud-status.update	20.32	20.32
+Upsell Outline	cloud-status.upgrade-offer-outline	20.31	20.32
+Upsell	cloud-status.upgrade-offer	20.32	20.32
+Warning Outline	cloud-status.warning-outline	20.32	20.21
+Warning	cloud-status.warning	20.32	20.08
+Azure NetApp Files	cloud-storage.managed-nas-file-service	12.19	12.19
+Azure Backup Center	cloud-storage.backup-centre	12.7	12.7
+Data Box Edge	cloud-migration.data-transfer-appliance-with-compute	16.26	12.19
+Data Box	cloud-migration.data-transfer-appliance	12.19	12.19
+Data Lake Storage Gen1	cloud-storage.data-lake-storage	12.19	12.19
+Data Lake Store Gen1	cloud-storage.data-lake-storage	12.19	12.19
+Data Share Invitations	cloud-storage.data-share-invitation	12.19	12.19
+Data Shares	cloud-storage.data-share	12.19	12.19
+Import Export Jobs	cloud-migration.disk-import-and-export	12.19	12.19
+Recovery Services Vaults	cloud-storage.backup-vault	13.21	12.19
+Storage Accounts (Classic)	cloud-storage.storage-account	12.19	12.19
+Storage Accounts	cloud-storage.storage-account	12.19	12.19
+StorSimple Data Managers	cloud-storage.hybrid-storage-data-manager	12.19	12.19
+StorSimple Device Managers	cloud-storage.hybrid-storage-device-manager	12.19	12.19
+AVS	cloud-compute.hosted-virtualisation-platform	20.32	16.2
+API Connections	cloud-integration.api-connection	20.32	13.55
+Azure Media Service	cloud-apps-media.media-services	20.32	20.16
+Notification Hub Namespaces	cloud-integration.push-notification-hub	20.32	16.89
+Signal R	cloud-integration.real-time-messaging	20.32	20.32
+Static Apps	cloud-compute.static-web-apps	20.32	16.34
+damzprb.bf38dd48-418e-4b19-93f34		15.35	20.32
+qs4fzrb.bf38dd48-418e-4b19-93f34		2.71	3.59

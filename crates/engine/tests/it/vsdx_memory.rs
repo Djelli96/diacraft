@@ -508,9 +508,10 @@ fn a_stencil_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refus
 }
 
 #[test]
-fn a_stencil_the_window_reads_again_for_its_tiles_beside_the_one_it_holds_is_refused_in_words_and_does_not_abort() {
-    // `Scratch::open` reads each opened stencil again, by its path, in a session it keeps: beside the stencil the window's session holds, a stencil of 80,000 shapes does not fit
-    // twice, and the tiles are not drawn from it (the window shows its masters without them), where the second read aborted.
+fn a_stencil_read_again_in_a_session_of_its_own_beside_the_one_another_holds_is_refused_in_words_and_does_not_abort() {
+    // The same stencil file read twice, by path, by two sessions at once: beside the stencil the first session holds, a stencil of 80,000 shapes does not fit twice, and the second read is
+    // refused in words where it aborted. (The window no longer reads a stencil file again for its tiles: it takes the model it holds, `stencil_shared.rs`; the refusal
+    // of a read that does not fit is what this checks, and it is as it was.)
     let dir = Dir::new();
     let stencil = heavy(Some(STENCIL_TYPE));
     let path = dir.write("s.vssx", &stencil);
@@ -718,7 +719,7 @@ fn the_memory_a_session_holds_is_the_files_bytes_and_the_model_it_read_as_and_st
     assert!(report.stats.memory_bytes > 10_000, "the model of a shape of a diagram is charged: {:?}", report.stats);
     let dir = Dir::new();
     let path = dir.write("a.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     // (The process's figure is shared with the other tests of this binary when they run in one process: the session's own figures are what is exact.)
     assert_eq!((s.held_memory().drawing, s.held_memory().stencils), (0, 0), "a session with no drawing holds nothing");
     s.execute("file.open", &json!({ "path": path })).expect("the drawing opens");
@@ -740,7 +741,7 @@ fn the_memory_a_session_holds_for_a_stencil_is_the_model_it_read_as_until_the_st
     let (_, report) = diacraft_vsdx::read(&bytes, &diacraft_vsdx::Limits::default()).expect("a stencil");
     let dir = Dir::new();
     let path = dir.write("s.vssx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).expect("a drawing to open the stencil beside");
     let opened = s.execute("stencil.open", &json!({ "path": path })).expect("the stencil opens");
     assert_eq!(s.held_memory().stencils, report.stats.memory_bytes);

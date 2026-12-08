@@ -47,7 +47,7 @@ fn a_foreign_save_as_equals_the_same_after_a_reopen() {
     // Each built-in template, as a new drawing.
     let listed = run(&mut blank_session(), "template.list", json!({}));
     for id in listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()) {
-        let mut t = diacraft_engine::Session::new();
+        let mut t = diacraft_engine::Session::isolated();
         t.pin_clock(Some(PINNED));
         run(&mut t, "file.new", json!({ "template": id }));
         assert_the_save_after_a_reopen_is_the_save(&format!("the template {id}"), t, "diacraft");
@@ -197,7 +197,7 @@ fn an_odg_save_from_the_model_equals_the_same_after_a_reopen() {
     let mut cases = vec![("a blank drawing".to_owned(), pinned()), ("a made drawing".to_owned(), made_one), ("an .odg".to_owned(), from_odg)];
     let listed = run(&mut blank_session(), "template.list", json!({}));
     for id in listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()) {
-        let mut t = diacraft_engine::Session::new();
+        let mut t = diacraft_engine::Session::isolated();
         t.pin_clock(Some(PINNED));
         run(&mut t, "file.new", json!({ "template": id }));
         cases.push((format!("the template {id}"), t));

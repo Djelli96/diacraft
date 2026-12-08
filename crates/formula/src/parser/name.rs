@@ -73,6 +73,11 @@ impl Parser<'_> {
             if qualifiers.len() >= MAX_QUALIFIERS {
                 return self.fail(ParseErrorKind::TooDeep);
             }
+            if let Part::Path { segments, quoted_first: true } = &part
+                && let Some(rec) = self.rec.as_mut()
+            {
+                rec.note_quoted(&qualifiers, segments);
+            }
             qualifiers.push(part.into_qualifier());
         }
     }

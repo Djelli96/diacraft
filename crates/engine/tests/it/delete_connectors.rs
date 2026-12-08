@@ -142,6 +142,46 @@ fn a_connector_on_a_locked_layer_stays_with_a_free_end_and_the_shape_goes() {
     assert_eq!(connect_rows(d), 1, "the end at the deleted shape is a plain point, the other still glued");
 }
 
+/// **A connector with its own `LockDelete` stays** (meeting, the lead's ruling of 2026-11-30, observed, census): the shape goes, the
+/// connector stays with its end at the deleted shape a plain point where it was, and it is listed under `locked` with the words of why. A free connector glued the same way goes.
+#[test]
+fn a_connector_locked_against_deletion_stays_unglued_and_a_free_one_goes() {
+    // The free one goes.
+    let mut s = two_joined();
+    let answer = run(&mut s, "shape.delete", json!({"ids": [2]}));
+    assert_eq!(answer["connectors_deleted"], json!([3]), "{answer}");
+    assert!(answer.get("locked").is_none(), "{answer}");
+    assert_eq!(top(doc(&s)), [1]);
+    // The locked one stays, unglued from the shape that went, and is said.
+    let mut s = two_joined();
+    run(&mut s, "shape.protect", json!({"ids": [3], "locks": {"delete": true}}));
+    let steps = s.history().unwrap().undo_len();
+    let answer = run(&mut s, "shape.delete", json!({"ids": [2]}));
+    assert_eq!(answer["deleted"], 1, "only the shape: {answer}");
+    assert_eq!(answer["connectors_deleted"], json!([]), "{answer}");
+    assert_eq!(answer["locked"], json!([3]), "the connector kept is listed: {answer}");
+    assert!(answer["says"].as_str().is_some_and(|w| w.contains("locked against deletion")), "{answer}");
+    let d = doc(&s);
+    assert_eq!(top(d), [1, 3], "the connector stays");
+    assert!((num(d, 3, "EndX") - 5.25).abs() < 1.0e-6 && (num(d, 3, "EndY") - 4.0).abs() < 1.0e-6, "its end is where it was");
+    assert_eq!(connect_rows(d), 1, "the end at the deleted shape is a plain point, the begin still glued to rectangle 1");
+    assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// #5, (owner ruling, 2026-12-05: "Error only if nothing changed"): a delete the locks keep every shape of fails in the lock's words, with nothing changed and
+/// no undo step, where it had answered `deleted` 0 and an empty list of connectors taken along.
+#[test]
+fn a_delete_every_lock_refuses_fails_in_the_locks_words() {
+    let mut s = blank_session();
+    assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
+    run(&mut s, "shape.protect", json!({"ids": [1], "locks": {"delete": true}}));
+    let (steps, before) = (s.history().unwrap().undo_len(), s.document().cloned());
+    let words = s.execute("shape.delete", &json!({"ids": [1]})).expect_err("a delete every lock refuses fails").to_string();
+    assert!(words.contains("is locked against deletion, so it was not deleted"), "{words}");
+    assert_eq!((s.history().unwrap().undo_len(), s.document().cloned()), (steps, before), "nothing changed and no undo step");
+}
+
 #[test]
 fn a_connector_on_hidden_layers_only_stays_with_a_free_end_and_the_shape_goes() {
     let mut s = two_joined();

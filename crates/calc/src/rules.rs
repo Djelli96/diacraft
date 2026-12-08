@@ -181,6 +181,20 @@ pub const NAME_ENTRY_BYTES: u64 = 128;
 /// What a memoised cell costs besides its text, as accounted.
 pub const MEMO_ENTRY_BYTES: u64 = 512;
 
+/// How many memoised cells the measures of one shape's text hold at the least while a commit works its cells out: the cells of the shape's block, paragraph and character formats they read
+/// (`fn_measure.rs`), for a text of one run. Measured on the finish of a drawing made of one kind of shape: a shape with one run of text held 36 more than one with no text.
+/// It is the figure of [`crate::commit_scratch_estimate`], kept under the measure so that the estimate is not over what a commit holds. The formats are read once for a shape however many
+/// formulas measure it: the memo holds each cell once.
+pub const MEASURE_MEMO_ENTRIES: u64 = 28;
+
+/// How many memoised cells each further `Character` row a text uses holds: a row's format is its fifteen cells (face, sizes, style, case, position, scale, spacing, the
+/// lines, the language), and a text of five runs held 54 more than a text of one, which is about 13 for each further row. The figure is under that, as [`MEASURE_MEMO_ENTRIES`] is.
+pub const CHARACTER_ROW_MEMO_ENTRIES: u64 = 12;
+
+/// How many memoised cells each further `Paragraph` row a text uses holds: a row's format is its thirteen cells (the bullet, the alignment, the indents and the spaces),
+/// kept under the count as [`CHARACTER_ROW_MEMO_ENTRIES`] is. The `Tabs` row each names is not counted.
+pub const PARAGRAPH_ROW_MEMO_ENTRIES: u64 = 10;
+
 /// The longest value a report prints, in characters: a value longer than this is cut and followed by `...` and its length. A project rule:
 /// one cell of a megabyte of text printed in a difference, and again as it was saved, is what ended a run at 3 GB.
 pub const MAX_PRINTED_VALUE: usize = 256;

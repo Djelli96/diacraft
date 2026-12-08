@@ -10,7 +10,7 @@
 //! make room; they give no rule of the arrangement). A list of lanes is laid out in **one pass, in memory**: the members lie one
 //! after the other in their order, the first at the list's top left corner, each as thick as it is (never less than [`MIN_INCHES`]), **all as long as the longest** (or as long as a command
 //! says); a lane that moves to a new place takes what it holds with it, by the same walk a move of a container does. The list is the box of its members, and the frame that holds the lists
-//! is the box of them. The phases lie across the lanes: a band [`PHASE_BAND_INCHES`] thick along the lanes' first side, each phase as wide as it is, **the last taking what the lanes'
+//! is the box of them (with a pool's name strip, and a styled structure's bars, outside them: `strips`). The phases lie across the lanes: a band [`PHASE_BAND_INCHES`] thick along the lanes' first side, each phase as wide as it is, **the last taking what the lanes'
 //! length leaves** (or the phase after the one that was resized: a phase made wider takes the room from the next one, and the length of the lanes is not changed by it), and as high as the
 //! band and the lanes together. A list is read from the cells it has: nothing keeps a second copy of the layout.
 //!
@@ -26,8 +26,8 @@ use super::page::{Page, Rect, Unique, Work};
 use super::settings::Settings;
 use crate::draw::shapes::{move_each, resize_cells};
 use crate::draw::{Problem, settle};
-use crate::stencil::container::{Side, StyleSpec, find_style};
-use crate::stencil::swimlane::{DIRECTION_ROW, FRAME, LANE, LANES, PHASE, PHASES, POOL, ROLE_ROW};
+use crate::stencil::container::{Bars, EDGE_SHARE, Side, StyleSpec, edge_side, find_style};
+use crate::stencil::swimlane::{BPMN_POOL_ROW, DIRECTION_ROW, FRAME, FRAME_MARGIN_ROW, LANE, LANE_MARGIN_ROW, LANES, PHASE, PHASES, POOL, ROLE_ROW};
 
 /// The most members of a list that are laid out. A list of more is refused in words (a file may hold a list of any length, and it is moved with its members as any other).
 pub const MAX_LIST_MEMBERS: usize = 512;
@@ -126,31 +126,127 @@ pub(super) fn is_pool(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
     Ok(found.and_then(|f| page.reader.worked().text_of(&sheet, &row(ROLE_ROW), &f).map(|text| text.trim() == POOL)).unwrap_or(false))
 }
 
-/// The box of a pool's frame round the box of its lists, `to`: the strip for the pool's name, on the side of its heading. Any other frame is the box of its lists.
-fn with_strip(page: &Page<'_>, frame: u32, to: Screen) -> Result<Screen, Problem> {
-    if !is_pool(page, frame)? {
-        return Ok(to);
+/// Which of the reference's cells holds a part's margin (census).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MarginCell {
+    /// A cross-functional frame's `User.visMargins`: the length the Margins menu marks.
+    Frame,
+    /// A lane's `User.msvSDContainerMargin`, which takes the frame's length.
+    Lane,
+}
+
+impl MarginCell {
+    /// The `User` row that holds it.
+    pub(super) fn row(self) -> &'static str {
+        match self {
+            MarginCell::Frame => FRAME_MARGIN_ROW,
+            MarginCell::Lane => LANE_MARGIN_ROW,
+        }
     }
-    let settings = Settings::read(page, frame)?;
-    Ok(match settings.heading {
-        Side::Left => Screen { l: to.l - settings.band, ..to },
-        Side::Right => Screen { r: to.r + settings.band, ..to },
-        Side::Top => Screen { t: to.t - settings.band, ..to },
-        Side::Bottom => Screen { b: to.b + settings.band, ..to },
+}
+
+/// The reference cell that holds the margin of `id`: a cross-functional frame's `User.visMargins` and a lane's `User.msvSDContainerMargin`, for the parts DiaCraft made and
+/// for those a file's own cells make. `None` for any other container, which keeps DiaCraft's own row, and for **the parts of a pool DiaCraft made** (its frame's own row says
+/// `pool`, its lanes hold `User.BPMNPool`), whose own rows and BPMN's cells hold different lengths. The reads are charged.
+pub(super) fn margin_cell(page: &Page<'_>, id: u32) -> Result<Option<MarginCell>, Problem> {
+    Ok(match own_role(page, id)? {
+        Some(Role::Frame) => (!is_pool(page, id)?).then_some(MarginCell::Frame),
+        Some(Role::Lane) => (!holds_row(page, id, BPMN_POOL_ROW)).then_some(MarginCell::Lane),
+        Some(_) => None,
+        None => match file_role(page, id)? {
+            Role::Frame => Some(MarginCell::Frame),
+            Role::Lane => Some(MarginCell::Lane),
+            _ => None,
+        },
     })
 }
 
-/// How much of a pool frame's size across the lanes (`dir`) is its strip: the lanes are the rest. Nothing for a frame that is no pool, and for a strip that lies along the lanes.
-fn strip_across(page: &Page<'_>, frame: u32, dir: Dir) -> Result<f64, Problem> {
-    if !is_pool(page, frame)? {
-        return Ok(0.0);
+/// Whether the shape is the frame of a structure that another program wrote, and so a frame that keeps the room it had round its lists: a container typed `Container` with no
+/// row of DiaCraft's that its list of lanes names as the one it is in. **A frame whose last lane went is one still**: its list holds no lane, so no cell tells it for a list of lanes, and the master's
+/// name does (`Swimlane List`, `Phase List`). The reads are charged, and only a container typed so is asked.
+pub(super) fn is_file_frame(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
+    if page.typed(id) != Some("Container") || own_role(page, id)?.is_some() {
+        return Ok(false);
     }
+    if file_role(page, id)? == Role::Frame {
+        return Ok(true);
+    }
+    for member in page.members_of(id)? {
+        page.work.charge(1)?;
+        if page.typed(member) == Some("List") && matches!(named(page, member)?, Some(Named::Lanes | Named::Phases)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// A cross-functional frame's own `User.visMargins`, in drawing units, when it holds a finite length: **the margin a lane added later takes** (`swimlane.insert`, R260 "A new lane's
+/// margin, and the margin Insert > Page gives", observed census). `None` where the frame holds none, so that a new lane's starting margin stands. The read is charged.
+pub(super) fn frame_margin(page: &Page<'_>, frame: u32) -> Result<Option<f64>, Problem> {
+    page.work.charge(4)?;
+    let Some(sheet) = page.sheet(frame) else { return Ok(None) };
+    if !page.reader.is_set(&sheet, &row(FRAME_MARGIN_ROW)) {
+        return Ok(None);
+    }
+    Ok(Some(page.reader.addr_number(&sheet, &row(FRAME_MARGIN_ROW))).filter(|m| m.is_finite() && *m >= 0.0))
+}
+
+/// Whether the shape holds the `User` row `name` (of its own or its master's).
+fn holds_row(page: &Page<'_>, id: u32, name: &str) -> bool {
+    page.sheet(id).is_some_and(|s| page.reader.is_set(&s, &row(name)))
+}
+
+/// The strips a frame keeps round its lists: **a pool's name strip** on the side of its heading, and **a styled frame's title bar** on the side of its heading and, for a style with
+/// one, its edge band beside it (ours: the frame grows outside its lists for its bars, so the lanes do not move). Any other frame (one a drawing saved before
+/// holds, or one of a file) is the box of its lists, and keeps none.
+fn strips(page: &Page<'_>, frame: u32) -> Result<Vec<(Side, f64)>, Problem> {
     let settings = Settings::read(page, frame)?;
-    let across = match dir {
-        Dir::Down => matches!(settings.heading, Side::Left | Side::Right),
-        Dir::Across => matches!(settings.heading, Side::Top | Side::Bottom),
-    };
-    Ok(if across { settings.band } else { 0.0 })
+    if is_pool(page, frame)? {
+        return Ok(vec![(settings.heading, settings.band)]);
+    }
+    let bars = settings.style.as_deref().and_then(find_style).map_or(Bars::None, |s| s.bars);
+    if bars == Bars::None || own_role(page, frame)?.is_none() {
+        return Ok(Vec::new());
+    }
+    let mut out = vec![(settings.heading, settings.band)];
+    if bars == Bars::StripAndEdge {
+        out.push((edge_side(settings.heading), settings.band * EDGE_SHARE));
+    }
+    Ok(out)
+}
+
+/// Whether the frame keeps strips round its lists ([`strips`]): a pool's name strip, a styled structure's bars.
+pub(super) fn has_strips(page: &Page<'_>, frame: u32) -> Result<bool, Problem> {
+    Ok(!strips(page, frame)?.is_empty())
+}
+
+/// The box of a frame round the box of its lists, `to`, with the strips it keeps ([`strips`]).
+pub(super) fn with_strip(page: &Page<'_>, frame: u32, to: Screen) -> Result<Screen, Problem> {
+    let mut out = to;
+    for (side, depth) in strips(page, frame)? {
+        out = match side {
+            Side::Left => Screen { l: out.l - depth, ..out },
+            Side::Right => Screen { r: out.r + depth, ..out },
+            Side::Top => Screen { t: out.t - depth, ..out },
+            Side::Bottom => Screen { b: out.b + depth, ..out },
+        };
+    }
+    Ok(out)
+}
+
+/// How much of a frame's size across the lanes (`dir`) is its strips ([`strips`]): the lanes are the rest. Nothing for a frame with none, and for a strip that lies along the lanes.
+fn strip_across(page: &Page<'_>, frame: u32, dir: Dir) -> Result<f64, Problem> {
+    let mut total = 0.0;
+    for (side, depth) in strips(page, frame)? {
+        let across = match dir {
+            Dir::Down => matches!(side, Side::Left | Side::Right),
+            Dir::Across => matches!(side, Side::Top | Side::Bottom),
+        };
+        if across {
+            total += depth;
+        }
+    }
+    Ok(total)
 }
 
 /// The direction of a list that DiaCraft lays out: its `User.DiaCraftListDirection`, and for a list of a file that has none, the way its lanes lie ([`file_direction`]); `None` for a shape

@@ -137,7 +137,7 @@ fn held(doc: &Document, member_of_a: &str) -> Vec<(bool, u32, Option<f64>, Optio
 /// A session that opens `bytes`, and what it holds of the groups.
 fn read_groups(dir: &Dir, bytes: &[u8], member_of_a: &str) -> Vec<(bool, u32, Option<f64>, Option<u32>)> {
     let path = dir.write("other.odg", bytes);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": path }));
     held(again.document().unwrap(), member_of_a)
 }
@@ -210,7 +210,7 @@ fn a_group_another_program_takes_away_leaves_the_others_theirs() {
 /// warnings the open gave, of the file read again.
 fn link_and_widths(dir: &Dir, bytes: &[u8]) -> (String, Vec<(u32, Option<f64>)>, u64) {
     let path = dir.write("other.odg", bytes);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({ "path": path }));
     let page = again.document().unwrap().pages.get(0).unwrap().clone();
     let link = page.shapes.iter().find(|s| s.name_u.as_deref() == Some("C")).and_then(|c| c.sheet.cell("Link")).map(|c| format!("{:?}", c.formula));

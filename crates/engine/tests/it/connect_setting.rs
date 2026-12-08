@@ -12,14 +12,14 @@ use crate::odg_build::{Drawing, rect};
 use crate::{check_session, run, snapshot};
 
 fn new_drawing() -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.new", json!({}));
     s
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
@@ -61,7 +61,7 @@ fn turning_it_off_is_no_undo_step_and_what_the_drawing_shows_already_is_no_edit(
     // On again takes the data out: a drawing whose box is on holds nothing of it, so a file that never had it is the file it would have been.
     run(&mut s, "autoconnect.set", json!({ "on": true }));
     assert!(on(&mut s));
-    assert!(s.document().unwrap().diacraft.is_none(), "nothing of DiaCraft's is held once the box is on again");
+    assert!(s.document().unwrap().diacraft_child("autoconnect").is_none(), "the AutoConnect override has been removed");
 }
 
 #[test]

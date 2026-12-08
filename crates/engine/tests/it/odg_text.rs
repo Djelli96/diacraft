@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::odg_build::{Dir, Drawing, content_of, id_of, open_drawing, part_of, rect};
-use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, refused, save, text};
+use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, refused, save, save_loose, text};
 use crate::run;
 
 /// What `shape.formatting` says of the characters `start..end` of a shape of the session's drawing, as the fields a person sees.
@@ -18,7 +18,7 @@ fn formatting(s: &mut diacraft_engine::Session, name: &str, start: usize, end: u
 
 /// A session opened on a file that holds the drawing, then reopened from the file after each save.
 fn reopened(dir: &Dir, name: &str) -> diacraft_engine::Session {
-    let mut again = diacraft_engine::Session::new();
+    let mut again = diacraft_engine::Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path(name) }));
     again
 }
@@ -29,7 +29,7 @@ fn part_of_a_label_made_bold_is_saved_as_a_span_and_reads_back_bold() {
     let mut s = open_drawing(&dir, &four());
     let a = id_of(s.document().unwrap(), 0, "A");
     run(&mut s, "text.format", json!({ "ids": [a], "start": 1, "end": 3, "bold": true }));
-    let saved = save(&mut s);
+    let saved = save_loose(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     let mut again = reopened(&dir, "a.odg");
@@ -41,7 +41,7 @@ fn part_of_a_label_made_bold_is_saved_as_a_span_and_reads_back_bold() {
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     // Typing across the edge of the bold run (the `l` that is bold and the `l` that is not) is written too.
     run(&mut s, "shape.set_text", json!({ "id": a, "text": "XY", "start": 2, "end": 4 }));
-    let saved = save(&mut s);
+    let saved = save_loose(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
     assert_eq!(text(&s, 0, "A"), "heXYo");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
@@ -207,7 +207,7 @@ fn a_run_formatted_with_the_default_colour_is_saved_with_a_valid_colour() {
     let mut s = open_drawing(&dir, &four());
     let a = id_of(s.document().unwrap(), 0, "A");
     run(&mut s, "text.format", json!({ "ids": [a], "start": 1, "end": 3, "italic": true }));
-    let saved = save(&mut s);
+    let saved = save_loose(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
     let bytes = dir.read("a.odg");
     let content = content_of(&bytes);
@@ -251,7 +251,7 @@ fn a_formatted_run_that_was_deleted_leaves_a_row_the_save_does_not_refuse() {
     run(&mut s, "text.format", json!({ "ids": [a], "start": 1, "end": 3, "italic": true }));
     run(&mut s, "shape.set_text", json!({ "id": a, "text": "", "start": 1, "end": 3 }));
     assert_eq!(text(&s, 0, "A"), "hlo");
-    let saved = save(&mut s);
+    let saved = save_loose(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");

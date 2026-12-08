@@ -30,6 +30,8 @@ pub(super) struct Plan {
     pub(super) hidden_sole_layer: bool,
     /// The `Layer` section, when the page has more than one layer.
     pub(super) section: Option<Arc<Section>>,
+    /// What the section and its rows were charged as they were made: the page's sheet holds them, and its charge leaves them out.
+    pub(super) charged: usize,
 }
 
 /// The name a layer is given before it is made unique: its `value` with the white space at its ends taken off and a control character made a space, cut to the model's 255
@@ -46,7 +48,7 @@ impl Builder {
         let layers = graph.layers();
         if layers.len() <= 1 {
             let hidden_sole_layer = layers.first().and_then(|id| graph.cell(*id)).is_some_and(|cell| !cell.visible);
-            return Ok(Plan { hidden_sole_layer, section: None });
+            return Ok(Plan { hidden_sole_layer, section: None, charged: 0 });
         }
         if layers.len() > MAX_ROWS_PER_SECTION {
             return Err(DrawioError::too_complex(format!(
@@ -58,6 +60,7 @@ impl Builder {
         let mut names = Names::with_taken(&RESERVED);
         let mut section = Section::new("Layer", None);
         section.rows.reserve(layers.len());
+        let mut charged = 0usize;
         for (ix, id) in layers.iter().enumerate() {
             reading.charge(Unit::ModelCells, 1)?;
             let Some(cell) = graph.cell(*id) else { continue };
@@ -78,10 +81,12 @@ impl Builder {
             let (bytes, items) = cost::row(&layer);
             reading.charge(Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
             self.tally.charge(bytes)?;
+            charged = charged.saturating_add(bytes);
             section.rows.push(layer);
         }
-        self.tally.charge(cost::section())?;
-        Ok(Plan { hidden_sole_layer: false, section: Some(Arc::new(section)) })
+        let own = cost::section(section.rows.capacity());
+        self.tally.charge(own)?;
+        Ok(Plan { hidden_sole_layer: false, section: Some(Arc::new(section)), charged: charged.saturating_add(own) })
     }
 }
 

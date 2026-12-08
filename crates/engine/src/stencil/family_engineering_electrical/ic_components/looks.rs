@@ -1,0 +1,47 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-ic-components.4x-building-block-complete" => draw::m_4x_building_block_complete,
+        "ee-ic-components.4x-building-block-top" => draw::m_4x_building_block_top,
+        "ee-ic-components.4x-building-block-middle" => draw::m_4x_building_block_middle,
+        "ee-ic-components.4x-building-block-base" => draw::m_4x_building_block_base,
+        "ee-ic-components.1x-building-block-complete" => draw::m_1x_building_block_complete,
+        "ee-ic-components.1x-building-block-top" => draw::m_1x_building_block_top,
+        "ee-ic-components.1x-building-block-middle" => draw::m_1x_building_block_middle,
+        "ee-ic-components.1x-building-block-base" => draw::m_1x_building_block_base,
+        "ee-ic-components.horizontal-extension" => draw::horizontal_extension,
+        "ee-ic-components.vertical-extension" => draw::vertical_extension,
+        "ee-ic-components.board" => draw::board,
+        "ee-ic-components.negative-logic-dot" => draw::negative_logic_dot,
+        "ee-ic-components.switch-point" => draw::switch_point,
+        "ee-ic-components.ground" => draw::ground,
+        "ee-ic-components.mux-2" => draw::mux_2,
+        "ee-ic-components.mux-4" => draw::mux_4,
+        "ee-ic-components.mux-8" => draw::mux_8,
+        "ee-ic-components.2-4-decoder" => draw::m_2_4_decoder,
+        "ee-ic-components.3-8-decoder" => draw::m_3_8_decoder,
+        "ee-ic-components.4-bit-register" => draw::m_4_bit_register,
+        "ee-ic-components.8-bit-register" => draw::m_8_bit_register,
+        "ee-ic-components.4-bit-counter" => draw::m_4_bit_counter,
+        "ee-ic-components.8-bit-counter" => draw::m_8_bit_counter,
+        "ee-ic-components.preload-counter-4" => draw::preload_counter_4,
+        "ee-ic-components.preload-counter-8" => draw::preload_counter_8,
+        "ee-ic-components.4-bit-a-d-converter" => draw::m_4_bit_a_d_converter,
+        "ee-ic-components.8-bit-a-d-converter" => draw::m_8_bit_a_d_converter,
+        "ee-ic-components.4-bit-d-a-converter" => draw::m_4_bit_d_a_converter,
+        "ee-ic-components.8-bit-d-a-converter" => draw::m_8_bit_d_a_converter,
+        "ee-ic-components.analog-switch-2" => draw::analog_switch_2,
+        "ee-ic-components.analog-switch-4" => draw::analog_switch_4,
+        "ee-ic-components.one-shot" => draw::one_shot,
+        "ee-ic-components.driver" => draw::driver,
+        "ee-ic-components.voltage-converter" => draw::voltage_converter,
+        "ee-ic-components.pwm" => draw::pwm,
+        _ => return None,
+    })
+}

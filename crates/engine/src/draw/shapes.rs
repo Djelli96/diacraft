@@ -11,6 +11,7 @@ use diacraft_doc::{
 
 use super::drop_scale::{self, Follow, Scaling, Writes};
 use super::jumps;
+use super::move_lock::MoveLock;
 use super::read::{Pose, Reader};
 use super::route::P;
 use super::scan;
@@ -33,6 +34,8 @@ pub struct DropInfo {
     pub drop_scale: Option<f64>,
     /// Words for a ratio of scales that could not be used, when it could not (the master was dropped at its own size).
     pub note: Option<String>,
+    /// Whether the master is page-sized (`page_sized.rs`): the shape then has the page's size and stands on its middle, whatever the place of the drop.
+    pub page_sized: bool,
 }
 
 /// The highest `ID` on a page, nested shapes counted, and how many shapes it holds, no deeper than the model allows. Asked of the index of the page's chunks that the session keeps
@@ -87,17 +90,63 @@ pub fn drop_shape_following(
     doc: &mut Document,
     page: u32,
     spec: &MasterSpec,
-    (x, y): (f64, f64),
+    at: (f64, f64),
     above: u32,
     follow: Follow,
 ) -> Result<DropInfo, Problem> {
+    drop_shape_from(doc, page, spec, at, above, follow, None)
+}
+
+/// [`drop_shape_following`] for a drop from the stencil `stencil` (the master's home when `None`). A drop on a page (not Change Shape's trial) puts the new shape on the layers
+/// the master names there (`MasterSpec::layers_in`), in the same edit ([`super::layers::join_named`]); a layer passed over is said in the answer's note. A drop on a page of a page-sized master
+/// stands it on the page ([`super::page_sized::stand`]).
+pub(crate) fn drop_shape_from(
+    doc: &mut Document,
+    page: u32,
+    spec: &MasterSpec,
+    at: (f64, f64),
+    above: u32,
+    follow: Follow,
+    stencil: Option<&str>,
+) -> Result<DropInfo, Problem> {
+    let mut info = place_shape(doc, page, spec, at, above, follow)?;
+    if follow == Follow::Page {
+        let passed = super::layers::join_named(doc, page, info.id, spec.layers_in(stencil))?;
+        stencil::join_page_data(doc, page, spec.page_data());
+        super::page_sized::stand(doc, page, &mut info)?;
+        if !passed.is_empty() {
+            let passed = passed.join("; ");
+            info.note = Some(info.note.map_or_else(|| passed.clone(), |note| format!("{note}; {passed}")));
+        }
+    }
+    Ok(info)
+}
+
+/// The span, across and up, of the ends a one-dimensional master's own shape holds, where it is not a plain line to the right: `None` for such a line (its length is the master's width) and
+/// for a master whose shape holds no usable ends.
+fn master_span(doc: &Document, master: u32) -> Option<(f64, f64)> {
+    let shape = doc.master(master)?.shapes.get(0)?;
+    let end = |name: &str| shape.sheet.cell(name)?.value.as_ref()?.number().filter(|n| n.is_finite());
+    let (across, up) = (end("EndX")? - end("BeginX")?, end("EndY")? - end("BeginY")?);
+    (up != 0.0 || across < 0.0).then_some((across, up))
+}
+
+/// Makes the instance of [`drop_shape_from`], whatever kind of master it is.
+fn place_shape(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f64), above: u32, follow: Follow) -> Result<DropInfo, Problem> {
+    // A hidden pattern master is a fill or line pattern only, never a shape of the page (ours; the garden tiles): it is applied by `format.shape`.
+    if spec.is_hidden()
+        && let Some(pattern) = spec.pattern()
+    {
+        let key = if pattern.word() == "line" { "line_pattern_master" } else { "fill_pattern_master" };
+        return Err(Problem::bad(format!("{} is a {} pattern, not a shape: give its id to format.shape as {key}", spec.name, pattern.word())));
+    }
     let (x, y) = (checked("x", x)?, checked("y", y)?);
     require_page(doc, page)?;
     if spec.is_connector() {
         return drop_connector(doc, page, spec, (x, y), above, follow);
     }
-    // A group master is dropped with a member for each member of the master, as a stencil file's group master is (`stencil/instance.rs`).
-    if spec.is_group() {
+    // A group master (or one whose family's finisher gives it members) is dropped with a member for each member of the master, as a stencil file's group master is (`stencil/instance.rs`).
+    if stencil::drops_as_group(spec, stencil::Units::of_page(doc, page)) {
         return stencil::drop_group_master(doc, page, spec, (x, y), above, follow);
     }
     let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
@@ -105,11 +154,13 @@ pub fn drop_shape_following(
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
     let id = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-    let master = stencil::ensure_master(doc, spec)?;
+    // A master with a US and a metric size is the one of the units of the page it is dropped on.
+    let units = stencil::Units::of_page(doc, page);
+    let master = stencil::ensure_master_in(doc, spec, units)?;
     let mut shape = Shape::new(id);
-    let name: Arc<str> = Arc::from(format!("{}.{id}", spec.name));
-    shape.name = Some(Arc::clone(&name));
-    shape.name_u = Some(Arc::clone(&name));
+    // The first instance on the page is the master's name alone (`names.rs`).
+    let name = super::names::instance_name(doc, page, spec.name, id, None);
+    super::names::set_name(&mut shape, Arc::clone(&name));
     shape.kind = ShapeType::Shape;
     shape.master = Some(master);
     let mut sheet = diacraft_doc::Sheet::default();
@@ -123,13 +174,16 @@ pub fn drop_shape_following(
     } else if let Some(text) = stencil::dropped_text(spec) {
         // A master whose text holds fields (the `Dress`): the shown form of a field lives in the text that holds it.
         shape.text = Some(Arc::new(text));
+    } else {
+        // A text a family's finisher gave its master (a callout's placeholder) is the shape's own too, for the same reason.
+        shape.text = master_text(doc, master);
     }
     // Beyond the range of eight of the page's drawing scale the instance keeps the master's size on paper (`drop_scale.rs`): its `DropOnPageScale`, `Width` and `Height`.
     let writes = Writes::of_shape(doc, page, master, follow);
     writes.put(&mut sheet);
     shape.sheet = Arc::new(sheet);
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(shape));
-    let (mut width, mut height) = (spec.width, spec.height);
+    let (mut width, mut height) = spec.size_in(units);
     if writes.factor.is_some() {
         // What reads the cells written is worked out again, and the pin is put where the new box has its middle at the drop point.
         drop_scale::settle(doc, page, id, Some((x, y)), &writes.names())?;
@@ -138,27 +192,58 @@ pub fn drop_shape_following(
         let sheet = SheetRef::Shape(at);
         (width, height) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
     }
-    Ok(DropInfo { id, master, name: name.to_string(), width, height, drop_scale: writes.factor, note: writes.note })
+    Ok(DropInfo { id, master, name: name.to_string(), width, height, drop_scale: writes.factor, note: writes.note, page_sized: false })
 }
 
-/// Drops a one-dimensional master: its ends are the master's width apart, centred on (`x`, `y`) and level. **The instance inherits the master's look** (its line ends, pattern, weight and route):
-/// the arrowhead the connector tool writes on a connector of its own is taken out, so that the master's cells are what draws. A connector master is routed as any
-/// connector is. **A `Fixed1D` master is not routed**: it has no route marker and none of the route's own geometry, so its geometry is the master's, stretched along the line as its ends
-/// move, and the master's `ShapeRouteStyle` 16 keeps a reroute from laying a path over it.
+/// The text of the master `master`'s own shape.
+fn master_text(doc: &Document, master: u32) -> Option<Arc<diacraft_doc::Text>> {
+    doc.master(master)?.shapes.get(0)?.text.clone()
+}
+
+/// The cells of a connector's frame and text block that a link whose master holds them itself takes from its master.
+const LINK_FRAME: [&str; 13] =
+    ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight"];
+
+/// What a one-dimensional master's own cells say of a drop (ours), for a master whose ends span a vector that is not a plain line to the right (slanted,
+/// upright or leftward) or whose frame reads its ends: the vector from its begin to its end, and whether the frame reads them. `None` for any other, which drops level, its length apart, with
+/// the connector tool's frame.
+fn own_link(doc: &Document, master: u32) -> Option<((f64, f64), bool)> {
+    let shape = doc.master(master)?.shapes.get(0)?;
+    let number = |name: &str| shape.sheet.cell(name)?.value.as_ref()?.number();
+    let vector = (number("EndX")? - number("BeginX")?, number("EndY")? - number("BeginY")?);
+    let follows = shape.sheet.cell("PinX").and_then(|c| c.formula.text()).is_some_and(|f| f.contains("BeginX") || f.contains("EndX"));
+    (follows || vector.1 != 0.0 || vector.0 < 0.0).then_some((vector, follows))
+}
+
+/// Drops a one-dimensional master: its ends are the master's length apart, centred on (`x`, `y`) and level, or the master's own vector apart where its cells span one.
+/// **The instance inherits the master's look** (its line ends, pattern, weight and route): the arrowhead the connector tool writes on a connector of its own is taken out,
+/// so that the master's cells are what draws. A connector master is routed as any connector is. **A `Fixed1D` master is not routed**: it has no route marker and none of the route's own
+/// geometry, so its geometry is the master's, stretched along the line as its ends move, and the master's `ShapeRouteStyle` 16 keeps a reroute from laying a path over it. One
+/// whose frame reads its ends keeps that frame, text block and all. One whose master's shape is a group lists a member for each member of it (**GEN-1D-2**).
 fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f64), above: u32, follow: Follow) -> Result<DropInfo, Problem> {
-    let master = stencil::ensure_master(doc, spec)?;
-    // Beyond the range of eight the ends are the master's length times the ratio apart (`drop_scale.rs`, DROPSCALE-1D-1); a length or an end that would not be a usable number
-    // makes it a drop within the range, with words.
+    // A master with a US and a metric length is the one of the units of the page it is dropped on.
+    let units = stencil::Units::of_page(doc, page);
+    let master = stencil::ensure_master_in(doc, spec, units)?;
+    let (length, height) = spec.size_in(units);
+    // The ends lie along the master's direction: a line of its length to the right, or the slant or leftward span its own ends are written with, or the vector of
+    // a master whose frame reads its ends. Beyond the range of eight the ends are that span times the ratio apart (`drop_scale.rs`, DROPSCALE-1D-1); a length or an end
+    // that would not be a usable number makes it a drop within the range, with words.
+    let own = own_link(doc, master);
+    let keeps_frame = own.is_some_and(|(_, follows)| follows);
+    let span = own.map(|(vector, _)| vector).or_else(|| master_span(doc, master)).unwrap_or((length, 0.0));
+    let unscaled = (span.0 / 2.0, span.1 / 2.0);
     let scaling = if follow == Follow::Never { Scaling::none() } else { Scaling::read(doc, page, master) };
-    let (scaling, half) = match scaling
-        .scale(spec.width / 2.0)
-        .filter(|half| !scaling.beyond() || (checked("begin x", x - half).is_ok() && checked("end x", x + half).is_ok()))
-    {
-        Some(half) => (scaling, half),
-        None => (scaling.too_big(), spec.width / 2.0),
+    let usable = |(hx, hy): &(f64, f64)| {
+        let ends = [("begin x", x - hx), ("end x", x + hx), ("begin y", y - hy), ("end y", y + hy)];
+        ends.iter().all(|(name, at)| checked(name, *at).is_ok())
     };
-    let begin = super::End::Point { x: checked("begin x", x - half)?, y };
-    let end = super::End::Point { x: checked("end x", x + half)?, y };
+    let scaled = scaling.scale(unscaled.0).zip(scaling.scale(unscaled.1)).filter(|half| !scaling.beyond() || usable(half));
+    let (scaling, half) = match scaled {
+        Some(half) => (scaling, half),
+        None => (scaling.too_big(), unscaled),
+    };
+    let begin = super::End::Point { x: checked("begin x", x - half.0)?, y: checked("begin y", y - half.1)? };
+    let end = super::End::Point { x: checked("end x", x + half.0)?, y: checked("end y", y + half.1)? };
     let before = doc.clone();
     let info = if spec.is_fixed_1d() {
         super::attach_connector_above(doc, page, &begin, &end, above)?
@@ -166,16 +251,20 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
         super::add_connector_above(doc, page, &begin, &end, above)?
     };
     let at = require_shape(doc, page, info.id)?;
-    let master_has_a_fill_pattern = doc.master(master).and_then(|m| m.shapes.get(0)).is_some_and(|shape| shape.sheet.cell("FillPattern").is_some());
+    let master_says_no_fill =
+        doc.master(master).and_then(|m| m.shapes.get(0)).and_then(|shape| shape.sheet.cell("FillPattern")?.value.as_ref()?.number()) == Some(0.0);
+    let own_text = own.and_then(|_| master_text(doc, master));
+    // The instance's name (`names.rs`): the connector it stands for is not counted among those that hold it.
+    let name = super::names::instance_name(doc, page, spec.name, info.id, Some(info.id));
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the connector went away"))?;
-    let name: Arc<str> = Arc::from(format!("{}.{id}", spec.name, id = info.id));
     shape.master = Some(master);
-    shape.name = Some(Arc::clone(&name));
-    shape.name_u = Some(Arc::clone(&name));
+    super::names::set_name(shape, Arc::clone(&name));
     // A master whose text holds fields (a relationship's description over its technology: C4) or that carries a placeholder text (a message's `message()`: UML sequence) keeps a text of its own on the line, as a
     // dropped shape's is (`stencil::dropped_text`): the shown form of a field lives in the text that holds it, and an `.odg` holds no master to take a text from.
     if let Some(text) = stencil::dropped_text(spec) {
         shape.text = Some(Arc::new(text));
+    } else if own_text.is_some() {
+        shape.text = own_text;
     }
     let mut counted = shape.counted_sheet();
     counted.remove_cell(&diacraft_doc::CellAddr::direct("EndArrow"));
@@ -184,19 +273,51 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
     // here hid the master's line ends, pattern and No Fill there (its check read `BeginArrow` 0, `EndArrow` 0 and `LinePattern` 1, the root's); DiaCraft reads the master shape's link when
     // the instance has none (R32 step 3), so it draws the same.
     counted.sheet.links = diacraft_doc::Links::default();
-    // The connector tool's No Fill (`connector_shape`) is the master's own too (`ConnectorLook` writes `FillPattern` 0 on every one-dimensional master), so the instance inherits it
-    // and holds no cell of its own; a master that said nothing of the fill leaves the instance its own No Fill.
-    if master_has_a_fill_pattern {
-        counted.remove_cell(&diacraft_doc::CellAddr::direct("FillPattern"));
+    // Whether the line may be split is the master's to say (never local on an instance): a connector master holds `ShapeSplittable` 1 and a figure
+    // drawn along a line (a wall, a dimension) none, so the connector tool's own cell is taken off.
+    counted.remove_cell(&diacraft_doc::CellAddr::direct("ShapeSplittable"));
+    // The fill of a fresh drop is the stock rule's, whatever the drawing's copy of the master holds (a person may have given it another). A link with a declared closed filled body holds a solid
+    // fill of its own. Every other holds the connector tool's No Fill (`connector_shape`): inherited where the master says it too (`ConnectorLook` writes
+    // `FillPattern` 0 on every one-dimensional master), and else as the cell of its own the tool wrote.
+    let fill = diacraft_doc::CellAddr::direct("FillPattern");
+    if stencil::drops_filled(spec) {
+        let solid = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1"));
+        counted.set_cell(&fill, solid).map_err(|e| Problem::failed(e.to_string()))?;
+    } else if master_says_no_fill {
+        counted.remove_cell(&fill);
     }
     if spec.is_fixed_1d() {
         // No route marker, and no route section: the geometry is the master's. And no routable flag or dynamic glue: a figure no one routes is no connector to the VSDX
         // application either, which would lay a route over its geometry.
         counted.remove_sections(|section| matches!(section.name.as_str(), "User" | "Geometry"));
+        // A figure with a thickness of its own and the connector's frame keeps its master's `Height` and not the connector's 0, beyond the range of eight that times the ratio
+        // A frame that reads the ends is the master's whole, its height with it.
+        if height > 0.0 && !keeps_frame {
+            let held = diacraft_doc::CellAddr::direct("Height");
+            match scaling.factor().and_then(|_| scaling.scale(height)) {
+                Some(scaled) => {
+                    counted.set_cell(&held, drop_scale::exact_length(scaled)).map_err(|e| Problem::failed(e.to_string()))?;
+                }
+                None => {
+                    counted.remove_cell(&held);
+                }
+            }
+        }
         counted.remove_cell(&diacraft_doc::CellAddr::direct(super::routable::OBJ_TYPE));
         counted.remove_cell(&diacraft_doc::CellAddr::direct(super::routable::GLUE_TYPE));
-        settle(doc, &before, page, &[info.id], &[])?;
+        if keeps_frame {
+            for cell in LINK_FRAME {
+                counted.remove_cell(&diacraft_doc::CellAddr::direct(cell));
+            }
+        }
+        // A master whose one shape is a group gives the line its members, whose formulas follow the line's (GEN-1D-2); a page with no room for them takes nothing.
+        if let Err(refused) = stencil::attach_members(doc, page, info.id, master, above) {
+            *doc = before;
+            return Err(refused);
+        }
     }
+    // What the master's cells read of the instance (a share of its width) is worked out for the drop's own frame, routed or not.
+    settle(doc, &before, page, &[info.id], &[])?;
     // The factor is written last, and what reads it is worked out again (the ends were placed by the ratio above; a connector has no box to centre).
     let factor = scaling.factor();
     if let Some(factor) = factor {
@@ -212,11 +333,29 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
         id: info.id,
         master,
         name: name.to_string(),
-        width: half * 2.0,
-        height: spec.height,
+        // A line's width is the distance between its ends.
+        width: half.0.hypot(half.1) * 2.0,
+        height,
         drop_scale: factor,
         note: scaling.note().map(str::to_owned),
+        page_sized: false,
     })
+}
+
+/// Writes on the new instance `id` of `spec` what differs for it in the stencil `stencil` (`stencil/family.rs`): the cells the membership gives the instance, worked out with the
+/// rest of the edit. → the size the instance has then, or `None` where nothing differs.
+pub(crate) fn apply_membership(doc: &mut Document, page: u32, id: u32, stencil: &str, spec: &MasterSpec) -> Result<Option<(f64, f64)>, Problem> {
+    let Some(change) = stencil::member_change(stencil, spec) else { return Ok(None) };
+    let units = stencil::Units::of_page(doc, page);
+    let before = doc.clone();
+    let at = require_shape(doc, page, id)?;
+    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the new shape went away"))?;
+    change(spec, units, shape);
+    settle(doc, &before, page, &[id], &[])?;
+    let at = require_shape(doc, page, id)?;
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Shape(at);
+    Ok(Some((reader.number(&sheet, "Width"), reader.number(&sheet, "Height"))))
 }
 
 /// Moves shapes by (`dx`, `dy`). A shape moves by its pin; a one-dimensional shape (a connector) moves its ends that are not glued, and
@@ -241,6 +380,8 @@ pub fn move_shapes(doc: &mut Document, page: u32, ids: &[u32], dx: f64, dy: f64)
 pub struct ShapesMoved {
     pub moved: usize,
     pub left: Vec<(u32, &'static str)>,
+    /// The shapes named that their `LockMoveX` or `LockMoveY` held on an axis the move asked for (`move_lock.rs`).
+    pub locked: Vec<super::move_lock::Held>,
 }
 
 /// [`move_shapes`] for a move a person asks for (`shape.move`), **which leaves a follower whose move a `GUARD` refuses**: a shape that
@@ -257,6 +398,10 @@ pub fn move_shapes_leaving(doc: &mut Document, page: u32, ids: &[u32], dx: f64, 
     for id in ids {
         paths.push((id, named.require(id)?, (dx, dy)));
     }
+    // A data graphic that stands below a shape moved with it follows by its formulas: it is not moved as well.
+    super::data_graphic::drop_followers(doc, &mut paths);
+    // A shape named goes no further than its move locks let it, and what follows it goes where it went.
+    let (locks, locked) = super::move_lock::hold_named(doc, &mut paths);
     let mut follow = super::callouts::followers(doc, page, &paths)?;
     let left = guarded_followers(doc, page, &follow);
     if !left.is_empty() {
@@ -267,8 +412,8 @@ pub fn move_shapes_leaving(doc: &mut Document, page: u32, ids: &[u32], dx: f64, 
     }
     let named = paths.len();
     paths.extend(follow);
-    let moved = move_planned(doc, page, &paths, named)?;
-    Ok(ShapesMoved { moved, left })
+    let moved = move_planned_locked(doc, page, &paths, named, &locks)?;
+    Ok(ShapesMoved { moved, left, locked })
 }
 
 /// The followers `follow` (each with where it is) whose move a `GUARD` refuses, each with the first cell of its move that one protects: the cells [`write_moves`] would write.
@@ -334,24 +479,41 @@ mod left_words_tests {
 /// on the page, by the same rules (**MOVE-1D**), and the document is recalculated and the connectors routed once. A shape
 /// named twice moves twice.
 pub(super) fn move_each(doc: &mut Document, page: u32, moves: &[(u32, P)]) -> Result<usize, Problem> {
+    move_each_with(doc, page, moves, false).map(|done| done.moved)
+}
+
+/// [`move_each`] for a move a person asks for (`shape.align`): a shape named goes no further than its move locks let it. → how many moved, and the shapes
+/// the locks held.
+pub(super) fn move_each_held(doc: &mut Document, page: u32, moves: &[(u32, P)]) -> Result<ShapesMoved, Problem> {
+    move_each_with(doc, page, moves, true)
+}
+
+fn move_each_with(doc: &mut Document, page: u32, moves: &[(u32, P)], held: bool) -> Result<ShapesMoved, Problem> {
     // Found in one walk of the page, where a search for each walked the page from its top for each; each move is checked in its order, as it was.
     let named = scan::Named::of(doc, page, moves.iter().map(|(id, _)| *id))?;
     let mut paths: Vec<(u32, ShapeRef, P)> = Vec::with_capacity(moves.len());
     for (id, d) in moves {
         paths.push((*id, named.require(*id)?, (checked("dx", d.0)?, checked("dy", d.1)?)));
     }
+    let (locks, locked) = if held { super::move_lock::hold_named(doc, &mut paths) } else { (Vec::new(), Vec::new()) };
     // The callouts tied to the shapes moved go with them, by the same distance (`callouts.rs`); they are not counted among the shapes moved. Their places come with them, found by the
     // one walk of the page that finding them costs, so none is searched for again.
     let follow = super::callouts::followers(doc, page, &paths)?;
     let named = paths.len();
     paths.extend(follow);
-    move_planned(doc, page, &paths, named)
+    let moved = move_planned_locked(doc, page, &paths, named, &locks)?;
+    Ok(ShapesMoved { moved, left: Vec::new(), locked })
 }
 
 /// [`move_each`] for shapes found already, each with its place and its distance, and the first `named` of them counted in the answer.
 pub(super) fn move_planned(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)], named: usize) -> Result<usize, Problem> {
+    move_planned_locked(doc, page, paths, named, &[])
+}
+
+/// [`move_planned`] with the move locks of the first shapes (`locks`, in the order of `paths`, from `move_lock::hold_named`): a cell of an axis a lock holds is not written.
+fn move_planned_locked(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)], named: usize, locks: &[MoveLock]) -> Result<usize, Problem> {
     let before = doc.clone();
-    let (moved, written) = write_moves_counting(doc, page, paths, named)?;
+    let (moved, written) = write_moves_counting(doc, page, paths, named, locks)?;
     if !written {
         return Ok(0);
     }
@@ -363,11 +525,18 @@ pub(super) fn move_planned(doc: &mut Document, page: u32, paths: &[(u32, ShapeRe
 /// Writes the cells that move the shapes `paths` (each with its place and its distance on the page, by the rules of **MOVE-1D**) and **nothing else**: the caller
 /// settles the page (`draw::settle`) once for all it changed. → how many shapes were written.
 pub(super) fn write_moves(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<usize, Problem> {
-    Ok(write_moves_counting(doc, page, paths, paths.len())?.0)
+    Ok(write_moves_counting(doc, page, paths, paths.len(), &[])?.0)
 }
 
-/// [`write_moves`], counting the first `named` shapes, and saying whether any cell was written.
-fn write_moves_counting(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)], named: usize) -> Result<(usize, bool), Problem> {
+/// [`write_moves`], counting the first `named` shapes, and saying whether any cell was written. A shape that `locks` holds (by its place in `paths`) has the cells of a held
+/// axis left as they are (the distance was held already, and a cell not written keeps its formula).
+fn write_moves_counting(
+    doc: &mut Document,
+    page: u32,
+    paths: &[(u32, ShapeRef, P)],
+    named: usize,
+    locks: &[MoveLock],
+) -> Result<(usize, bool), Problem> {
     let mut plan: Vec<(SheetRef, &'static str, f64)> = Vec::new();
     let mut moved = 0_usize;
     {
@@ -378,7 +547,8 @@ fn write_moves_counting(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, 
         let reader = Reader::new(doc);
         for (k, (id, at, d)) in paths.iter().enumerate() {
             let sheet = SheetRef::Shape(at.clone());
-            let (dx, dy) = reader.vector_from_page(at, *d);
+            let lock = locks.get(k).copied().unwrap_or(MoveLock::NONE);
+            let (dx, dy) = lock.hold(reader.vector_from_page(at, *d)).0;
             let planned = plan.len();
             // A move by nothing (a nudge of 0, an align that finds the shape in line) writes nothing: it would only put the numbers the cells hold in them again (and take a formula out
             // of them), and the shape is not counted among those moved.
@@ -386,8 +556,12 @@ fn write_moves_counting(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, 
                 continue;
             }
             for (x_cell, y_cell) in moved_cells(doc, page, &reader, *id, &sheet) {
-                plan.push((sheet.clone(), x_cell, reader.number(&sheet, x_cell) + dx));
-                plan.push((sheet.clone(), y_cell, reader.number(&sheet, y_cell) + dy));
+                if !lock.x {
+                    plan.push((sheet.clone(), x_cell, reader.number(&sheet, x_cell) + dx));
+                }
+                if !lock.y {
+                    plan.push((sheet.clone(), y_cell, reader.number(&sheet, y_cell) + dy));
+                }
             }
             if k < named {
                 moved = moved.saturating_add(usize::from(plan.len() > planned));
@@ -421,9 +595,22 @@ fn moved_cells(doc: &Document, page: u32, reader: &Reader<'_>, id: u32, sheet: &
 /// from the corner by the shape's turn and flips). A connector is refused, and a group is sized as a shape and its members follow (`draw/scale.rs`). (`x`, `y`) is a point
 /// of the page; the pin of a member of a group is in the group's frame, so the point is carried into the frame of the shape's parent first, and a
 /// member of a group that is turned or flipped is refused, since its box is not square to the page (of the M3 review).
-pub fn resize_shape(doc: &mut Document, page: u32, id: u32, x: f64, y: f64, width: f64, height: f64) -> Result<(), Problem> {
+///
+/// **A person's resize honours the size locks** (owner ruling 2026-11-30; `draw/protect.rs` [`SizeLocks::size`](super::protect::SizeLocks::size)): a locked axis keeps
+/// its length (its cell is not written) and the pin is held along it; `LockAspect` alone sizes both axes by one factor, the side or corner the box was pulled from staying where
+/// the box asked it to be; both size locks, or either with `LockAspect`, refuse a size that differs, in words. → the shape, by its name, when a lock changed the size from the one
+/// asked for (for the answer's words), else `None`.
+pub fn resize_shape(
+    doc: &mut Document,
+    page: u32,
+    id: u32,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<Option<super::protect::Passed>, Problem> {
     let before = doc.clone();
-    let Resized { at, group, old_size, kept } = resize_cells(doc, page, id, x, y, width, height)?;
+    let Resized { at, group, old_size, kept, held, size: (width, height) } = resize_cells_with(doc, page, id, x, y, width, height, true)?;
     // A group is one shape: its members follow its frame, by the formulas that tie them to it and, where they hold numbers, by the stretch of the frame. A size the shape keeps
     // is not stretched.
     let mut member_lines: Vec<u32> = Vec::new();
@@ -432,7 +619,8 @@ pub fn resize_shape(doc: &mut Document, page: u32, id: u32, x: f64, y: f64, widt
         let new_size = (if kept.0 { old_size.0 } else { width }, if kept.1 { old_size.1 } else { height });
         super::scale::scale_members_of(doc, &at, old_size, new_size, &mut left, &mut member_lines)?;
     }
-    settle(doc, &before, page, &[id], &member_lines)
+    settle(doc, &before, page, &[id], &member_lines)?;
+    Ok(held.map(|locks| super::protect::Passed { id, name: super::protect::name_of(doc, &at, id), why: super::protect::Why::Own(locks.named()) }))
 }
 
 /// What [`resize_cells`] wrote: where the shape is, whether it is a group (its members are then not scaled: that is for [`resize_shape`]), its old size, and which sizes it keeps
@@ -442,18 +630,31 @@ pub(super) struct Resized {
     pub(super) group: bool,
     pub(super) old_size: (f64, f64),
     pub(super) kept: (bool, bool),
+    /// For a person's resize: the size locks, when they changed the size from the one asked for.
+    pub(super) held: Option<super::protect::SizeLocks>,
+    /// The size the shape was given, the locks' if they changed it (a kept axis is read from `old_size`).
+    pub(super) size: (f64, f64),
 }
 
 /// The writes of [`resize_shape`] and no recalculation after them: the cells of the frame (`Width`, `Height` and the pin, which is placed with the local pin the new size
 /// gives), for a caller that sizes many shapes and settles once (a fit of containers, `draw/container/fit.rs`).
 pub(super) fn resize_cells(doc: &mut Document, page: u32, id: u32, x: f64, y: f64, width: f64, height: f64) -> Result<Resized, Problem> {
+    resize_cells_with(doc, page, id, x, y, width, height, false)
+}
+
+/// [`resize_cells`], and with `person` the size locks of a person's resize ([`resize_shape`]); a layout's resize (a container's fit, a list, a swimlane) reads a lock
+/// only for a size that is a formula, as before.
+#[allow(clippy::too_many_arguments)]
+fn resize_cells_with(doc: &mut Document, page: u32, id: u32, x: f64, y: f64, width: f64, height: f64, person: bool) -> Result<Resized, Problem> {
     let (x, y, width, height) = (checked("x", x)?, checked("y", y)?, checked("width", width)?, checked("height", height)?);
     if width <= 0.0 || height <= 0.0 {
         return Err(Problem::bad("`width` and `height` must be more than 0"));
     }
     let at = require_shape(doc, page, id)?;
     let sheet = SheetRef::Shape(at.clone());
-    let (group, old_size, kept);
+    let (group, old_size, mut kept);
+    let mut held = None;
+    let (mut width, mut height) = (width, height);
     let ((x, y), pose) = {
         let reader = Reader::new(doc);
         if reader.is_one_d(&sheet) {
@@ -465,7 +666,32 @@ pub(super) fn resize_cells(doc: &mut Document, page: u32, id: u32, x: f64, y: f6
         group = doc.shape(&at).is_some_and(|s| !s.children.is_empty());
         old_size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
         kept = kept_sizes(&reader, &sheet);
-        (reader.point_from_page(&at, (x, y)), reader.pose(&sheet))
+        let corner = reader.point_from_page(&at, (x, y));
+        let pose = reader.pose(&sheet);
+        let mut corner = corner;
+        if person {
+            let locks = super::protect::SizeLocks::of(&reader, &sheet);
+            if locks.any() {
+                match locks.size(old_size, (Some(width), Some(height))) {
+                    super::protect::Sizes::Refused => {
+                        return Err(super::protect::size_refusal(&super::protect::name_of(doc, &at, id), locks));
+                    }
+                    super::protect::Sizes::Kept => return Err(super::protect::kept_refusal(doc, &at, id, locks)),
+                    super::protect::Sizes::To { width: w, height: h, held: changed } => {
+                        if changed {
+                            held = Some(locks);
+                        }
+                        kept = (kept.0 || locks.width, kept.1 || locks.height);
+                        if locks.aspect && !(locks.width || locks.height) {
+                            let loc = (reader.number(&sheet, "LocPinX"), reader.number(&sheet, "LocPinY"));
+                            corner = proportional_corner(&pose, loc, old_size, corner, (width, height), (w, h));
+                        }
+                        (width, height) = (w, h);
+                    }
+                }
+            }
+        }
+        (corner, pose)
     };
     // A group's members follow its size: one on a locked layer is not resized through it.
     if group {
@@ -486,7 +712,22 @@ pub(super) fn resize_cells(doc: &mut Document, page: u32, id: u32, x: f64, y: f6
     let (pin_x, pin_y) = if kept.0 || kept.1 { held_pin(&pose, pin, kept) } else { pin };
     write_length(doc, &sheet, "PinX", checked("x", pin_x)?)?;
     write_length(doc, &sheet, "PinY", checked("y", pin_y)?)?;
-    Ok(Resized { at, group, old_size, kept })
+    Ok(Resized { at, group, old_size, kept, held, size: (width, height) })
+}
+
+/// Where the corner at (0, 0) of a shape's own frame goes when `LockAspect` makes the box `asked` (width, height, its corner at `corner` in the parent's frame) the box `sized`
+/// Along each of the shape's own axes, an edge of the old box the asked box keeps stays, so the side or the corner pulled is the one that moves;
+/// an axis the asked box does not change grows about its middle; and one whose two edges both move grows about the middle asked for. `pose` and `loc` (the local pin) are the
+/// shape's before the resize, `old` its size.
+fn proportional_corner(pose: &Pose, loc: P, old: (f64, f64), corner: P, asked: (f64, f64), sized: (f64, f64)) -> P {
+    // The corner asked for, in the shape's own frame as it is now (its box from (0, 0) to its size).
+    let (lx, ly) = {
+        let (dx, dy) = pose.down_vector((corner.0 - pose.pin.0, corner.1 - pose.pin.1));
+        (dx + loc.0, dy + loc.1)
+    };
+    let own = (super::protect::proportional_low(lx, asked.0, old.0, sized.0), super::protect::proportional_low(ly, asked.1, old.1, sized.1));
+    let (ux, uy) = pose.up_vector((own.0 - loc.0, own.1 - loc.1));
+    (pose.pin.0 + ux, pose.pin.1 + uy)
 }
 
 /// Which sizes of a shape a resize of it leaves alone: `(width, height)`, each by [`keeps`].
@@ -624,6 +865,14 @@ fn delete_inner(doc: &mut Document, page: u32, mut paths: Vec<Vec<u32>>, gone: &
         if !extra.writes.is_empty() {
             write_cells(doc, extra.writes)?;
         }
+    }
+    // The data graphics that show a shape that goes go with it (`data_graphic`), or they would show nothing.
+    let graphics = super::data_graphic::delete_extra(doc, page, gone)?;
+    let with_graphics: BTreeSet<u32>;
+    if !graphics.paths.is_empty() {
+        with_graphics = gone.iter().copied().chain(graphics.gone.iter().copied()).collect();
+        gone = &with_graphics;
+        paths.extend(graphics.paths);
     }
     // **A `Connect` row, a glued end and a hold name a shape by its `ID`, and an `ID` finds the first shape that has it** (document order): on a page that
     // repeats an `ID` (a file may keep a deleted shape beside a live one of its `ID`), an `ID` of the shapes taken out whose first shape stays

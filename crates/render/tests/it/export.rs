@@ -11,7 +11,7 @@ use kurbo::{Affine, BezPath, Shape as _, Stroke};
 
 use crate::support::*;
 
-/// What a target was told, in order.
+/// What a target was told, in order. A run of letters written as text keeps its made-up weight (a stroke's width in inches) and slant.
 #[derive(Clone, Debug)]
 pub(crate) enum Op {
     Fill { bbox: kurbo::Rect, paint: Paint, even_odd: bool },
@@ -19,7 +19,7 @@ pub(crate) enum Op {
     Clip,
     Unclip,
     Image,
-    Text { text: String, glyphs: usize, size: f64, color: Rgba, face: String },
+    Text { text: String, glyphs: usize, size: f64, color: Rgba, face: String, embolden: f64, slant: f64 },
 }
 
 /// A target that keeps what it is told: paper inches to hundredths of a unit, so the numbers read as the page does.
@@ -83,7 +83,15 @@ impl Target for Recorder {
         let first = run.glyphs.first().map_or(0, |g| g.chars.start);
         let last = run.glyphs.last().map_or(0, |g| g.chars.end);
         let text = run.source.slice(&(first..last)).unwrap_or("?").to_owned();
-        self.ops.push(Op::Text { text, glyphs: run.glyphs.len(), size: run.size, color: run.color, face: run.face.family().to_owned() });
+        self.ops.push(Op::Text {
+            text,
+            glyphs: run.glyphs.len(),
+            size: run.size,
+            color: run.color,
+            face: run.face.family().to_owned(),
+            embolden: run.embolden,
+            slant: run.slant,
+        });
         true
     }
 }
@@ -141,7 +149,8 @@ fn letters_go_to_a_target_that_wants_text_with_the_characters_they_stand_for_and
     assert_eq!(skipped.iter().filter(|s| s.kind == SkipKind::TextAsOutlines).count(), 0, "{skipped:?}");
     let texts: Vec<_> = target.ops.iter().filter(|o| matches!(o, Op::Text { .. })).collect();
     assert_eq!(texts.len(), 1, "{:?}", target.ops);
-    let Op::Text { text, glyphs, size, color, face } = texts[0] else { panic!("a text op") };
+    let Op::Text { text, glyphs, size, color, face, embolden, slant } = texts[0] else { panic!("a text op") };
+    assert_eq!((*embolden, *slant), (0.0, 0.0), "nothing made up");
     assert_eq!(text, "Hello");
     assert_eq!(*glyphs, 5);
     assert!((size - 0.3).abs() < 1e-9, "the em is the cell's size in inches: {size}");
@@ -179,6 +188,25 @@ fn a_block_between_a_lines_width_and_its_width_with_the_trailing_space_draws_the
     assert!(skipped.iter().all(|s| s.kind != SkipKind::FaceStandIn), "the face is drawn by its own name: {skipped:?}");
     let lines: Vec<&str> = target.ops.iter().filter_map(|o| if let Op::Text { text, .. } = o { Some(text.as_str()) } else { None }).collect();
     assert_eq!(lines, ["Order received", "and payment"]);
+}
+
+#[test]
+fn a_made_up_bold_and_slant_go_to_a_target_that_wants_text_with_the_renderers_stroke_and_lean() {
+    // The bundled Hack has a regular face only, so a bold italic run is made up (a stroke of 0.03 of the size, a lean of
+    // tan 12 degrees). The run is offered as text with both, for the target to write as its format can, and is not drawn as outlines.
+    use diacraft_doc::RowKey;
+    let family = diacraft_fonts::FontDb::bundled().pick("Hack", diacraft_fonts::FontStyle::default()).family().to_owned();
+    let sb = label("Hello").row_cell("Character", None, RowKey::Ix(0), "Font", &family).row_cell("Character", None, RowKey::Ix(0), "Style", "3");
+    let mut target = Recorder::new(4.0, 4.0, Some(true));
+    let skipped = Renderer::new().draw_onto(&one_page(vec![sb]), 1, &mut target);
+    assert_eq!(skipped.iter().filter(|s| s.kind == SkipKind::TextAsOutlines).count(), 0, "{skipped:?}");
+    let texts: Vec<_> = target.ops.iter().filter(|o| matches!(o, Op::Text { .. })).collect();
+    assert_eq!(texts.len(), 1, "{:?}", target.ops);
+    let Op::Text { text, face, embolden, slant, .. } = texts[0] else { panic!("a text op") };
+    assert_eq!((text.as_str(), face.as_str()), ("Hello", family.as_str()), "the regular face");
+    assert!((embolden - 0.3 * 0.03).abs() < 1e-12, "{embolden}");
+    assert!((slant - 12f64.to_radians().tan()).abs() < 1e-12, "{slant}");
+    assert_eq!(target.ops.iter().filter(|o| matches!(o, Op::Fill { .. } | Op::Stroke { .. })).count(), 1, "only the paper: {:?}", target.ops);
 }
 
 #[test]

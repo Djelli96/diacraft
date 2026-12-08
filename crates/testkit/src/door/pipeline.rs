@@ -100,7 +100,7 @@ fn put(path: &Path, bytes: &[u8]) -> Result<(), String> {
 fn open_in_new_session(bytes: &[u8], extension: &str) -> Result<Session, Outcome> {
     let path = place(&format!("case.{extension}"));
     put(&path, bytes).map_err(Outcome::Failed)?;
-    let mut session = Session::new();
+    let mut session = Session::isolated();
     match session.execute("file.open", &json!({ "path": path.to_string_lossy() })) {
         Ok(_) => Ok(session),
         Err(e) => Err(match judge("file.open", &e) {

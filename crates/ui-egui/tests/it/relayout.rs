@@ -2,13 +2,45 @@
 //! Show > Page Breaks in the window. The pointer is given to egui as a person's
 //! would be; what is checked is the drawing the commands changed and what the window drew.
 
+use egui::accesskit::Toggled;
+use egui::{Key, Modifiers, Rect, Shape as Paint};
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value as Json, json};
 
 use crate::editing::edit_window;
-use crate::support::{Rest, Window, click, press, run_command};
+use crate::support::{Rest, Window, click, elements_named, move_to, press, run_command};
 
 fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
+}
+
+/// A window on a new drawing whose page is in US units, with one rectangle on it, for the tests that take inches.
+fn us_window() -> Window {
+    let mut w = edit_window([1400.0, 900.0]);
+    run_command(&mut w, "file.new", json!({"units": "us"}));
+    w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 4.0})).unwrap();
+    w.rest();
+    w
+}
+
+/// Whether the check box called `label` is ticked.
+fn toggled(w: &Window, label: &str) -> Option<Toggled> {
+    w.get_by_label(label).accesskit_node().toggled()
+}
+
+/// Types `text` into the box named `name`, in place of what it holds.
+fn type_into(w: &mut Window, name: &str, text: &str) {
+    let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
+    click(w, at);
+    w.rest();
+    for _ in 0..12 {
+        crate::support::input(
+            w,
+            egui::Event::Key { key: egui::Key::Backspace, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE },
+        );
+    }
+    crate::support::input(w, egui::Event::Text(text.to_owned()));
+    w.rest();
 }
 
 fn enabled(w: &Window, name: &str) -> bool {
@@ -42,6 +74,62 @@ fn window_with_three() -> (Window, [u32; 3]) {
     (w, shapes)
 }
 
+/// One press and release of `key`, then the window comes to rest.
+fn arrow(w: &mut Window, key: Key, times: usize) {
+    for _ in 0..times {
+        for pressed in [true, false] {
+            w.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE });
+            w.step();
+        }
+    }
+    for _ in 0..30 {
+        w.step();
+    }
+    w.rest();
+}
+
+/// The rectangle the keyboard's focus is on.
+fn focused_rect(w: &Window) -> Option<Rect> {
+    let id = w.ctx.memory(|m| m.focused())?;
+    w.ctx.read_response(id).map(|r| r.rect)
+}
+
+/// Presses Down until the focus is on the tile called `name`, and gives its rectangle.
+fn focus_tile(w: &mut Window, name: &str) -> Rect {
+    let target = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect;
+    for _ in 0..30 {
+        if focused_rect(w) == Some(target) {
+            return target;
+        }
+        arrow(w, Key::ArrowDown, 1);
+    }
+    panic!("the keyboard did not reach {name}: the focus is on {:?}", focused_rect(w));
+}
+
+/// The strokes drawn on the tile at `tile`, inside or on its edge: width in tenths of a point and colour.
+fn rings(w: &Window, tile: Rect) -> Vec<(u32, [u8; 4])> {
+    fn walk(shape: &Paint, tile: Rect, out: &mut Vec<(u32, [u8; 4])>) {
+        match shape {
+            Paint::Vec(list) => list.iter().for_each(|s| walk(s, tile, out)),
+            Paint::Rect(r) if r.stroke.width > 0.0 && tile.expand(0.5).contains_rect(r.rect) => {
+                out.push(((r.stroke.width * 10.0).round() as u32, r.stroke.color.to_array()));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, tile, &mut out);
+    }
+    out.sort_unstable();
+    out
+}
+
+/// Whether the tile is stroked with a ring of this width and colour.
+fn has_ring(rings: &[(u32, [u8; 4])], width: u32, colour: [u8; 4]) -> bool {
+    rings.iter().any(|(w, c)| *w == width && *c == colour)
+}
+
 #[test]
 fn the_gallery_has_fourteen_tiles_under_five_headings_and_each_makes_its_layout() {
     // Flowchart (four), Hierarchy (four), Compact Tree (four), Radial (one), Circular (one), and More Layout Options at the foot. A tile makes the page's layout in one undo step.
@@ -73,6 +161,53 @@ fn the_gallery_has_fourteen_tiles_under_five_headings_and_each_makes_its_layout(
         assert!(at.iter().all(|p| p.0.is_finite() && p.1.is_finite()), "{key}: {at:?}");
         assert_ne!(at[0], at[1], "{key}");
     }
+}
+
+#[test]
+fn the_keyboard_focus_outlines_the_focused_relayout_tile_and_enter_lays_it_out() {
+    // The keyboard walks the tiles with Down and Enter runs one. The tile the focus is on is outlined in the theme's
+    // accent, a tile under the pointer keeps the hover ring, and moving the focus takes its ring with it.
+    let (mut w, shapes) = window_with_three();
+    press(&mut w, "ribbon.Design.PageRelayoutGallery");
+    w.rest();
+    // The pointer is over the page, away from the gallery: no tile is hovered.
+    move_to(&mut w, egui::pos2(20.0, 820.0));
+    w.rest();
+    let t = diacraft_ui_egui::theme::Tokens::get(&w.ctx);
+
+    let first = "menu.relayout.flowchart.top_to_bottom";
+    let first_rect = focus_tile(&mut w, first);
+    let focused = rings(&w, first_rect);
+    assert!(has_ring(&focused, 15, t.accent.to_array()), "the focused tile has the focus ring: {focused:?}");
+    let inactive = w.state().element("menu.relayout.circular").unwrap().rect;
+    let inactive_rings = rings(&w, inactive);
+    assert!(!has_ring(&inactive_rings, 15, t.accent.to_array()), "an inactive tile has no focus ring: {inactive_rings:?}");
+    assert_ne!(focused, inactive_rings, "the focused tile is drawn like an inactive one");
+
+    // Down moves the focus to another enabled tile: the ring leaves the first and is drawn on the second.
+    let second = "menu.relayout.hierarchy.top_to_bottom";
+    let second_rect = focus_tile(&mut w, second);
+    assert!(!has_ring(&rings(&w, first_rect), 15, t.accent.to_array()), "the focus ring left the first tile");
+    assert!(has_ring(&rings(&w, second_rect), 15, t.accent.to_array()), "the second tile has the focus ring");
+
+    // The pointer's ring is its own and does not take the focus, which keeps its ring.
+    move_to(&mut w, first_rect.center());
+    w.rest();
+    assert!(has_ring(&rings(&w, first_rect), 15, t.accent_hover.to_array()), "the hovered tile keeps its hover ring");
+    assert!(has_ring(&rings(&w, second_rect), 15, t.accent.to_array()), "the hover did not take the focus");
+    move_to(&mut w, egui::pos2(20.0, 820.0));
+    w.rest();
+    assert!(!has_ring(&rings(&w, first_rect), 15, t.accent_hover.to_array()), "the hover ring went with the pointer");
+
+    // Enter runs the tile the focus is on, as a press does: one undo step and that layout.
+    let steps = undo_steps(&w);
+    arrow(&mut w, Key::Enter, 1);
+    assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert_eq!((layout["style"].as_str(), layout["direction"].as_str()), (Some("hierarchy"), Some("top_to_bottom")), "{layout}");
+    let at: Vec<(f64, f64)> = shapes.iter().map(|id| centre(&w, *id)).collect();
+    assert!(at[0].1 > at[1].1 && at[1].1 > at[2].1, "the hierarchy runs top to bottom: {at:?}");
+    assert!(elements_named(&w, "menu.relayout.").is_empty(), "the menu closes");
 }
 
 #[test]
@@ -210,6 +345,68 @@ fn spacing_options_opens_a_dialog_of_the_two_spaces_and_ok_sets_the_pages_cells(
     assert_eq!(w.state().window_state()["spacingDialog"], false);
     let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
     assert_eq!(layout["spacing"]["x"], 0.75, "{layout}");
+}
+
+#[test]
+fn spacing_options_shares_one_space_when_the_page_has_one_for_both_ways() {
+    // A new page has the same space both ways, so the box opens ticked, Vertical is greyed and takes what Horizontal holds, and OK sends both in one step.
+    let mut w = us_window();
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::True), "the page's two spaces are equal");
+    assert!(!enabled(&w, "spacing.vertical"), "Vertical is greyed while the box is ticked");
+    type_into(&mut w, "spacing.horizontal", "0.5");
+    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.5"), "Vertical takes what Horizontal holds");
+    assert!(!enabled(&w, "spacing.vertical"), "and takes no typing");
+    let steps = undo_steps(&w);
+    click_on(&mut w, "spacing.ok");
+    assert_eq!(w.state().window_state()["spacingDialog"], false);
+    assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert_eq!((layout["spacing"]["x"].as_f64(), layout["spacing"]["y"].as_f64()), (Some(0.5), Some(0.5)), "{layout}");
+}
+
+#[test]
+fn spacing_options_with_the_box_cleared_takes_the_two_spaces_apart() {
+    let mut w = us_window();
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    click_on(&mut w, "spacing.same");
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False));
+    assert!(enabled(&w, "spacing.vertical"), "Vertical takes typing again");
+    type_into(&mut w, "spacing.horizontal", "0.75");
+    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.375"), "Vertical keeps its own value");
+    type_into(&mut w, "spacing.vertical", "0.625");
+    let steps = undo_steps(&w);
+    click_on(&mut w, "spacing.ok");
+    assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert_eq!((layout["spacing"]["x"].as_f64(), layout["spacing"]["y"].as_f64()), (Some(0.75), Some(0.625)), "{layout}");
+}
+
+#[test]
+fn spacing_options_opens_the_box_clear_when_the_page_spaces_differ() {
+    let mut w = us_window();
+    w.state_mut().execute("page.spacing", &json!({"horizontal": 0.8, "vertical": 0.6})).unwrap();
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False), "the page's two spaces differ");
+    assert!(enabled(&w, "spacing.vertical"), "Vertical keeps its own box");
+    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.6"));
+}
+
+#[test]
+fn spacing_options_cancel_writes_nothing() {
+    let mut w = us_window();
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    type_into(&mut w, "spacing.horizontal", "0.9");
+    let steps = undo_steps(&w);
+    click_on(&mut w, "spacing.cancel");
+    assert_eq!(w.state().window_state()["spacingDialog"], false);
+    assert_eq!(undo_steps(&w), steps, "Cancel sends nothing");
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert_eq!((layout["spacing"]["x"].as_f64(), layout["spacing"]["y"].as_f64()), (Some(0.375), Some(0.375)), "{layout}");
 }
 
 #[test]

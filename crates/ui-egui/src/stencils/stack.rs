@@ -57,7 +57,19 @@ mod tests {
     use crate::stencils::{Home, MasterInfo};
 
     fn stencil(id: &str, kind: Kind) -> StencilInfo {
-        StencilInfo { id: id.into(), name: id.into(), builtin: true, category: None, masters: Vec::new(), kind, quick: 0, customized: false }
+        StencilInfo {
+            id: id.into(),
+            name: id.into(),
+            builtin: true,
+            category: None,
+            folders: Vec::new(),
+            also: Vec::new(),
+            masters: Vec::new(),
+            patterns: Vec::new(),
+            kind,
+            quick: 0,
+            customized: false,
+        }
     }
 
     fn master(id: &str, home: &str) -> MasterInfo {
@@ -69,11 +81,14 @@ mod tests {
             one_d: false,
             autoconnect: true,
             part: false,
+            report: false,
             stencil: None,
+            member_of: None,
             icon: false,
             home: Some(Home { id: home.into(), name: home.into() }),
             ends: None,
             prompt: None,
+            pattern: None,
         }
     }
 

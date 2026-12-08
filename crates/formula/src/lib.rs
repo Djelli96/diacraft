@@ -129,6 +129,22 @@ pub fn reference_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
     parser::parse_spans(source)
 }
 
+/// A name in single quotes that begins a sheet qualifier ([`quoted_qualifiers`]): `'Step.3'!`, `'Door'.7!`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuotedQualifier {
+    /// The bytes of the name as written, its quotes included.
+    pub name: Range<usize>,
+    /// The qualifiers from the outermost to the one the name begins, as the parser made them: `Pages[2]!'Left Door'!` has two.
+    pub chain: Vec<Qualifier>,
+}
+
+/// Parses `source` as [`parse`] does (with its limits, and one leading `=` allowed) and gives each name in single quotes that begins a sheet qualifier, in the order of the text,
+/// before a cell and before a call alike. **Not listed:** a quoted name of a path or an index, and a qualifier after one that is a call, whose sheet is chosen when the formula runs.
+/// It is for a program that rewrites those names and must leave every other byte of the formula as it was.
+pub fn quoted_qualifiers(source: &str) -> Result<Vec<QuotedQualifier>, ParseError> {
+    parser::parse_quoted(source)
+}
+
 /// Writes a tree as formula text, in a form that parses back to the same tree: names and numbers as the tree holds them,
 /// operators as symbols (the word forms `GT` and the rest come back as `_GT_`, and the function spellings stay calls), one
 /// space around a binary operator, and brackets where the ranks of need them.

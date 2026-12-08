@@ -3,9 +3,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-/// The downloads a page can link, as `data-download` names them: a system, a CPU and a kind of file. Each has a setting of its own in `site.json`, the name of its file in the
-/// release (`.github/workflows/release.yml` makes them, and `cargo xtask site --release` refuses a draft that leaves one without a name).
-pub(super) const DOWNLOADS: [&str; 16] = [
+/// The downloads a page can link, as `data-download` names them: a system, a CPU and a kind of file, and the web zip, which is one folder for every server. Each has a setting of its own
+/// in `site.json`, the name of its file in the release (`.github/workflows/release.yml` makes them, and `cargo xtask site --release` refuses a draft that leaves one without a name).
+pub(super) const DOWNLOADS: [&str; 17] = [
     "linux-x86_64-appimage",
     "linux-x86_64-deb",
     "linux-x86_64-rpm",
@@ -22,6 +22,7 @@ pub(super) const DOWNLOADS: [&str; 16] = [
     "macos-arm64-zip",
     "macos-x86_64-dmg",
     "macos-x86_64-zip",
+    "web-zip",
 ];
 
 #[derive(Debug, Clone)]
@@ -217,7 +218,10 @@ fn set_value(html: &mut String, prefix: &str, value: &str) -> Result<(), String>
 /// `--write` makes from `site.json` and the workspace's version.
 pub(super) const DOWNLOAD_SUFFIX: &str = "/releases/download";
 
-fn render_page(mut source: String, settings: &Settings, name: &str, url: &str) -> Result<String, String> {
+const OFFICIAL_REPOSITORY_URL: &str = "https://github.com/intergrado/diacraft";
+const GITHUB_REFERRER: &str = r#" referrerpolicy="strict-origin""#;
+
+pub(super) fn render_page(mut source: String, settings: &Settings, name: &str, url: &str) -> Result<String, String> {
     // The regions of the feature comparison page are made from the data first (`compare.rs`), so that the rest of the page is made from what it says.
     if name == super::compare::PAGE
         && let Some(comparison) = &settings.comparison
@@ -236,7 +240,7 @@ fn render_page(mut source: String, settings: &Settings, name: &str, url: &str) -
         if !(suffix.is_empty() || suffix.strip_prefix('/').is_some_and(|p| p.split('/').all(valid_filename))) {
             return Err(format!("invalid data-repo suffix {suffix:?}"));
         }
-        let (_, after_href) = attrs.split_once('"').filter(|(v, _)| !v.contains(['<', '>'])).ok_or("unterminated repository href")?;
+        let (old_href, after_href) = attrs.split_once('"').filter(|(v, _)| !v.contains(['<', '>'])).ok_or("unterminated repository href")?;
         let (extra, tail) = after_href.split_once('>').ok_or("unterminated repository link")?;
         let mut extra = extra.to_owned();
         let mut href = format!("https://github.com/{}{suffix}", settings.repository);
@@ -255,6 +259,15 @@ fn render_page(mut source: String, settings: &Settings, name: &str, url: &str) -
                 if xtask::version::release_has(&settings.version, download) { direct_address(settings, asset) } else { direct_address(settings, "") };
             let asset = asset.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;");
             set_value(&mut extra, r#" data-asset=""#, &asset)?;
+        } else if suffix.is_empty() || suffix == "/issues" || suffix.starts_with("/issues/") || suffix.starts_with("/blob/") {
+            // The renderer owns the policy it put immediately after an official page's href.
+            let had_policy = old_href.strip_prefix(OFFICIAL_REPOSITORY_URL) == Some(suffix) && extra.starts_with(GITHUB_REFERRER);
+            let needs_policy = href.strip_prefix(OFFICIAL_REPOSITORY_URL) == Some(suffix);
+            match (had_policy, needs_policy) {
+                (false, true) => extra.insert_str(0, GITHUB_REFERRER),
+                (true, false) => extra.replace_range(..GITHUB_REFERRER.len(), ""),
+                _ => {}
+            }
         }
         write!(output, r#"{before}{LINK}{suffix}" href="{href}"{extra}>"#).map_err(|e| e.to_string())?;
         rest = tail;
@@ -498,6 +511,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn official_repository_page_links_send_only_the_origin() {
+        let mut settings = configured();
+        settings.repository = "intergrado/diacraft".into();
+        settings.assets.insert("linux-x86_64-appimage".into(), String::new());
+        let url = "https://drawing.example/";
+        let source = PAGE.replace("</body>", r#"<a data-repo="/blob/HEAD/README.md" href="old">Readme</a></body>"#);
+        let page = super::render_page(source, &settings, "index.html", url).unwrap();
+        for suffix in ["", "/issues", "/blob/HEAD/README.md"] {
+            let expected = format!(r#"href="https://github.com/intergrado/diacraft{suffix}" referrerpolicy="strict-origin""#);
+            assert!(page.contains(&expected), "{expected}");
+        }
+        assert_eq!(page.matches(r#"referrerpolicy="strict-origin""#).count(), 3);
+        assert!(page.contains(r#"href="https://github.com/intergrado/diacraft/releases/tag/v0.2.0" data-download="linux-x86_64-appimage""#));
+        assert!(page.contains(
+            r#"href="https://github.com/intergrado/diacraft/releases/download/v0.2.0/windows-arm64-msi-v0.2.0.bin" data-download="windows-arm64-msi""#
+        ));
+        assert_eq!(super::render_page(page.clone(), &settings, "index.html", url).unwrap(), page);
+
+        settings.repository = "owner/drawing".into();
+        let other = super::render_page(page.clone(), &settings, "index.html", url).unwrap();
+        assert!(other.contains(r#"<a data-repo="/issues" href="https://github.com/owner/drawing/issues">Issues</a>"#));
+        assert!(!other.contains("referrerpolicy="));
+        settings.repository = "intergrado/diacraft".into();
+        assert_eq!(super::render_page(other, &settings, "index.html", url).unwrap(), page);
+    }
+
     /// A download that came with a later release (`xtask::version::DOWNLOAD_SINCE`: the `.rpm`, with 0.2.4) is the file of the release only in the pages made for that release or a later one:
     /// a page made for an older release links the page of that release, as a draft does, so that no link names a file the release never had. `data-asset` keeps the name, which
     /// `download.js` looks for in a newer release.
@@ -569,8 +609,8 @@ mod tests {
         };
         assert_eq!(
             DOWNLOADS.len(),
-            16,
-            "three systems: eight Linux files (the .rpm beside the .deb), four Windows files, four macOS files (Apple silicon and Intel, no universal build)"
+            17,
+            "three systems: eight Linux files (the .rpm beside the .deb), four Windows files, four macOS files (Apple silicon and Intel, no universal build), and the web zip"
         );
         let loaded = load_assets(&assets_json(|id| format!("x-{id}.{{tag}}"))).unwrap();
         for id in DOWNLOADS {

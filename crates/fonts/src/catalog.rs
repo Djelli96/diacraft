@@ -244,6 +244,8 @@ pub(crate) struct Info {
     pub legacy: Option<String>,
     pub style: String,
     pub weight: u16,
+    /// `OS/2` `usWidthClass`: 5 is normal, below it narrower.
+    pub width: u16,
     pub bold: bool,
     pub italic: bool,
     /// `OS/2` `ulUnicodeRange1` to `4`; all 0 when the face doesn't say.
@@ -342,6 +344,29 @@ impl Entry {
                 face
             })
             .as_ref()
+    }
+
+    /// The face, if it has been loaded.
+    pub fn loaded(&self) -> Option<&Face> {
+        self.face.get().and_then(Option::as_ref)
+    }
+
+    /// The font file the face is read from: `None` for a face whose bytes are in memory (built in, or added by a caller).
+    pub fn file(&self) -> Option<std::path::PathBuf> {
+        match &self.source {
+            #[cfg(not(target_arch = "wasm32"))]
+            Source::File { file, .. } => Some(file.path.clone()),
+            Source::Static { .. } | Source::Shared { .. } => None,
+        }
+    }
+
+    /// The face's index in its file or collection: 0 for a plain font.
+    pub fn index(&self) -> u32 {
+        match &self.source {
+            Source::Static { index, .. } | Source::Shared { index, .. } => *index,
+            #[cfg(not(target_arch = "wasm32"))]
+            Source::File { index, .. } => *index,
+        }
     }
 
     /// Was this face tried and found unreadable, for good?
@@ -459,9 +484,17 @@ pub(crate) fn info_of(font: &Font) -> Option<Info> {
     let (family, style) = face_names(font)?;
     let legacy = legacy_family(font, &family);
     let (weight, italic) = declared_style(font, &style);
-    let ranges =
-        font.tables().os2().map_or([0; 4], |o| [o.ul_unicode_range_1(), o.ul_unicode_range_2(), o.ul_unicode_range_3(), o.ul_unicode_range_4()]);
-    Some(Info { family, legacy, style, weight, bold: weight >= 600, italic, ranges })
+    // `usWidthClass` is 1 to 9; the OpenType default is 5 (normal), which a face without the table, or with a number outside that
+    // range, states.
+    let (width, ranges) = match font.tables().os2() {
+        Ok(os2) => {
+            let width = os2.us_width_class();
+            let ranges = [os2.ul_unicode_range_1(), os2.ul_unicode_range_2(), os2.ul_unicode_range_3(), os2.ul_unicode_range_4()];
+            (if (1..=9).contains(&width) { width } else { 5 }, ranges)
+        }
+        Err(_) => (5, [0; 4]),
+    };
+    Some(Info { family, legacy, style, weight, width, bold: weight >= 600, italic, ranges })
 }
 
 /// Entries for the faces in `data`, a font or a collection, from the given origin. Faces whose tables don't parse are counted in
@@ -674,9 +707,10 @@ pub(crate) fn range_bit(c: char) -> Option<u32> {
     })
 }
 
-/// How well a face's declared `OS/2` ranges say it has a glyph for `c`: the order a search for a fallback looks in.
+/// How well a face's declared `OS/2` ranges say it has a glyph for `c`: the order a search for a fallback looks in (the passes of
+/// [`FontDb::explain_cover`](crate::FontDb::explain_cover)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Hint {
+pub enum Hint {
     /// The face sets the bit for `c`'s block, or `c` is in no block with a bit.
     Declared,
     /// The face's ranges are all zero: it doesn't say.

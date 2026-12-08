@@ -56,7 +56,7 @@ fn open_err(s: &mut Session, path: &str) -> EngineError {
 fn opening_a_file_makes_it_the_document_with_a_fresh_history() {
     let dir = Dir::new();
     let path = dir.write("a.vsdx", &drawing());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": path }));
     assert_eq!(result["title"], "Plant A");
     let names: Vec<&str> = result["pages"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
@@ -89,7 +89,7 @@ fn an_extension_that_disagrees_with_the_package_is_warned_of() {
     let dir = Dir::new();
     let stencil = VsdxBuilder::new().document_type("application/vnd.ms-visio.stencil.main+xml").build();
     let path = dir.write("a.vsdm", &stencil);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": path }));
     assert_eq!(result["file"]["variant"], "vssx");
     let first = result["file"]["warnings"][0].as_str().unwrap();
@@ -181,7 +181,7 @@ fn a_page_that_is_missing_or_a_warning_does_not_stop_the_open_and_is_reported() 
         .with(Pkg::new().part("/visio/pages/extra.xml", CT_PAGE, "<x/>"))
         .build();
     let path = dir.write("w.vsdx", &weird);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": path }));
     // A page ID used twice is read, and said: the document is open, with both pages.
     assert_eq!(result["pages"].as_array().unwrap().len(), 2);
@@ -197,7 +197,7 @@ fn the_session_holds_the_files_bytes_and_path_for_as_long_as_the_document_is_ope
     let dir = Dir::new();
     let bytes = drawing();
     let path = dir.write("a.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     assert!(s.source().is_none(), "no document, no source");
     let result = run(&mut s, "file.open", json!({ "path": path }));
     let source = s.source().expect("the file the document was opened from");
@@ -227,7 +227,7 @@ fn a_file_that_cannot_be_opened_leaves_the_source_as_it_was_and_a_new_open_repla
     let first = drawing();
     let second = VsdxBuilder::new().page(PageSpec::new(1, "Only")).build();
     let (a, b) = (dir.write("a.vsdx", &first), dir.write("b.vsdx", &second));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": a }));
     let before = snapshot(&s);
     assert!(s.execute("file.open", &json!({ "path": dir.path("missing.vsdx") })).is_err());
@@ -242,7 +242,7 @@ fn a_file_that_cannot_be_opened_leaves_the_source_as_it_was_and_a_new_open_repla
 #[test]
 fn the_reply_counts_the_extension_warning_and_says_what_the_diacraft_part_held() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     // A stencil under the macro-enabled drawing extension: one warning, and it is in the count.
     let stencil = VsdxBuilder::new().document_type("application/vnd.ms-visio.stencil.main+xml").build();
     let result = run(&mut s, "file.open", json!({ "path": dir.write("a.vsdm", &stencil) }));
@@ -350,7 +350,7 @@ fn an_open_lists_twenty_warnings_with_the_extension_note_first_and_counts_them_a
     for n in 0..25 {
         builder = builder.page(PageSpec::new(1, &format!("Twin {n}")));
     }
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": dir.write("many.vsdm", &builder.build()) }));
     let words: Vec<&str> = result["file"]["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
     assert_eq!(words.len(), 20, "{words:?}");

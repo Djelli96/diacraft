@@ -66,13 +66,18 @@ pub(crate) enum TextSpec {
     Fields(&'static [FieldText]),
 }
 
-/// What a Shape Data field holds. A fixed list's text is its items, apart at semicolons.
+/// What a Shape Data field holds. A list's text is its items, apart at semicolons, whether the list is fixed or takes new ones. The number a field's `Type` cell holds is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FieldKind {
     String,
     FixedList(&'static str),
     Boolean,
     Number,
+    VariableList(&'static str),
+    /// A date; one with no value is written as the files hold a date never set, the plain 0 with no unit.
+    Date,
+    /// An amount of money; one with no value is written with an empty `V`.
+    Currency,
 }
 
 /// One Shape Data row: its name, its label, its kind, its default (text for a string and a list item, `1` or `0` for a boolean, a number's digits) and its prompt.
@@ -222,6 +227,9 @@ fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
             ("3", "", text_cell(if on { "1" } else { "0" }).with_unit("BOOL"))
         }
         FieldKind::Number => ("2", "", text_cell(field.value)),
+        FieldKind::VariableList(items) => ("4", items, string_cell(field.value)),
+        FieldKind::Date => ("5", "", text_cell(if field.value.is_empty() { "0" } else { field.value })),
+        FieldKind::Currency => ("7", "", text_cell(field.value)),
     };
     named_row(
         field.row,
@@ -237,6 +245,52 @@ fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
             ("Calendar", text_cell("0")),
         ],
     )
+}
+
+/// A value of a page's Shape Data row written as a length with its unit (`1.5875 mm`): the number in inches and the unit it shows; `None` for any other text.
+fn page_length(text: &str) -> Option<(f64, &'static str)> {
+    let (number, unit) = text.trim().split_once(' ')?;
+    let n: f64 = number.parse().ok().filter(|n: &f64| n.is_finite())?;
+    match unit.trim() {
+        "mm" => Some((n / 25.4, "MM")),
+        "cm" => Some((n / 2.54, "CM")),
+        "m" => Some((n / 0.0254, "M")),
+        "in" => Some((n, "IN")),
+        "ft" => Some((n * 12.0, "FT")),
+        _ => None,
+    }
+}
+
+/// Our rule: puts the Shape Data rows `fields` on the own sheet of page `page`, each where the page has no row of its name (in any case), after the page's rows: a value
+/// written as a length with its unit becomes that length, a number row showing the unit. A page that holds the row keeps it as it is. Part of the drop's edit.
+pub(crate) fn join_page_data(doc: &mut diacraft_doc::Document, page: u32, fields: &[FieldDef]) {
+    if fields.is_empty() {
+        return;
+    }
+    let Some(at) = doc.pages.iter().position(|p| p.id == page) else { return };
+    let Some(page) = doc.pages.get_mut(at) else { return };
+    let sheet = Arc::make_mut(&mut Arc::make_mut(page).sheet);
+    for field in fields {
+        let rows = || sheet.sections.iter().filter(|s| s.name.as_str() == "Property").flat_map(|s| s.rows.iter());
+        if rows().any(|r| r.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(field.row))) {
+            continue;
+        }
+        let mut row = property_row(rows().count(), field);
+        if let Some((inches, unit)) = page_length(field.value) {
+            let held = Arc::make_mut(&mut row);
+            let value = Value::from_number(inches).unwrap_or_else(|| Value::from_text("0"));
+            let _ = held.put_cell(&CellName::new("Value"), Cell::constant(value).with_unit(unit));
+            let _ = held.put_cell(&CellName::new("Type"), text_cell("2"));
+        }
+        match sheet.sections.iter().position(|s| s.name.as_str() == "Property").and_then(|at| sheet.sections.get_mut(at)) {
+            Some(section) => Arc::make_mut(section).append_row(row),
+            None => {
+                let mut section = Section::new("Property", None);
+                section.append_row(row);
+                sheet.insert_section(usize::MAX, Arc::new(section));
+            }
+        }
+    }
 }
 
 /// The `Field` section of a text of fields: a row for each, the value the formula and the shown form its cached result.

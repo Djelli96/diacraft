@@ -356,9 +356,17 @@ pub fn elliptical_arc(p0: P, via: P, p1: P, ratio: f64) -> Vec<P> {
 }
 
 /// The triangles that fill a simple polygon (its vertices in order, the closing vertex not repeated or repeated), as indexes into `poly`, by
-/// cutting off ears. A polygon that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is
-/// cut as a fan. Fewer than three vertices give none.
+/// cutting off ears. **A place the ring passes twice is no obstacle** (a hole joined to its outline by a bridge walked out and back, a ring that touches itself): a vertex at a corner of an
+/// ear is on it and not in it. A polygon that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is cut as a fan. Fewer than three vertices
+/// give none.
 pub fn triangulate(poly: &[P]) -> Vec<[usize; 3]> {
+    let mut unlimited = usize::MAX;
+    triangulate_within(poly, &mut unlimited)
+}
+
+/// [`triangulate`], looking at no more than about `work` corners and vertices, which are taken from it: cutting ears costs the square of the corners, and at worst their cube, and the rings of
+/// a file's polyline are thousands of corners. When the work runs out, what is left of the polygon is cut as a fan, as for a polygon with no ear.
+pub fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]> {
     let mut n = poly.len();
     if n > 1 && poly.first() == poly.last() {
         n -= 1;
@@ -374,20 +382,28 @@ pub fn triangulate(poly: &[P]) -> Vec<[usize; 3]> {
     while ring.len() > 3 {
         let m = ring.len();
         let ear = (0..m).find(|&k| {
+            if *work == 0 {
+                return false;
+            }
             let (i, j, l) =
                 (ring.get((k + m - 1) % m).copied().unwrap_or(0), ring.get(k).copied().unwrap_or(0), ring.get((k + 1) % m).copied().unwrap_or(0));
             let (a, b, c) = (at(i), at(j), at(l));
             if cross(a, b, c) <= 1.0e-12 {
+                *work = work.saturating_sub(1);
                 return false;
             }
             // No other vertex of the ring lies inside the triangle.
-            !ring.iter().filter(|&&v| v != i && v != j && v != l).any(|&v| {
+            let mut looked = 1_usize;
+            let free = !ring.iter().filter(|&&v| v != i && v != j && v != l).any(|&v| {
+                looked = looked.saturating_add(1);
                 let p = at(v);
-                cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0
-            })
+                cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0 && p != a && p != b && p != c
+            });
+            *work = work.saturating_sub(looked);
+            free
         });
         let Some(k) = ear else {
-            // No ear (a polygon that crosses itself, or one with no area): a fan from the first vertex fills the rest.
+            // No ear (a polygon that crosses itself, or one with no area), or no work left: a fan from the first vertex fills the rest.
             let first = ring.first().copied().unwrap_or(0);
             for w in ring.windows(2).skip(1) {
                 if let [b, c] = w {
@@ -562,5 +578,96 @@ mod tests {
         assert!(triangulate(&[(0.0, 0.0), (1.0, f64::NAN), (2.0, 0.0)]).is_empty());
         // A line folded on itself has no area and still ends.
         let _ = triangulate(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 0.0)]);
+    }
+
+    /// The area a ring encloses, by the shoelace over its corners: its last corner repeats its first, and a hole walked the other way takes from it.
+    fn ring_area(ring: &[P]) -> f64 {
+        ring.windows(2).map(|w| w[0].0 * w[1].1 - w[1].0 * w[0].1).sum::<f64>().abs() / 2.0
+    }
+
+    /// The area the triangles cover, each counted whole: more than the ring's when they spill out of it or lie on one another, less when they leave a gap.
+    fn covered(ring: &[P], triangles: &[[usize; 3]]) -> f64 {
+        triangles
+            .iter()
+            .map(|t| {
+                let (a, b, c) = (ring[t[0]], ring[t[1]], ring[t[2]]);
+                ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_ring_with_holes_joined_by_bridges_or_touching_itself_is_filled_once_and_no_further() {
+        // A 10 by 10 square with a 4 by 4 hole, joined to the outline by a bridge from its lower left corner and back (a hole shares its outline's member).
+        let one_hole =
+            [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0), (3.0, 3.0), (3.0, 7.0), (7.0, 7.0), (7.0, 3.0), (3.0, 3.0), (0.0, 0.0)];
+        // Two holes whose bridges start at the same corner.
+        let two_holes = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 10.0),
+            (0.0, 10.0),
+            (0.0, 0.0),
+            (2.0, 6.0),
+            (2.0, 8.0),
+            (4.0, 8.0),
+            (4.0, 6.0),
+            (2.0, 6.0),
+            (0.0, 0.0),
+            (6.0, 2.0),
+            (6.0, 4.0),
+            (8.0, 4.0),
+            (8.0, 2.0),
+            (6.0, 2.0),
+            (0.0, 0.0),
+        ];
+        // Two triangles that meet at one point, which the ring passes twice.
+        let touching = [(0.0, 0.0), (4.0, 0.0), (2.0, 2.0), (4.0, 4.0), (0.0, 4.0), (2.0, 2.0), (0.0, 0.0)];
+        for (name, ring, area) in [("one hole", &one_hole[..], 84.0), ("two holes", &two_holes[..], 92.0), ("touching", &touching[..], 8.0)] {
+            assert!((ring_area(ring) - area).abs() < 1e-9, "{name}: the ring itself");
+            let triangles = triangulate(ring);
+            assert_eq!(triangles.len(), ring.len() - 3, "{name}: a triangle for every corner but two");
+            let covers = covered(ring, &triangles);
+            assert!((covers - area).abs() < 1e-9, "{name}: the triangles cover {covers} of a ring of {area}");
+        }
+    }
+
+    #[test]
+    fn a_ring_that_crosses_itself_still_ends_in_a_fan_within_its_work() {
+        let crossing = [(0.0, 0.0), (2.0, 2.0), (2.0, 0.0), (0.0, 2.0), (0.0, 0.0)];
+        let mut work = 1_000;
+        assert_eq!(triangulate_within(&crossing, &mut work).len(), 2);
+        assert!(work > 0 && work < 1_000, "it took some of the work and ended: {work} left");
+        let mut none = 0;
+        assert_eq!(triangulate_within(&crossing, &mut none).len(), 2, "with no work left it is cut as a fan at once");
+    }
+
+    /// A spiral band, a simple polygon whose ears are searched for at length, with its first corner repeated at the end.
+    fn spiral(corners: usize) -> Vec<P> {
+        let half = corners / 2;
+        let side = |wide: f64| {
+            (0..half).map(move |i| {
+                let turn = i as f64 / half as f64 * 12.0 * std::f64::consts::PI;
+                let radius = 1.0 + wide + i as f64 / half as f64 * 12.0 * std::f64::consts::PI;
+                (radius * turn.cos(), radius * turn.sin())
+            })
+        };
+        let mut ring: Vec<P> = side(0.0).chain(side(3.0).rev()).collect();
+        ring.push(ring[0]);
+        ring
+    }
+
+    #[test]
+    fn cutting_ears_stops_at_the_work_it_is_given_and_fans_what_is_left() {
+        let ring = spiral(4_000);
+        let mut work = 50_000;
+        let triangles = triangulate_within(&ring, &mut work);
+        assert_eq!(work, 0, "the work ran out");
+        assert_eq!(triangles.len(), ring.len() - 1 - 2, "every corner but two has its triangle, ear or fan");
+        assert!(triangles.iter().flatten().all(|&n| n < ring.len()));
+        // With work to spare the answer is the plain one, and what was not needed is left.
+        let mut plenty = 1_000;
+        assert_eq!(triangulate_within(&SQUARE, &mut plenty), triangulate(&SQUARE));
+        assert!(plenty > 0 && plenty < 1_000);
     }
 }

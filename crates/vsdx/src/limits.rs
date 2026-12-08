@@ -69,7 +69,7 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // and the margin) where a node of a number holds some 45, a call some 80 and a path of names some 115, measured by the difference of files with and without them.
 //
 // **The price against what the model keeps, counted**. The growth of the process is no measure of the model: it misses a vector's room that nothing has touched, and
-// moves with the platform's allocator, so the ratios above pass a price that is short. `tests/it/memory_counted.rs` reads 52 kinds of file in a child whose allocator
+// moves with the platform's allocator, so the ratios above pass a price that is short. `tests/it/memory_counted.rs` reads 60 kinds of file in a child whose allocator
 // counts, each at a count one more than a power of two, and holds the charge of the units and of the whole file to the bytes the model keeps and 24 for each allocation it is in.
 // The prices were glibc's chunk to the byte (glibc's own count of the bytes in use, read beside it, gave the same figures), which is 16 bytes an allocation under that, and eight
 // kinds of small strings fell short (a connect 234 charged against 240, a kept element of an attribute and a child 558 against 616, a face 377 against 432, whose attributes were
@@ -87,7 +87,7 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // `memory_price.rs`, `typical_p<shapes>_<pages>`): **it depends on how the shapes are paged**, because the tree of a page is held in the pool at the dearest it can be (368 bytes an
 // item, where a drawing's is some 140) from the bound of its parse to its end, and the pool must hold that beside the model of the pages before it. **78,000 shapes are read in pages
 // of 6,000** and 84,000 are refused (84,000 were read before a change priced a string at the law's figure, 2.38 GB charged and 1.82 GB of address space; a shape of a diagram
-// is charged about 4 percent more), **80,000 in pages of 4,000, 72,000 in pages of 8,000** (80,000 before), **77,000 in pages of 11,000** (the largest page of the sample-file run has 11,464
+// is charged about 4 percent more), **80,000 in pages of 4,000, 72,000 in pages of 8,000** (80,000 before), **66,000 in pages of 11,000** (77,000 before a change, which holds the charge of every kind to the engine's count of the model and charges a shape of a diagram about 4 percent more again; the other figures were read again and hold) (the largest page of the sample-file run has 11,464
 // shapes), **72,000 in pages of 12,000 and 65,000 in pages of 13,000** (78,000 are refused; 78,000 were read before a change, which bounds a parse at the
 // dearest a tree can be), where the reader of 2026-11-19 admitted about 140,000 and aborted at 150,000 under the limit. One page holds at most some 40,000 of them
 // (the tree of its part, 6 million items, is the container's cap: 40,000 are read, in 1.51 GB of address space, and 50,000 are `xml_too_complex`). **The fall is the price, not the

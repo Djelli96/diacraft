@@ -64,7 +64,7 @@ impl DiacraftApp {
             [only] => vec![self.execute("connector.reverse_ends", only)?],
             many => {
                 let steps: Vec<Value> = many.iter().map(|params| json!({"command": "connector.reverse_ends", "params": params})).collect();
-                let done = self.execute("command.batch", &json!({"commands": steps, "label": "Reverse ends"}))?;
+                let done = self.execute("command.batch", &json!({"commands": steps, "label": "Swap Ends"}))?;
                 done["results"].as_array().cloned().unwrap_or_default()
             }
         };
@@ -85,14 +85,24 @@ impl DiacraftApp {
         self.arrange("shape.order", &json!({"ids": ids, "to": to, "page": page}), page, &ids, false)
     }
 
-    /// `arrange.align`: moves the shapes selected after the first to it (`shape.align`).
+    /// `arrange.align`: moves the shapes selected after the first to it (`shape.align`). What the engine says of the shapes their move locks held is put in the
+    /// status bar once `arrange.align` has ended (`DiacraftApp::execute`), since the end of the window's command takes away the notice its `shape.align` left.
     pub(crate) fn arrange_align(&mut self, how: &str) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.align")?;
-        self.arrange("shape.align", &json!({"ids": ids, "how": how, "page": page}), page, &ids, true)
+        let before = self.session.revision();
+        let answer = self.execute("shape.align", &json!({"ids": ids, "how": how, "page": page}))?;
+        if self.session.revision() != before {
+            self.keep_preview(page, &ids);
+        }
+        if let Some(says) = answer.get("says").and_then(serde_json::Value::as_str) {
+            self.ui.change_note = Some(says.to_owned());
+        }
+        Ok(())
     }
 
-    /// `arrange.changeShape`: `shape.change` of the selection to the master `master` (of the stencil `stencil`, if one is named). The shapes keep their `ID`s, so the selection
-    /// stays. A shape that could not be changed is said in the notice (put there once the command has ended, `DiacraftApp::execute`), with the reason the engine gave.
+    /// `arrange.changeShape`: `shape.change` of the selection to the master `master` (of the stencil `stencil`, if one is named). Each changed shape takes a new `ID`, and the
+    /// selection takes the new ones in its order ([`renumbered_selection`]). A shape that could not be changed is said in the notice (put there once the command has ended,
+    /// `DiacraftApp::execute`), with the reason the engine gave.
     pub(crate) fn arrange_change_shape(&mut self, master: &str, stencil: Option<&str>) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.changeShape")?;
         let mut params = json!({"ids": ids, "master": master, "page": page});
@@ -102,6 +112,9 @@ impl DiacraftApp {
         // A label being typed is sent first, as `format_shape` sends it.
         self.commit_pending_text();
         let answer = self.execute("shape.change", &params)?;
+        if let Some(now) = renumbered_selection(&ids, &answer) {
+            self.select(&now);
+        }
         if let Some(first) = answer["skipped"].as_array().and_then(|skipped| skipped.first()) {
             let count = answer["skipped"].as_array().map_or(0, Vec::len);
             let why = first["why"].as_str().unwrap_or("");
@@ -120,6 +133,20 @@ impl DiacraftApp {
         }
         Ok(())
     }
+}
+
+/// The selection `ids` once `shape.change` answered `answer`: each shape it changed by the `ID` it has now (`renumbered`, R31: the new shapes are selected), the others as they were, in the
+/// selection's order. `None` when no shape took a new `ID`.
+fn renumbered_selection(ids: &[u32], answer: &serde_json::Value) -> Option<Vec<u32>> {
+    let pairs: std::collections::HashMap<u32, u32> = answer["renumbered"]
+        .as_array()?
+        .iter()
+        .filter_map(|r| Some((u32::try_from(r["was"].as_u64()?).ok()?, u32::try_from(r["now"].as_u64()?).ok()?)))
+        .collect();
+    if pairs.is_empty() {
+        return None;
+    }
+    Some(ids.iter().map(|id| pairs.get(id).copied().unwrap_or(*id)).collect())
 }
 
 #[cfg(test)]

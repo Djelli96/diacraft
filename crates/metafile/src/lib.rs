@@ -34,6 +34,7 @@ use std::fmt;
 
 use bytes::Bytes;
 use canvas::Canvas;
+pub use dib::{PackedBitmap, packed_dib};
 use limits::Budget;
 pub use model::{
     BitmapItem, Cap, Clip, ClipPart, Detail, Drawn, Fill, Font, HAlign, Image, Item, Join, Kind, LinearPaint, Paint, Path, PathItem, Picture,

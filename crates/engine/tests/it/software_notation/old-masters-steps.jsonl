@@ -1,0 +1,36 @@
+{"command": "file.new", "params": {"units": "us"}}
+{"command": "shape.drop", "params": {"stencil": "uml-usecase", "master": "uml-usecase.actor", "x": 1.0, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-usecase", "master": "uml-usecase.use-case", "x": 2.6, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-usecase", "master": "uml-usecase.subject", "x": 4.2, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-usecase", "master": "uml-usecase.association", "x": 5.800000000000001, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-usecase", "master": "uml-usecase.generalization", "x": 7.4, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.entity", "x": 9.0, "y": 1.0, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.attribute", "x": 1.0, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.relationship", "x": 2.6, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.key-attribute", "x": 4.2, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.weak-entity", "x": 5.800000000000001, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.associative-entity", "x": 7.4, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.identifying-relationship", "x": 9.0, "y": 2.6, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.multivalued-attribute", "x": 1.0, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.derived-attribute", "x": 2.6, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "chen", "master": "chen.link", "x": 4.2, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "gane-sarson", "master": "gane-sarson.process", "x": 5.800000000000001, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "gane-sarson", "master": "gane-sarson.interface", "x": 7.4, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "gane-sarson", "master": "gane-sarson.data-store", "x": 9.0, "y": 4.2, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "gane-sarson", "master": "gane-sarson.data-flow", "x": 1.0, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.class", "x": 2.6, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.package", "x": 4.2, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.generalization", "x": 5.800000000000001, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.realization", "x": 7.4, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-class", "master": "uml-class.composition", "x": 9.0, "y": 5.800000000000001, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-sequence", "master": "uml-sequence.lifeline", "x": 1.0, "y": 7.4, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-sequence", "master": "uml-sequence.actor-lifeline", "x": 2.6, "y": 7.4, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "uml-sequence", "master": "uml-sequence.reply-message", "x": 4.2, "y": 7.4, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "crows-foot", "master": "crows-foot.entity", "x": 5.800000000000001, "y": 7.4, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "crows-foot", "master": "crows-foot.entity-with-keys", "x": 7.4, "y": 7.4, "page": 1}}
+{"command": "shape.drop", "params": {"stencil": "crows-foot", "master": "crows-foot.relationship", "x": 9.0, "y": 7.4, "page": 1}}
+{"command": "connector.add", "params": {"page": 1, "from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 0}}}
+{"command": "connector.add", "params": {"page": 1, "from": {"id": 6, "point": 0}, "to": {"id": 7, "point": 0}}}
+{"command": "connector.add", "params": {"page": 1, "from": {"id": 16, "point": 0}, "to": {"id": 18, "point": 0}}}
+{"command": "connector.add", "params": {"page": 1, "from": {"id": 8, "point": 0}, "to": {"id": 17, "point": 0}}}
+{"command": "file.save_as", "params": {"path": "old-masters.diacraft"}}

@@ -1,0 +1,1 @@
+cc 13c97e00fa68baf5cdb1d8d8040a8367e13d6bc465a6a316d9a1547116614728 # shrinks to fillers = 2, recent = 49, before = [], steps = [Open(1), Remove(1), Open(0), Remove(1)]

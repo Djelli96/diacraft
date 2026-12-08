@@ -574,7 +574,8 @@ a:hover > .arrow-out { translate: .14em -.14em; }
   .platform { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 1.25rem; align-items: start; justify-items: start; }
   .platform .spec, .platform .cpus { justify-self: stretch; }
 }
-.platform-browser { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem 2.5rem; padding: clamp(1.25rem, 2.5vw, 1.75rem) var(--cell-pad); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-m) var(--radius-m); background: var(--teal-wash); }
+.platform-browser { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem 2.5rem; padding: clamp(1.25rem, 2.5vw, 1.75rem) var(--cell-pad); border-top: 1px solid var(--line); background: var(--teal-wash); }
+.platform-browser:last-child { border-radius: 0 0 var(--radius-m) var(--radius-m); }
 .platform-browser h3 { font-size: 1.3rem; }
 .platform-browser p { max-width: 46rem; margin-top: .3rem; color: var(--ink-body); font-size: .97rem; line-height: 1.55; }
 .platform-browser .btn { flex: none; }

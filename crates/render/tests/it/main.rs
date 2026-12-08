@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod basics;
+mod custom_patterns;
 mod export;
 mod fills;
 mod frame_time;

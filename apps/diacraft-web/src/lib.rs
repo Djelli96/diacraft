@@ -4,6 +4,8 @@
 //! is the part that meets the browser: choosing, dropping and handing over files. [`assets`] reads the manifest of the files the module does not carry (the splash picture, the cover, the licence list), and
 //! `web_assets` (`wasm32` only) fetches them. `web_page` (`wasm32` only) is the page's side of the window's place in the browser: the keys a browser would act on, a window of its own, full screen.
 //! [`prefs`] holds the person's settings in the browser without a browser (the keys of `localStorage`, the host over any storage, the budget of 1 MiB), and `web_prefs` (`wasm32` only) is the page's `localStorage` under it. [`canvas_size`] decides the pixels the canvas must have for the page's size and the device pixel ratio, and `web_canvas` (`wasm32` only) applies it before every frame.
+//! [`clipboard`] holds what the copy and the paste decide without a browser (the browser's types of a copy, its mark, the order and the source a paste reads), and `web_clipboard` (`wasm32` only) is the page's
+//! clipboard events and the asynchronous Clipboard API under it.
 //! [`page`] holds what the page and the program must agree on (the ids of the page's elements), the messages
 //! the page shows when the app cannot start, and [`page::new_app`], the one place the shell makes the window.
 //! It builds for every target, so the tests run it on the desktop. The shell itself (`start`) exists on
@@ -13,6 +15,7 @@
 
 pub mod assets;
 pub mod canvas_size;
+pub mod clipboard;
 pub mod files;
 pub mod page;
 pub mod prefs;
@@ -22,6 +25,8 @@ mod web;
 mod web_assets;
 #[cfg(target_arch = "wasm32")]
 mod web_canvas;
+#[cfg(target_arch = "wasm32")]
+mod web_clipboard;
 #[cfg(target_arch = "wasm32")]
 mod web_files;
 #[cfg(target_arch = "wasm32")]

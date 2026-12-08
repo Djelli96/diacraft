@@ -78,6 +78,16 @@ impl DiacraftApp {
         self.file_dialog().map(|open| format!("{} is open: finish it or cancel it first.", open.name()))
     }
 
+    /// Writes to the log when a file dialog opens and when it closes. Runs before every frame. A dialog that never answers shows in the log as one that opened
+    /// and did not close.
+    pub(crate) fn log_file_dialog(&mut self) {
+        let now = self.file_dialog();
+        for line in dialog_change(self.ui.logged_file_dialog, now) {
+            log::info!("{line}");
+        }
+        self.ui.logged_file_dialog = now;
+    }
+
     /// Tells the person, in a notice, that another file dialog is open, when one is. → whether one is.
     pub(crate) fn refuse_while_a_file_dialog_is_open(&mut self) -> bool {
         match self.file_dialog_busy() {
@@ -87,5 +97,29 @@ impl DiacraftApp {
             }
             None => false,
         }
+    }
+}
+
+/// What the log says when the file dialog that is open changes from `was` to `now`: the one that closed, then the one that opened.
+fn dialog_change(was: Option<FileDialog>, now: Option<FileDialog>) -> Vec<String> {
+    if was == now {
+        return Vec::new();
+    }
+    let closed = was.map(|d| format!("{} closed.", d.name()));
+    let opened = now.map(|d| format!("{} opened.", d.name()));
+    closed.into_iter().chain(opened).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_says_when_a_file_dialog_opens_and_when_it_closes() {
+        assert_eq!(dialog_change(None, Some(FileDialog::Save)), ["The Save As dialog opened."]);
+        assert_eq!(dialog_change(Some(FileDialog::Save), None), ["The Save As dialog closed."]);
+        assert_eq!(dialog_change(Some(FileDialog::Save), Some(FileDialog::Export)), ["The Save As dialog closed.", "The Export dialog opened."]);
+        assert!(dialog_change(Some(FileDialog::Open), Some(FileDialog::Open)).is_empty(), "nothing while the same one stays open");
+        assert!(dialog_change(None, None).is_empty());
     }
 }

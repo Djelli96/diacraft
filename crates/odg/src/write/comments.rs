@@ -184,7 +184,9 @@ pub(crate) fn edit_for(
     for c in now {
         let tie = match c.shape {
             None => None,
-            Some(n) => match ties.held.ordinal(n) {
+            // A group of the file written anew (`replaced_groups`) is in `new` although the index holds it: its element goes, so the comment is tied to the one made in its place, which keeps the
+            // `ID` the model has.
+            Some(n) => match ties.held.ordinal(n).filter(|_| !ties.new.contains(&n)) {
                 Some(o) if ties.deleted.contains(&o) => None,
                 Some(o) => {
                     let inverse = inverse.get_or_insert_with(|| ties.fresh.ordinal_map().iter().map(|(id, ord)| (*ord, *id)).collect());
@@ -202,7 +204,9 @@ pub(crate) fn edit_for(
         list.push(Entry { comment: Arc::clone(c), tie, creator, initials });
     }
     let (places, total) = ties.held.comments();
+    // A comment tied to a shape made by this save is written with it, though it says what the file's said: the number it names is the new element's.
     let unchanged = base_page.is_some()
+        && tied_new.is_empty()
         && list.len() == was.len()
         && list.iter().zip(was).all(|(w, b)| same(w, b, &base.names(b.author)))
         && places.len() == was.len();

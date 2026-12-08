@@ -473,6 +473,15 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<(Document, Opened), NativeE
         kept.push(ExtraRecord { entry: extra.entry, bytes: extra.bytes });
     }
     doc.check_limits().map_err(|e| NativeError::Codec(CodecError::from(e)))?;
+    // **The connections the glue formulas make**: a save left the derived records out and kept the formulas, so the
+    // open works them out again, as a VSDX open does. Charged before they are kept, and before the pages are remembered, so that an unedited page is the part it was read from.
+    let derived = diacraft_doc::formula_glue::derived_by_page(&doc);
+    for (_, records) in &derived {
+        let n = u64::try_from(records.len()).unwrap_or(u64::MAX);
+        budget.charge_items(n)?;
+        budget.charge_bytes(n.saturating_mul(DERIVED_CONNECT_BYTES))?;
+    }
+    diacraft_doc::formula_glue::put_derived(&mut doc, derived);
     let highest = highest_ids(&doc);
     let page_ids: HashSet<u32> = doc.pages.iter().map(|p| p.id).collect();
     let state = match plan.state {
@@ -553,6 +562,9 @@ struct Extra<'m> {
     entry: EntryRecord,
     bytes: Arc<[u8]>,
 }
+
+/// What a derived connection record costs the model: the record, and the two names it holds.
+const DERIVED_CONNECT_BYTES: u64 = std::mem::size_of::<diacraft_doc::Connect>() as u64 + 2 * 48;
 
 /// What a row of the manifest costs the plan: its place in the table of rows and in the set of its role, and the entries it makes of the lists it builds.
 const PLAN_ROW_BYTES: u64 = 160;

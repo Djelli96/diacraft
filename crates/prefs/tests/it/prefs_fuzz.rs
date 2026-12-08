@@ -140,12 +140,46 @@ fn lists_of_tens_of_thousands_of_entries_are_cut_at_their_caps() {
     assert!(profile.get().proofing.dictionaries.is_empty());
 }
 
+/// Texts of `recent.toml` made of a real file's pieces in any order, cut anywhere, under the law's sixth reading.
+#[test]
+fn crafted_texts_of_recent_toml_hold_the_law() {
+    const PIECES: [&str; 12] = [
+        "version = 1\n",
+        "version = 99\n",
+        "[[drawing]]\n",
+        "path = \"/srv/plans/a.vsdx\"\n",
+        "path = \"relative/a.vsdx\"\n",
+        "path = \"/srv/plans/A.VSDX\"\n",
+        "at = \"2026-11-29T10:00:00Z\"\n",
+        "at = \"9999-12-31T23:59:59Z\"\n",
+        "recent = false\n",
+        "favorite = true\n",
+        "path = \"/x\\u0007\"\n",
+        "drawing = [1, 2]\n",
+    ];
+    for seed in 0u32..2_000 {
+        let mut text = String::new();
+        let mut n = seed;
+        for _ in 0..12 {
+            text.push_str(PIECES[(n % 12) as usize]);
+            n = n.wrapping_mul(1_103_515_245).wrapping_add(12_345) >> 3;
+        }
+        let cut = (seed as usize * 7) % (text.len() + 1);
+        let mut input = vec![5];
+        input.extend(&text.as_bytes()[..cut]);
+        law::check(&input);
+        let mut whole = vec![5];
+        whole.extend(text.as_bytes());
+        law::check(&whole);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(200))]
 
-    /// Any bytes, under any of the five readings.
+    /// Any bytes, under any of the six readings.
     #[test]
-    fn random_bytes_hold_the_law(mode in 0u8..5, bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
+    fn random_bytes_hold_the_law(mode in 0u8..6, bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
         let mut input = vec![mode];
         input.extend(bytes);
         law::check(&input);

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::odg_build::{Dir, id_of, open_drawing, read_back};
 use crate::odg_file::{assert_saves_again_as_no_edit, four, save};
+use crate::odg_limits::drops_a_group;
 use crate::run;
 
 /// The notes of a save's answer.
@@ -44,7 +45,9 @@ fn note_absent_for_tier1_only_drawing() {
     let (a, b) = (id_of(s.document().unwrap(), 0, "A"), id_of(s.document().unwrap(), 0, "B"));
     // The Organization Chart Shapes hold Shape Data a LibreOffice save would drop: `orgchart_files.rs` has them.
     for (n, stencil) in diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open && st.id != "orgchart").enumerate() {
-        for (m, master) in stencil.masters().iter().enumerate() {
+        // A Cross-Functional lane's drop makes a structure of shapes that read one another, which the note counts (`swimlane_files.rs`); a General figure drawn as a group is left out
+        // too: its members' formulas read the group, which the note counts (`odg_limits`, and the next test).
+        for (m, master) in stencil.masters().iter().filter(|m| !m.makes_structure() && !drops_a_group(m.id)).enumerate() {
             run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 1.0 + m as f64, "y": 4.0 + n as f64 }));
         }
     }
@@ -71,7 +74,8 @@ fn note_is_absent_for_shapes_dropped_from_the_stencils_and_for_the_file_that_hol
     // The Organization Chart Shapes hold Shape Data (a position has its Name, Title and the rest), which a LibreOffice save would drop: they are a trigger of the note, and have a test of their own
     // (`orgchart_files.rs`).
     for (n, stencil) in diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open && st.id != "orgchart").enumerate() {
-        let master = stencil.masters().first().unwrap();
+        // The first master that is one shape: a group's member formulas read the group, which is behaviour a LibreOffice save drops.
+        let master = stencil.masters().iter().find(|m| !m.makes_structure() && !drops_a_group(m.id)).unwrap();
         run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 1.0 + n as f64, "y": 5.0 }));
     }
     let saved = save(&mut s);
@@ -89,7 +93,7 @@ fn note_is_absent_for_shapes_dropped_from_the_stencils_and_for_the_file_that_hol
     assert!(found[0].get("master_links").is_none(), "the note has no field for the links: {}", found[0]);
     assert!(!found[0]["words"].as_str().unwrap().contains("master"), "{}", found[0]);
     // A session of its own that reads the file says the same of it.
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({ "path": dir.path("a.odg") }));
     let read = save(&mut reopened);
     assert_eq!(notes(&read).len(), 1, "{read}");
@@ -130,7 +134,7 @@ fn note_present_with_cross_shape_formula() {
     // A file that holds the formula, opened again, gets the note with its first save, though that save is no edit.
     give(&mut s, "A", "User", "Cost", Some(&format!("Sheet.{b}!Width*2")));
     save(&mut s);
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({ "path": dir.path("a.odg") }));
     let third = save(&mut reopened);
     assert_eq!((third["edited"].as_bool(), notes(&third).len()), (Some(false), 1), "{third}");
@@ -185,7 +189,7 @@ fn the_route_marker_of_a_connector_is_no_shape_data() {
     run(&mut s, "connector.add", json!({ "from": { "id": b }, "to": { "id": c } }));
     let saved = save(&mut s);
     assert_eq!(notes(&saved), &[] as &[Value], "{saved}");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     assert_eq!(notes(&save(&mut again)), &[] as &[Value], "and read back, the connectors' marker is still no data");
 }
@@ -196,7 +200,7 @@ fn shape_data_as_the_vsdx_reader_builds_it(dir: &Dir) -> std::sync::Arc<diacraft
     use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
     let data = r#"<Section N="Property"><Row N="Cost"><Cell N="Value" V="3"/><Cell N="Label" V="Cost"/></Row></Section>"#;
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&shape(1, data))).build();
-    let mut vsdx = Session::new();
+    let mut vsdx = Session::isolated();
     run(&mut vsdx, "file.open", json!({ "path": dir.write("data.vsdx", &bytes) }));
     let doc = vsdx.document().unwrap();
     let section =
@@ -239,9 +243,21 @@ fn the_shape_data_a_vsdx_reader_builds_is_carried_by_a_new_shape_and_not_said() 
     let dir = Dir::new();
     let data = shape_data_as_the_vsdx_reader_builds_it(&dir);
     let mut s = open_drawing(&dir, &four());
-    let made = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
+    let made = run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
     put_section(&mut s, "", u32::try_from(made["id"].as_u64().unwrap()).unwrap(), &data);
     let saved = save(&mut s);
     let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(!said.iter().any(|w| w.starts_with("shape data") || w.starts_with("cells and sections")), "nothing of it is said: {said:?}");
+}
+
+/// The control of the General figures the note counts: a Folded Corner's members read their group, so the save says what a LibreOffice save would drop.
+#[test]
+fn a_group_whose_members_read_it_is_counted_by_the_note() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    run(&mut s, "shape.drop", json!({ "master": "decorative.folded-corner", "stencil": "decorative", "page": 0, "x": 4.0, "y": 5.0 }));
+    let saved = save(&mut s);
+    let found = notes(&saved);
+    assert_eq!(found.len(), 1, "{saved}");
+    assert!(found[0]["cross_shape_formulas"].as_u64().is_some_and(|n| n > 0), "{}", found[0]);
 }

@@ -5,8 +5,8 @@
 //! the save then answers**, by the same code, and **it fails as the save would** (a macro project the type cannot hold, a changed file on the disk, a link, a `.fodg`, a stencil to `.odg`, a refusal
 //! of a writer: the same kind of error in the same words). It is a query: no undo step, no journal entry, and the drawing is not marked as changed.
 //!
-//! **The cost** is the save's less the disk: one write in memory and, for a model writer, one read back and one comparison, within the save's own memory gate (the same functions run).
-//! A window that asks before a Save As through a model writer therefore costs that save twice; it is the caller's to ask only where it matters.
+//! **The cost** is the save's less the disk: one write in memory and, for a model writer and a splice into a VSDX file, one read back and one comparison, within the save's own memory gate (the same
+//! functions run). A window that asks before such a save therefore costs that save twice; it is the caller's to ask only where it matters.
 
 use std::path::Path;
 
@@ -42,7 +42,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 ///   across the VSDX and OpenDocument formats), and `vsdx_splice` and `odg_splice` (the edit spliced into the file the drawing was opened from);
 /// * `format` is the format of the file (`diacraft`, `vsdx` or `odg`) and `variant` its type (the extension without the dot: `vsdx`, `vsdm`, `odg`, `otg`, `diacraft`...);
 /// * `carried` is the field the save's result holds (what the file carries of the other format's data, macro projects and objects, and the signatures that will no longer match);
-/// * `checked` is the field the save's result holds: the check of the file read back (`{done, classes, ..}`), or `null` where the save is not checked (a splice into the drawing's own format);
+/// * `checked` is the field the save's result holds: the check of the file read back (`{done, classes, ..}`), or `null` where the save is not checked (a `.diacraft` file written from a `.diacraft` drawing or a new one, and a draw.io file);
 /// * `bytes` is the size of the file the save would write.
 fn check_compatibility(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "file.check_compatibility";

@@ -12,7 +12,8 @@ fn every_master_of_uml_usecase_is_dropped_labelled_resized_turned_copied_undone_
 
 #[test]
 fn every_master_of_uml_usecase_draws_with_nothing_skipped_and_its_ink_inside_its_box() {
-    support::render_inside_its_box("uml-usecase");
+    // Each master drops with the text its spec gives, which fits its box; a lifeline's stem hangs below its head.
+    support::render_inside_its_box_but("uml-usecase", |_| None, &[]);
 }
 
 #[test]

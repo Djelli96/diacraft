@@ -13,6 +13,7 @@ use crate::draw::{self, Problem};
 use crate::error::{Result, bad, failed};
 use crate::snap::{Axis, OwnFrame, Rect, Subject, Use};
 use crate::stencil::{self, PartKind};
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -21,7 +22,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "List Stencils",
             [],
             None,
-            "none",
+            "page: whole number, optional, the id of a page of the open drawing (default: its first page that is not a background, and US with no drawing): a master with a US and a metric size \
+             (its units and variants) is listed in the size of the units that page's drawing scale shows",
             always,
             list
         ),
@@ -43,8 +45,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              and view [x0, y0, x1, y1] the visible part of the page in inches, which a drop has no use for and the window sends with every snapping command, \
              and a shape pulled to a guide with glue to guides on is glued to it and follows it (the result's snap.held). \
              A position of the orgchart stencil dropped with its centre inside another position becomes that position's report: a connector is made, the chart is laid out again in the same step, and the result adds reports_to and connector. \
+             A position master of the ten org chart families (not Compact's) is dropped as the master of the same kind in the page's chart family (orgchart.info's family: the page's \
+             choice made by orgchart.change_family, else the family its positions share, else outline), the family's Staff card where it has none of that kind, in the same step, \
+             and the result adds family when the master dropped is not the one asked for. \
              The Pool of the bpmn stencil makes a structure of swimlanes, a frame with its name in a strip on the left and one lane, centred on the point, and answers the frame's id with master null, and its Lane \
-             is put into the pool under the point, before or after the lane it is dropped on (the lane's id with master null), and anywhere else is the shape the Lane master draws",
+             is put into the pool under the point, before or after the lane it is dropped on (the lane's id with master null), and anywhere else is the shape the Lane master draws. \
+             A master that stands for a group a rule builds (the Planting Key) places that group, answering master null and built with the group's word. A report master (Door schedule, Equipment list and the other report masters) places no shape of its own: it runs its report on the page as report.run does and places the table \
+             centred at the point as one undo step, answering the run with the table's id and master null, and a run that matches nothing places nothing, records no undo step and answers matched 0 and message. \
+             A valve of the Valves and Fittings stencil dropped with its centre on a pipeline splits it in the same step: the valve turns to the line, the pipeline ends at the valve's inlet and a \
+             second pipeline of the same master runs from its outlet to where the first ended, and the result adds split with cut and added, the two pipelines' ids. \
+             Any other two-dimensional shape dropped with its middle on a connector splits it in the same step when the page's PageShapeSplit, the shape's ShapeSplit and the connector's ShapeSplittable allow it \
+             (a ShapeSplit that nothing holds allows it, and so does the ShapeSplittable of a connector): the connector ends at the shape, a copy of it without its text runs from the shape \
+             to where it ended, glued there as it was, the shape stays where it fell, and the result adds split with cut and added, the two connectors' ids",
             has_document,
             drop_command
         ),
@@ -53,12 +65,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Move Shapes",
             ["Home", "Shape"],
             None,
-            "ids: array of whole numbers, the shapes to move; dx: number, inches to the right; dy: number, inches up; \
+            "ids: array of whole numbers, the shapes to move. A move that the move locks hold to nothing fails in the words that say why; \
+             dx: number, inches to the right; dy: number, inches up; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
+             keys: true or false, optional, true for a press of an arrow key (the window sends it), which names the undo step Move Objects and not Move Object (several shapes keep Move shapes), unless a classifier's list changes; \
              snap: true or {zoom, scaling, view, lock, nudge}, optional, snap the box of the shapes by the document's Snap & Glue settings (at most 512 shapes, see shape.drop, and one shape turned by other than whole quarter turns also lines up its own sides with the like sides of shapes turned alike and with slanted guides parallel to them), and lock: \"x\" or \"y\" keeps \
              the move to that page axis, so the other axis moves not at all and the free axis snaps, and nudge: {tick} makes the move one press of an arrow key, dx and dy giving the direction \
              (one of them is 0 and the other's sign is the way), so the shapes go to the next place they can snap to that way however far, or by tick inches (the ruler's tick at the zoom when it is left out) \
-             when nothing is ahead, and view [x0, y0, x1, y1] is the visible part of the page in inches, which a move has no use for",
+             when nothing is ahead, and view [x0, y0, x1, y1] is the visible part of the page in inches, which a move has no use for. \
+             One two-dimensional shape moved with its middle onto a connector splits it in the same step, as shape.drop does, and the result adds split with cut and added, while a move of several shapes splits nothing",
             has_document,
             move_command
         ),
@@ -71,7 +86,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              ids: array of whole numbers, instead of id: several shapes resized as one. Then x, y, width and height are the box on the page that the joint box of the shapes \
              (the box that holds their boxes, a connector counting by its two ends) is made, x and y its lower-left corner, and every shape is carried by the stretch that takes the old box to the new \
              one: its place by the stretch, its width and height by the lengths the stretch gives its own axes, its turn kept, a connector's free ends by the stretch, and a group is one shape whose members follow it. \
-             A shape with LockHeight set keeps its height and is sized along its width and one with LockWidth the reverse, a shape with both locks or with one of them and LockAspect is left alone and listed in the result's locked, so is a connector with either lock, the resize is refused when every shape is left alone, and a shape with LockAspect alone is stretched by the same factor on both axes. With id a lock is read only for a size that is a formula, so a group of compartments keeps the formula of its height and is sized along its width, and any other shape is sized as before; \
+             A shape with LockHeight set keeps its height and is sized along its width and one with LockWidth the reverse, a shape with both locks or with one of them and LockAspect is left alone and listed in the result's locked, with says, the words of why, so is a connector with either lock, the resize is refused when every shape is left alone or nothing at all changes for it, and a shape with LockAspect alone is stretched by the same factor on both axes. With id the locks are read too: a shape with LockWidth or LockHeight keeps that length and takes the other, one with LockAspect alone is sized by one factor (the factor of the axis that changes, else the mean of the two), the side or corner pulled moving, both size locks or either with LockAspect refuse a size that differs, a lock that leaves nothing to change refuses it, and the answer lists under locked the shape a lock held, with says, the words of why; \
              x: number, with id: inches from the page's left edge to the corner of the box that is at (0, 0) of the shape's own frame: the box's lower-left corner for a shape \
              that is not turned or flipped, but its lower-right corner for one flipped left to right (FlipX), its upper-left corner for one flipped top to bottom \
              (FlipY), and a corner that turns with the shape (after a quarter turn counterclockwise it is the lower-right corner on the page); \
@@ -88,7 +103,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Delete Shapes",
             ["Home", "Shape"],
             Some("Delete"),
-            "ids: array of whole numbers, the shapes to delete; \
+            "ids: array of whole numbers, the shapes to delete. A shape with LockDelete, and a member of a group with LockGroup, are not deleted and are listed in the answer's locked, with says, the words of why, \
+             and a delete of only such shapes is refused in words and changes nothing (a group goes whole, its members with it. A container goes with its members that have no LockDelete, \
+             and the locked ones stay and are listed. A list with a locked item and a free one stays with the locked items and loses the free ones. A flowchart's list of lanes with no locked lane, a locked shape standing in one lane and another lane holding none, stays and loses its lanes, and the locked shape stays. Any other list that holds a locked shape stays whole. \
+             A cross-functional flowchart asked by its frame alone, or whole as Select All names it, loses everything but what is locked: a locked lane, phase or shape in a lane stays, a locked lane keeps all it holds with the frame alone and its locked shapes with Select All, and Lock Container on the frame changes nothing (the cases no rule reads yet stay as before). \
+             A container that holds a list with a locked shape goes with that list and its free items, and the locked items stay, when the list stands in the container itself \
+             and is one that would lose its free items, no locked item holds a shape and no list of the container is named. Else the container stays whole. \
+             A flowchart's list of lanes with no locked shape takes the flowchart's frame, its list of phases and its phases with it, unless a lock, a layer or something else the frame holds keeps the frame); \
              connectors: true or false, optional (default true), true takes along the connectors glued to the shapes (and to the shapes inside them), as Delete does in the window, and says them in connectors_deleted, \
              except a connector on a locked layer or on hidden layers only, which stays, and at most 4096 connectors are taken, more is refused. False leaves each connector with the end that was glued a plain point where it was; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
@@ -114,8 +135,35 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 /// → `{stencils: [{id, name, builtin, masters: [{id, name, width, height, connection_points, ..}]}]}`: the built-in stencils (Basic Shapes, then
 /// Basic Flowchart), with each master's default size in inches, and then the stencils opened from files. The payload is `stencil::list_with`.
-fn list(s: &mut Session, _: &Value) -> Result<Value> {
-    Ok(stencil::list_with(s.stencils()))
+fn list(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "stencil.list";
+    let units = super::stencils::listing_units(s, p, ID)?;
+    let mut out = stencil::list_with(s.stencils());
+    super::stencils::resize_builtin(&mut out, "stencils", units);
+    Ok(out)
+}
+
+/// The name a drop's step takes: by what the shape `id`, which was in no list before it was made, joined; the items a classifier makes of itself are not asked.
+fn name_of_drop(after: &diacraft_doc::Document, page: u32, id: u32) -> Option<&'static str> {
+    // A read that fails (the work of the edit is spent) leaves the command's own name.
+    let now = draw::container::classifier_lists_held(after, page, &[id]).ok()?;
+    undo_label::by_list_change(&vec![Vec::new()], &now)
+}
+
+/// [`edit_page`] for a drop: its step is named by what the shape the drop made joined ([`name_of_drop`]), else Drop On Page.
+fn edit_drop<T>(
+    s: &mut Session,
+    cmd: &str,
+    page: u32,
+    f: impl FnOnce(&mut diacraft_doc::Document, f64) -> std::result::Result<T, Problem>,
+    made: impl FnOnce(&T) -> u32,
+) -> Result<T> {
+    let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
+    s.edit_named(
+        undo_label::DROP_ON_PAGE,
+        |doc| f(doc, k).map(|value| (value, true)).map_err(|p| p.into_engine(cmd)),
+        |after, value| name_of_drop(after, page, made(value)),
+    )
 }
 
 /// Runs `f` on the open document as the undo step `label`, with the page's drawing units per paper inch.
@@ -141,18 +189,24 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
     let (page, x, y) = (required_u32(p, "page", ID)?, required_number(p, "x", ID)?, required_number(p, "y", ID)?);
     let ask = snap_params::parse(p, ID, snap_params::Words::PLACE)?;
     let spec = match from {
-        Some(id) if stencil::builtin_stencil(id).is_none() => return drop_from_file(s, id, &key, (page, x, y), ask),
-        Some(id) => stencil::builtin_stencil(id)
+        Some(id) if stencil::named_stencil(id).is_none() => return drop_from_file(s, id, &key, (page, x, y), ask),
+        Some(id) => stencil::named_stencil(id)
             .and_then(|st| stencil::find_master_in(st, &key))
             .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencil `{id}` (see stencil.list)", crate::error::shown(&key))))?,
         None => stencil::find_master(&key)
             .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencils (see stencil.list)", crate::error::shown(&key))))?,
     };
+    // A report master runs its report and places its table at the drop point, and no shape of its own (`cmd/report.rs`).
+    if let Some(report) = spec.report() {
+        return super::report::run_dropped(s, report, page, (x, y));
+    }
+    // A master whose drop places a group a rule builds places that group and no shape of its own (`cmd/stencils.rs`).
+    if let Some(group) = spec.built_group() {
+        return super::stencils::drop_built(s, group, page, (x, y));
+    }
     // The Swimlane and the Separator of the Cross-Functional Flowchart stencil are inserted in the lanes and the phases, not dropped as shapes of their own.
-    if stencil::xfunc::is_part(spec.id)
-        && let Some(done) = super::swimlane::drop_part(s, spec.id, page, x, y)?
-    {
-        return Ok(done);
+    if stencil::xfunc::is_part(spec.id) {
+        return super::swimlane::drop_part(s, spec, page, x, y);
     }
     // BPMN's Pool makes a structure of swimlanes, and its Lane is put into the pool under it (`cmd/swimlane.rs`); a lane dropped anywhere else is the shape its master draws.
     match spec.part_kind() {
@@ -174,34 +228,98 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The `ID` is above every one the session has given on the page and the file it saved from holds (`Session::id_floor`).
     let above = s.id_floor(page);
+    // The day a calendar, a Gantt chart or a timeline the drop builds starts on: the session's clock's, in UTC.
+    let today = crate::schedule::dates::today(s.now()).unwrap_or(jiff::civil::Date::constant(2000, 1, 1));
+    // The clock a field of a dropped title block reads.
+    let now = s.now();
     // The page as the session kept it (the window's reader made its shapes' index and its targets there), read before the edit: the shape the drop makes is never a target.
     let read = ask.and_then(|_| snap_params::read_before_edit(s, page));
-    let (info, k, snapped, notes) = edit_page(s, ID, "Drop shape", page, |doc, k| {
-        let info = draw::drop_shape_above(doc, page, spec, x * k, y * k, above)?;
-        // A page that has a theme gives it to the new shape (`theme/apply.rs`), in the same undo step.
-        crate::theme::follow_page_theme(doc, page, info.id)?;
-        crate::draw::layers::join_active(doc, page, info.id)?;
-        // The shape is snapped where it fell, in the same undo step: its box against the page's targets, the shape itself never one.
-        let snapped = snap_dropped(doc, read.as_ref(), page, k, (x, y), (info.id, info.width, info.height), ask)?;
-        // A page with Auto Size on grows to take the shape in (`draw/page_fit.rs`), in the same undo step.
-        draw::fit_page(doc, page, &[info.id])?;
-        // Pulled to a guide, it is held to it.
-        let snapped = snapped.map(|sn| hold(doc, page, &[info.id], sn)).transpose()?;
-        // A shape dropped inside a container joins it; one on a locked layer is passed over, and noted.
-        let fitted = draw::container::arrive(doc, page, &[info.id])?;
-        let notes = draw::container::locked_notes(doc, page, &fitted.locked)?;
-        // A position of an org chart dropped inside another becomes its report, and the chart is laid out again, in this same edit.
-        let (linked, left) = draw::relayout::org::on_drop(doc, page, info.id, (x * k, y * k), above.max(info.id));
-        let mut notes = notes;
-        notes.extend(left);
-        Ok((info, k, snapped, (notes, linked)))
-    })?;
-    let (notes, linked) = notes;
+    let (info, k, snapped, notes) = edit_drop(
+        s,
+        ID,
+        page,
+        |doc, k| {
+            // A position of the ten org chart families is dropped as the master of the same kind in the chart's family, in this same edit; one dropped in its
+            // place is its own stencil's master, so the stencil asked for no longer names it.
+            let dropping = draw::relayout::org_family::drop_master(doc, page, spec);
+            let (spec, from) = (dropping.spec, if dropping.family.is_some() { None } else { from });
+            // The new shape joins the layers the master names in the stencil it is dropped from.
+            // The stencil is named to the drop by its id, whichever of its titles the caller wrote.
+            let held = from.and_then(stencil::named_stencil).map(|stencil| stencil.id);
+            let before = doc.page(page).map_or(0, |p| p.shapes.len());
+            let mut info = draw::drop_shape_from(doc, page, spec, (x * k, y * k), above, draw::Follow::Page, held)?;
+            // A drop from a stencil that lists another's master, where something differs, writes it on the instance.
+            if let Some(stencil) = from.and_then(stencil::named_stencil)
+                && let Some((width, height)) = draw::apply_membership(doc, page, info.id, stencil.id, spec)?
+            {
+                (info.width, info.height) = (width, height);
+            }
+            crate::draw::layers::join_active(doc, page, info.id)?;
+            // The shape is snapped where it fell, in the same undo step.
+            let snapped = snap_dropped(doc, read.as_ref(), page, k, (x, y), &info, ask)?;
+            // A page with Auto Size on grows to take the shape in (`draw/page_fit.rs`), in the same undo step.
+            draw::fit_page(doc, page, &[info.id])?;
+            // Pulled to a guide, it is held to it.
+            let snapped = snapped.map(|sn| hold(doc, page, &[info.id], sn)).transpose()?;
+            // A door, a window, an opening or a wall fixture dropped on a wall sits in it, in the same undo step.
+            draw::floorplan::arrive(doc, page, &[info.id])?;
+            // A shape dropped inside a container joins it; one on a locked layer is passed over, and noted.
+            let fitted = draw::container::arrive(doc, page, &[info.id])?;
+            let notes = draw::container::locked_notes(doc, page, &fitted.locked)?;
+            // A duct dropped with its point on another duct's turns into place, takes its size and glues to it, in the same undo step.
+            crate::stencil::family_maps_services::join::arrive(doc, page, &[info.id])?;
+            // A position of an org chart dropped inside another becomes its report, and the chart is laid out again, in this same edit.
+            let (linked, left) =
+                draw::relayout::org::on_drop_with(doc, page, info.id, (x * k, y * k), above.max(info.id), dropping.positions.as_deref());
+            let mut notes = notes;
+            notes.extend(left);
+            // A calendar, a Gantt Chart frame or a timeline builds itself with its defaults, and a milestone or an event takes its dates from where it lands, in this same edit.
+            notes.extend(crate::schedule::on_drop(doc, page, info.id, spec.id, (x * k, y * k), today, above.max(info.id))?);
+            // A wireframe bar or list fills itself with its items, in this same edit.
+            notes.extend(stencil::family_wireframe::lists::on_drop(doc, page, info.id, spec.id, above.max(info.id))?);
+            // A UML classifier makes its items, in this same edit, and is as tall as they are: the answer says its size as it now stands.
+            if !stencil::uml_class::lists::on_drop(doc, page, info.id, spec.id, above.max(info.id))?.is_empty()
+                && let Some(frame) = draw::shape_frame(doc, page, info.id)
+            {
+                (info.width, info.height) = (frame.width, frame.height);
+            }
+            // A task list fills itself with its tasks, in this same edit.
+            notes.extend(stencil::family_infographics::todo::on_drop(doc, page, info.id, spec.id, above.max(info.id))?);
+            // A page that has a theme gives it to the new shape (`theme/apply.rs`), in the same undo step, once the builders above have made what the drop makes: the items a
+            // list fills itself with, and every other top-level shape (a Gantt chart's rows and columns, a timeline's parts: the last ones of the page's list), in one pass, so that they
+            // follow it through their masters too (the lead's ruling of 2026-11-30).
+            let made = dropped_tops(doc, page, before, info.id);
+            crate::theme::follow_page_theme_all(doc, page, &made)?;
+            // A valve dropped on a pipeline splits it, in this same edit; a split that fails leaves the valve where it fell, and says so.
+            let split = match stencil::family_engineering_process::split::on_drop(doc, page, info.id, spec, (x * k, y * k), above.max(info.id)) {
+                Ok(split) => split.map(|done| (done.cut, done.added)),
+                Err(problem) => {
+                    notes.push(format!("the pipeline under the valve was not split: {}", problem.message));
+                    None
+                }
+            };
+            // A dimension, a Room measure or a title block shows what its fields work out to where it lands.
+            stencil::family_drawing_aids::on_drop(doc, page, info.id, spec, now);
+            // A shape dropped on a connector splits it, in this same edit. It comes last, so that it reads the shape where the hooks
+            // above left it and as they built it; a valve that split a pipeline and a position that became a report made a connector of their own, and split nothing more.
+            let split = match (split, &linked) {
+                (Some(done), _) => Some(done),
+                (None, Some(_)) => None,
+                (None, None) => split_landed(doc, page, info.id, above.max(info.id), &mut notes),
+            };
+            Ok((info, k, snapped, (notes, linked, split, dropping.family)))
+        },
+        |(info, ..)| info.id,
+    )?;
+    let (notes, linked, split, family) = notes;
     // Every `ID` the drop gave, the members of a group master's instance included, is above the next shape's.
     let highest = s.page_stats(page).map_or(info.id, |(highest, _)| highest.max(info.id));
     s.note_id(page, highest);
     if let Some(done) = &linked {
         s.note_id(page, done.linked.connector);
+    }
+    if let Some((_, added)) = split {
+        s.note_id(page, added);
     }
     let mut out =
         json!({ "id": info.id, "master": info.master, "name": info.name, "page": page, "width": info.width / k, "height": info.height / k });
@@ -218,23 +336,51 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
         out["reports_to"] = json!(done.manager);
         out["connector"] = json!(done.linked.connector);
     }
+    add_split(&mut out, split);
+    // The chart's family, when the master dropped is not the one asked for.
+    if let Some(look) = family {
+        out["family"] = json!(look.word());
+    }
     add_snap(&mut out, snapped.as_ref());
     Ok(out)
 }
 
-/// The snap of a shape just dropped: its box (`width` by `height` drawing units, centred at (`x`, `y`) paper inches) against the page's targets. When it
-/// moves the shape, the move is part of the drop. `None` when the caller did not ask.
+/// Splits the connector shape `id` landed on (`draw/connector_split.rs`), with new `ID`s above `above`, in the caller's edit → the connector cut and the one added. A split
+/// that fails leaves the drop or the move as it is, and `notes` says why.
+fn split_landed(doc: &mut diacraft_doc::Document, page: u32, id: u32, above: u32, notes: &mut Vec<String>) -> Option<(u32, u32)> {
+    match draw::connector_split::on_arrive(doc, page, id, above) {
+        Ok(split) => split.map(|done| (done.cut, done.added)),
+        Err(problem) => {
+            notes.push(format!("the connector under the shape was not split: {}", problem.message));
+            None
+        }
+    }
+}
+
+/// Adds the answer's `split`: `{cut, added}`, the connector cut and the one added.
+fn add_split(out: &mut Value, split: Option<(u32, u32)>) {
+    if let (Some(map), Some((cut, added))) = (out.as_object_mut(), split) {
+        map.insert("split".into(), json!({ "cut": cut, "added": added }));
+    }
+}
+
+/// The snap of the shape `made`, just dropped: its box (its size, centred at (`x`, `y`) paper inches) against the page's targets, the shape itself never one. When it
+/// moves the shape, the move is part of the drop. A page-sized frame stands on the page's middle and is not pulled off it: a caller that asked is told it moved nothing.
+/// `None` when the caller did not ask.
 fn snap_dropped(
     doc: &mut diacraft_doc::Document,
     read: Option<&snap_params::Settled>,
     page: u32,
     k: f64,
     (x, y): (f64, f64),
-    (id, width, height): (u32, f64, f64),
+    made: &draw::DropInfo,
     ask: Option<Ask>,
 ) -> std::result::Result<Option<crate::snap::Snapped>, Problem> {
     let Some(ask) = ask else { return Ok(None) };
-    let (w, h) = (width / k, height / k);
+    if made.page_sized {
+        return Ok(Some(crate::snap::Snapped::default()));
+    }
+    let (id, w, h) = (made.id, made.width / k, made.height / k);
     let rect = Rect { x0: x - w / 2.0, y0: y - h / 2.0, x1: x + w / 2.0, y1: y + h / 2.0 };
     // The dropped shape's own connection points are pulled with its box.
     let own = snap_params::own_points(doc, page, &[id], (0.0, 0.0));
@@ -279,6 +425,21 @@ pub(super) fn add_snap(out: &mut Value, snapped: Option<&Held>) {
     }
 }
 
+/// The top-level shapes a drop made on `page`, whose list held `before` shapes: the shape dropped, `id`, and, when the list grew by more than one, the others the drop's edit made, which
+/// are the last ones of the list (a Gantt chart's rows and columns). Read from the end of the list, never by a walk of the page.
+fn dropped_tops(doc: &diacraft_doc::Document, page: u32, before: usize, id: u32) -> Vec<u32> {
+    let Some(shapes) = doc.page(page).map(|p| &p.shapes) else { return vec![id] };
+    let grown = shapes.len().saturating_sub(before);
+    if grown <= 1 {
+        return vec![id];
+    }
+    let mut made = vec![id];
+    made.extend(
+        (shapes.len() - grown..shapes.len()).filter_map(|at| shapes.get(at)).map(|shape| shape.id).filter(|made_id| *made_id != id).take(grown - 1),
+    );
+    made
+}
+
 /// [`drop_command`] for a master of the stencil opened from a file, `stencil_id`.
 fn drop_from_file(s: &mut Session, stencil_id: &str, key: &str, (page, x, y): (u32, f64, f64), ask: Option<Ask>) -> Result<Value> {
     const ID: &str = "shape.drop";
@@ -292,19 +453,31 @@ fn drop_from_file(s: &mut Session, stencil_id: &str, key: &str, (page, x, y): (u
         .ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", crate::error::shown(key), opened.id())))?;
     let above = s.id_floor(page);
     let read = ask.and_then(|_| snap_params::read_before_edit(s, page));
-    let (done, k, snapped, locked) = edit_page(s, ID, "Drop shape", page, |doc, k| {
-        let done = stencil::drop_opened(doc, page, &opened, &entry, x * k, y * k, above)?;
-        // The instance and its members follow the page's theme where the master gives them no style.
-        crate::theme::follow_page_theme(doc, page, done.info.id)?;
-        crate::draw::layers::join_active(doc, page, done.info.id)?;
-        let snapped = snap_dropped(doc, read.as_ref(), page, k, (x, y), (done.info.id, done.info.width, done.info.height), ask)?;
-        draw::fit_page(doc, page, &[done.info.id])?;
-        let snapped = snapped.map(|sn| hold(doc, page, &[done.info.id], sn)).transpose()?;
-        let fitted = draw::container::arrive(doc, page, &[done.info.id])?;
-        let locked = draw::container::locked_notes(doc, page, &fitted.locked)?;
-        Ok((done, k, snapped, locked))
-    })?;
+    let (done, k, snapped, locked) = edit_drop(
+        s,
+        ID,
+        page,
+        |doc, k| {
+            let done = stencil::drop_opened(doc, page, &opened, &entry, x * k, y * k, above)?;
+            // The instance and its members follow the page's theme where the master gives them no style.
+            crate::theme::follow_page_theme(doc, page, done.info.id)?;
+            crate::draw::layers::join_active(doc, page, done.info.id)?;
+            let snapped = snap_dropped(doc, read.as_ref(), page, k, (x, y), &done.info, ask)?;
+            draw::fit_page(doc, page, &[done.info.id])?;
+            let snapped = snapped.map(|sn| hold(doc, page, &[done.info.id], sn)).transpose()?;
+            let fitted = draw::container::arrive(doc, page, &[done.info.id])?;
+            let mut locked = draw::container::locked_notes(doc, page, &fitted.locked)?;
+            // A shape dropped on a connector splits it, in this same edit, after the hooks above as for a built-in master.
+            let split = split_landed(doc, page, done.info.id, above.max(done.highest_id), &mut locked);
+            Ok((done, k, snapped, (locked, split)))
+        },
+        |(done, ..)| done.info.id,
+    )?;
+    let (locked, split) = locked;
     s.note_id(page, done.highest_id);
+    if let Some((_, added)) = split {
+        s.note_id(page, added);
+    }
     let b = &done.brought;
     let mut out = json!({
         "id": done.info.id,
@@ -321,15 +494,19 @@ fn drop_from_file(s: &mut Session, stencil_id: &str, key: &str, (page, x, y): (u
     if let Some(factor) = done.info.drop_scale {
         out["drop_on_page_scale"] = json!(factor);
     }
+    add_split(&mut out, split);
     add_snap(&mut out, snapped.as_ref());
     Ok(out)
 }
 
-/// Moves shapes by (`dx`, `dy`) → `{page, moved}`.
+/// Moves shapes by (`dx`, `dy`) → `{page, moved, locked?, says?}`: how many moved, and the shapes their move locks held, with the words that say why. A move
+/// the locks hold to nothing fails in those words.
 fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.move";
     let ids = required_ids(p, "ids", ID)?;
     let (dx, dy) = (required_number(p, "dx", ID)?, required_number(p, "dy", ID)?);
+    // The window's arrow keys say so, which names the step.
+    let keys = optional_bool(p, "keys", ID)?.unwrap_or(false);
     let page = target_page(s, p, &ids, ID)?;
     let mut ask = snap_params::parse(p, ID, snap_params::Words::MOVE)?;
     if ask.is_some() && ids.len() > snap_params::MAX_SNAPPED_SHAPES {
@@ -388,29 +565,104 @@ fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // A move that moves nothing (a connector with both ends glued) is no undo step and does not make the drawing unsaved.
     let k = page_scale(s, page);
-    let (mut out, held) = s.edit_if("Move shapes", |doc| {
-        // A member or a callout whose move a GUARD refuses is left where it is, and said.
-        let draw::ShapesMoved { moved, left } = draw::move_shapes_leaving(doc, page, &ids, dx * k, dy * k).map_err(|p| p.into_engine(ID))?;
-        let mut passed = Vec::new();
-        if moved > 0 {
-            draw::fit_page(doc, page, &ids).map_err(|p| p.into_engine(ID))?;
-            // A shape moved into or out of a container joins or leaves it, and the containers are fitted; a container on a locked layer is
-            // passed over, and noted.
-            passed = draw::container::arrive(doc, page, &ids).map_err(|p| p.into_engine(ID))?.locked;
-        }
-        // The shapes whose own edge the snap put on a guide are held to it; the move broke any hold it did not renew.
-        let mut held = snapped.map(|sn| hold(doc, page, &ids, sn)).transpose().map_err(|p| p.into_engine(ID))?;
-        let changed = moved > 0 || held.as_ref().is_some_and(Held::wrote);
-        if let Some(h) = held.as_mut() {
-            h.changed = changed;
-        }
-        let mut out = json!({ "page": page, "moved": moved });
-        super::container::note_locked(doc, page, &passed, &mut out).map_err(|p| p.into_engine(ID))?;
-        note_left(&left, &mut out);
-        Ok(((out, held), changed))
-    })?;
+    // The `ID` a split's new connector gets is above every one the session has given on the page (`Session::id_floor`).
+    let above = s.id_floor(page);
+    // The step's own name, unless a list changes: one shape dragged, or an arrow key on one; of several, DiaCraft's own until the census reads them.
+    let own = match (keys, ids.len() > 1) {
+        (false, false) => undo_label::MOVE_OBJECT,
+        (true, false) => undo_label::MOVE_OBJECTS,
+        (false, true) => undo_label::MOVE_SEVERAL,
+        (true, true) => undo_label::MOVE_SEVERAL_BY_KEY,
+    };
+    // Inside a batch the batch's name stands, and the lists are not read for a name.
+    let read_lists = !s.in_group();
+    let (mut out, held, split, _) = s.edit_named(
+        own,
+        |doc| {
+            // The lists the shapes are in before they move (a read that fails leaves the command's own name).
+            let was = read_lists.then(|| draw::container::classifier_lists_held(doc, page, &ids).ok()).flatten();
+            // A member or a callout whose move a GUARD refuses is left where it is, and said.
+            // A shape named goes no further than its move locks let it, and is listed with words that say why.
+            let draw::ShapesMoved { moved, left, locked } =
+                draw::move_shapes_leaving(doc, page, &ids, dx * k, dy * k).map_err(|p| p.into_engine(ID))?;
+            let mut passed = Vec::new();
+            let mut split = None;
+            let mut split_notes = Vec::new();
+            // A shape its locks left where it was has not arrived anywhere: it joins nothing and is hung on nothing, as a move of it alone changes nothing. It is
+            // still one of the shapes the move names, for what they are to each other.
+            let went = moving_ids(&ids, &locked);
+            let stayed: std::collections::HashSet<u32> = locked.iter().filter(|h| h.stayed).map(|h| h.id).collect();
+            if moved > 0 {
+                // A duct moved with its point onto another duct's joins it.
+                crate::stencil::family_maps_services::join::arrive(doc, page, &went).map_err(|p| p.into_engine(ID))?;
+                draw::fit_page(doc, page, &ids).map_err(|p| p.into_engine(ID))?;
+                // A shape moved into or out of a container joins or leaves it, and the containers are fitted; a container on a locked layer is
+                // passed over, and noted.
+                passed = draw::container::arrive_but(doc, page, &ids, &stayed).map_err(|p| p.into_engine(ID))?.locked;
+                // A door, a window, an opening or a wall fixture moved onto a wall sits in it, and one moved off its wall lets go.
+                draw::floorplan::arrive(doc, page, &went).map_err(|p| p.into_engine(ID))?;
+            }
+            // The shapes whose own edge the snap put on a guide are held to it; the move broke any hold it did not renew. A shape its locks left
+            // where it was did not land on a guide, and is not held to one.
+            let mut held = snapped.map(|sn| hold(doc, page, &went, sn)).transpose().map_err(|p| p.into_engine(ID))?;
+            // One shape moved onto a connector splits it, in this same edit, where the hooks above left it; a move of several shapes splits nothing.
+            if let ([id], true) = (ids.as_slice(), moved > 0) {
+                split = split_landed(doc, page, *id, above, &mut split_notes);
+            }
+            let changed = moved > 0 || held.as_ref().is_some_and(Held::wrote);
+            // The move locks held it all and nothing changed: the move fails.
+            super::protect::held_whole(ID, changed, &locked)?;
+            if let Some(h) = held.as_mut() {
+                h.changed = changed;
+            }
+            let mut out = json!({ "page": page, "moved": moved });
+            super::container::note_locked(doc, page, &passed, &mut out).map_err(|p| p.into_engine(ID))?;
+            note_left(&left, &mut out);
+            note_move_locks(&locked, &mut out);
+            add_notes(&mut out, split_notes);
+            Ok(((out, held, split, was), changed))
+        },
+        |after, (_, _, _, was)| {
+            let was = was.as_ref()?;
+            undo_label::by_list_change(was, &draw::container::classifier_lists_held(after, page, &ids).ok()?)
+        },
+    )?;
+    if let Some((_, added)) = split {
+        s.note_id(page, added);
+    }
+    add_split(&mut out, split);
     add_snap(&mut out, held.as_ref());
     Ok(out)
+}
+
+/// The shapes of `ids` that a move's locks did not leave where they were (`held`): the shapes a snap may hold to a guide.
+pub(super) fn moving_ids(ids: &[u32], held: &[draw::move_lock::Held]) -> Vec<u32> {
+    if held.iter().all(|h| !h.stayed) {
+        return ids.to_vec();
+    }
+    let stayed: std::collections::HashSet<u32> = held.iter().filter(|h| h.stayed).map(|h| h.id).collect();
+    ids.iter().copied().filter(|id| !stayed.contains(id)).collect()
+}
+
+/// The shapes a move's locks held (`draw::move_lock`): their `ID`s under `locked`, and the words that say why under `says`.
+pub(super) fn note_move_locks(held: &[draw::move_lock::Held], out: &mut Value) {
+    let Some(words) = draw::move_lock::held_words(held) else { return };
+    if let Some(map) = out.as_object_mut() {
+        map.insert("locked".to_owned(), json!(held.iter().map(|h| h.id).collect::<Vec<u32>>()));
+        map.insert("says".to_owned(), Value::String(words));
+    }
+}
+
+/// Adds `notes` to the answer's `notes`.
+fn add_notes(out: &mut Value, notes: Vec<String>) {
+    if notes.is_empty() {
+        return;
+    }
+    if let Some(map) = out.as_object_mut()
+        && let Value::Array(list) = map.entry("notes").or_insert_with(|| Value::Array(Vec::new()))
+    {
+        list.extend(notes.into_iter().map(Value::String));
+    }
 }
 
 /// The followers a move left where they were (`draw::move_shapes_leaving`): their `ID`s under `left`, and the words that name them among the answer's `notes`.
@@ -436,8 +688,9 @@ fn resize(s: &mut Session, p: &Value) -> Result<Value> {
     }
 }
 
-/// Makes the joint box of the shapes `ids` the box `x`, `y`, `width`, `height` (paper inches on the page) → `{page, resized, locked?}`: how many shapes changed, and the
-/// shapes their locks left alone. A resize to the box the shapes have is no undo step.
+/// Makes the joint box of the shapes `ids` the box `x`, `y`, `width`, `height` (paper inches on the page) → `{page, resized, locked?, says?}`: how many shapes changed, and the
+/// shapes their locks left alone, with the words that say why. A resize to the box the shapes have is no undo step; one the locks leave
+/// with nothing to change fails in those words.
 fn resize_set(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.resize";
     let ids = required_ids(p, "ids", ID)?;
@@ -472,7 +725,7 @@ fn resize_set(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let k = page_scale(s, page);
-    let (mut out, held) = s.edit_if("Resize shapes", |doc| {
+    let (mut out, held) = s.edit_if(undo_label::RESIZE_SHAPES, |doc| {
         let scaled = draw::resize_shapes(doc, page, &ids, (x * k, y * k, width * k, height * k)).map_err(|p| p.into_engine(ID))?;
         let changed = scaled.resized > 0;
         let mut passed = Vec::new();
@@ -485,13 +738,12 @@ fn resize_set(s: &mut Session, p: &Value) -> Result<Value> {
         // The shapes whose own edge the snap put on a guide are held to it, as a move holds them.
         let mut held = snapped.map(|(sn, _)| hold(doc, page, &ids, sn)).transpose().map_err(|p| p.into_engine(ID))?;
         let changed = changed || held.as_ref().is_some_and(Held::wrote);
+        super::protect::refused_whole(ID, changed, &scaled.passed, "sized")?;
         if let Some(h) = held.as_mut() {
             h.changed = changed;
         }
         let mut out = json!({ "page": page, "resized": scaled.resized });
-        if let (Some(map), false) = (out.as_object_mut(), scaled.locked.is_empty()) {
-            map.insert("locked".into(), json!(scaled.locked));
-        }
+        super::protect::note(&scaled.passed, "sized", &mut out);
         super::container::note_locked(doc, page, &passed, &mut out).map_err(|p| p.into_engine(ID))?;
         Ok(((out, held), changed))
     })?;
@@ -533,8 +785,9 @@ fn resize_one(s: &mut Session, p: &Value) -> Result<Value> {
             ));
         }
     }
-    let (mut out, held) = edit_page(s, ID, "Resize shape", page, |doc, k| {
-        draw::resize_shape(doc, page, id, x * k, y * k, width * k, height * k)?;
+    let (mut out, held) = edit_page(s, ID, undo_label::RESIZE_SHAPE, page, |doc, k| {
+        // The size locks: a kept axis, the proportions, or a refusal in words.
+        let held = draw::resize_shape(doc, page, id, x * k, y * k, width * k, height * k)?;
         draw::fit_page(doc, page, &[id])?;
         // A container on a locked layer that holds it is passed over, and noted.
         let passed = draw::container::changed(doc, page, &[id])?.locked;
@@ -551,6 +804,7 @@ fn resize_one(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let mut out = json!({ "page": page, "id": id });
         super::container::note_locked(doc, page, &passed, &mut out)?;
+        super::protect::note(held.as_slice(), "sized as asked", &mut out);
         Ok((out, snapped.map(|snapped| Held { snapped, holding, changed: true })))
     })?;
     add_snap(&mut out, held.as_ref());
@@ -570,35 +824,61 @@ fn snap_resize(
     crate::snap::snap_resize_ext(doc, page, read, id, sized, ask.zoom, ask.extras())
 }
 
-/// Deletes shapes → `{page, deleted, connectors_deleted}`: `deleted` counts every shape that went (the shapes named, what the containers among them held, and the connectors taken
-/// along), `connectors_deleted` the `ID`s of those taken along. **A connector glued to a shape that goes goes with it** (the Delete of the specifications removes the
-/// connectors attached to the selection), except one on a locked layer or on hidden ones only, which stays with a free end as in the window; `connectors: false` leaves every
-/// connector with that end a plain point where it was.
+/// The shapes `ids` a delete or a cut names, and the ones they take with them, as the locks let them (`draw::protect::deletable`): a shape locked
+/// against deletion stays, also when it is a member of a container that goes; a member of a group locked against changes to its members is passed over; a list with a locked item and
+/// a free one stays with the locked ones and gives up the free ones, and so does a flowchart's list of free lanes with a locked shape in one of them (its lanes go), a cross-functional
+/// flowchart asked by its frame alone or by Select All loses everything but what is locked (census), a container that
+/// holds such a list may go with it, and every other list holding a shape locked against deletion (or another container that holds one) stays whole;
+/// a whole group goes with its members, locked or not (the owner's ruling on Q37, 2026-11-30, as the reference was
+/// observed to do, census); a container goes with its free members (census; owner ruling Q56), and a container or a list kept by its own
+/// lock still gives up the free shapes it holds, but a flowchart's list of lanes keeps what its locked lanes hold. No Protection lock is refused
+/// here: what a delete or a cut that the locks leave nothing to remove answers is theirs to say. A shape given up that is on a locked layer refuses the command in the
+/// words of `what`: "deleted", "cut".
+pub(super) fn deletable(s: &Session, page: u32, ids: &[u32], cmd: &str, what: &str) -> Result<draw::protect::Deletable> {
+    let doc = s.document().ok_or_else(|| failed(cmd, "no document open"))?;
+    draw::protect::deletable_for(doc, page, ids, what).map_err(|problem| problem.into_engine(cmd))
+}
+
+/// Deletes shapes → `{page, deleted, connectors_deleted, locked?, says?}`: `deleted` counts every shape that went (the shapes named, what the containers among them held, and the
+/// connectors taken along), `connectors_deleted` the `ID`s of those taken along. **A connector glued to a shape that goes goes with it** (the Delete of the specifications
+/// removes the connectors attached to the selection), except one on a locked layer or on hidden ones only, which stays with a free end as in the window; `connectors: false` leaves
+/// every connector with that end a plain point where it was. The shapes the locks keep are passed over and listed; when the locks keep every shape named,
+/// nothing is deleted, no undo step is made and the delete fails in the words that say why (a Cut of the same shapes answers, since it copies: `edit.cut`).
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.delete";
     let ids = required_ids(p, "ids", ID)?;
     let with_connectors = optional_bool(p, "connectors", ID)?.unwrap_or(true);
     let page = target_page(s, p, &ids, ID)?;
-    edit_page(s, ID, "Delete shapes", page, |doc, _| {
-        // A member of a locked container is not deleted (but the container is, with all it holds), and a container takes what it holds with it. The containers
-        // that held what is deleted are fitted after.
-        draw::container::check_delete(doc, page, &ids)?;
-        let mut all = draw::container::with_contents(doc, page, &ids)?;
-        // A member on a locked layer is not deleted with its container.
-        if all.len() > ids.len() {
-            let named: std::collections::HashSet<u32> = ids.iter().copied().collect();
-            let members: Vec<u32> = all.iter().copied().filter(|id| !named.contains(id)).collect();
-            if let Some((id, layer)) = draw::layers::first_locked(doc, page, &members)? {
-                return Err(draw::Problem::bad(draw::layers::follower_words(id, &layer, "deleted")));
-            }
+    let split = deletable(s, page, &ids, ID, "deleted")?;
+    if split.taken().is_empty() {
+        super::protect::refused_whole(ID, false, &split.passed, "deleted")?;
+        return Ok(json!({ "page": page, "deleted": 0, "connectors_deleted": [] }));
+    }
+    edit_page(s, ID, "Delete", page, |doc, _| {
+        let mut all = split.taken();
+        // A member of a locked container is not deleted, also one that a container which goes holds; a locked container that goes takes what it holds, and a
+        // container takes its free members with it. The containers that held what is deleted are fitted after. The shapes that go are
+        // `split`'s, and the container module is not asked for them again: it would take a locked member along.
+        draw::container::check_delete(doc, page, &split, &[], "deleted")?;
+        // A member on a locked layer is not deleted with its container. A locked member that stays is no follower: its layer refuses nothing.
+        if !split.held.is_empty()
+            && let Some((id, layer)) = draw::layers::first_locked(doc, page, &split.held)?
+        {
+            return Err(draw::Problem::bad(draw::layers::follower_words(id, &layer, "deleted")));
         }
         // A group that holds a shape on a locked layer is not deleted, named or held by a container deleted.
         draw::layers::refuse_locked_in_group(doc, page, &all, "deleted")?;
         // The connectors glued to what goes go too: the shapes and what they hold are known, and a connector that is a member of a locked container is refused as one named.
-        let connectors = if with_connectors { draw::glued_connectors(doc, page, &all)? } else { Vec::new() };
+        // **A connector with its own `LockDelete` stays** (meeting, the lead's ruling of 2026-11-30, observed, census): its glue to what goes is
+        // dropped with it, so its end keeps its place as a free end, as after any delete, and it is listed under `locked` with the shapes named that the locks kept.
+        let (connectors, kept) = if with_connectors {
+            draw::protect::split_own(doc, page, &draw::glued_connectors(doc, page, &all)?, draw::protect::Lock::Delete)?
+        } else {
+            (Vec::new(), Vec::new())
+        };
         if !connectors.is_empty() {
             all.extend(connectors.iter().copied());
-            draw::container::check_delete(doc, page, &all)?;
+            draw::container::check_delete(doc, page, &split, &connectors, "deleted")?;
         }
         let holders = draw::container::holding(doc, page, &all)?;
         let deleted = draw::delete_shapes(doc, page, &all)?;
@@ -607,6 +887,10 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         let fitted = draw::container::fit_after(doc, page, &holders)?;
         let mut out = json!({ "page": page, "deleted": deleted, "connectors_deleted": connectors });
         super::container::note_locked(doc, page, &fitted.locked, &mut out)?;
+        // A locked connector that is a member of a container deleted is listed once.
+        let listed: std::collections::HashSet<u32> = split.passed.iter().map(|p| p.id).collect();
+        let locked: Vec<draw::protect::Passed> = split.passed.iter().cloned().chain(kept.into_iter().filter(|p| !listed.contains(&p.id))).collect();
+        super::protect::note(&locked, "deleted", &mut out);
         Ok(out)
     })
 }
@@ -619,10 +903,15 @@ fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
     let text = required_text(p, "text", ID)?;
     let range = optional_range(p, ID)?;
     let page = target_page(s, p, &[id], ID)?;
-    s.edit_if("Set text", |doc| {
+    let holder = super::container::text_shape(s, page, id);
+    s.edit_if(undo_label::SET_TEXT, |doc| {
+        // A length typed into a dimension tied to a wall gives the wall that length, and the dimension shows it.
+        if range.is_none() && draw::floorplan::typed_length(doc, page, holder, text).map_err(|problem| problem.into_engine(ID))? {
+            return Ok((json!({ "page": page, "id": id, "wall_length": true }), true));
+        }
         let changed = match range {
-            Some((start, end)) => draw::set_text_range(doc, page, id, start, end, text),
-            None => draw::set_text(doc, page, id, text),
+            Some((start, end)) => draw::set_text_range(doc, page, holder, start, end, text),
+            None => draw::set_text(doc, page, holder, text),
         }
         .map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "id": id }), changed))

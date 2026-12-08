@@ -69,6 +69,35 @@ fn a_drawio_file_is_drawn_by_export_and_by_convert_to_a_picture() {
     assert!(std::fs::read(&png).unwrap().starts_with(&[0x89, b'P', b'N', b'G']), "a PNG");
 }
 
+/// `export` reads a drawing outside a session, and still draws its SVG and WebP pictures, from a draw.io file and from the
+/// `.diacraft` made of it (neither holds a PNG of them).
+#[test]
+fn export_draws_the_svg_and_webp_pictures_of_a_drawing_that_holds_no_png_of_them() {
+    let picture = |id: &str, x: u32, kind: &str, bytes: &[u8]| {
+        format!(
+            r#"<mxCell id="{id}" value="" style="shape=image;imageAspect=0;image=data:image/{kind},{}" vertex="1" parent="1"><mxGeometry x="{x}" y="100" width="200" height="100" as="geometry"/></mxCell>"#,
+            base64(bytes)
+        )
+    };
+    let cells = format!(
+        "{}{}",
+        picture("v", 100, "svg+xml", diacraft_testkit::picture::SVG_RED),
+        picture("w", 400, "webp", &diacraft_testkit::picture::webp_2x2())
+    );
+    let dir = TempDir::new("drawio-pictures");
+    let input = dir.write("art.drawio", mxfile(&[plain_page("Page-1", &cells)]).as_bytes());
+    let native = dir.path("art.diacraft");
+    let (_, run) = convert(&input, &native);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    for file in [&input, &native] {
+        let png = dir.path("art.png");
+        let run = cli(&["export", s(file), "--out", s(&png)], None);
+        assert!(run.status.success(), "{}", text(&run.stderr));
+        let line = json_lines(&run.stdout).remove(0);
+        assert_eq!(line["skipped"], json!([]), "{}: both pictures are drawn", file.display());
+    }
+}
+
 #[test]
 fn a_library_a_wrong_encoding_and_a_bomb_end_the_run_with_the_engines_words_and_exit_1() {
     let dir = TempDir::new("drawio-refused");

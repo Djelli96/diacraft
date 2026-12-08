@@ -636,7 +636,8 @@ fn instances_of_a_listing_master(count: u32, list: &str, locked: &[u32]) -> Sess
 /// `count` shapes on page 1 that each hold a `LayerMember` of `bytes` digits (one text shared by all, so the page costs a pointer each), under the layers of [`layers`] with layer 0 locked.
 fn holding(count: u32, bytes: usize) -> Session {
     let cell = text_cell(&"9".repeat(bytes));
-    let mut s = blank_session();
+    // A list of a megabyte on tens of thousands of shapes is more text than a `.diacraft` file holds: the drawing stands for one read from a `.vsdx` file.
+    let mut s = crate::model_guard::foreign_session("layer-list");
     put(&mut s, (1..=count).map(|id| Build::new(id, 1.0, 1.0).cell("LayerMember", cell.clone()).build()).collect());
     layers(&mut s, &[0]);
     s

@@ -5,7 +5,7 @@
 //!   style and colours, its box with a collapsed container's expansion, and takes in the extent of the drawing, from which [`pages`] makes the tiles: the grid the page is,
 //!   and the origin of the y flip.
 //! * **The connectors** ([`edges`]) are made between the two, one after another in drawing order: each end placed on its shape's outline ([`ends`], [`perimeter`]) and glued, the
-//!   rows the connectors add to the connection points of a shape ([`points`]) kept for the shape's turn, the route ([`route`]), the line ends ([`arrows`]) and the labels ([`labels`]). They
+//!   rows the connectors add to the connection points of a shape ([`points`]) kept for the shape's turn, the ends on other connectors ([`onto`]), the route ([`route`]), the line ends ([`arrows`]) and the labels ([`labels`]). They
 //!   are in `built` when the second pass reaches their parents, which take them as members, with the shapes of their labels after them.
 //! * **The second pass** ([`shapes`]) takes them children first, so that a group holds its members when it is made: each vertex becomes a [`Shape`] whose cells are the frame
 //!   ([`groups`] measures it in its group's frame), the look ([`fill`], [`outlines`]) and the locks ([`protect`]), with the layers' rows ([`layers`]) on the page's sheet.
@@ -14,10 +14,9 @@
 //! reader writes reads the same default in each. Every cell, row and section is counted in bytes by the sizes of the model's own types as it is made ([`cost`]), and a shape that
 //! would pass [`Limits::max_model_bytes`] is refused in words: no page of a million cells is built whole.
 //!
-//! **What a later task makes is a stub here** (the plan's PICTURES and STENCIL): [`images`] and [`stencil`] each count what they leave out in the temporary class
-//! `drawio_not_read_yet`, by the construct it is, so that nothing is dropped without a count, even between tasks. The task that fills a stub replaces its module here by its own file and
-//! removes its count. **The text and the data** are [`text`] and [`data`]: the label as the shape's text with its fields, the properties, links, tooltip and tags as rows and
-//! cells, and the page's and the file's own data; what waits for the last page (a link to a page that comes later, the count of pages) is [`fixups`], made right when the file is read.
+//! **The inline stencils** are [`stencil`], and **the pictures, background pages and page colours** are [`images`]. **The text and the data**
+//! are [`text`] and [`data`]: the label as the shape's text with its fields, the properties, links, tooltip and tags as rows and cells, and the page's and the file's own data; what waits
+//! for the last page (a link to a page that comes later, the count of pages) is [`fixups`], made right when the file is read.
 
 mod arrows;
 #[cfg(kani)]
@@ -29,10 +28,12 @@ mod ends;
 mod fill;
 mod fixups;
 mod groups;
+mod images;
 mod kit;
 mod labels;
 mod layers;
 mod lookup;
+mod onto;
 mod outlines;
 mod pages;
 mod perimeter;
@@ -41,15 +42,19 @@ mod points;
 mod protect;
 mod route;
 mod shapes;
+mod stencil;
 mod text;
 mod walk;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, ForeignData, FormulaSlot, Sheet, Text};
+use diacraft_doc::{CellName, Cells, DocError, Document, ForeignData, FormulaSlot, Sheet, Text};
 
+pub use onto::{MIDDLE_X, MIDDLE_Y};
 pub(crate) use pages::{Names, page_name};
+/// What the reader of inline stencils builds at most, which the writer of them holds to.
+pub(crate) use stencil::{ARC_ROWS, MAX_FIGURES, MAX_STENCIL_ROWS, SIZE_RANGE};
 
 use crate::cells::{Graph, Role};
 use crate::decode;
@@ -71,18 +76,35 @@ pub(crate) struct Builder {
     tally: cost::Tally,
     /// The stand-ins, by name (S-R13).
     approx: Approx,
+    /// What the pictures keep, and the pages waiting for the last page to be put behind.
+    pictures: images::State,
     /// The cells that turned on `glass`, `sketch`, `comic` and `rough`, in that order.
     effects: [u64; 4],
-    /// What the stubs of later tasks left out.
-    not_yet: NotYet,
     /// The name of the page being built, for the cases of a warning.
     label: String,
+    /// The inline stencils of the page being built, each decoded once.
+    stencils: stencil::Stencils,
     /// The indexes of property lists that the placeholders of a page look names up in.
     lookups: lookup::Lookups,
     /// What waits for the last page: a link to a page that comes later, the count of pages.
     fixups: Vec<fixups::Fixup>,
     /// The pages read so far by the id the file gave them, with the name each has in the drawing: the first page of an id keeps it.
     page_names: HashMap<String, Arc<str>>,
+    /// A read that only counts ([`crate::count`]) lets each shape go once it is charged: what it let go, in the bytes of the tally.
+    let_go: Option<u64>,
+    /// The drawing's root is charged ([`cost::BASE`]): with the first page.
+    based: bool,
+    /// The bytes of the text of a shape's or a page's properties that were charged when their rows were reserved ([`data`]), which the sheet that holds them is charged for again when it is
+    /// made: the sheet's charge leaves them out, so that the text is paid for once.
+    paid: usize,
+}
+
+/// The cells of a connector, or of a label of one, that a later label of the page may move ([`Builder::shift_edge_shape`]).
+const MOVED: [&str; 6] = ["PinX", "PinY", "BeginX", "BeginY", "EndX", "EndY"];
+
+/// The refusal of a drawing past a limit of the model (`Document::check_limits`).
+pub(crate) fn past_limits(e: DocError) -> DrawioError {
+    DrawioError::too_complex(format!("The drawing is past a limit of the model: {e}."))
 }
 
 /// What one page's shapes need to know of the page.
@@ -96,6 +118,8 @@ struct PageFacts<'a> {
     hidden_sole_layer: bool,
     /// The page's `shadow="1"`.
     shadow: bool,
+    /// The `def` values of the page, which `image=def(n)` names (S-R3).
+    defs: &'a [String],
     /// What the text of the page's shapes needs.
     text: TextFacts<'a>,
 }
@@ -124,13 +148,6 @@ struct ShapeOut {
     foreign: Option<Arc<ForeignData>>,
     /// The rows the cell's properties became, for the fields of its text.
     props: data::Props,
-}
-
-/// The counts of what each stub leaves out.
-#[derive(Default)]
-struct NotYet {
-    images: u64,
-    stencil: u64,
 }
 
 /// The most distinct stand-in names counted apart; the rest are counted together.
@@ -197,13 +214,47 @@ impl Builder {
             parsed: HashMap::new(),
             tally: cost::Tally::new(limits.max_model_bytes),
             approx: Approx::default(),
+            pictures: images::State::default(),
             effects: [0; 4],
-            not_yet: NotYet::default(),
             label: String::new(),
+            stencils: stencil::Stencils::default(),
             lookups: lookup::Lookups::default(),
             fixups: Vec::new(),
             page_names: HashMap::new(),
+            let_go: None,
+            based: false,
+            paid: 0,
         }
+    }
+
+    /// Makes this a read that only counts: [`Builder::let_go`] then holds each shape to the model's limits and drops what nothing later reads.
+    pub(crate) fn count_only(&mut self) {
+        self.let_go = Some(0);
+    }
+
+    /// In a read that only counts, drops from a sheet that was charged `charged` bytes all that nothing later in the read looks at, so that the read holds little more than the
+    /// file does; in any other read, nothing. **Every charge is made before this**, so that the two reads count and refuse alike.
+    ///
+    /// What stays: the `Hyperlink` and `Field` sections, which a link to a later page and the count of pages are written into, and, of a shape that may be `moved`, the cells
+    /// [`MOVED`]. The sheet is held to the model's limits here, since the check at the read's end no longer sees what was dropped.
+    ///
+    /// # Errors
+    /// The sheet is past a limit of the model.
+    pub(super) fn let_go(&mut self, sheet: &mut Sheet, charged: usize, moved: bool) -> Result<(), DrawioError> {
+        let Some(gone) = self.let_go.as_mut() else { return Ok(()) };
+        sheet.check_limits().map_err(past_limits)?;
+        let mut kept = Cells::default();
+        for name in MOVED.into_iter().filter(|_| moved) {
+            if let Some(cell) = sheet.cells.remove(name) {
+                kept.insert(CellName::new(name), cell);
+            }
+        }
+        sheet.cells = kept;
+        sheet.sections.retain(|section| matches!(section.name.as_str(), "Hyperlink" | "Field"));
+        sheet.sections.shrink_to_fit();
+        let (left, _) = cost::sheet(sheet);
+        *gone = gone.saturating_add(u64::try_from(charged.saturating_sub(left)).unwrap_or(u64::MAX));
+        Ok(())
     }
 
     fn forms(&mut self) -> Forms<'_> {
@@ -243,11 +294,18 @@ impl Builder {
     ) -> Result<(), DrawioError> {
         self.label = decode::page_label(source.name.as_deref(), source.position);
         self.lookups.new_page();
+        self.stencils.new_page(&source.defs);
         let graph = &source.graph;
         let at = doc.pages.iter().position(|p| p.id == page_id);
         let name: String = at.and_then(|at| doc.pages.get(at)).map(|p| p.name.to_string()).unwrap_or_default();
+        if !self.based {
+            self.tally.charge(cost::BASE)?;
+            self.based = true;
+        }
+        self.tally.charge(cost::page(name.len()))?;
         self.note_page(&source.id, &name)?;
         let walk = self.walk(reading, graph)?;
+        self.pictures.start_page(walk.ids);
         let plan = self.plan_layers(reading, graph)?;
         let text = TextFacts {
             graph,
@@ -264,10 +322,11 @@ impl Builder {
             layered: plan.section.is_some(),
             hidden_sole_layer: plan.hidden_sole_layer,
             shadow: source.settings.shadow,
+            defs: &source.defs,
             text,
         };
         let (top, connects) = self.build(reading, graph, &walk, &mut facts, &source.settings)?;
-        self.page_level(&source.settings);
+        self.page_level(reading, page_id, &source.id, &source.settings)?;
         let own = data::page(self, reading, graph)?;
         let Some(slot) = at.and_then(|at| doc.pages.get_mut(at)) else { return Ok(()) };
         let page = Arc::make_mut(slot);
@@ -277,7 +336,13 @@ impl Builder {
         sheet.fit_string_units();
         let (bytes, items) = cost::sheet(&sheet);
         reading.charge(crate::report::Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
-        self.tally.charge(bytes)?;
+        // The layers' rows and section were charged as they were made (`plan_layers`), and they are in the sheet now.
+        let paid = std::mem::take(&mut self.paid);
+        self.tally.charge(bytes.saturating_sub(plan.charged).saturating_sub(paid))?;
+        self.tally.charge(cost::list(top.len()))?;
+        if !connects.is_empty() {
+            self.tally.charge(cost::connects_list())?;
+        }
         page.sheet = Arc::new(sheet);
         page.shapes = diacraft_doc::ShapeList::from_vec(top);
         page.connects = diacraft_doc::Connects::from_vec(connects);
@@ -345,8 +410,8 @@ impl Builder {
     }
 
     /// What a page holds besides its cells that a later task reads: its colour or picture behind. Its own data (the root cell's wrapper) is [`data::page`]'s.
-    fn page_level(&mut self, settings: &PageSettings) {
-        images::page(self, settings);
+    fn page_level(&mut self, reading: &mut Reading<'_>, page_id: u32, source_id: &str, settings: &PageSettings) -> Result<(), DrawioError> {
+        images::page(self, reading, page_id, source_id, settings)
     }
 
     /// Notes a collapsed container that opens expanded.
@@ -355,16 +420,18 @@ impl Builder {
         reading.note_lazy(warn::CONTAINER_EXPANDED, || page_case(label, &cell.id));
     }
 
-    /// Ends the read of the model: the keys the styles ignored, the stand-ins by name, the effects dropped, what the stubs left out and the bytes the model holds.
+    /// Ends the read of the model: the keys the styles ignored, the stand-ins by name, the effects dropped and the bytes the model holds. Gives the bytes of the model that are
+    /// still held, which a read that only counts has fewer of.
     ///
     /// # Errors
     /// The work of the last charge is past the read's budget.
-    pub(crate) fn finish(mut self, doc: &mut Document, reading: &mut Reading<'_>, file: &Mxfile) -> Result<(), DrawioError> {
+    pub(crate) fn finish(mut self, doc: &mut Document, reading: &mut Reading<'_>, file: &Mxfile) -> Result<u64, DrawioError> {
         // The file's own properties, and what waited for the last page (a link to a page that came later, the count of pages).
         data::vars(&mut self, reading, doc, file)?;
         let waiting = std::mem::take(&mut self.fixups);
         fixups::apply(doc, &waiting, &self.page_names, reading)?;
-        let Builder { styles, approx, effects, not_yet, tally, .. } = self;
+        images::finish(&mut self, doc, reading)?;
+        let Builder { styles, approx, effects, tally, let_go, .. } = self;
         styles.finish(reading)?;
         let room = TOP_NAMED.min(reading.limits.max_cases);
         note_counted(reading, warn::SHAPE_APPROXIMATED, approx.count, approx.top(room));
@@ -376,11 +443,8 @@ impl Builder {
             effects.iter().fold(0u64, |sum, n| sum.saturating_add(*n)),
             effect_cases.iter().map(|(name, n)| format!("{name} {n}")).collect(),
         );
-        let stubs = [("images", not_yet.images), ("stencil", not_yet.stencil)];
-        let total = stubs.iter().fold(0u64, |sum, (_, n)| sum.saturating_add(*n));
-        note_counted(reading, warn::NOT_READ_YET, total, stubs.iter().filter(|(_, n)| *n > 0).map(|(name, n)| format!("{name} {n}")).collect());
         reading.report.model_bytes = tally.bytes();
-        Ok(())
+        Ok(tally.bytes().saturating_sub(let_go.unwrap_or(0)))
     }
 }
 
@@ -407,44 +471,4 @@ fn take_members(
         }
     }
     out
-}
-
-// ------------------------------------------------------------------------------------------------------------------------------------------------------------ the stubs
-
-/// The pictures of shapes and the page's colour and picture behind (M-IMAGE). **A stub**: it counts the shapes that name a picture and the pages
-/// that have a colour or a picture.
-mod images {
-    use super::outlines::Family;
-    use super::{Builder, PageSettings, ShapeOut};
-    use crate::cells::Cell;
-    use crate::style::{Colour, Key, Spec, Style, colour};
-
-    pub(super) fn write(b: &mut Builder, _out: &mut ShapeOut, _cell: &Cell, style: &Style) {
-        if style.is_set(Key::Image) || Family::of(style.text(Key::Shape)) == Family::Image {
-            b.not_yet.images = b.not_yet.images.saturating_add(1);
-        }
-    }
-
-    /// A page's `background` is a colour that is not white and not `none`, or its `backgroundImage` names a page or a picture.
-    pub(super) fn page(b: &mut Builder, settings: &PageSettings) {
-        let coloured = settings
-            .background
-            .as_deref()
-            .is_some_and(|text| !matches!(colour::parse(text), Some(Spec::Colour(c)) if c == Colour::WHITE) && text != "none");
-        if coloured || settings.background_image_src.is_some() {
-            b.not_yet.images = b.not_yet.images.saturating_add(1);
-        }
-    }
-}
-
-/// The inline stencils of shapes (M-STENCIL). **A stub**: it counts the shapes whose outline it does not read, and gives none, so that they are the box.
-mod stencil {
-    use super::Builder;
-    use super::outlines::Path;
-    use crate::style::Style;
-
-    pub(super) fn outline(b: &mut Builder, _style: &Style) -> Option<Vec<Path>> {
-        b.not_yet.stencil = b.not_yet.stencil.saturating_add(1);
-        None
-    }
 }

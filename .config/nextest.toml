@@ -8,6 +8,16 @@ nextest-version = "0.9.150"
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# GitHub's hosted runners are slower than the machines the default limit was set on: on 2026-12-07 the engine test
+# `session::tests::guard_of_an_edit::every_built_in_master_dropped_is_saved_within_its_figures` took 84.4 s on beast and
+# was killed at 120 s on the runner in two CI runs, and 50 tests without a limit of their own took 20 s or more on
+# beast, the slowest 115.3 s. So CI gives every test the 600 seconds the slow tests below have, and runs all tests after
+# a failure so that one CI run shows every failing test; a test that waits for ever is still ended. Local gates keep
+# the default profile.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 10 }
+fail-fast = false
+
 # The tests that hold a lot of memory at once. nextest runs one process for each test, as many at a time as there are CPUs, and
 # the gate is run in places with less memory than a workstation (a runner of a few gigabytes, an agent's scope of 20 GB): 32 of the
 # tests below running together reached 20 GB, and the kernel stopped the run (the memory tests of `diacraft-odg`, `diacraft-opc` and
@@ -42,12 +52,15 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # machine puts it past 500), 258 MB (a save beside a hold of 2.3 GB: not listed), 877 MB (a drawing of 30,000 shapes edited everywhere and saved, and a file of 150 MB read beside it) and a template of
 # 340 MB refused beside a hold of 1.9 GB (a few hundred MB: the template is made in the child, and listed with the others that make a file of that size).
 # The engine's `read_room` children write files of 900 MB and read one at a time: they peak at about 1 GB (the second, one file's), and the first at a few hundred MB.
+# Adds a third, the same two files read one after the other with a pause where the first gives its room back (about 1 GB, one file's).
 # Adds four: the children of `model_memory` of `diacraft-odg` (the `.odg` model writer under `ulimit -v 3000000`): four parts of 200 MiB of noise refused before a byte is made (1.0 GB), three of 190 MiB
 # refused by the plan's gate (0.8 GB), two of 200 MiB written (1.4 GB) and two of 100 MiB written (0.7 GB); the fifth, a settings tree of a million nodes refused by the bound (119 MB), is not listed.
 # Adds two: the children of `carry_cost` of `diacraft-odg` (the `.odg` carrier under `ulimit -v 3000000`): three carried parts of 256 MiB of noise refused by the save's memory gate (1.1 GB of address space)
 # and three of 180 MiB refused by the carrier's own cap of 512 MiB (0.83 GB); the child that writes and reads back four of 32 MiB (0.39 GB) is not listed.
 # Adds four: the cost tests of `canon_free_names_scale` of `diacraft-odg` (the content check of two drawings of 100,000 automatic styles each, in the test's own process: 0.50 to 0.59 GB).
 # Adds one: the child of `pictures` under `ulimit -v 3000000` that inserts eight pictures of 60 MiB, each made, read and put in a drawing that holds 480 MiB of them, and is refused at the ninth (0.7 GB).
+# Adds one: the child of `pictures` under `ulimit -v 3000000` that inserts six pictures of 60 MiB into a new drawing and is refused at the seventh, which a `.diacraft` file
+# does not hold (an estimate of 0.6 GB: the drawing and the save's check of it).
 # Adds one: `swimlane_cells` writes a drawing of 100,000 containers, each naming the next as its list, opens it, asks it for its swimlanes and moves one (1.3 GB, measured on beast).
 # Adds three (`save_check_before`, peak resident memory measured on beast, 2026-11-25): 100,000 shapes of one number asked about and saved as `.odg` and as `.diacraft` (1.17 GB), 20,000 shapes asked about
 # and saved through each writer (0.53 GB), and the child test that asks about a part of 256 MiB and saves it under `ulimit -v 3000000` (the child 1.07 GB, and the parent that makes the file 0.5 GB).
@@ -56,7 +69,7 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # Adds two (`conn_points_edges`, peak resident memory measured on beast, 2026-11-26): a drawing of one section of 200,000 rows read and counted by `shape.connection_edges` (0.57 GB), and the same
 # of 200,000 steps of no length (0.51 GB): the drawing and its merged rows are held at once.
 # Adds three (`sheet_hostile`, peak resident memory measured on beast, 2026-11-26): a cell read by 100,000 cells (0.42 GB: listed, since a loaded machine puts it past 500), a write to the document's sheet
-# over 64 pages of 2,000 shapes (0.61 GB), and 4,096 writes in one batch read by 100 cells each, 409,600 readers (2.0 GB). The others of that file, a chain of 10,000 cells, the heavy pages that spend the budget
+# over 64 pages of 2,000 shapes (0.61 GB), and 2,048 writes in one batch read by 100 cells each, 204,800 readers (1.0 GB; with 4,096 writes, 409,600 readers, it held 2.0 GB, which the count of the model, with the tree of each formula, now refuses an edit to make). The others of that file, a chain of 10,000 cells, the heavy pages that spend the budget
 # and the storms of rows (under 70 MB each), are not listed.
 # Adds one (`shapeops_trim_memory`, peak resident memory of the child measured on beast, 2026-11-26): a Trim that cuts one shape of 9,999 separate segments into 9,999 shapes under
 # `ulimit -v 3000000` (0.59 GB); the others of that file (refused at 20,000 and 90,000 segments, 4,096 shapes of one segment, a Join of 4,096 lines: 0.11 to 0.43 GB) are not listed.
@@ -67,6 +80,7 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # vertices (0.63 GB) and of 5,000 lines into the 10,000 copies a command makes (0.58 GB); in `shapeops_offset_memory` the children of those two last (0.58 GB), of 4,096 rectangles offset
 # (0.64 GB) and of the Fit Curve of a sine wave of 100,000 rows, a circle of 100,000 points and 4,096 circles (0.83 GB), each under `ulimit -v 3000000`. The others of those files (0.03 to 0.48 GB)
 # are not listed.
+# Adds one: a drawing of 30,000 shapes opened from a diagram and saved as one (1.1 GB resident at its peak, nearly all of it the open drawing).
 [test-groups.memory-heavy]
 max-threads = 2
 
@@ -127,8 +141,9 @@ filter = '''
       test(=vsdx_memory::a_file_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refused_in_words_and_does_not_abort) |
       test(=vsdx_memory::a_second_file_read_beside_a_drawing_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort) |
       test(=vsdx_memory::a_stencil_read_beside_a_drawing_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort) |
+      test(=drawio_save_memory::a_drawing_of_30000_shapes_is_saved_as_drawio_under_the_default_budget) |
       test(=vsdx_memory::a_stencil_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refused_in_words_and_does_not_abort) |
-      test(=vsdx_memory::a_stencil_the_window_reads_again_for_its_tiles_beside_the_one_it_holds_is_refused_in_words_and_does_not_abort) |
+      test(=vsdx_memory::a_stencil_read_again_in_a_session_of_its_own_beside_the_one_another_holds_is_refused_in_words_and_does_not_abort) |
       test(=vsdx_memory::two_files_read_at_the_same_moment_are_one_read_and_one_refusal_in_words_and_neither_aborts) |
       test(=vsdx_memory::a_file_whose_last_page_shows_big_pictures_is_not_enough_memory_beside_a_drawing_and_opens_alone) |
       test(=vsdx_memory::a_stencil_is_read_beside_a_drawing_of_80000_shapes_that_is_being_read_and_neither_aborts) |
@@ -136,7 +151,7 @@ filter = '''
       test(=file_open::tests::a_file_the_open_thread_reads_beside_the_drawing_of_80000_shapes_the_window_holds_is_refused_in_words_and_the_drawing_stays_open) |
       test(=file_open::tests::a_file_opened_while_a_cancelled_read_still_parses_is_read_or_refused_in_words_and_does_not_abort) |
       test(=file_open::tests::a_small_file_opened_after_a_cancelled_read_of_80000_shapes_waits_for_it_and_is_opened) |
-      test(=stencil_files::a_stencil_past_the_room_beside_a_read_is_read_for_its_tiles_once_and_not_in_every_frame) |
+      test(=stencil_files::a_stencil_past_the_room_beside_a_read_is_drawn_for_its_tiles_from_the_window_model_and_read_no_more) |
       test(=roundtrip::a_round_trip_of_a_drawing_of_80000_shapes_holds_the_model_it_read_and_is_refused_in_words_where_the_second_read_would_not_fit_and_does_not_abort) |
       test(=convert::a_drawing_of_80000_shapes_is_converted_or_refused_in_words_and_does_not_abort) |
       test(=memory_price::a_hundred_thousand_shapes_of_a_diagram_are_refused_in_words_under_the_address_limit) |
@@ -173,6 +188,7 @@ filter = '''
       test(=model_capacity_review::a_page_that_the_first_pass_takes_and_an_open_refuses_for_the_pool_of_the_model_is_refused_at_save) |
       test(=read_room::a_file_of_900_mb_beside_a_read_that_holds_the_budget_is_refused_from_its_size_and_never_loaded) |
       test(=read_room::two_opens_of_files_of_900_mb_at_the_same_moment_load_one_file_at_a_time_and_do_not_abort) |
+      test(=read_room::a_read_that_pauses_as_it_gives_its_room_back_holds_no_file_while_the_next_read_loads_its_own) |
       test(=native_memory::a_diacraft_file_of_340_mb_opens_alone_under_the_address_limit) |
       test(=native_memory::the_same_file_beside_what_the_process_holds_is_refused_for_memory_in_words_and_opens_once_it_is_given_back) |
       test(=native_memory::two_sessions_each_with_a_drawing_share_one_budget_and_a_file_beside_them_is_refused_for_memory_in_words) |
@@ -188,7 +204,8 @@ filter = '''
       test(=model_guard::the_save_as_a_vsdx_of_the_most_shared_drawing_of_nine_hundred_shapes_is_refused_in_words_while_its_parts_are_made) |
       test(=model_guard::the_save_as_a_vsdx_of_one_shape_that_keeps_a_large_tree_of_unknown_xml_in_ten_thousand_places_is_refused_in_words_before_the_kept_trees_are_made) |
       test(=model_guard::two_sessions_with_a_drawing_each_are_held_to_one_figure_and_the_second_is_refused_in_words_and_neither_runs_out_of_address_space) |
-      test(=vsdx_save_peak::a_vsdx_of_sixty_nine_thousand_shapes_is_saved_as_a_vsdx_under_the_address_limit) |
+      test(=vsdx_save_peak::a_vsdx_of_sixty_seven_thousand_shapes_is_saved_as_a_vsdx_under_the_address_limit) |
+      test(=vsdx_save_peak::a_vsdx_of_sixty_nine_thousand_shapes_is_read_and_refused_in_words_at_the_save) |
       test(=vsdx_save_peak::a_vsdx_of_eighty_thousand_shapes_is_refused_in_words_at_the_save_and_does_not_run_out_of_address_space) |
       test(=model_capacity_review::a_part_within_the_limits_of_1_0_and_past_the_opens_own_is_refused_in_words_that_name_the_opens_limit) |
       test(=model_pools::every_pool_at_its_limit_at_once_beside_a_file_of_the_most_an_open_reads_ends_in_a_decode_or_a_refusal_and_not_an_abort_under_an_address_limit) |
@@ -263,6 +280,7 @@ filter = '''
       test(=write_zero_memory::a_retext_that_takes_out_600000_paragraphs_that_each_hold_a_bookmark_ends_as_a_save_or_a_limit_and_does_not_abort) |
       test(=write_zero_memory::a_retext_that_changes_fifty_thousand_fields_ends_as_a_save_or_a_limit_with_one_note_and_does_not_abort) |
       test(=pictures::pictures_up_to_the_drawings_budget_are_inserted_and_the_next_is_refused_in_words_under_the_address_limit) |
+      test(=pictures::pictures_past_what_a_diacraft_file_holds_are_refused_at_the_insert_under_the_address_limit) |
       test(=canon_free_names_scale::a_hundred_thousand_automatic_styles_under_other_names_are_the_same_and_the_rule_adds_a_pass) |
       test(=canon_free_names_scale::a_hundred_thousand_names_for_one_style_are_the_same_and_the_rule_adds_a_pass) |
       test(=canon_free_names_scale::a_hundred_thousand_different_styles_with_no_match_are_compared_as_they_were_and_the_rule_adds_a_pass) |
@@ -275,7 +293,7 @@ filter = '''
       test(=sheet_hostile::a_write_to_a_cell_that_100000_cells_read_is_one_commit_of_a_few_steps_each) |
       test(=sheet_hostile::a_write_to_the_documents_sheet_works_out_64_pages_of_2000_shapes_once_each) |
       test(=sheet_hostile::a_write_through_a_chain_over_64_pages_of_2000_shapes_is_one_commit_within_the_budget) |
-      test(=sheet_hostile::a_batch_of_4096_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each) |
+      test(=sheet_hostile::a_batch_of_2048_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each) |
       test(=conn_points_edges::rows_and_steps_are_counted_on_a_section_of_200000_rows) |
       test(=conn_points_edges::a_section_of_200000_zero_length_steps_has_no_edge_and_its_steps_are_counted) |
       test(=shapeops_trim_memory::a_comb_of_9999_separate_segments_is_trimmed_to_9999_pieces_in_a_bounded_address_space) |
@@ -359,7 +377,7 @@ test-group = "memory-heavy"
 # of the default period (measured alone only; it is not one of the four above, and has no gate figure of its own). A sixth: odg_untouched_routes's chains
 # of edits, saved and undone, took 65 s alone on a machine at a load of 17 to 49 (2026-11-22), and in the whole run on an Intel Mac of 2019 at 12 threads it
 # ran past the 120 seconds and failed; alone there it took 66 s. A seventh: the child test of `save_check_before`, which asks about a part of 256 MiB and saves it nine times under
-# `ulimit -v 3000000` (26 s alone, 2026-11-25). An eighth: `sheet_hostile`'s 4,096 writes read by 100 cells each build 409,600 formulas (a parse each) and
+# `ulimit -v 3000000` (26 s alone, 2026-11-25). An eighth: `sheet_hostile`'s 2,048 writes read by 100 cells each build 204,800 formulas (a parse each) and
 # work them out: 30 s alone at a load of 70 (2026-11-26), where the other two big ones take 4 and 6.
 # Gates of many agents run together on one machine, and at a load of 66 the first of them ran past the 120 seconds above and failed a gate that had nothing wrong.
 # The first was tried at a smaller size: without its 175,000 loose rectangles it ends in the same refusal (more than 2,766 MiB of memory a save may hold) with a
@@ -375,8 +393,13 @@ filter = '''
       test(=write_groups_cost::the_members_of_new_groups_are_gathered_once_for_each_and_sixty_thousand_groups_of_one_member_are_saved) |
       test(=odg_untouched_routes::w1_over_chains_of_edits_saves_and_undos_no_route_of_the_file_parts_from_the_model_in_silence) |
       test(=save_check_before::children::a_dry_run_with_no_room_refuses_in_words_in_a_child_and_one_with_room_gives_it_back) |
-      test(=sheet_hostile::a_batch_of_4096_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each)
+      test(=sheet_hostile::a_batch_of_2048_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each)
 '''
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The round trip of every master of the classic network stencils takes 91 s alone (2026-12-06), past the default 120 seconds under load.
+[[profile.default.overrides]]
+filter = 'test(=network_classic::every_master_of_the_classic_network_stencils_round_trips_through_vsdx_odg_and_diacraft)'
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The hostile-file sweeps (`door::` in `crates/vsdx`, `odg`, `native` and `mxfile`, each `tests/it/door.rs`). Each makes 300 mutants of a few seeds and puts the ones the reader lets in
@@ -388,3 +411,15 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 [[profile.default.overrides]]
 filter = 'test(/^door::/)'
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# Windows has one clipboard for the whole machine: the two ignored tests that replace what it holds (`windows::` of `diacraft-clipboard`, run by hand on Windows)
+# must not run at the same time. The static lock in `tests/it/windows.rs` holds them apart when they share a process, and this group holds them apart under
+# nextest, where each test is a process of its own: they share one place.
+[test-groups.windows-clipboard]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = '''
+      package(diacraft-clipboard) & test(/^windows::/)
+'''
+test-group = "windows-clipboard"

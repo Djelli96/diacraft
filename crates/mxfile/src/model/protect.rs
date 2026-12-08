@@ -1,5 +1,6 @@
 //! Protection (M-PROTECT): of the behaviour keys (S-R21) five have a place in the model. `movable=0` gives `LockMoveX` and `LockMoveY` 1,
 //! `resizable=0` `LockWidth` and `LockHeight`, `rotatable=0` `LockRotate`, `deletable=0` `LockDelete`, `editable=0` `LockTextEdit`, and `locked=1` gives all of them and `LockSelect`.
+//! `aspect=fixed` keeps the shape's ratio when it is resized (S-R21), which `LockAspect` 1 says; `locked` does not include it.
 //! The others (`cloneable`, `bendable`, `foldable`, `connectable` and the rest) are lost. A lock is written only when it is on, so a shape that is free has no protection cell.
 
 use diacraft_doc::Sheet;
@@ -29,6 +30,9 @@ pub(super) fn locks(style: &Style) -> Vec<&'static str> {
     }
     if locked {
         out.push("LockSelect");
+    }
+    if style.text(Key::Aspect) == Some("fixed") {
+        out.push("LockAspect");
     }
     out
 }
@@ -61,5 +65,13 @@ mod tests {
         assert_eq!(locks_of("locked=1").len(), 8);
         assert!(locks_of("cloneable=0;bendable=0").is_empty());
         assert!(locks_of("locked=0").is_empty());
+    }
+
+    #[test]
+    fn a_fixed_aspect_is_a_lock_of_the_aspect() {
+        assert_eq!(locks_of("aspect=fixed"), ["LockAspect"]);
+        assert_eq!(locks_of("movable=0;aspect=fixed"), ["LockMoveX", "LockMoveY", "LockAspect"]);
+        assert!(locks_of("aspect=variable").is_empty());
+        assert!(!locks_of("locked=1").contains(&"LockAspect"), "`locked` is the five keys and the selection");
     }
 }

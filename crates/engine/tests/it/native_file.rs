@@ -9,7 +9,7 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value, json};
 
 use crate::edit::{doc, drop_shape};
-use crate::native_common::{Dir, made, opened, status, vsdx_drawing};
+use crate::native_common::{Dir, PINNED, PINNED_ISO, made, opened, status, vsdx_drawing};
 use crate::odg_build::Drawing;
 use crate::{blank_session, check_session, run};
 
@@ -75,9 +75,18 @@ fn assert_same_after_a_reopen(what: &str, a: &mut Session, name: &str) {
     let dir = Dir::new();
     let path = dir.path(name);
     run(a, "file.save_as", json!({ "path": path }));
-    let mut b = Session::new();
+    let mut b = Session::isolated();
+    b.pin_clock(Some(PINNED));
     run(&mut b, "file.open", json!({ "path": path }));
-    assert!(a.document() == b.document(), "{what}: the model read back is not the model saved");
+    if name.ends_with(".diacraft-template") {
+        // A template opens as a new drawing, whose creation date is the time it is made: the one field that differs.
+        let mut read = b.document().unwrap().clone();
+        assert_eq!(read.props.created.as_deref(), Some(PINNED_ISO), "{what}");
+        std::sync::Arc::make_mut(&mut read.props).created.clone_from(&a.document().unwrap().props.created);
+        assert!(a.document() == Some(&read), "{what}: the model read back is not the model saved, but for the creation date");
+    } else {
+        assert!(a.document() == b.document(), "{what}: the model read back is not the model saved");
+    }
     assert!(!b.is_dirty(), "{what}: a drawing just opened is not unsaved");
     check_session(&b).unwrap();
 }
@@ -95,13 +104,13 @@ fn open_save_reopen_is_the_same_model() {
     let ids: Vec<String> = listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect();
     assert!(!ids.is_empty());
     for id in ids {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({ "template": id }));
         assert_same_after_a_reopen(&format!("the template {id}"), &mut s, "t.diacraft");
     }
     // A drawing built by the testkit's VSDX builder, saved as `.diacraft` from the file it came from.
     let dir = Dir::new();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("v.vsdx", &vsdx_drawing()) }));
     assert_same_after_a_reopen("a VSDX drawing", &mut v, "v.diacraft");
     // A stencil, and a template: the kind comes from the extension.
@@ -121,7 +130,7 @@ fn what_the_open_says_is_the_kind_the_version_and_the_extension() {
     assert_eq!(saved["dirty"], false);
     assert_eq!(saved["warning_count"], 0, "{saved}");
     assert!(saved["bytes"].as_u64().unwrap() > 500);
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let opened = run(&mut t, "file.open", json!({ "path": dir.path("a.diacraft-stencil") }));
     assert_eq!(opened["file"]["variant"], "diacraft-stencil");
     assert_eq!(opened["file"]["kind"], "stencil");
@@ -187,7 +196,7 @@ fn a_diacraft_drawing_saved_as_each_vsdx_type_is_written_from_the_model_and_reop
             (json!("vsdx"), json!(ext)),
             "the working file is the {ext} file"
         );
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({ "path": path }));
         assert_eq!(content_of(t.document().unwrap()), drawn, "{ext}: the file holds the drawing");
         check_session(&t).unwrap();
@@ -201,7 +210,7 @@ fn a_diacraft_drawing_saved_as_each_vsdx_type_is_written_from_the_model_and_reop
         run(&mut t, "shape.move", json!({ "ids": [first], "dx": 1.0, "dy": 0.0 }));
         let edited = content_of(t.document().unwrap());
         run(&mut t, "file.save", json!({}));
-        let mut u = Session::new();
+        let mut u = Session::isolated();
         run(&mut u, "file.open", json!({ "path": path }));
         assert_eq!(content_of(u.document().unwrap()), edited, "{ext}: the edit saved into the file is read back");
     }
@@ -213,41 +222,41 @@ fn a_drawing_read_from_a_vsdx_file_saved_as_diacraft_and_reopened_is_saved_as_a_
     // bookkeeping as the file had it (the content stamp says the drawing is the one the file held). An edit made there is a difference.
     let dir = Dir::new();
     let original = crate::native_common::vsdx_drawing();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &original) }));
     run(&mut v, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("a.diacraft") }));
     run(&mut t, "file.save_as", json!({ "path": dir.path("b.vsdx") }));
     let limits = diacraft_vsdx::Limits::default();
     let same = diacraft_vsdx::compare_content(&original, &dir.read("b.vsdx"), &limits).unwrap();
     assert!(same.same(), "the content of the VSDX file is what it was: {:?}", same.shown);
-    let mut e = Session::new();
+    let mut e = Session::isolated();
     run(&mut e, "file.open", json!({ "path": dir.path("a.diacraft") }));
     let first = e.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
     run(&mut e, "shape.move", json!({ "ids": [first], "dx": 1.0, "dy": 0.0 }));
     run(&mut e, "file.save_as", json!({ "path": dir.path("c.vsdx") }));
     let moved = diacraft_vsdx::compare_content(&original, &dir.read("c.vsdx"), &limits).unwrap();
     assert!(!moved.same(), "an edit is a difference");
-    let mut r = Session::new();
+    let mut r = Session::isolated();
     run(&mut r, "file.open", json!({ "path": dir.path("c.vsdx") }));
     assert_eq!(content_of(r.document().unwrap()), content_of(e.document().unwrap()), "the file holds the edit");
 }
 
-/// A `.diacraft` drawing is saved as an `.odg` (Call 18's refusal is lifted), and a drawing the `.odg` cannot say is refused in words that name the ways out.
+/// A `.diacraft` drawing is saved as an `.odg` (Call 18's refusal is lifted), one with a background page too.
 #[test]
-fn a_diacraft_drawing_is_saved_as_an_odg_and_what_an_odg_cannot_say_is_refused_naming_diacraft_and_the_vsdx_types() {
+fn a_diacraft_drawing_is_saved_as_an_odg_with_its_background_page_too() {
     let dir = Dir::new();
     let mut s = working_diacraft(&dir, "a.diacraft");
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("out.odg") }));
     assert_eq!(saved["variant"], "odg", "{saved}");
     assert!(dir.files().contains(&"out.odg".to_owned()));
-    // A drawing that holds a page the `.odg` has no place for (a background page) is refused in words, with the ways out, and nothing is written.
     let mut background = working_diacraft(&dir, "b.diacraft");
     run(&mut background, "page.add", json!({ "name": "Back", "background": true }));
-    let words = refusal(&mut background, "file.save_as", json!({ "path": dir.path("bad.odg") }));
-    assert!(words.contains(".diacraft") && words.contains(".vsdx") && words.contains("Nothing was written"), "{words}");
-    assert!(!dir.files().contains(&"bad.odg".to_owned()));
+    run(&mut background, "file.save_as", json!({ "path": dir.path("behind.odg") }));
+    let mut again = Session::isolated();
+    run(&mut again, "file.open", json!({ "path": dir.path("behind.odg") }));
+    assert!(again.document().unwrap().pages.iter().any(|p| p.background && &*p.name == "Back"), "the background page is in the `.odg`");
 }
 
 /// A `settings.xml` with a view setting.
@@ -261,12 +270,12 @@ const RECT: &str =
 #[test]
 fn an_odg_drawing_is_saved_as_diacraft_as_an_odg_and_as_a_vsdx_type() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &Drawing::new().page(RECT).bytes()) }));
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("out.diacraft") }));
     assert_eq!((saved["variant"].as_str(), saved["kind"].as_str()), (Some("diacraft"), Some("drawing")), "{saved}");
     assert_eq!(status(&mut s)["format"], "diacraft", "the working file is the package now");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path("a.odg") }));
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("b.odg") }));
     assert_eq!(saved["variant"], "odg");
@@ -350,7 +359,7 @@ fn odg_to_diacraft_and_reopen_is_the_same_model() {
         "the markup is as the test says"
     );
     let bytes = with_entry(&with_entry(&bytes, "content.xml", content.as_bytes()), "styles.xml", styles.as_bytes());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(crate::native_common::PINNED));
     run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &bytes) }));
     let before = s.document().cloned().expect("a drawing");
@@ -391,11 +400,11 @@ fn odg_to_diacraft_and_reopen_is_the_same_model() {
 #[test]
 fn a_name_of_no_type_names_every_type_for_a_vsdx_and_an_odg_drawing() {
     let dir = Dir::new();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     let words = refusal(&mut v, "file.save_as", json!({ "path": dir.path("out.txt") }));
     assert!(words.contains(".diacraft") && words.contains(".vsdx") && words.contains(".odg"), "{words}");
-    let mut o = Session::new();
+    let mut o = Session::isolated();
     run(&mut o, "file.open", json!({ "path": dir.write("a.odg", &Drawing::new().page("").bytes()) }));
     let words = refusal(&mut o, "file.save_as", json!({ "path": dir.path("out.txt") }));
     assert!(words.contains(".diacraft") && words.contains(".vsdx") && words.contains(".odg"), "{words}");
@@ -449,7 +458,7 @@ fn a_name_that_is_no_type_is_refused_listing_the_types() {
 #[test]
 fn save_as_switches_the_working_file() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     assert_eq!(status(&mut s)["format"], "vsdx");
     run(&mut s, "file.save_as", json!({ "path": dir.path("x.diacraft") }));
@@ -470,7 +479,7 @@ fn save_as_switches_the_working_file() {
     assert_ne!(dir.read("x.diacraft"), before, "the edit is in the file");
     assert_eq!(dir.read("a.vsdx"), vsdx_before);
     assert_eq!(status(&mut s)["dirty"], false);
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("x.diacraft") }));
     assert!(s.document() == t.document());
 }
@@ -478,7 +487,7 @@ fn save_as_switches_the_working_file() {
 #[test]
 fn save_keeps_an_opened_vsdx_format_silently() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     drop_shape(&mut s, "rectangle", 4.0, 4.0);
     let saved = run(&mut s, "file.save", json!({}));
@@ -494,7 +503,7 @@ fn a_save_of_a_diacraft_file_whose_name_is_another_type_writes_a_diacraft_file()
     let dir = Dir::new();
     let _first = working_diacraft(&dir, "a.diacraft");
     let bytes = dir.read("a.diacraft");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("odd.vsdx", &bytes) }));
     drop_shape(&mut s, "rectangle", 4.0, 4.0);
     let saved = run(&mut s, "file.save", json!({}));
@@ -505,7 +514,7 @@ fn a_save_of_a_diacraft_file_whose_name_is_another_type_writes_a_diacraft_file()
 #[test]
 fn save_keeps_the_format_the_file_has_and_a_vsdx_package_called_diacraft_is_not_turned_into_one() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("odd.diacraft", &vsdx_drawing()) }));
     assert_eq!(status(&mut s)["format"], "vsdx", "the bytes decide");
     drop_shape(&mut s, "rectangle", 4.0, 4.0);
@@ -526,7 +535,7 @@ fn save_never_turns_a_file_into_another_format_by_its_name() {
     let dir = Dir::new();
     let own_words = |words: &str| words.contains("use file.save_as");
     // An `.odg` called `x.diacraft`.
-    let mut o = Session::new();
+    let mut o = Session::isolated();
     run(&mut o, "file.open", json!({ "path": dir.write("x.diacraft", &Drawing::new().page("").bytes()) }));
     assert_eq!(status(&mut o)["format"], "odg", "the bytes decide");
     run(&mut o, "page.add", json!({"name": "Edited"}));
@@ -535,7 +544,7 @@ fn save_never_turns_a_file_into_another_format_by_its_name() {
     assert!(own_words(&words) && words.contains(".odg"), "{words}");
     assert_eq!(dir.read("x.diacraft"), before, "nothing was written");
     // A VSDX package called `x.odg`.
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("x.odg", &vsdx_drawing()) }));
     assert_eq!(status(&mut v)["format"], "vsdx");
     drop_shape(&mut v, "rectangle", 4.0, 4.0);
@@ -544,12 +553,12 @@ fn save_never_turns_a_file_into_another_format_by_its_name() {
     assert!(own_words(&words) && words.contains(".vsdx"), "{words}");
     assert_eq!(dir.read("x.odg"), before, "nothing was written");
     // A VSDX package called `x.diacraft`, an `.odg` called `x.vsdx`, and the stencil of a VSDX file called `x.odg`: the same.
-    let mut w = Session::new();
+    let mut w = Session::isolated();
     run(&mut w, "file.open", json!({ "path": dir.write("y.diacraft", &vsdx_drawing()) }));
     assert!(own_words(&refusal(&mut w, "file.save", json!({}))), "clean, and still not saved as another format");
     drop_shape(&mut w, "rectangle", 4.0, 4.0);
     assert!(own_words(&refusal(&mut w, "file.save", json!({}))));
-    let mut z = Session::new();
+    let mut z = Session::isolated();
     run(&mut z, "file.open", json!({ "path": dir.write("y.vsdx", &Drawing::new().page("").bytes()) }));
     run(&mut z, "page.add", json!({"name": "Edited"}));
     assert!(own_words(&refusal(&mut z, "file.save", json!({}))));
@@ -558,7 +567,7 @@ fn save_never_turns_a_file_into_another_format_by_its_name() {
     // A `.diacraft` file keeps being saved as one, whatever it is called.
     let _first = working_diacraft(&dir, "d.diacraft");
     let bytes = dir.read("d.diacraft");
-    let mut e = Session::new();
+    let mut e = Session::isolated();
     run(&mut e, "file.open", json!({ "path": dir.write("d.odg", &bytes) }));
     drop_shape(&mut e, "rectangle", 4.0, 4.0);
     assert_eq!(run(&mut e, "file.save", json!({}))["variant"], "diacraft");
@@ -654,7 +663,7 @@ fn a_ledger_at_the_most_an_id_can_be_opens_and_says_no_ids_are_left() {
 #[test]
 fn a_new_session_from_a_vsdx_file_starts_its_ledger_at_what_the_file_holds() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     let id = drop_shape(&mut s, "rectangle", 4.0, 4.0);
     assert_eq!(id, 6, "shape 5 is the page's highest");
@@ -670,7 +679,7 @@ fn a_new_session_from_a_vsdx_file_starts_its_ledger_at_what_the_file_holds() {
 fn the_content_stamp_is_kept_through_diacraft() {
     let dir = Dir::new();
     // A drawing built in code whose file holds a part that nothing models (the reader holds it once has landed).
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     let stamp: Stamp = v.content_stamp().expect("a drawing read from a VSDX file is stamped when it is read");
     assert_eq!(v.content_unchanged(), Some(true));
@@ -719,7 +728,7 @@ fn bookkeeping_follows_the_stamp_not_the_dirty_flag() {
     assert_eq!(content_unchanged(Some(a), None), None, "a content that cannot be fingerprinted is not known to be unchanged");
     // And through a reopen, where the dirty flag is clean but the content is not what the foreign file held.
     let dir = Dir::new();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     drop_shape(&mut v, "rectangle", 4.0, 4.0);
     run(&mut v, "file.save_as", json!({ "path": dir.path("x.diacraft") }));
@@ -737,7 +746,7 @@ fn a_diacraft_template_opens_as_a_new_unnamed_drawing() {
     let mut s = blank_session();
     made(&mut s);
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let result = run(&mut t, "file.open", json!({ "path": dir.path("t.diacraft-template") }));
     assert_eq!(result["file"]["new_from_template"], true, "{result}");
     assert_eq!(result["file"]["kind"], "template");
@@ -764,8 +773,8 @@ fn a_template_saved_again_with_other_stencils_open_keeps_its_preview() {
     // drawing has no change: the picture of the first page is made again and the file does not lose it.
     let has_preview = |bytes: &[u8]| Archive::read(bytes, &diacraft_container::Limits::default()).unwrap().position("preview.png").is_some();
     let dir = Dir::new();
-    let mut s = Session::new();
-    run(&mut s, "file.new", json!({ "template": "basic_diagram" }));
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({ "template": "c4_diagram" }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
     assert!(has_preview(&dir.read("t.diacraft-template")));
     let opened_before = run(&mut s, "stencil.list", json!({}))["stencils"].as_array().unwrap().len();
@@ -794,7 +803,7 @@ fn edit_template_opens_the_template_itself() {
     let mut s = blank_session();
     made(&mut s);
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let result = run(&mut t, "file.open", json!({ "path": dir.path("t.diacraft-template"), "edit_template": true }));
     assert_eq!(result["file"]["new_from_template"], false, "{result}");
     assert_eq!(t.path().unwrap().file_name().unwrap(), "t.diacraft-template");
@@ -814,7 +823,7 @@ fn damage_confined_to_a_blob_opens_with_a_warning_and_damage_to_the_state_is_ref
     let good = dir.read("a.diacraft");
     // The theme's bytes are another length than the record says: the theme is lost, the rest of the drawing opens, and the warning counts and names nothing.
     let path = dir.write("lost.diacraft", &with_entry(&good, "blobs/0.xml", b"not what the record says"));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let result = run(&mut t, "file.open", json!({ "path": path }));
     let words: Vec<&str> = result["file"]["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
     assert!(words.iter().any(|w| w.contains("theme") && w.contains("lost")), "{words:?}");
@@ -838,7 +847,7 @@ fn file_new_takes_a_diacraft_template_by_its_path_and_refuses_the_other_kinds_by
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("d.diacraft") }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("s.diacraft-stencil") }));
-    let mut n = Session::new();
+    let mut n = Session::isolated();
     let result = run(&mut n, "file.new", json!({ "template": dir.path("t.diacraft-template") }));
     assert_eq!(result["template"], json!({"id": null, "name": null, "builtin": false}), "{result}");
     assert_eq!((result["file"]["variant"].as_str(), result["file"]["kind"].as_str()), (Some("diacraft-template"), Some("template")), "{result}");
@@ -906,7 +915,7 @@ fn a_vsdx_theme_read_into_the_model_is_the_theme_a_diacraft_file_derives_at_open
         .page(diacraft_testkit::package::PageSpec::new(1, "First"))
         .theme(diacraft_testkit::theme::ThemeXml::default().xml().as_bytes())
         .build();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx) }));
     let read = v.document().unwrap();
     assert!(read.themes.iter().any(|theme| theme.colors.is_some() && theme.color_scheme_id.is_some()), "the VSDX reader derived the theme");
@@ -921,7 +930,7 @@ fn a_vsdx_theme_read_into_the_model_is_the_theme_a_diacraft_file_derives_at_open
 #[test]
 fn pages_and_the_file_are_the_ones_the_session_had() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
     let t = opened(&dir.path("a.diacraft"));
@@ -965,7 +974,7 @@ fn a_file_that_is_cut_short_after_its_first_entry_is_damaged_in_words_with_its_c
     bytes.truncate(120);
     assert!(diacraft_native::sniff(&bytes).is_some(), "the first entry is still there: it is a `.diacraft` file by its bytes");
     let path = dir.write("cut.diacraft", &bytes);
-    let error = Session::new().execute("file.open", &json!({ "path": path })).unwrap_err();
+    let error = Session::isolated().execute("file.open", &json!({ "path": path })).unwrap_err();
     let words = error.to_string();
     assert!(words.contains("this file is damaged (zip_corrupt)") && words.contains("no end record"), "{words}");
     assert!(!words.contains(&path));
@@ -1004,7 +1013,7 @@ fn a_stencil_of_a_vsdx_file_is_not_saved_as_an_odg_either() {
     assert!(words.contains("OpenDocument has no stencil format") && words.contains(".diacraft-stencil"), "{words}");
     assert!(!dir.files().contains(&"out.odg".to_owned()));
     // The same stencil, opened again, is still a stencil.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("s.vssx") }));
     assert!(refusal(&mut t, "file.save_as", json!({ "path": dir.path("out.odg") })).contains("no stencil format"));
 }
@@ -1020,7 +1029,7 @@ fn a_save_through_a_link_writes_the_file_the_link_led_to_and_a_link_to_another_f
     let link = dir.path("link.diacraft");
     symlink(dir.path("real.diacraft"), &link).unwrap();
     // Opened through the link, saved through the link: the file it leads to is written, and the link stays a link.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": link }));
     let before = dir.read("real.diacraft");
     drop_shape(&mut t, "rectangle", 5.0, 5.0);
@@ -1044,12 +1053,12 @@ fn the_names_a_template_gives_that_are_not_stencils_are_told_when_it_opens_as_a_
     // open stencils are what it names), so the `.diacraft` template says the same, and a new drawing from it opens the one and says it ignored the two.
     let dir = Dir::new();
     let vstx = dir.write("list.vstx", &crate::template::template_with_list(Some("flowchart;one;two")));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let opened = run(&mut t, "file.open", json!({ "path": vstx, "edit_template": true }));
     assert_eq!(opened["stencils"], json!({"open": ["flowchart"], "ignored": 2}), "{opened}");
     run(&mut t, "file.save_as", json!({ "path": dir.path("list.diacraft-template") }));
     for how in ["open", "new"] {
-        let mut n = Session::new();
+        let mut n = Session::isolated();
         let result = if how == "open" {
             run(&mut n, "file.open", json!({ "path": dir.path("list.diacraft-template") }))
         } else {
@@ -1081,15 +1090,15 @@ fn a_template_opened_as_a_new_drawing_keeps_the_ledger_of_the_template() {
     assert_eq!(ids, [1, 2, 3, 4]);
     run(&mut s, "shape.delete", json!({"ids": [4]}));
     run(&mut s, "file.save_as", json!({ "path": dir.path("t.diacraft-template") }));
-    let mut a = Session::new();
+    let mut a = Session::isolated();
     run(&mut a, "file.open", json!({ "path": dir.path("t.diacraft-template") }));
     assert!(a.source().is_none());
     assert_eq!(drop_shape(&mut a, "rectangle", 9.0, 2.0), 5, "by file.open");
-    let mut b = Session::new();
+    let mut b = Session::isolated();
     run(&mut b, "file.new", json!({ "template": dir.path("t.diacraft-template") }));
     assert_eq!(drop_shape(&mut b, "rectangle", 9.0, 2.0), 5, "by file.new");
     // The template itself, opened to be changed, has it too.
-    let mut c = Session::new();
+    let mut c = Session::isolated();
     run(&mut c, "file.open", json!({ "path": dir.path("t.diacraft-template"), "edit_template": true }));
     assert_eq!(drop_shape(&mut c, "rectangle", 9.0, 2.0), 5);
 }

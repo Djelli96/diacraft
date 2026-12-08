@@ -38,7 +38,7 @@ fn glued() -> Drawing {
 fn open(dir: &Dir, name: &str, drawing: &Drawing) -> (Session, Vec<u8>) {
     let bytes = if name.ends_with(".fodg") { drawing.flat_bytes() } else { drawing.bytes() };
     let path = dir.write(name, &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (s, bytes)
 }
@@ -300,7 +300,7 @@ fn the_page_name_in_the_refusal_of_a_flat_group_is_cut_and_the_way_out_is_whole(
     let text = String::from_utf8(drawing("Pump", "").flat_bytes()).unwrap().replace("draw:name=\"page1\"", &format!("draw:name=\"{long}&#10;[2J\""));
     assert!(text.contains(&long), "the page is called by the long name");
     let path = dir.write("a.fodg", text.as_bytes());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let id = group_id(&s);
     give(&mut s, id, "user");

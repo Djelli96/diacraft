@@ -245,7 +245,9 @@ fn gluef2_a_turn_of_a_file_shape_glued_at_a_point_libreoffice_places_on_its_box_
                 "{what}: {msg}"
             );
         } else {
-            assert!(result.is_ok(), "{what}: {result:?}");
+            // The turn is saved, and the glue point the file gave it, written again for the turn, comes back.
+            let said = result.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            crate::odg_file::assert_clean(&said, what);
         }
     }
     // A resize of the custom shape glued at its draw:glue-point is saved: the row is a formula of the size, as LibreOffice's point is a share of the box.
@@ -253,5 +255,5 @@ fn gluef2_a_turn_of_a_file_shape_glued_at_a_point_libreoffice_places_on_its_box_
     let mut s = open_drawing(&dir, &Drawing::new().page(&custom(5)));
     let t = id_of(&s);
     run(&mut s, "shape.resize", json!({ "id": t, "x": 5.0 / 2.54, "y": PAGE_H - 6.5 / 2.54, "width": 4.0 / 2.54, "height": 1.5 / 2.54 }));
-    assert!(s.execute("file.save", &json!({})).is_ok());
+    save(&mut s);
 }

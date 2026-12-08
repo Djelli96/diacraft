@@ -30,11 +30,22 @@
 //! **A reservation is not in [`held`].** The edit guard of a session takes [`held`] less its own from the room of its model (`Session::edit_if`), and a reservation is all that is left
 //! of the budget: it counts for the reads ([`Reservation::beside`], [`read_limits`], the total of the ledger) and not for an edit, whose room is as it was before reads held anything.
 //!
+//! **One budget for the program, one for each test session.** The ledger above is the process's ([`Budget::process`]), and a [`crate::Session`] made with [`crate::Session::new`] (the window's,
+//! the command line's, the MCP server's, every scratch session of the program) is on it, as it always was: the figures, the caps and the words of a refusal are the process's.
+//! A session owns the handle of the budget it is on ([`crate::Session::budget`]): a test that must not charge, or be charged by, the other tests of its process makes one with
+//! `Session::isolated` (a budget of its own, `Budget::private`, which the `test-support` feature gives) or [`crate::Session::with_budget`] (a budget it shares with the
+//! sessions it makes beside it, `session.budget().clone()`). **A command runs on its session's budget**: the session makes it the thread's *current* budget while the command runs
+//! ([`Budget::enter`]), and the free functions of this module ([`held`], [`reserve_read`], [`Hold::new`] and the rest) are the current budget's, or the process's where nothing is entered.
+//! So the helpers deep in a command (a paste that reads a fragment, the check of a save) charge the budget of the session that runs them, and take no signature for it.
+//!
 //! **What a figure is.** The bytes the reader *charged* for the model (`Stats::memory_bytes`: the price, not the resident memory) and the file's bytes. A holder that cannot say gives what it
 //! can: a figure too low lets a read through that may not fit, one too high refuses a file that would.
 
+use std::cell::RefCell;
+use std::marker::PhantomData;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use web_time::Instant;
@@ -60,11 +71,51 @@ pub fn set_read_wait(wait: Duration) {
 /// How often a reader that waits looks again at the ledger if nothing woke it: a wake that came before the wait began is not lost for longer than this.
 const POLL: Duration = Duration::from_millis(20);
 
+/// What a test runs at the moment a read's room is given back ([`when_room_given_back`]).
+type Probe = Box<dyn FnMut()>;
+
+thread_local! {
+    /// A test's look at the moment a read's room is given back, in this thread: never set outside a test.
+    static GIVEN_BACK: std::cell::Cell<Option<Probe>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `run` with `probe` called **in this thread at the moment a read's room is given back** (the reservation of a read, or its slice, dropped and the readers that wait for it woken),
+/// so that a test can look at what the thread still holds when the next read may begin to load its file: the file's bytes must be gone by then, on every way out, or two files are in
+/// memory at once on a loaded machine, and a test can stand for that machine by pausing there. Test support: it is `#[doc(hidden)]`, nothing in the engine sets it,
+/// and it works in the calling thread only. A probe that gives back a room of its own is not called again for it.
+#[doc(hidden)]
+pub fn when_room_given_back<R>(probe: impl FnMut() + 'static, run: impl FnOnce() -> R) -> R {
+    struct Reset(Option<Probe>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            // A thread that is ending has no slot left to put back into.
+            let _ = GIVEN_BACK.try_with(|slot| slot.set(before));
+        }
+    }
+    let before = GIVEN_BACK.try_with(|slot| slot.replace(Some(Box::new(probe)))).ok().flatten();
+    let _reset = Reset(before);
+    run()
+}
+
+/// Calls the probe of a test in this thread ([`when_room_given_back`]), if one is set: taken out while it runs, so a room it gives back itself does not call it again.
+fn room_given_back() {
+    let _ = GIVEN_BACK.try_with(|slot| {
+        if let Some(mut probe) = slot.take() {
+            probe();
+            // Put back unless the probe set another meanwhile.
+            if let Some(other) = slot.replace(Some(probe)) {
+                slot.set(Some(other));
+            }
+        }
+    });
+}
+
 /// The room a read that must not wait is given beside a read that holds the budget ([`reserve_read_brief`]): what the reader keeps back from its pool for a list that grows
 /// ([`diacraft_vsdx::cost::GROWTH_BYTES`], 64 MiB) and 128 MiB for the file, the package and the model.
 pub const SLICE_BYTES: u64 = diacraft_vsdx::cost::GROWTH_BYTES + (128 << 20);
 
-/// A total of held bytes: the process has one ([`PROCESS`]), and a test makes its own so that what it counts is its own.
+/// A total of held bytes: the process has one ([`PROCESS`]), and a test makes its own so that what it counts is its own (`Budget::private`, or a `static` of the unit tests below).
 #[derive(Debug)]
 struct Ledger {
     /// Every byte that is held: what the holders of drawings and stencils hold, and what the reads that are running have reserved.
@@ -177,6 +228,7 @@ impl Ledger {
                 if kind == Kind::Reserved {
                     self.freed.notify_all();
                 }
+                room_given_back();
             }
         }
     }
@@ -253,25 +305,175 @@ impl Ledger {
 /// What every [`Hold`] of the process holds, summed.
 static PROCESS: Ledger = Ledger::new();
 
-/// The bytes the process holds that a read leaves room for: every [`Hold`] of a drawing, a stencil or a model that is alive, summed. **The reservations of the reads that are running are
-/// not in it** ([`reserved`]): what a session's edit may leave of its model is the room the rest of the process leaves it, and a read that is running holds all that is left of the budget,
-/// so that counting it there would take from an edit all its room, and an edit made while a cancelled Open still parses would let go of every undo step it kept.
+/// The ledger a [`Hold`], a [`Reservation`] or a [`Budget`] is on: the process's, which lives for the whole run, or a private one that its holders share.
+#[derive(Clone, Debug)]
+enum Handle {
+    /// The process's ledger, or a `static` ledger of a unit test.
+    Static(&'static Ledger),
+    /// A ledger of its own (`Budget::private`), kept alive by every hold, reservation and session that is on it. Only a test makes one.
+    #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
+    Shared(Arc<Ledger>),
+}
+
+impl Deref for Handle {
+    type Target = Ledger;
+
+    fn deref(&self) -> &Ledger {
+        match self {
+            Handle::Static(ledger) => ledger,
+            Handle::Shared(ledger) => ledger,
+        }
+    }
+}
+
+impl From<&'static Ledger> for Handle {
+    fn from(ledger: &'static Ledger) -> Handle {
+        Handle::Static(ledger)
+    }
+}
+
+/// **A memory budget: the total of what is held that a read must leave room for, and the reads that are running** (see the [module](self)). The process has one, [`Budget::process`],
+/// that every session of the program is on; a test that shares its process with others makes a budget of its own (`Budget::private`) so that what it holds, and the reads it runs, are
+/// its own. The handle is cheap to clone, and a clone is the same budget.
+#[derive(Clone, Debug)]
+pub struct Budget(Handle);
+
+impl Budget {
+    /// The budget of the process: the one the running program has, and the default of every session ([`crate::Session::new`]).
+    #[must_use]
+    pub fn process() -> Budget {
+        Budget(Handle::Static(&PROCESS))
+    }
+
+    /// A budget of its own, with nothing held: what its holders hold, and the reads they run, are not counted in the process's, and the process's are not counted in it. Test support
+    /// (the `test-support` feature): the running program has one budget, the process's.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn private() -> Budget {
+        Budget(Handle::Shared(Arc::new(Ledger::new())))
+    }
+
+    /// Whether this is the budget of the process.
+    #[must_use]
+    pub fn is_process(&self) -> bool {
+        matches!(&self.0, Handle::Static(ledger) if std::ptr::eq(*ledger, &PROCESS))
+    }
+
+    /// Whether `other` is this very budget (a clone of it).
+    #[must_use]
+    pub fn is_same(&self, other: &Budget) -> bool {
+        match (&self.0, &other.0) {
+            (Handle::Static(a), Handle::Static(b)) => std::ptr::eq(*a, *b),
+            (Handle::Shared(a), Handle::Shared(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// The bytes held on this budget that a read leaves room for: every [`Hold`] on it that is alive, summed. **The reservations of the reads that are running are not in it**
+    /// ([`Budget::reserved`]); see [`held`].
+    #[must_use]
+    pub fn held(&self) -> u64 {
+        self.0.held()
+    }
+
+    /// How many reads are waiting for the room a read that is running holds ([`Budget::reserve_read_waiting`]).
+    #[must_use]
+    pub fn waiting_reads(&self) -> u64 {
+        self.0.waiting()
+    }
+
+    /// What the reads that are running on this budget have reserved ([`Budget::reserve_read`]); see [`reserved`].
+    #[must_use]
+    pub fn reserved(&self) -> u64 {
+        self.0.reserved()
+    }
+
+    /// The limits of a read made now on this budget; see [`read_limits`].
+    #[must_use]
+    pub fn read_limits(&self) -> diacraft_vsdx::Limits {
+        limits_beside(self.0.total())
+    }
+
+    /// A hold of `bytes` on this budget: its total is `bytes` more until the hold is dropped.
+    #[must_use]
+    pub fn hold(&self, bytes: u64) -> Hold {
+        Hold::on(self.0.clone(), bytes)
+    }
+
+    /// [`reserve_read`] on this budget: all that is left of it, without waiting.
+    #[must_use]
+    pub fn reserve_read(&self) -> Reservation {
+        Reservation::waiting(self.0.clone(), diacraft_vsdx::MAX_MEMORY, Duration::ZERO)
+    }
+
+    /// [`reserve_read_waiting`] on this budget.
+    #[must_use]
+    pub fn reserve_read_waiting(&self, wait: Duration) -> Reservation {
+        Reservation::waiting(self.0.clone(), diacraft_vsdx::MAX_MEMORY, wait)
+    }
+
+    /// [`reserve_read_brief`] on this budget.
+    #[must_use]
+    pub fn reserve_read_brief(&self) -> Reservation {
+        Reservation::brief(self.0.clone(), diacraft_vsdx::MAX_MEMORY)
+    }
+
+    /// Makes this budget the **current** one of this thread until the guard is dropped (the one before it comes back then): the free functions of this module, [`Hold::new`] included,
+    /// are on the current budget. A session enters its own while a command runs ([`crate::Session::budget`]).
+    #[must_use = "the budget is current only while the guard lives"]
+    pub fn enter(&self) -> Entered {
+        let before = CURRENT.try_with(|current| current.replace(Some(self.clone()))).ok().flatten();
+        Entered { before, thread: PhantomData }
+    }
+}
+
+thread_local! {
+    /// The budget the free functions of this module are on in this thread, while one is entered ([`Budget::enter`]); the process's when none is.
+    static CURRENT: RefCell<Option<Budget>> = const { RefCell::new(None) };
+}
+
+/// Keeps a [`Budget`] current in this thread ([`Budget::enter`]), and puts the one that was current back when it is dropped. It stays in the thread that made it.
+#[derive(Debug)]
+pub struct Entered {
+    before: Option<Budget>,
+    /// Not `Send`: the current budget is the thread's.
+    thread: PhantomData<*const ()>,
+}
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        let before = self.before.take();
+        // A thread that is ending has no slot left to put back into.
+        let _ = CURRENT.try_with(|current| current.replace(before));
+    }
+}
+
+/// The budget the free functions of this module are on: the one entered in this thread ([`Budget::enter`]), else the process's.
+#[must_use]
+pub fn current() -> Budget {
+    CURRENT.try_with(|current| current.borrow().clone()).ok().flatten().unwrap_or_else(Budget::process)
+}
+
+/// The bytes the current budget ([`current`]: the process's unless a session's command is running on another) holds that a read leaves room for: every [`Hold`] of a drawing, a stencil or a model
+/// that is alive, summed. **The reservations of the reads that are running are not in it** ([`reserved`]): what a session's edit may leave of its model is the room the rest of the process
+/// leaves it, and a read that is running holds all that is left of the budget, so that counting it there would take from an edit all its room, and an edit made while a cancelled Open still
+/// parses would let go of every undo step it kept.
 #[must_use]
 pub fn held() -> u64 {
-    PROCESS.held()
+    current().held()
 }
 
 /// How many reads are waiting for the room a read that is running holds ([`reserve_read_waiting`]).
 #[must_use]
 pub fn waiting_reads() -> u64 {
-    PROCESS.waiting()
+    current().waiting_reads()
 }
 
 /// What the reads that are running have reserved ([`reserve_read`]) and the holds of drawings and stencils do not include: nothing when no file is being read. A read is given the budget less
 /// [`held`] **and** this.
 #[must_use]
 pub fn reserved() -> u64 {
-    PROCESS.reserved()
+    current().reserved()
 }
 
 /// The limits of a read made now: the reader's own, with the memory it may use [`diacraft_vsdx::MAX_MEMORY`] less what the process holds and what the reads that are running have reserved.
@@ -279,7 +481,7 @@ pub fn reserved() -> u64 {
 /// [`Reservation::limits`].
 #[must_use]
 pub fn read_limits() -> diacraft_vsdx::Limits {
-    limits_beside(PROCESS.total())
+    current().read_limits()
 }
 
 /// The limits of a read made beside `held` bytes: the reader's own, with `max_memory` what is left of the budget (nothing, when `held` is all of it or more).
@@ -295,7 +497,7 @@ pub fn limits_beside(held: u64) -> diacraft_vsdx::Limits {
 /// the difference, and a thread that took before the other had added was cut at nothing: what the other added was left in the total for good.)
 #[derive(Debug)]
 pub struct Hold {
-    ledger: &'static Ledger,
+    ledger: Handle,
     kind: Kind,
     /// What this hold has put in the ledger; the lock is held while the ledger is changed by the difference.
     bytes: Mutex<u64>,
@@ -307,13 +509,14 @@ fn locked(bytes: &Mutex<u64>) -> MutexGuard<'_, u64> {
 }
 
 impl Hold {
-    /// A hold of `bytes`: the process's total is `bytes` more until it is dropped.
+    /// A hold of `bytes`: the total of the current budget ([`current`]: the process's, or that of the session whose command is running) is `bytes` more until it is dropped.
     #[must_use]
     pub fn new(bytes: u64) -> Hold {
-        Hold::on(&PROCESS, bytes)
+        current().hold(bytes)
     }
 
-    fn on(ledger: &'static Ledger, bytes: u64) -> Hold {
+    fn on(ledger: impl Into<Handle>, bytes: u64) -> Hold {
+        let ledger = ledger.into();
         ledger.add(bytes);
         Hold { ledger, kind: Kind::Held, bytes: Mutex::new(bytes) }
     }
@@ -324,7 +527,7 @@ impl Hold {
         *locked(&self.bytes)
     }
 
-    /// Makes this hold `bytes`: the process's total moves by the difference.
+    /// Makes this hold `bytes`: the total of the budget it is on moves by the difference.
     pub fn set(&self, bytes: u64) {
         let mut own = locked(&self.bytes);
         let before = std::mem::replace(&mut *own, bytes);
@@ -360,7 +563,7 @@ pub struct Reservation {
 /// another read has reserved it: the reservation is then of nothing, and the reader refuses the file in words.
 #[must_use]
 pub fn reserve_read() -> Reservation {
-    Reservation::waiting(&PROCESS, diacraft_vsdx::MAX_MEMORY, Duration::ZERO)
+    current().reserve_read()
 }
 
 /// [`reserve_read`] that **waits up to `wait` for a read that is running to end** when it holds the room: the read that is made after it (the window's next Open after a Cancel, while the
@@ -368,33 +571,37 @@ pub fn reserve_read() -> Reservation {
 /// while a read holds the budget.
 #[must_use]
 pub fn reserve_read_waiting(wait: Duration) -> Reservation {
-    Reservation::waiting(&PROCESS, diacraft_vsdx::MAX_MEMORY, wait)
+    current().reserve_read_waiting(wait)
 }
 
 /// [`reserve_read`] for a read that **must not wait** (a stencil, read on the window's own thread): where a read holds the budget and less than a slice is free, it is given a slice
 /// ([`SLICE_BYTES`]) beside the budget, one at a time, so that it is read beside the read that runs when it is small, as it was before reads held the budget.
 #[must_use]
 pub fn reserve_read_brief() -> Reservation {
-    Reservation::brief(&PROCESS, diacraft_vsdx::MAX_MEMORY)
+    current().reserve_read_brief()
 }
 
 impl Reservation {
-    fn taken(ledger: &'static Ledger, taken: Taken) -> Reservation {
+    fn taken(ledger: Handle, taken: Taken) -> Reservation {
         Reservation { hold: Hold { ledger, kind: taken.kind, bytes: Mutex::new(taken.bytes) }, beside: taken.beside, beside_reads: taken.reads }
     }
 
     /// A reservation that does not wait, on a ledger of a test's own.
     #[cfg(test)]
-    fn on(ledger: &'static Ledger, budget: u64) -> Reservation {
+    fn on(ledger: impl Into<Handle>, budget: u64) -> Reservation {
         Reservation::waiting(ledger, budget, Duration::ZERO)
     }
 
-    fn waiting(ledger: &'static Ledger, budget: u64, wait: Duration) -> Reservation {
-        Reservation::taken(ledger, ledger.reserve(budget, wait, 0))
+    fn waiting(ledger: impl Into<Handle>, budget: u64, wait: Duration) -> Reservation {
+        let ledger = ledger.into();
+        let taken = ledger.reserve(budget, wait, 0);
+        Reservation::taken(ledger, taken)
     }
 
-    fn brief(ledger: &'static Ledger, budget: u64) -> Reservation {
-        Reservation::taken(ledger, ledger.reserve(budget, Duration::ZERO, SLICE_BYTES))
+    fn brief(ledger: impl Into<Handle>, budget: u64) -> Reservation {
+        let ledger = ledger.into();
+        let taken = ledger.reserve(budget, Duration::ZERO, SLICE_BYTES);
+        Reservation::taken(ledger, taken)
     }
 
     /// What was reserved: the memory the read may use, the file it holds included.
@@ -536,6 +743,39 @@ mod tests {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------- the reservation of a read in flight
+
+    /// The probe of a test ([`when_room_given_back`]) is called in its own thread each time a read's room is given back, after the ledger has it back, and for nothing else: not for a hold of a
+    /// drawing, not for a reservation of nothing, not in another thread, and not once `run` is over.
+    #[test]
+    fn the_probe_of_a_test_is_called_when_a_read_gives_its_room_back_and_for_nothing_else() {
+        use std::rc::Rc;
+        static LEDGER: Ledger = Ledger::new();
+        let calls = Rc::new(std::cell::Cell::new(Vec::new()));
+        let probe = {
+            let calls = Rc::clone(&calls);
+            move || {
+                let mut seen = calls.take();
+                seen.push((LEDGER.total(), LEDGER.reserved()));
+                calls.set(seen);
+            }
+        };
+        when_room_given_back(probe, || {
+            let drawing = Hold::on(&LEDGER, 1_000);
+            let first = Reservation::on(&LEDGER, 10_000);
+            let nothing = Reservation::on(&LEDGER, 10_000);
+            drop(nothing);
+            drop(drawing);
+            std::thread::spawn(|| drop(Reservation::on(&LEDGER, 10_000))).join().unwrap();
+            assert!(calls.take().is_empty(), "a hold, a reservation of nothing and another thread's reservation call nothing");
+            drop(first);
+            assert_eq!(calls.take(), [(0, 0)], "called once, with the room back in the ledger");
+            let slice = Reservation::brief(&LEDGER, 10_000);
+            drop(slice);
+            assert_eq!(calls.take(), [(0, 0)], "a slice, or the rest that a read that must not wait takes, is a room too");
+        });
+        drop(Reservation::on(&LEDGER, 10_000));
+        assert!(calls.take().is_empty(), "nothing once run is over");
+    }
 
     #[test]
     fn a_reservation_takes_what_is_left_of_the_budget_and_a_second_finds_nothing_until_the_first_is_dropped() {
@@ -809,26 +1049,80 @@ mod tests {
     }
 
     #[test]
-    fn the_process_figures_follow_the_reads_that_run_the_reads_that_wait_and_the_holds() {
-        // The process's own ledger (nextest gives this test a process: nothing else holds in it).
-        assert_eq!((held(), reserved(), waiting_reads()), (0, 0, 0));
-        let drawing = Hold::new(5_000);
-        assert_eq!((held(), reserved()), (5_000, 0));
-        assert_eq!(read_limits().max_memory, diacraft_vsdx::MAX_MEMORY - 5_000, "a read made now is given the budget less what is held");
-        let running = reserve_read();
+    fn the_figures_of_a_budget_follow_the_reads_that_run_the_reads_that_wait_and_the_holds() {
+        // A budget of this test's own: the process's is shared with every other test of the binary when the tests run in one process.
+        let budget = Budget::private();
+        assert_eq!((budget.held(), budget.reserved(), budget.waiting_reads()), (0, 0, 0));
+        let drawing = budget.hold(5_000);
+        assert_eq!((budget.held(), budget.reserved()), (5_000, 0));
+        assert_eq!(budget.read_limits().max_memory, diacraft_vsdx::MAX_MEMORY - 5_000, "a read made now is given the budget less what is held");
+        let running = budget.reserve_read();
         assert_eq!(running.bytes(), diacraft_vsdx::MAX_MEMORY - 5_000);
-        assert_eq!((held(), reserved()), (5_000, running.bytes()), "the reservation is not held, and is reserved");
-        assert_eq!(read_limits().max_memory, 0, "and a read made now is given nothing");
-        let waiter = std::thread::spawn(|| reserve_read_waiting(Duration::from_secs(600)));
-        while waiting_reads() == 0 {
+        assert_eq!((budget.held(), budget.reserved()), (5_000, running.bytes()), "the reservation is not held, and is reserved");
+        assert_eq!(budget.read_limits().max_memory, 0, "and a read made now is given nothing");
+        let waiter = std::thread::spawn({
+            let budget = budget.clone();
+            move || budget.reserve_read_waiting(Duration::from_secs(600))
+        });
+        while budget.waiting_reads() == 0 {
             std::thread::yield_now();
         }
-        assert_eq!(waiting_reads(), 1);
+        assert_eq!(budget.waiting_reads(), 1);
         drop(running);
         let got = waiter.join().unwrap();
-        assert_eq!((got.bytes(), waiting_reads(), reserved()), (diacraft_vsdx::MAX_MEMORY - 5_000, 0, got.bytes()));
+        assert_eq!((got.bytes(), budget.waiting_reads(), budget.reserved()), (diacraft_vsdx::MAX_MEMORY - 5_000, 0, got.bytes()));
         drop((got, drawing));
-        assert_eq!((held(), reserved(), waiting_reads()), (0, 0, 0));
+        assert_eq!((budget.held(), budget.reserved(), budget.waiting_reads()), (0, 0, 0));
+    }
+
+    #[test]
+    fn a_private_budget_counts_nothing_of_another_and_is_given_back_from_any_thread() {
+        // (The process's budget is shared with every other test of the binary, so what it holds cannot be asserted in a process that runs them together: two budgets of this test's own.)
+        let (process, own, other) = (Budget::process(), Budget::private(), Budget::private());
+        assert!(process.is_process() && !own.is_process());
+        assert!(own.is_same(&own.clone()) && !own.is_same(&process) && !own.is_same(&other) && process.is_same(&Budget::process()));
+        let held = own.hold(7_000);
+        let reading = own.reserve_read();
+        assert_eq!((own.held(), own.reserved(), reading.bytes()), (7_000, diacraft_vsdx::MAX_MEMORY - 7_000, diacraft_vsdx::MAX_MEMORY - 7_000));
+        // What the one holds and reads is nothing of the other's: a read on the other budget is given all of it, as if nothing ran.
+        assert_eq!((other.held(), other.reserved(), other.waiting_reads()), (0, 0, 0));
+        let beside = other.reserve_read();
+        assert_eq!((beside.bytes(), beside.beside(), beside.beside_reads()), (diacraft_vsdx::MAX_MEMORY, 0, 0));
+        drop(beside);
+        // A hold and a reservation made in one thread are given back from another.
+        std::thread::spawn(move || drop((held, reading))).join().unwrap();
+        assert_eq!((own.held(), own.reserved()), (0, 0));
+    }
+
+    #[test]
+    fn the_free_functions_are_on_the_budget_that_is_entered_in_the_thread_and_on_the_process_where_none_is() {
+        let (own, inner) = (Budget::private(), Budget::private());
+        assert!(current().is_process(), "nothing entered: the process's");
+        {
+            let _entered = own.enter();
+            assert!(current().is_same(&own));
+            let hold = Hold::new(1_234);
+            assert_eq!((held(), own.held()), (1_234, 1_234), "a hold is on the budget that is current");
+            {
+                let _nested = inner.enter();
+                assert!(current().is_same(&inner), "the budget entered last is the current one");
+                let nested = Hold::new(5);
+                assert_eq!((inner.held(), own.held()), (5, 1_234));
+                drop(nested);
+            }
+            assert!(current().is_same(&own), "and the one before it comes back when its guard is dropped");
+            // Another thread has entered nothing: it is on the process's budget.
+            std::thread::scope(|scope| {
+                scope.spawn(|| assert!(current().is_process())).join().unwrap();
+            });
+            // A hold goes back to the budget it was made on, whichever is current when it is dropped.
+            let elsewhere = inner.enter();
+            drop(hold);
+            assert_eq!(own.held(), 0);
+            drop(elsewhere);
+        }
+        assert!(current().is_process(), "all guards dropped: the process's again");
+        assert_eq!((own.held(), inner.held()), (0, 0));
     }
 
     #[test]

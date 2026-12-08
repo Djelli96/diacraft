@@ -12,6 +12,18 @@ use std::sync::Arc;
 
 use diacraft_doc::{Ext, ForeignData, Kept, Shape, ShapeType, Sheet, Text};
 
+/// The shell that carries markup of a shape's element: a shape that holds nothing but it, in the `.odg` side of its slot (`Tier2::markup`).
+pub(crate) fn markup_shell(markup: &Kept) -> Shape {
+    let mut shell = Shape::default();
+    shell.ext.make_mut().odf.kept = markup.clone();
+    shell
+}
+
+/// The markup a [`markup_shell`] carries; `None` for a shell that holds none.
+pub(crate) fn markup_of(shell: &Shape) -> Option<Kept> {
+    shell.ext.get().map(|data| data.odf.kept.clone()).filter(|kept| *kept != Kept::default())
+}
+
 /// What of a slot rides: its `vsdx` and `native` sides, and nothing of its `odf` side (the `.odg`'s own).
 pub(crate) fn carried<T: Default + Clone + PartialEq>(slot: &Ext<T>) -> Ext<T> {
     let mut out: Ext<T> = Ext::default();

@@ -158,6 +158,68 @@ fn a_handle_moved(save: &Saver) {
     assert!(changed[0].0.ends_with("draw:enhanced-geometry"), "{changed:?}");
 }
 
+/// The shares `(X, Y)` the first `Geometry` section's rows hold, of the shape's size.
+fn shares(doc: &Document, id: u32) -> Vec<(f64, f64)> {
+    let shape = doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id).unwrap();
+    let size = |name: &str| shape.sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap();
+    let (w, h) = (size("Width"), size("Height"));
+    let at = |r: &Row, name: &str, extent: f64| {
+        let value = r.cells.get(name).and_then(|c| c.value.as_ref()?.number()).unwrap_or(f64::NAN);
+        // A share is written to a few places in the file's box.
+        (value / extent * 1000.0).round() / 1000.0
+    };
+    rows(doc, id).iter().map(|r| (at(r, "X", w), at(r, "Y", h))).collect()
+}
+
+/// CodeRabbit s3-05 #11: **an outline edit is written in the shape's own view box**. The box is kept as the file has it and the path is written in it: a path in the
+/// 21600 box beside a `viewBox` of 1000 would be 21.6 times too large, in DiaCraft and in every other program.
+#[test]
+fn an_outline_edit_is_written_in_the_shapes_own_view_box() {
+    for (view_box, path, want) in [
+        ("0 0 1000 1000", "M 0 0 L 1000 0 1000 1000 0 1000 Z N", "M 0 0 L 1000 0 1000 750 0 1000 0 0 Z N"),
+        // A box that starts away from 0 and is not square: the path's corners are the box's.
+        ("100 200 1000 500", "M 100 200 L 1100 200 1100 700 100 700 Z N", "M 100 200 L 1100 200 1100 575 100 700 100 200 Z N"),
+    ] {
+        let body = format!(
+            r#"<draw:custom-shape draw:name="c" {FRAME}><text:p/><draw:enhanced-geometry svg:viewBox="{view_box}" draw:type="non-primitive" draw:enhanced-path="{path}"/></draw:custom-shape>"#
+        );
+        let mut o = open(&Drawing::a4().page(&body));
+        let c = id_of(&o.doc, "c");
+        let mut rs = rows(&o.doc, c);
+        set(&mut rs[2], "Y", 4.0 / 2.54 * 0.25);
+        Arc::make_mut(&mut rs[2]).cells.insert(CellName::new("Y"), Cell::with_formula("Height*0.25", Value::from_number(4.0 / 2.54 * 0.25)));
+        replace_rows(&mut o.doc, c, rs);
+        let want_shares = shares(&o.doc, c);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
+        let content = part(&saved.bytes, "content.xml");
+        assert!(content.contains(&format!(r#"svg:viewBox="{view_box}""#)), "{view_box}: the file's box is kept: {content}");
+        assert!(content.contains(&format!(r#"draw:enhanced-path="{want}""#)), "{view_box}: the path is in the box: {content}");
+        let back = open_bytes(saved.bytes);
+        assert_eq!(shares(&back.doc, id_of(&back.doc, "c")), want_shares, "{view_box}: the same geometry read back");
+    }
+}
+
+/// The same for the outline that holds sets and arcs (a section that is not stroked): its path, ellipses and boxes of arcs are in the file's box too.
+#[test]
+fn an_outline_with_sets_and_arcs_is_written_in_the_shapes_own_view_box() {
+    let body = format!(
+        r#"<draw:custom-shape draw:name="c" {FRAME}><text:p/><draw:enhanced-geometry svg:viewBox="0 0 1000 1000" draw:type="non-primitive" draw:enhanced-path="M 0 0 L 1000 0 1000 1000 0 1000 Z N U 500 500 250 250 0 360 Z N"/></draw:custom-shape>"#
+    );
+    let mut o = open(&Drawing::a4().page(&body));
+    let c = id_of(&o.doc, "c");
+    {
+        let shape = shape_mut(&mut o.doc, 0, c);
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        let first = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry").unwrap();
+        Arc::make_mut(first).cells.insert(CellName::new("NoLine"), Cell::constant(Value::from_text("1")));
+    }
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
+    let content = part(&saved.bytes, "content.xml");
+    assert!(content.contains(r#"svg:viewBox="0 0 1000 1000""#), "{content}");
+    assert!(content.contains("U 500 500 250 250 0 360") && content.contains("L 1000 0 1000 1000 0 1000"), "the path is in the box: {content}");
+    assert!(!content.contains("21600") && !content.contains("10800"), "nothing in the 21600 box: {content}");
+}
+
 type Case = (&'static str, fn(&Saver));
 
 const CASES: [Case; 3] = [

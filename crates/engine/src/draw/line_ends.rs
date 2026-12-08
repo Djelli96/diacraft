@@ -17,6 +17,9 @@
 //!   (a line of no length has no direction of its own). A length of 0 or less is refused: the angle of a line of no length is not defined by its
 //!   ends, and a person who wants an end elsewhere types its place. The move is `connector.reconnect`'s too ([`reconnect_connector`]).
 //!
+//! **The locks** (owner ruling 2026-11-30, `draw/protect.rs`): an end whose `LockBegin` or `LockEnd` is set, and either end of a line whose `LockWidth` is set (it
+//! keeps its length and its direction), is not moved by either, which is refused in words.
+//!
 //! Both are for one shape, as `connector.reconnect` is, and Auto Size is the command's: the end moves, so a page that grows takes it in
 //! (`draw::fit_page`, in the same undo step).
 
@@ -60,6 +63,10 @@ pub fn set_end(doc: &mut Document, page: u32, id: u32, which: Which, x: Option<f
     let (begin_glued, end_glued) = glued_ends(doc, page, id);
     if if which == Which::Begin { begin_glued } else { end_glued } {
         return Err(Problem::failed(glued_words(id, which)));
+    }
+    // `LockBegin`, `LockEnd`, and a line's `LockWidth`, leave the end where it is.
+    if let Some(refusal) = super::protect::end_refusal(doc, page, id, which == Which::Begin)? {
+        return Err(refusal);
     }
     let (cells, to) = {
         let reader = Reader::new(doc);
@@ -106,6 +113,10 @@ pub fn set_length(doc: &mut Document, page: u32, id: u32, length: f64) -> Result
         (Which::End, (begin.0 + direction.0 * length, begin.1 + direction.1 * length))
     };
     let to = (checked("length", to.0)?, checked("length", to.1)?);
+    // The end that moves is held by its own lock, and a line's `LockWidth` keeps its length.
+    if let Some(refusal) = super::protect::end_refusal(doc, page, id, which == Which::Begin)? {
+        return Err(refusal);
+    }
     reconnect_connector(doc, page, id, which, &End::Point { x: to.0, y: to.1 })?;
     Ok(true)
 }

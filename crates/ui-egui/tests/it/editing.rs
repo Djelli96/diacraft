@@ -16,8 +16,7 @@ pub fn edit_window(size: [f32; 2]) -> Window {
 }
 
 pub fn edit_window_with(size: [f32; 2], build: impl FnOnce(DiacraftApp) -> DiacraftApp) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let session = diacraft_testkit::fixtures::landscape_session();
     let mut w = fast_window(build(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer())), size);
     w.rest();
     run_command(&mut w, "view.zoom", json!({"percent": 100}));
@@ -115,11 +114,23 @@ pub fn type_text(w: &mut Window, text: &str) {
     w.rest();
 }
 
-/// Drops three shapes, one a row: (3, 6), (7, 6) and (5, 3).
+/// Drops by the command, on the first page, the Basic shape `master` as it was before a change drew Basic Shapes again (`legacy.<master>`, `synthetic::legacy`, test only): the known box
+/// a test of an operation is about, where its tile's is the observed figure. → its `ID`.
+pub fn legacy_drop(w: &mut Window, master: &str, x: f64, y: f64) -> u32 {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+    let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    let answer = w.state_mut().execute("shape.drop", &json!({"master": format!("legacy.{master}"), "page": page, "x": x, "y": y})).unwrap();
+    w.rest();
+    u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+}
+
+/// Three legacy shapes, a Rectangle, a Diamond and an Ellipse, at (3, 6), (7, 6) and (5, 3); the last is selected.
 pub fn three_shapes(w: &mut Window) -> Vec<u32> {
-    drag_tile_to(w, "Rectangle", 3.0, 6.0);
-    drag_tile_to(w, "Diamond", 7.0, 6.0);
-    drag_tile_to(w, "Ellipse", 5.0, 3.0);
+    legacy_drop(w, "rectangle", 3.0, 6.0);
+    legacy_drop(w, "diamond", 7.0, 6.0);
+    let last = legacy_drop(w, "ellipse", 5.0, 3.0);
+    w.state_mut().select(&[last]);
+    w.rest();
     shape_ids(w)
 }
 
@@ -132,10 +143,11 @@ fn dragging_a_tile_onto_the_page_drops_the_shape_where_it_lands() {
     let ids = shape_ids(&w);
     assert_eq!(ids.len(), 1, "one shape was dropped");
     let (x, y, width, height) = frame_of(&w, ids[0]);
-    // A rectangle is 1.5 by 1; the grid at 100% (on a display at 100%) is a fifth of an inch and pulls from 5 pixels: across, the right edge (4.79)
-    // is 1 pixel off the line at 4.8, nearer than the centre (3.8 pixels off 4.0), so the centre lands on 4.05; up, the centre (5.04) lands on 5.0.
+    // A rectangle is 1.5 by 1; the grid of a new drawing at 100% (on a display at 100%) is an eighth of an inch (fractional inches) and pulls from 5 pixels
+    // Across, the left edge (3.29), the centre (4.04) and the right edge (4.79) are each 0.04 in (3.84 pixels) past a line, so the centre lands on 4.0; up, the
+    // bottom (4.54), the centre (5.04) and the top (5.54) the same, so it lands on 5.0.
     assert!((width - 1.5).abs() < 1e-9 && (height - 1.0).abs() < 1e-9, "{width} x {height}");
-    assert!((x + width / 2.0 - 4.05).abs() < 1e-6 && (y + height / 2.0 - 5.0).abs() < 1e-6, "centred at ({}, {})", x + width / 2.0, y + height / 2.0);
+    assert!((x + width / 2.0 - 4.0).abs() < 1e-6 && (y + height / 2.0 - 5.0).abs() < 1e-6, "centred at ({}, {})", x + width / 2.0, y + height / 2.0);
     assert_eq!(w.state().selection(), ids.as_slice(), "the new shape is selected");
     assert_eq!(w.state().ui_panics(), 0);
     // A drop is one undo step.
@@ -181,16 +193,16 @@ fn the_enabled_tiles_are_the_masters_of_the_stencil() {
     let mut session = Session::new();
     let listed = session.execute("stencil.list", &json!({})).unwrap();
     let names: Vec<String> = listed["stencils"][0]["masters"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap().to_owned()).collect();
-    assert_eq!(names.len(), 12);
+    assert_eq!(names.len(), 58);
     let tiles: Vec<(String, bool)> =
         w.state().elements().iter().filter_map(|e| e.name.strip_prefix("shapes.tile.").map(|n| (n.to_owned(), e.enabled))).collect();
-    assert_eq!(tiles.len(), 12, "only actual masters are drawn");
+    assert_eq!(tiles.len(), 58, "only actual masters are drawn");
     let enabled: Vec<&String> = tiles.iter().filter(|(_, on)| *on).map(|(n, _)| n).collect();
-    assert_eq!(enabled.len(), 12);
+    assert_eq!(enabled.len(), 58);
     for name in &names {
         assert!(enabled.contains(&name), "{name} has a master and should be enabled");
     }
-    for quiet in ["Star", "Cross", "Arrow", "Cylinder"] {
+    for quiet in ["Star", "Arrow", "Cylinder"] {
         assert!(!tiles.iter().any(|(n, _)| n == quiet), "{quiet} has no master and is omitted");
     }
 }
@@ -272,10 +284,10 @@ fn dragging_a_shape_moves_it_and_the_command_goes_on_release() {
     assert_eq!(centre_of(&w, ids[0]), (3.0, 6.0), "and the shape has not moved");
     button(&mut w, from + vec2(1.04 * 96.0, 0.52 * 96.0), false);
     w.rest();
-    // 1.04 right and 0.52 down to (4.04, 5.48); on the grid of fifths of an inch the right edge (4.79) goes to 4.8 and the bottom (4.98) to 5.0, 1 and 1.9 pixels
-    // from the lines, within the grid's 5: the centre lands on (4.05, 5.5).
+    // 1.04 right and 0.52 down to (4.04, 5.48); on the grid of eighths of an inch (a new drawing) the box's lines across are each 0.04 in (3.84 pixels) past
+    // a line and its lines up 0.02 in (1.9 pixels) short of one, within the grid's 5: the centre lands on (4.0, 5.5).
     let (x, y) = centre_of(&w, ids[0]);
-    assert!(near(x, 4.05) && near(y, 5.5), "({x}, {y})");
+    assert!(near(x, 4.0) && near(y, 5.5), "({x}, {y})");
     assert_eq!(w.state().session().revision(), before + 1, "one command");
     assert_eq!(w.state().selection(), &ids[..1]);
     undo(&mut w);
@@ -288,10 +300,11 @@ fn shift_holds_a_move_to_one_axis_and_escape_drops_the_drag() {
     let mut w = edit_window([1280.0, 900.0]);
     let ids = three_shapes(&mut w);
     drag_with(&mut w, (3.0, 6.0), (4.6, 5.0), Modifiers::SHIFT);
+    // Across only, to 4.6, whose lines (3.85, 4.6, 5.35) are each 0.025 in short of an eighth: the grid takes it on to 4.625.
     let (x, y) = centre_of(&w, ids[0]);
-    assert!(near(x, 4.6) && near(y, 6.0), "({x}, {y}): only the larger move is made");
+    assert!(near(x, 4.625) && near(y, 6.0), "({x}, {y}): only the larger move is made");
     let before = w.state().session().revision();
-    let from = at(&w, 4.6, 6.0);
+    let from = at(&w, 4.625, 6.0);
     for _ in 0..3 {
         move_to(&mut w, from);
     }
@@ -315,14 +328,14 @@ fn a_handle_resizes_the_selected_shape() {
     drag_with(&mut w, (3.75, 6.0), (4.8, 6.3), Modifiers::NONE);
     let (x, y, width, height) = frame_of(&w, ids[0]);
     assert!(
-        near(x, 2.25) && near(y, 5.5) && near(width, 2.55) && near(height, 1.0),
-        "({x}, {y}) {width} x {height}: only the east edge moved, to the grid's line at 4.8"
+        near(x, 2.25) && near(y, 5.5) && near(width, 2.5) && near(height, 1.0),
+        "({x}, {y}) {width} x {height}: only the east edge moved, to the grid's line at 4.75 (an eighth of an inch, 4.8 pixels away)"
     );
     assert_eq!(w.state().session().revision(), before + 1);
-    // The north-east corner with Shift keeps the 2.55 : 1 proportions.
-    drag_with(&mut w, (4.8, 6.5), (6.0, 7.0), Modifiers::SHIFT);
+    // The north-east corner with Shift keeps the 2.5 : 1 proportions.
+    drag_with(&mut w, (4.75, 6.5), (6.0, 7.0), Modifiers::SHIFT);
     let (_, _, width, height) = frame_of(&w, ids[0]);
-    assert!((width / height - 2.55).abs() < 1e-6, "{width} x {height}");
+    assert!((width / height - 2.5).abs() < 1e-6, "{width} x {height}");
     undo(&mut w);
     undo(&mut w);
     assert!(near(frame_of(&w, ids[0]).2, 1.5), "two undos, two steps");
@@ -452,6 +465,9 @@ fn typing_on_a_selected_shape_starts_its_text_and_a_click_away_ends_it() {
 #[test]
 fn delete_removes_the_selection_with_its_connectors_and_arrows_nudge() {
     let mut w = edit_window([1280.0, 900.0]);
+    // A page in decimal inches, whose lines (a fifth of an inch at 100%) the ellipse's sides are off: the press below goes to a place nearer than a pitch. (A new drawing is in
+    // fractional inches whose eighths every side of these shapes is on.)
+    run_command(&mut w, "page.units", json!({"units": "IN"}));
     let ids = three_shapes(&mut w);
     run_command(&mut w, "tool.connector", json!({}));
     drag_with(&mut w, (3.0, 6.0), (7.0, 6.0), Modifiers::NONE);
@@ -590,7 +606,7 @@ fn the_status_bar_gives_the_size_of_the_one_selected_shape() {
     let mut w = edit_window([1280.0, 900.0]);
     three_shapes(&mut w);
     assert!(w.state().selection_summary().is_some(), "the last drop is selected");
-    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1.50 in   Height: 1.00 in   Angle: 0\u{b0}");
+    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1.5 in.   Height: 1 in.   Angle: 0\u{b0}");
     assert!(w.state().element("status.selection").is_some());
     key(&mut w, Key::A, Modifiers::COMMAND);
     assert!(w.state().selection_summary().is_none(), "several shapes: no size");
@@ -603,12 +619,48 @@ fn the_status_bar_gives_the_size_of_the_one_selected_shape() {
 #[test]
 fn a_resize_changes_the_size_the_status_bar_gives() {
     let mut w = edit_window([1280.0, 900.0]);
-    drag_tile_to(&mut w, "Square", 5.0, 5.0);
-    let id = shape_ids(&w)[0];
-    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1.00 in   Height: 1.00 in   Angle: 0\u{b0}");
-    // The south-east corner of the 1 inch square, taken to (4.8, 5.2), on the grid's lines: a square of 0.3 inch.
+    let id = legacy_drop(&mut w, "square", 5.0, 5.0);
+    w.state_mut().select(&[id]);
+    w.rest();
+    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1 in.   Height: 1 in.   Angle: 0\u{b0}");
+    // The south-east corner of the 1 inch square, taken to (4.8, 5.2), and pulled to the grid's lines of eighths at (4.75, 5.25), 4.8 pixels away (a new drawing):
+    // a square of a quarter inch.
     drag_with(&mut w, (5.5, 4.5), (4.8, 5.2), Modifiers::NONE);
     let (_, _, width, height) = frame_of(&w, id);
-    assert!(near(width, 0.3) && near(height, 0.3), "{width} x {height}");
-    assert_eq!(w.state().selection_summary().unwrap(), "Width: 0.30 in   Height: 0.30 in   Angle: 0\u{b0}");
+    assert!(near(width, 0.25) && near(height, 0.25), "{width} x {height}");
+    assert_eq!(w.state().selection_summary().unwrap(), "Width: 0.25 in.   Height: 0.25 in.   Angle: 0\u{b0}");
+}
+
+/// The status bar gives the width and height in the page's measurement unit: inches on a page in inches, and
+/// millimetres on a page in millimetres.
+#[test]
+fn the_status_bar_gives_the_size_in_the_pages_units() {
+    let mut w = edit_window([1280.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+    let id = shape_ids(&w)[0];
+    let (x, y, _, _) = frame_of(&w, id);
+    let page = page_id(&w);
+    run_command(&mut w, "shape.resize", json!({"id": id, "x": x, "y": y, "width": 1.625, "height": 0.875, "page": page}));
+    assert_eq!(w.state().selection_summary().as_deref(), Some("Width: 1.625 in.   Height: 0.875 in.   Angle: 0\u{b0}"));
+    // The page at 1:1 in millimetres, the unit of the page setup's metric sizes: the same shape reads in mm.
+    run_command(&mut w, "page.scale", json!({"paper": 1.0, "paper_unit": "mm", "drawing": 1.0, "drawing_unit": "mm"}));
+    let settings = diacraft_ui_egui::canvas::page_drawing::page_settings(w.state().session().document().unwrap(), page).unwrap();
+    assert_eq!(settings.ruler_unit, diacraft_units::Unit::Millimetre);
+    assert_eq!(w.state().selection_summary().as_deref(), Some("Width: 41.275 mm   Height: 22.225 mm   Angle: 0\u{b0}"));
+    // At 1:100 the shape takes a hundredth of the paper and the bar still gives the drawing's lengths, as Size & Position does.
+    run_command(&mut w, "page.scale", json!({"paper": 1.0, "paper_unit": "mm", "drawing": 100.0, "drawing_unit": "mm"}));
+    assert_eq!(w.state().selection_summary().as_deref(), Some("Width: 41.275 mm   Height: 22.225 mm   Angle: 0\u{b0}"));
+}
+
+/// The status bar writes a length with up to three decimals and no trailing zeros, and inches with their period:
+/// 1 inch reads "1 in." and 1.5 inches "1.5 in.".
+#[test]
+fn the_status_bar_drops_a_lengths_trailing_zeros() {
+    let mut w = edit_window([1280.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+    let id = shape_ids(&w)[0];
+    let (x, y, _, _) = frame_of(&w, id);
+    let page = page_id(&w);
+    run_command(&mut w, "shape.resize", json!({"id": id, "x": x, "y": y, "width": 1.0, "height": 1.5, "page": page}));
+    assert_eq!(w.state().selection_summary().as_deref(), Some("Width: 1 in.   Height: 1.5 in.   Angle: 0\u{b0}"));
 }

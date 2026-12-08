@@ -217,7 +217,7 @@ fn with_no_path_the_dry_run_is_for_the_drawings_own_file() {
 
 // ------------------------------------------------------------------------------------------------------------------------------- what the save then says
 
-/// A VSDX drawing with a group whose two members' places are formulas of the group (the drawing): saved as an `.odg` they come back as numbers.
+/// A VSDX drawing with a group whose two members' places are formulas of the group (the drawing): saved as an `.odg` they come back as formulas.
 fn vsdx_with_formulas() -> Vec<u8> {
     let member = |id: u32, x: f64, k: f64| {
         format!(
@@ -232,7 +232,7 @@ fn vsdx_with_formulas() -> Vec<u8> {
     VsdxBuilder::new().page(PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#).shapes(&shapes)).build()
 }
 
-/// A VSDX drawing whose fill is `RGB(255,0,0)`: an `.odg` holds the colour, and not the formula.
+/// A VSDX drawing whose fill is `RGB(255,0,0)`: the formula is taken out of the file read back, and the colour stays.
 fn vsdx_with_rgb() -> Vec<u8> {
     let shape = concat!(
         r##"<Shape ID="1" Type="Shape"><Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/><Cell N="FillForegnd" V="#FF0000" F="RGB(255,0,0)"/>"##,
@@ -306,6 +306,15 @@ fn fill_as_a_colour(doc: &mut Document) {
     }
 }
 
+/// The loss: the first member of the first group has its place as a constant, where the drawing has `Sheet.1!Width*0.25`.
+fn a_members_place_as_a_constant(doc: &mut Document) {
+    let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    let group = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
+    let member = std::sync::Arc::make_mut(group.children.get_mut(0).unwrap());
+    let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1"));
+    std::sync::Arc::make_mut(&mut member.sheet).cells.insert(diacraft_doc::CellName::new("PinX"), cell);
+}
+
 fn drop_character_sections(doc: &mut Document) {
     fn walk(list: &mut diacraft_doc::ShapeList) {
         for at in 0..list.len() {
@@ -326,13 +335,13 @@ fn drop_character_sections(doc: &mut Document) {
 fn vectors() -> Vec<Vector> {
     vec![
         Vector {
-            label: "Formulas of a group's members lost in an .odg",
+            label: "A formula of a group's member lost in the .odg read back",
             file: "a.vsdx",
             bytes: vsdx_with_formulas,
             through_diacraft: false,
             to: "b.odg",
-            plant: None,
-            shows: |a| classes(a).contains(&("formulas".to_owned(), 2)),
+            plant: Some(a_members_place_as_a_constant),
+            shows: |a| classes(a).contains(&("formulas".to_owned(), 1)),
         },
         Vector {
             label: "A shape missing in the file read back",
@@ -344,13 +353,13 @@ fn vectors() -> Vec<Vector> {
             shows: |a| classes(a).contains(&("shapes".to_owned(), 1)),
         },
         Vector {
-            label: "RGB(255,0,0) comes back as #ff0000",
+            label: "RGB(255,0,0) comes back as #ff0000, which is no lost formula",
             file: "a.vsdx",
             bytes: vsdx_with_rgb,
             through_diacraft: true,
             to: "b.odg",
             plant: Some(fill_as_a_colour),
-            shows: |a| classes(a).iter().any(|(class, count)| class == "formulas" && *count >= 1),
+            shows: |a| a["checked"]["done"] == json!(true) && classes(a).iter().all(|(class, _)| class != "formulas"),
         },
         Vector {
             label: "A glued connector of an .odg, as .diacraft and across",
@@ -527,25 +536,28 @@ fn the_dry_run_fails_as_the_save_would() {
     assert_eq!((&answer["carried"], &answer["checked"], &answer["bytes"]), (&saved["carried"], &saved["checked"], &saved["bytes"]));
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------- a splice is not checked
+// ------------------------------------------------------------------------------------------------------------------------------- a splice
 
-/// **A splice target is not checked** (as it is not checked after the save): the writer is `vsdx_splice` or `odg_splice`, `checked` is `null` and `carried` is empty, and the save into the file is
-/// refused in the words the dry run gave when the splice writer cannot write it (the splice writer runs in memory).
+/// **A splice into a VSDX file or an `.odg` is checked**: the writer is `vsdx_splice` or `odg_splice`, `checked` is the outcome of the file made in memory and
+/// `carried` is empty. The save into the file answers what the dry run did.
 #[test]
-fn a_splice_target_is_not_checked() {
+fn a_vsdx_splice_and_an_odg_splice_are_checked() {
     let none = Carried::none().to_json();
-    for (start, to, word) in [(from_vsdx as fn(&Dir) -> Session, "b.vsdx", "vsdx_splice"), (from_odg, "b.odg", "odg_splice")] {
+    let clean = json!({ "done": true, "classes": [], "as_values": false, "reason": null });
+    for (start, to, word, checked) in
+        [(from_vsdx as fn(&Dir) -> Session, "b.vsdx", "vsdx_splice", clean.clone()), (from_odg, "b.odg", "odg_splice", clean)]
+    {
         let dir = Dir::new();
         let mut s = start(&dir);
         run(&mut s, "page.add", json!({ "name": "Added" }));
         for params in [json!({ "path": dir.path(to) }), json!({})] {
             let answer = dry_ok(&mut s, params.clone());
             assert_eq!(answer["writer"], word, "{answer}");
-            assert_eq!(answer["checked"], Value::Null, "{word}: not checked: {answer}");
+            assert_eq!(answer["checked"], checked, "{word}: {answer}");
             assert_eq!(answer["carried"], none, "{word}: nothing carried: {answer}");
         }
         let saved = run(&mut s, "file.save_as", json!({ "path": dir.path(to) }));
-        assert_eq!((saved["checked"].clone(), saved["carried"].clone()), (Value::Null, none.clone()), "{word}");
+        assert_eq!((saved["checked"].clone(), saved["carried"].clone()), (checked.clone(), none.clone()), "{word}");
     }
 }
 
@@ -564,14 +576,14 @@ fn the_command_is_in_the_registry() {
         assert!(save_as.params.contains(&format!("{key}:")), "file.save_as takes it too");
     }
     let info = |s: &Session| s.commands().into_iter().find(|c| c.id == CHECK).expect("listed");
-    assert!(!info(&Session::new()).enabled, "no drawing, no check");
+    assert!(!info(&Session::isolated()).enabled, "no drawing, no check");
     assert!(info(&pinned()).enabled, "a drawing is open");
     let dir = Dir::new();
     let mut s = from_vsdx(&dir);
     let journal = s.journal().len();
     dry_ok(&mut s, json!({ "path": dir.path("b.odg") }));
     assert_eq!(s.journal().len(), journal, "a query is not journaled");
-    assert!(Session::new().execute(CHECK, &json!({ "path": "x.odg" })).is_err(), "no drawing, no check");
+    assert!(Session::isolated().execute(CHECK, &json!({ "path": "x.odg" })).is_err(), "no drawing, no check");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------- what it costs
@@ -617,7 +629,7 @@ fn last_shape_renumbered(doc: &mut Document) {
 
 /// **A dry run is one save's work, and a save is one save's work**: the writer makes the file once and the reader reads it back once, for the dry run and for the save that follows (and the save does
 /// not make its file twice, which a save made of two halves could). Counted, never timed: the files made in memory (`saves_made`) and the comparisons of the check, for 20,000 shapes through
-/// each model writer, and a splice (which is not checked).
+/// each model writer and a splice into a VSDX file.
 #[test]
 fn the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save() {
     let bytes = many_shapes_vsdx(20_000, |k| k);
@@ -625,7 +637,7 @@ fn the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save() {
     for (to, through_diacraft, writer, compared) in [
         ("b.odg", false, "odg_model", 1),
         ("b.vsdx", true, "vsdx_model", 1),
-        ("b.vsdx", false, "vsdx_splice", 0),
+        ("b.vsdx", false, "vsdx_splice", 1),
         ("b.diacraft", false, "diacraft", 1),
     ] {
         let dir = Dir::new();
@@ -675,14 +687,14 @@ fn a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_
 }
 
 /// **64 dry runs in a row hold nothing**: what the process holds (the memory ledger) and what the session holds are as they were after the first (which may work out the pending content stamp, as the
-/// save does), and the first leaves them as they were before it when the drawing has a stamp to make. Run in its own process by nextest: another test's session in the same process would move the ledger.
+/// save does), and the first leaves them as they were before it when the drawing has a stamp to make. The ledger is the session's own budget, which no other test's session moves.
 #[test]
 fn the_dry_run_holds_nothing_after_it() {
     for case in WRITERS {
         let dir = Dir::new();
         let mut s = (case.start)(&dir);
         run(&mut s, "page.add", json!({ "name": "Added" }));
-        let held = |s: &Session| (diacraft_engine::memory::held(), s.model_held(), s.published_held());
+        let held = |s: &Session| (s.budget().held(), s.model_held(), s.published_held());
         let before = held(&s);
         let params = json!({ "path": dir.path(case.target) });
         let first = dry_ok(&mut s, params.clone());

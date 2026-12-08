@@ -77,13 +77,25 @@ fn the_formula_crate_may_use_units_and_no_other_crate_of_its_layer() {
 /// dependency allowed by mistake.
 #[test]
 fn the_registered_chains_are_exactly_these_and_sound() {
-    assert_eq!(INTRA_LAYER_ORDER.len(), 5, "{INTRA_LAYER_ORDER:?}");
+    assert_eq!(INTRA_LAYER_ORDER.len(), 6, "{INTRA_LAYER_ORDER:?}");
     assert_eq!(INTRA_LAYER_ORDER[0], ["units", "formula"]);
     assert_eq!(INTRA_LAYER_ORDER[1], ["render", "svg"]);
     assert_eq!(INTRA_LAYER_ORDER[2], ["render", "pdf"]);
-    assert_eq!(INTRA_LAYER_ORDER[3], ["text", "calc"]);
-    assert_eq!(INTRA_LAYER_ORDER[4], ["container", "opc"]);
+    // CLIP.EMF: the EMF writer is one more `Target` of the walk.
+    assert_eq!(INTRA_LAYER_ORDER[3], ["render", "emf"]);
+    assert_eq!(INTRA_LAYER_ORDER[4], ["text", "calc"]);
+    assert_eq!(INTRA_LAYER_ORDER[5], ["container", "opc", "data"]);
     assert_eq!(chain_problems(INTRA_LAYER_ORDER), []);
+}
+
+/// CLIP.EMF: the EMF writer uses the renderer (its `Target`), and neither of the other writers of its layer.
+#[test]
+fn the_emf_writer_may_use_the_renderer_and_not_the_other_writers() {
+    assert!(check(&[c("diacraft-emf", &[("diacraft-render", Normal, true)])]).is_empty());
+    for other in ["diacraft-svg", "diacraft-pdf"] {
+        let v = check(&[c("diacraft-emf", &[(other, Normal, true)])]);
+        assert!(!v.is_empty(), "{other}: {v:?}");
+    }
 }
 
 /// The ZIP and XML layer: `opc` reads and writes its archives through the standalone `container` crate, and that is
@@ -360,8 +372,9 @@ fn the_table_registers_every_crate_of_design_section_6() {
         assert_eq!(classify(&format!("diacraft-{name}")), Some(Class::Layer(6)), "{name}");
     }
     // `container` is not in design section 6: the ZIP and XML layer carved out of `opc`. Nor is `prefs`, the person's settings, a standalone crate so
-    // that its hostile-input parts have a fuzz target below the engine, nor `help`, the help layer: no app type, so that it can move to craft-libs.
-    for name in ["container", "opc", "metafile", "dxf", "data", "prefs", "help"] {
+    // that its hostile-input parts have a fuzz target below the engine, nor `help`, the help layer: no app type, so that it can move to craft-libs. Nor is
+    // `clipboard`, the desktop's system clipboard (CLIP.LIB): no app type either.
+    for name in ["container", "opc", "metafile", "dxf", "data", "prefs", "help", "clipboard"] {
         assert_eq!(classify(&format!("diacraft-{name}")), Some(Class::Standalone), "{name}");
     }
     assert_eq!(classify("diacraft-testkit"), Some(Class::Testkit));
@@ -369,7 +382,7 @@ fn the_table_registers_every_crate_of_design_section_6() {
         assert_eq!(classify(name), Some(Class::Exempt), "{name}");
     }
     // Nothing else is registered, and nothing twice.
-    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 7 + 1 + 4;
+    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 8 + 1 + 4;
     assert_eq!(TABLE.len(), registered, "{TABLE:?}");
     let mut names: Vec<&str> = TABLE.iter().map(|(n, _)| *n).collect();
     names.sort_unstable();

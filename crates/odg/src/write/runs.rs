@@ -277,6 +277,8 @@ pub(crate) struct Rows<'a> {
     paragraph: bool,
     /// The colour an index of the fixed palette or the document's table names, as `#rrggbb`.
     palette: &'a dyn Fn(i64) -> Option<String>,
+    /// A cell that holds a formula is taken as the value it was worked out to ([`Rows::of_values`]): its formula rides in DiaCraft's data on the shape's style.
+    formulas_as_values: bool,
 }
 
 /// Room for as many paragraphs as a test makes.
@@ -304,7 +306,13 @@ impl<'a> Rows<'a> {
                 }
             }
         }
-        Rows { rows, done: HashMap::new(), paragraph, palette }
+        Rows { rows, done: HashMap::new(), paragraph, palette, formulas_as_values: false }
+    }
+
+    /// [`Rows::of`], **a cell that holds a formula taken as the value it was worked out to** (ORG.GROUPS.ODG: a retext of a shape of the file whose run a family coloured by `RGB(38,38,38)`): the
+    /// run's style says the value, as a new shape's does, and the formula rides in DiaCraft's data on the shape's style (`own::sheet_change` carries the rows that hold one).
+    pub(crate) fn of_values(sheet: &'a Sheet, paragraph: bool, palette: &'a dyn Fn(i64) -> Option<String>, steps: &mut u64) -> Rows<'a> {
+        Rows { formulas_as_values: true, ..Rows::of(sheet, paragraph, palette, steps) }
     }
 
     /// What row `ix` comes to for text of the Latin type, which is what a row that no run reads comes to (a paragraph's, a style sheet's): `None` for a row the sheet does not have or one with no
@@ -320,7 +328,7 @@ impl<'a> Rows<'a> {
             return Ok(done.clone());
         }
         let made = match self.rows.get(&ix) {
-            Some(row) => row_props_in(row, self.paragraph, self.palette, Some(slot))?,
+            Some(row) => row_props_with(row, self.paragraph, self.palette, Some(slot), self.formulas_as_values)?,
             None => None,
         };
         self.done.insert(at, made.clone());
@@ -377,6 +385,15 @@ fn value(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
     CellVal::of(cell).map_err(|_| WORDS_VALUE)
 }
 
+/// A cell's value as the writer takes it, a formula's as the value it was worked out to ([`Rows::of_values`]).
+fn worked_out(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
+    if matches!(cell.formula, diacraft_doc::FormulaSlot::Local(_) | diacraft_doc::FormulaSlot::Inherit) {
+        let held = cell.value.as_ref().ok_or(WORDS_FORMULA)?;
+        return Ok(CellVal { text: held.text().to_owned(), number: held.number(), unit: cell.unit.as_deref().map(str::to_owned) });
+    }
+    value(cell)
+}
+
 /// What the cells of one row come to for a row that no run reads, or for the faces and the checks that ask nothing of a run's language (see the module documentation).
 pub(crate) fn row_props(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>) -> Result<Option<Arc<Props>>, &'static str> {
     row_props_in(row, paragraph, palette, None)
@@ -390,15 +407,36 @@ pub(crate) fn row_props_in(
     palette: &dyn Fn(i64) -> Option<String>,
     script: Option<FontSlot>,
 ) -> Result<Option<Arc<Props>>, &'static str> {
+    row_props_with(row, paragraph, palette, script, false)
+}
+
+/// The key of a row and its cells by name, as [`row_cells`] gives them.
+type RowCells<'a> = (String, Vec<(&'a str, CellVal)>);
+
+/// The cells of a row as the values they are written as, in the row's order, and the key of the row they make (each cell's name, value and unit). A cell that holds a formula is
+/// taken as the value it was worked out to when `formulas_as_values`, else refused.
+fn row_cells(row: &Row, formulas_as_values: bool) -> Result<RowCells<'_>, &'static str> {
     let mut key = String::new();
-    let mut parts: Vec<Part> = Vec::new();
-    let mut bullet = false;
     let mut cells: Vec<(&str, CellVal)> = Vec::new();
     for (name, cell) in &row.cells {
-        let v = value(cell)?;
+        let v = if formulas_as_values { worked_out(cell)? } else { value(cell)? };
         key.push_str(&format!("{}={}|{};", name.as_str(), v.text, v.unit.as_deref().unwrap_or("")));
         cells.push((name.as_str(), v));
     }
+    Ok((key, cells))
+}
+
+/// [`row_props_in`], each cell that holds a formula taken as the value it was worked out to when `formulas_as_values` ([`Rows::of_values`]).
+fn row_props_with(
+    row: &Row,
+    paragraph: bool,
+    palette: &dyn Fn(i64) -> Option<String>,
+    script: Option<FontSlot>,
+    formulas_as_values: bool,
+) -> Result<Option<Arc<Props>>, &'static str> {
+    let (mut key, cells) = row_cells(row, formulas_as_values)?;
+    let mut parts: Vec<Part> = Vec::new();
+    let mut bullet = false;
     if cells.is_empty() {
         return Ok(None);
     }

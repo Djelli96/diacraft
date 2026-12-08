@@ -19,13 +19,18 @@ use crate::widgets::{self, label_colour, paint_button_bg, text_width, tip};
 
 pub(crate) mod callouts;
 pub(crate) mod change_shape;
+mod color_set_art;
+mod color_sets;
 pub(crate) mod controls;
 pub(crate) mod design;
 pub mod fit;
 pub(crate) mod line_ends;
+pub(crate) mod line_styles;
+mod link_rows;
 pub(crate) mod palette;
 pub(crate) mod pickers;
 pub(crate) mod quick_styles;
+mod shape_actions;
 pub mod spec;
 
 pub use controls::BODY_H;
@@ -104,6 +109,10 @@ impl DiacraftApp {
     }
 
     fn tab_row(&mut self, ui: &mut Ui, t: &Tokens, row: Rect) {
+        // A right click on the row, or on a tab, opens the ribbon's menu. The tabs are drawn over this
+        // response and take the click on themselves, so each has the menu too.
+        let row_menu = ui.interact(row, ui.scope_id().with("ribbon_menu_row"), Sense::click());
+        self.ribbon_context_menu(&row_menu);
         let font = theme::font_strong(size::TAB);
         let names = spec::tab_names(self.tab_context());
         let comments_w = text_width(ui, "Comments", &theme::font(size::LABEL)) + 34.0;
@@ -149,6 +158,7 @@ impl DiacraftApp {
         let is_file = name == spec::FILE_TAB;
         let active = !is_file && self.ui.tab == name && self.ui.backstage.is_none();
         let resp = ui.interact(r, ui.scope_id().with(("tab", name)), Sense::click());
+        self.ribbon_context_menu(&resp);
         widgets::name_button(&resp, true, name);
         self.note(format!("tab.{name}"), r, true);
         self.paint_tab(ui, t, r, TabLook { name, is_file, active }, &resp);
@@ -169,6 +179,7 @@ impl DiacraftApp {
     /// The button that opens a menu of the tabs the row has no room for.
     fn tab_overflow(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, hidden: &[&'static str]) {
         let resp = ui.interact(r, ui.scope_id().with("tab_overflow"), Sense::click());
+        self.ribbon_context_menu(&resp);
         widgets::name_button(&resp, true, "More tabs");
         paint_button_bg(ui, r, &resp, true, false, t, 4);
         for dx in [-5.0, 0.0, 5.0] {
@@ -241,6 +252,7 @@ impl DiacraftApp {
         if self.ui.ribbon_collapsed {
             let r = Rect::from_min_size(pos2(right - 24.0, row.top() + 5.0), vec2(24.0, 22.0));
             let resp = ui.interact(r, ui.scope_id().with("ribbon_expand"), Sense::click());
+            self.ribbon_context_menu(&resp);
             widgets::name_button(&resp, true, "Expand the Ribbon");
             paint_button_bg(ui, r, &resp, true, false, t, 3);
             icons::paint(ui.painter(), r.shrink(3.0), Icon::of(Base::Collapse), t, true);
@@ -271,14 +283,34 @@ impl DiacraftApp {
         self.ui.ribbon_collapsed = collapsed;
     }
 
+    /// The menu a right click on the ribbon opens: the four rows of [`spec::RIBBON_MENU`], drawn as any
+    /// menu's are, so a row without a command is greyed and the two that run commands say so when one is refused.
+    fn ribbon_context_menu(&mut self, resp: &egui::Response) {
+        egui::Popup::context_menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| self.ribbon_menu_rows(ui));
+    }
+
+    fn ribbon_menu_rows(&mut self, ui: &mut Ui) {
+        let cx = controls::Cx { t: Tokens::get(ui.ctx()), tab: "ribbon" };
+        let width = controls::menu_width(ui, spec::RIBBON_MENU, false);
+        widgets::menu_scroll::tall_menu(ui, &cx.t, width, |ui| {
+            for item in spec::RIBBON_MENU {
+                controls::menu_row(self, ui, cx, item);
+            }
+        });
+    }
+
     fn ribbon_body(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
         self.ui.ribbon_body = Some(body);
+        // A right click on the body opens the ribbon's menu; a control of the body takes its own.
+        let body_menu = ui.interact(body, ui.scope_id().with("ribbon_menu_body"), Sense::click());
+        self.ribbon_context_menu(&body_menu);
         ui.painter().rect_filled(body, 0.0, t.ribbon_fill);
         ui.painter().hline(body.x_range(), body.top(), Stroke::new(1.0, t.ribbon_border));
         ui.painter().hline(body.x_range(), body.bottom() - 1.0, Stroke::new(1.0, t.ribbon_border));
         // The control at the lower right that folds the ribbon away.
         let collapse = Rect::from_min_size(pos2(body.right() - 20.0, body.bottom() - 22.0), vec2(16.0, 16.0));
         let resp = ui.interact(collapse, ui.scope_id().with("ribbon_collapse"), Sense::click());
+        self.ribbon_context_menu(&resp);
         widgets::name_button(&resp, true, "Collapse the Ribbon");
         paint_button_bg(ui, collapse, &resp, true, false, t, 3);
         icons::paint(ui.painter(), collapse.shrink(1.0), Icon::of(Base::Collapse), t, true);

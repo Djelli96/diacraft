@@ -66,7 +66,7 @@ fn opened() -> Session {
     let name = format!("engine-edit-file-{}-{}.vsdx", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let path = std::env::temp_dir().join(name);
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path.to_str().unwrap()}));
     // Litter in a scratch folder is harmless.
     let _ = std::fs::remove_file(path);

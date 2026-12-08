@@ -161,6 +161,16 @@ fn a_key_that_is_no_key_and_a_web_address_off_the_sites_are_refused() {
 }
 
 #[test]
+fn a_bare_target_in_topic_text_is_refused_and_one_inside_a_link_passes() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "Press key:Cmd+Z to undo.\n"));
+    let found = problems(&dir);
+    assert!(has(&found, &["help/topics/start/beta.md:8:", "key:Cmd+Z", "link"]), "{found:?}");
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "Press [Cmd+Z](key:Cmd+Z) to undo.\n"));
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
 fn every_topic_is_in_a_section_or_unlisted_and_a_section_names_topics_that_exist() {
     let dir = clean();
     dir.write("help/topics/start/lost.md", &topic("lost", "", "Not listed.\n"));

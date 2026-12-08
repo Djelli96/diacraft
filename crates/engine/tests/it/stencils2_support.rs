@@ -4,7 +4,7 @@
 //! on nothing; once a family task ships the stencil, the same call runs on every master and fails loudly, naming the master, where a check does not hold.** The checks themselves are tried on stencils
 //! that ship today at the end of this file.
 //!
-//! 1. [`drop_edit_undo`]: dropped, labelled, resized to twice the width and half the height (the height alone is kept for a shape whose `LockHeight` is 1), turned, copied, undone and redone.
+//! 1. [`drop_edit_undo`]: dropped, labelled, resized to twice the width and half the height (as its size locks let it), turned, copied, undone and redone.
 //! 2. [`render_inside_its_box`]: the page draws with nothing skipped, and the ink lies inside the shape's box and its label's box.
 //! 3. [`round_trips`]: saved and read back as `.vsdx`, `.odg` and `.diacraft`: the same drawing, the same connection points, the master link kept, and saved again as no edit.
 //! 4. [`glue`]: a connector master of the stencil is glued from a node to another, and the end follows when the second is moved, before and after a save and a reopen.
@@ -18,20 +18,21 @@ use diacraft_render::{Rendered, Renderer, View};
 use serde_json::{Value, json};
 
 use crate::odg_build::{Dir, open_drawing};
-use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, save};
+use crate::odg_file::{assert_reopens_with_text, assert_saves_again_as_no_edit, four, save, shown_at, text_at};
 use crate::odg_masters::assert_link_holds;
 use crate::run;
 
 // ---- helpers, moved from `odg_stencils.rs` --------------------------------------------------------------------------------------------
 
-/// The first page, drawn at 50 pixels to the inch on white paper: its size and its premultiplied pixels. Nothing may be left out of the frame.
+/// The first page, drawn at 50 pixels to the inch on white paper: its size and its premultiplied pixels. Nothing may be left out of the frame but what [`left_out`] allows.
 pub(crate) fn drawn(doc: &Document) -> (u32, u32, Vec<u8>) {
     let page = doc.pages.get(0).unwrap().id;
     let view = View::fit_page(doc, page, 50.0).unwrap();
     let mut renderer = Renderer::new();
     renderer.set_paper(Some(diacraft_color::Rgba::WHITE));
     let frame = renderer.render(doc, page, &view);
-    assert!(frame.skipped.is_empty(), "everything was drawn: {:?}", frame.skipped);
+    let said = left_out(&frame);
+    assert!(said.is_empty(), "everything was drawn: {said:?}");
     (frame.width, frame.height, frame.rgba_premul)
 }
 
@@ -71,7 +72,7 @@ pub(crate) fn assert_reads_back_within(made: &Document, read: &Document, at: usi
 
 /// The session `dir`'s `a.odg` is read into.
 pub(crate) fn reopened(dir: &Dir) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     again
 }
@@ -91,7 +92,7 @@ fn shape_masters(id: &str) -> impl Iterator<Item = &'static MasterSpec> {
 
 /// A new drawing with the master dropped at (`x`, `y`) on page 1 and its name typed: the session and the shape's `ID`.
 fn dropped(stencil: &str, master: &MasterSpec, (x, y): (f64, f64), label: bool) -> (Session, u32) {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let id = drop_into(&mut s, stencil, master, (x, y), label);
     (s, id)
@@ -143,21 +144,38 @@ pub(crate) fn drop_edit_undo(stencil: &str) {
         let page = first_page(&s);
         let held = label_holder(s.document().unwrap(), page, id);
         assert_eq!(text_view(s.document().unwrap(), page, held).unwrap().chars, master.name, "{key}: the label");
-        if !master.is_connector() {
+        // A line in a box of no height or no width (a separator: the primary key separators, UML Activity's) is not resized by half its height.
+        let flat = !master.is_connector() && (master.width == 0.0 || master.height == 0.0);
+        if !master.is_connector() && !flat {
             let frame = shape_frame(s.document().unwrap(), page, id).unwrap_or_else(|| panic!("{key}: it has a frame"));
-            let keeps_height = cell(s.document().unwrap(), page, id, "LockHeight").is_some_and(|v| v != 0.0);
-            let (w, h) = (frame.width * 2.0, frame.height * 0.5);
-            run(
-                &mut s,
-                "shape.resize",
-                json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": if keeps_height { frame.height } else { h } }),
-            );
+            let locked = |name: &str| cell(s.document().unwrap(), page, id, name).is_some_and(|v| v != 0.0);
+            let (keeps_height, keeps_width, aspect) = (locked("LockHeight"), locked("LockWidth"), locked("LockAspect"));
+            // The size locks of a resize of one shape (owner ruling 2026-11-30): a shape locked in proportion is sized twice in both directions, one locked in
+            // width keeps it and takes half its height, and one whose locks keep its whole size is not sized.
+            let (w, h) = match (aspect, keeps_width) {
+                (true, _) => (frame.width * 2.0, frame.height * 2.0),
+                (false, true) => (frame.width, frame.height * 0.5),
+                (false, false) => (frame.width * 2.0, frame.height * 0.5),
+            };
+            let whole = (keeps_width && keeps_height) || (aspect && (keeps_width || keeps_height));
+            if !whole {
+                run(
+                    &mut s,
+                    "shape.resize",
+                    json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": if keeps_height { frame.height } else { h } }),
+                );
+            }
             let after = shape_frame(s.document().unwrap(), page, id).unwrap();
             assert!(
                 after.width.is_finite() && after.height.is_finite() && after.width > 0.0 && after.height > 0.0,
                 "{key}: the size stays finite: {after:?}"
             );
-            if keeps_height {
+            if whole {
+                assert!(
+                    (after.width - frame.width).abs() < 1e-9 && (after.height - frame.height).abs() < 1e-9,
+                    "{key}: its locks keep its size: {after:?}"
+                );
+            } else if keeps_height {
                 assert!(
                     (after.height - frame.height).abs() < 1e-9,
                     "{key}: a shape with LockHeight keeps its height: {} to {}",
@@ -165,13 +183,21 @@ pub(crate) fn drop_edit_undo(stencil: &str) {
                     after.height
                 );
             } else {
-                assert!(
-                    (after.width - w).abs() < 1e-6 && (after.height - h).abs() < 1e-6,
-                    "{key}: sized to twice the width and half the height: {after:?}"
-                );
+                assert!((after.width - w).abs() < 1e-6 && (after.height - h).abs() < 1e-6, "{key}: sized to {w} by {h}: {after:?}");
             }
-            run(&mut s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
-            run(&mut s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
+            // A master whose source locks turning (`LockRotate`, the classifiers, lists and nodes) refuses a turn and a flip (owner ruling
+            // 2026-11-30), in words, with nothing changed and no undo step.
+            if cell(s.document().unwrap(), page, id, "LockRotate").is_some_and(|v| v != 0.0) {
+                let before = s.document().unwrap().clone();
+                let steps = s.history().unwrap().undo_len();
+                assert!(s.execute("shape.rotate", &json!({ "ids": [id], "angle": 30 })).is_err(), "{key}: a locked turn is refused");
+                assert!(s.execute("shape.flip", &json!({ "ids": [id], "axis": "horizontal" })).is_err(), "{key}: a locked flip is refused");
+                assert_eq!(s.document().unwrap(), &before, "{key}: a refused turn and flip change nothing");
+                assert_eq!(s.history().unwrap().undo_len(), steps, "{key}: a refused turn and flip make no undo step");
+            } else {
+                run(&mut s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
+                run(&mut s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
+            }
         }
         assert_eq!(text_view(s.document().unwrap(), page, held).unwrap().chars, master.name, "{key}: the label stays");
         let before = s.document().unwrap().clone();
@@ -187,12 +213,17 @@ pub(crate) fn drop_edit_undo(stencil: &str) {
         assert_eq!(s.document().unwrap(), &before, "{key}: undo takes the copy away");
         run(&mut s, "edit.redo", json!({}));
         assert_eq!(s.document().unwrap(), &after, "{key}: redo brings it back");
-        let drawn = render(s.document().unwrap(), page, 50.0);
-        assert!(drawn.skipped.is_empty(), "{key}: {:?}", drawn.skipped);
+        let said = left_out(&render(s.document().unwrap(), page, 50.0));
+        assert!(said.is_empty(), "{key}: {said:?}");
     }
 }
 
 // ---- 2. the render --------------------------------------------------------------------------------------------------------------------
+
+/// What a render left out, but for Dotted Line's round dots (pattern 23 at 0.24 pt, M13): they repeat closer than a pixel in these views, so the renderer draws that line solid and says so.
+fn left_out(drawn: &Rendered) -> Vec<String> {
+    drawn.skipped.iter().map(|k| format!("{k:?}")).filter(|k| !(k.contains("DashesTooMany") && k.contains("pattern 23"))).collect()
+}
 
 fn render(doc: &Document, page: u32, ppi: f64) -> Rendered {
     let view = View::fit_page(doc, page, ppi).unwrap();
@@ -211,14 +242,24 @@ fn allowed_box(doc: &Document, page: u32, id: u32, margin: f64) -> (f64, f64, f6
         return (x0 - margin - 0.3, y0 - margin - 0.3, x1 + margin + 0.3, y1 + margin + 0.3);
     }
     let frame = shape_frame(doc, page, id).unwrap();
-    let (left, bottom) = (frame.pin_x - c("LocPinX"), frame.pin_y - c("LocPinY"));
-    let mut allowed = (left, bottom, left + frame.width, bottom + frame.height);
-    // The text block, in the shape's own frame.
+    let corners = diacraft_engine::draw::shape_corners(doc, page, id).unwrap();
+    let mut points = corners.to_vec();
+    // Map the text block's local corners through the same axes as the shape, including its turn on drop.
     let (tx, ty) = (c("TxtPinX") - c("TxtLocPinX"), c("TxtPinY") - c("TxtLocPinY"));
     let (tw, th) = (c("TxtWidth"), c("TxtHeight"));
-    if tw > 0.0 && th > 0.0 {
-        allowed = (allowed.0.min(left + tx), allowed.1.min(bottom + ty), allowed.2.max(left + tx + tw), allowed.3.max(bottom + ty + th));
+    if tw > 0.0 && th > 0.0 && frame.width > 0.0 && frame.height > 0.0 {
+        let [origin, right, _, top] = corners;
+        for (x, y) in [(tx, ty), (tx + tw, ty), (tx + tw, ty + th), (tx, ty + th)] {
+            points.push((
+                origin.0 + (right.0 - origin.0) * x / frame.width + (top.0 - origin.0) * y / frame.height,
+                origin.1 + (right.1 - origin.1) * x / frame.width + (top.1 - origin.1) * y / frame.height,
+            ));
+        }
     }
+    let allowed =
+        points.into_iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |(xmin, ymin, xmax, ymax), (x, y)| {
+            (xmin.min(x), ymin.min(y), xmax.max(x), ymax.max(y))
+        });
     (allowed.0 - margin, allowed.1 - margin, allowed.2 + margin, allowed.3 + margin)
 }
 
@@ -242,21 +283,42 @@ fn ink_extent(r: &Rendered, ppi: f64, height: f64) -> Option<(f64, f64, f64, f64
 /// The page draws with nothing skipped, and the ink lies inside the shape's box and its label's box.
 #[track_caller]
 pub(crate) fn render_inside_its_box(stencil: &str) {
+    render_inside_its_box_with_label(stencil, |master| Some(master.name));
+}
+
+/// Some source masters lock their text or drop in a box smaller than a whole word. Use their default or a label that fits the measured text block.
+#[track_caller]
+pub(crate) fn render_inside_its_box_with_label(stencil: &str, label: impl Fn(&MasterSpec) -> Option<&'static str>) {
+    render_inside_its_box_but(stencil, label, &[]);
+}
+
+/// [`render_inside_its_box_with_label`], but for the masters `beyond`, whose source draws a part outside the box it drops with (a UML lifeline's stem hangs below its head).
+#[track_caller]
+pub(crate) fn render_inside_its_box_but(stencil: &str, label: impl Fn(&MasterSpec) -> Option<&'static str>, beyond: &[&str]) {
     const PPI: f64 = 100.0;
     for master in shape_masters(stencil) {
         let key = format!("{stencil}/{}", master.id);
-        let (s, id) = dropped(stencil, master, (5.5, 4.25), true);
+        let its_box_only = !beyond.contains(&master.id);
+        let (mut s, id) = dropped(stencil, master, (5.5, 4.25), false);
+        if let Some(text) = label(master) {
+            let page = first_page(&s);
+            let target = label_holder(s.document().unwrap(), page, id);
+            run(&mut s, "shape.set_text", json!({"page":page,"id":target,"text":text}));
+        }
         let (doc, page) = (s.document().unwrap(), first_page(&s));
         let drawn = render(doc, page, PPI);
-        assert!(drawn.skipped.is_empty(), "{key}: {:?}", drawn.skipped);
+        let said = left_out(&drawn);
+        assert!(said.is_empty(), "{key}: {said:?}");
         let height = doc.page(page).unwrap().sheet.cell("PageHeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
         let ink = ink_extent(&drawn, PPI, height).unwrap_or_else(|| panic!("{key}: the page is blank"));
-        // A line's own weight and the antialiasing reach a little beyond its geometry: a tenth of an inch and a pixel.
-        let allowed = allowed_box(doc, page, id, 0.1 + 1.0 / PPI);
-        assert!(
-            ink.0 >= allowed.0 - 1e-9 && ink.1 >= allowed.1 - 1e-9 && ink.2 <= allowed.2 + 1e-9 && ink.3 <= allowed.3 + 1e-9,
-            "{key}: ink {ink:?} is outside its box {allowed:?}"
-        );
+        if its_box_only {
+            // A line's own weight and the antialiasing reach a little beyond its geometry: a tenth of an inch and a pixel.
+            let allowed = allowed_box(doc, page, id, 0.1 + 1.0 / PPI);
+            assert!(
+                ink.0 >= allowed.0 - 1e-9 && ink.1 >= allowed.1 - 1e-9 && ink.2 <= allowed.2 + 1e-9 && ink.3 <= allowed.3 + 1e-9,
+                "{key}: ink {ink:?} is outside its box {allowed:?}"
+            );
+        }
     }
 }
 
@@ -277,7 +339,7 @@ pub(crate) fn round_trips(stencil: &str) -> Vec<String> {
             let (mut s, id) = dropped(stencil, master, (4.0, 2.0), true);
             let path = dir.path(&format!("x.{ext}"));
             run(&mut s, "file.save_as", json!({ "path": path }));
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({ "path": path }));
             let what = format!("{key} as {ext}");
             assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &what);
@@ -317,10 +379,14 @@ pub(crate) fn round_trips(stencil: &str) -> Vec<String> {
             approximated.push(key.clone());
         }
         let again = reopened(&dir);
-        assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 5, "{key} as odg: the four rectangles and the shape");
+        // A master whose drop makes more shapes than its own (a UML classifier's items) is counted with them: the four rectangles, the shape and what it made.
+        let made = if diacraft_engine::schedule::builds_on_drop(master.id) { s.document().unwrap().pages.get(0).unwrap().shapes.len() } else { 5 };
+        assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), made, "{key} as odg: the four rectangles and the shape");
         assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 4, &format!("{key} as odg"));
         assert_link_holds(s.document().unwrap(), again.document().unwrap(), 4, &format!("{key} as odg"));
-        assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+        // A UML classifier holds no text of its own: its name is its master's, which an `.odg` writes as the group's own text, so what the two show is compared.
+        let text = if diacraft_engine::schedule::builds_on_drop(master.id) { shown_at } else { text_at };
+        assert_reopens_with_text(&dir, &mut s, "a.odg", 0, text);
         assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     }
     approximated
@@ -345,7 +411,7 @@ pub(crate) fn glue(stencil: &str) {
             [a] => (*a, *a),
             _ => (rectangle, rectangle),
         };
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({}));
         let page = first_page(&s);
         let node_stencil = |m: &MasterSpec| if std::ptr::eq(m, rectangle) { "basic" } else { stencil };
@@ -374,7 +440,7 @@ pub(crate) fn glue(stencil: &str) {
         let dir = Dir::new();
         let path = dir.path("glue.vsdx");
         run(&mut s, "file.save_as", json!({ "path": path }));
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         run(&mut again, "file.open", json!({ "path": path }));
         assert_eq!(again.document().unwrap().page(page).unwrap().connects.len(), 2, "{key}: still glued after a save and a reopen");
         let reopened_ends = ends(&again);
@@ -472,10 +538,12 @@ fn the_checks_hold_for_arrow_shapes_and_the_organization_chart_whose_masters_hol
 
 /// The data flow keeps its end 4 as before: the master holds it, the instance holds none, and a VSDX save reopens with the arrow.
 #[test]
-fn the_data_flow_keeps_end_4_and_its_vsdx_save_reopens_with_the_arrow() {
-    let flow = masters_of("gane-sarson").iter().find(|m| m.id == "gane-sarson.data-flow").unwrap();
+fn a_level_data_flow_keeps_end_4_and_its_vsdx_save_reopens_with_the_arrow() {
+    // The first batch's level Data Flow, a test-only legacy master slants the shipped one and gives it end 13: the probe
+    // below looks for the arrowhead beside a level line.
+    let flow = diacraft_engine::stencil::synthetic::legacy::master("legacy.gane-sarson.data-flow").unwrap();
     // No label: its text sits beside the line and would be ink where the probe looks for an arrowhead.
-    let (mut s, id) = dropped("gane-sarson", flow, (5.0, 5.0), false);
+    let (mut s, id) = dropped("legacy-gane-sarson", flow, (5.0, 5.0), false);
     let page = first_page(&s);
     assert_eq!(cell(s.document().unwrap(), page, id, "EndArrow"), Some(4.0));
     assert_eq!(cell(s.document().unwrap(), page, id, "BeginArrow"), Some(0.0));
@@ -485,7 +553,7 @@ fn the_data_flow_keeps_end_4_and_its_vsdx_save_reopens_with_the_arrow() {
     let dir = Dir::new();
     let path = dir.path("flow.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": path }));
     let reread = first_page(&again);
     assert_eq!(cell(again.document().unwrap(), reread, id, "EndArrow"), Some(4.0), "the reopened flow has its arrowhead");
@@ -518,7 +586,7 @@ fn the_data_flow_keeps_end_4_and_its_vsdx_save_reopens_with_the_arrow() {
 fn the_label_of_a_group_that_does_not_edit_its_own_text_goes_to_its_last_member() {
     // A group master of compartments is a group with `IsTextEditTarget` 0: the label is typed in its last member, as typing on the selected group does, since an `.odg`
     // save refuses a text on a group. A shape that is no group, and a group that edits its own text, hold their own.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let page = first_page(&s);
     let rectangle = diacraft_engine::stencil::find_master("rectangle").unwrap();

@@ -38,12 +38,28 @@ pub struct PaintedGlyph {
     pub embedded: bool,
     /// Whether the outline has any elements (a space has none).
     pub drawn: bool,
+    /// The glyph's outline (font units, y up) to device points, all six numbers: a lean shows in the third.
+    pub matrix: [f64; 6],
+}
+
+/// One glyph the page stroked as text (text render mode 1 or 2): a made-up bold.
+#[derive(Clone, Debug)]
+pub struct StrokedGlyph {
+    /// The characters the file says it stands for.
+    pub text: String,
+    /// The stroke's width in device points.
+    pub width: f64,
+    pub rgba: [u8; 4],
+    /// The line join, as the reader names it.
+    pub join: String,
 }
 
 #[derive(Default, Debug)]
 pub struct Seen {
     pub paths: Vec<PaintedPath>,
     pub glyphs: Vec<PaintedGlyph>,
+    /// The glyphs stroked as text, in order.
+    pub glyph_strokes: Vec<StrokedGlyph>,
     pub images: Vec<Affine>,
     /// The boxes of the clips pushed, in device points, in order.
     pub clips: Vec<Rect>,
@@ -98,9 +114,6 @@ impl Device<'_> for Seen {
     }
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'_>>, _: BlendMode) {}
     fn draw_glyph(&mut self, glyph: &Glyph<'_>, transform: Affine, glyph_transform: Affine, paint: &Paint<'_>, mode: &GlyphDrawMode) {
-        if !matches!(mode, GlyphDrawMode::Fill) {
-            return;
-        }
         let Glyph::Outline(outline) = glyph else {
             return;
         };
@@ -113,6 +126,16 @@ impl Device<'_> for Seen {
             Some(craft_pdf::interpret::hayro_cmap::BfString::String(s)) => s,
             None => String::new(),
         };
+        match mode {
+            GlyphDrawMode::Fill => {}
+            GlyphDrawMode::Stroke(props) => {
+                // The width is in user space, which the current matrix takes to the device.
+                let width = f64::from(props.line_width) * transform.determinant().abs().sqrt();
+                self.glyph_strokes.push(StrokedGlyph { text, width, rgba, join: format!("{:?}", props.line_join) });
+                return;
+            }
+            _ => return,
+        }
         let m = transform * glyph_transform;
         let c = m.as_coeffs();
         self.glyphs.push(PaintedGlyph {
@@ -123,6 +146,7 @@ impl Device<'_> for Seen {
             rgba,
             embedded: outline.font_data().is_some(),
             drawn: !outline.outline().elements().is_empty(),
+            matrix: c,
         });
     }
     fn draw_image(&mut self, _: Image<'_, '_>, transform: Affine) {

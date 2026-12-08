@@ -43,7 +43,17 @@ fn seeds() -> Vec<Vec<u8>> {
         vec![],
         vec![255; 64],
         vec![1; 1000],
+        with(4, "\0<shape><foreground><rect x=\"0\" y=\"0\" w=\"10\" h=\"10\"/><fillstroke/></foreground></shape>"),
+        stencil_seed(1),
+        stencil_seed(2),
     ]
+}
+
+/// A seed of mode 4 that is a recipe of figures, paints and commands.
+fn stencil_seed(s: u8) -> Vec<u8> {
+    let mut v = vec![4, s.wrapping_mul(2).wrapping_add(1)];
+    v.extend((0..=255u8).map(|i| i.wrapping_mul(s.wrapping_add(6))));
+    v
 }
 
 #[test]
@@ -61,8 +71,7 @@ fn the_recipe_reaches_the_mapping_and_not_only_the_file() {
     let read = diacraft_mxfile::read(law::recipe_page(&every_shape).as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
     let shapes: usize = read.doc.pages.get(0).map_or(0, |p| p.shapes.len());
     assert!(shapes >= 20, "{shapes} shapes");
-    for class in ["drawio_shape_approximated", "drawio_effect_dropped", "drawio_not_read_yet", "drawio_style_keys_ignored", "drawio_style_bad_value"]
-    {
+    for class in ["drawio_shape_approximated", "drawio_effect_dropped", "drawio_style_keys_ignored", "drawio_style_bad_value"] {
         assert!(read.report.warnings.contains_key(class), "{class}: {:?}", read.report.warnings.keys().collect::<Vec<_>>());
     }
     assert!(read.doc.pages.get(0).is_some_and(|p| p.sheet.sections.iter().any(|s| s.name.as_str() == "Layer")), "the second layer's row");
@@ -156,5 +165,27 @@ proptest! {
         let mut input = vec![mode, s];
         input.extend(data);
         law::check(&input);
+    }
+}
+
+/// The recipe of a stencil reaches the builder: paths of every row kind, not only refusals of its XML.
+#[test]
+fn the_stencil_recipe_reaches_the_builder() {
+    let mut kinds = std::collections::BTreeSet::new();
+    let mut drawn = 0;
+    for s in 0..64u8 {
+        let bytes: Vec<u8> = (0..=255u8).map(|i| i.wrapping_mul(s.wrapping_add(1)).wrapping_add(s)).collect();
+        let page = law::stencil_page(&law::stencil_recipe(&bytes), s);
+        let read = diacraft_mxfile::read(page.as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
+        for shape in read.doc.pages.get(0).unwrap().shapes.iter() {
+            for section in shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry") {
+                kinds.extend(section.rows.iter().filter_map(|r| r.row_type.as_deref().map(str::to_owned)));
+                drawn += 1;
+            }
+        }
+    }
+    assert!(drawn > 64, "{drawn} sections");
+    for kind in ["MoveTo", "LineTo", "EllipticalArcTo", "Ellipse"] {
+        assert!(kinds.contains(kind), "{kind}: {kinds:?}");
     }
 }

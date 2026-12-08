@@ -14,6 +14,9 @@ use super::*;
 use crate::Session;
 use crate::draw::{self, End, Which};
 
+pub(in crate::stencil) mod old_masters;
+mod renewed;
+
 // ---- what the first fifty-eight masters built before ---------------------------------------------------------------------------------
 
 /// The stamp of the master part `spec` builds, as the sheet codec writes it: the one fingerprint of what a master holds (every cell, formula, value, unit and section).
@@ -31,12 +34,33 @@ fn take_object_type(master: &mut Master) -> Option<f64> {
     sheet.cells.remove(&CellName::new("ObjType")).and_then(|cell| cell.value.as_ref().and_then(|v| v.number()))
 }
 
+/// The `ShapeSplit` and the `ShapeSplittable` the master's shape holds, taken out of it. **Two cells added on purpose** (the owner's ruling of 2026-11-30): a
+/// two-dimensional master holds `ShapeSplit` 1 and a connector master `ShapeSplittable` 1, and a figure drawn along a line neither; the tests that pin what a master builds take them out
+/// before they stamp, as they take `ObjType`, and ask for them on exactly those masters ([`split_cells_of`]).
+fn take_split_cells(master: &mut Master) -> (Option<f64>, Option<f64>) {
+    let shape = Arc::make_mut(master.shapes.get_mut(0).unwrap());
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    let mut take = |name: &str| sheet.cells.remove(&CellName::new(name)).and_then(|cell| cell.value.as_ref().and_then(|v| v.number()));
+    (take("ShapeSplit"), take("ShapeSplittable"))
+}
+
+/// The `ShapeSplit` and the `ShapeSplittable` master `spec` builds.
+fn split_cells_of(spec: &MasterSpec) -> (Option<f64>, Option<f64>) {
+    match (spec.is_connector(), spec.is_fixed_1d()) {
+        (false, _) => (Some(1.0), None),
+        (true, false) => (None, Some(1.0)),
+        (true, true) => (None, None),
+    }
+}
+
 /// The 58 masters of 629feee1 and the stamp of the part each one built **there**, taken before the catalogue grew and pinned here. A change that makes any of them build another cell, formula,
 /// value, unit or GUID changes its stamp: the drawings that hold these masters (and match them by their GUIDs) would find them changed. **One cell was added on purpose** (owner
 /// 2026-11-25, item 2): `ObjType` 1 on the masters people join and 4 on the Swimlane and the Separator; the test takes it out before it stamps, and asks for it on
 /// exactly those masters. **The six positions of the Organization Chart Shapes build other cells on purpose**: a text a cell holds says `STR`, so the label, the prompt, the format and the sort key of
 /// each Shape Data row say it, and the `Format` of a field row is `@`, the picture of a text (an empty one shows nothing); and the title's `Character` row, past the first, is whole
-/// It holds the 12 cells of the root's table, `FontScale` 1 among them, which a reader of the file reads as 0 where the row lacks them. Their stamps are those of the new build.
+/// It holds the 12 cells of the root's table, `FontScale` 1 among them, which a reader of the file reads as 0 where the row lacks them. Their stamps are those
+/// of the new build. **The Decision holds the catalogue's data on purpose**: a US size of 1 by 0.75 inch, seven Shape Data rows and three menu rows, under the identity of a US
+/// master, so its stamp is the new one.
 const PINNED: [(&str, &str); 58] = [
     ("rectangle", "61b003904aab6621"),
     ("square", "8d0c6ed881317e8b"),
@@ -51,7 +75,7 @@ const PINNED: [(&str, &str); 58] = [
     ("parallelogram", "88beb2323aa68548"),
     ("trapezoid", "5bb1bfa87efb2a08"),
     ("process", "39b5695c422ec4f9"),
-    ("decision", "a3c9462744608558"),
+    ("decision", "ebd7e9ce18c6fb61"),
     ("terminator", "09ca0b07d1cd904e"),
     ("data", "6a1358b83f7c14ff"),
     ("document", "a94689a5d1e2b841"),
@@ -84,10 +108,11 @@ const PINNED: [(&str, &str); 58] = [
     ("arrows.up-down", "f83ece4b58766cf2"),
     ("arrows.four-way", "42c6c7aec3c37f99"),
     ("arrows.bent", "8d3710fa7a6d84c0"),
-    ("gane-sarson.interface", "8346d35a59dbbb96"),
-    ("gane-sarson.process", "ca7b5ed78699951f"),
-    ("gane-sarson.data-store", "62310027646adabb"),
-    ("gane-sarson.data-flow", "ace24d0fcad75f3d"),
+    // Redrew Gane-Sarson's four from their spec.
+    ("gane-sarson.interface", "1079b2aa7e7cb72f"),
+    ("gane-sarson.process", "0b6268209faa4d03"),
+    ("gane-sarson.data-store", "0b9d26938f6dffc7"),
+    ("gane-sarson.data-flow", "9893dd9dadb1ed9c"),
     ("xfunc.swimlane", "27873e0b7b6c14dc"),
     ("xfunc.separator", "d839527f2d3aa92b"),
     ("orgchart.executive", "2d2187621cd2c379"),
@@ -98,10 +123,80 @@ const PINNED: [(&str, &str); 58] = [
     ("orgchart.vacancy", "5e4d96883fb7d807"),
 ];
 
+/// The masters of [`PINNED`] that draws anew from the observed facts of `/`, with the stamp of the part each builds now (a US page) and what changed.
+/// Each keeps its id and GUID; a drawing that holds the old build keeps its master and shapes (`old_masters`).
+const CHANGED: [(&str, &str, &str); 24] = [
+    ("rectangle", "a9ee0f44d0d28c71", "a centre point (five); a metric size of 40 by 30 mm"),
+    ("square", "800227cfdb139af6", "four points in the spec's order and LockAspect; 1.5 in on a US page, 40 mm"),
+    ("ellipse", "64b7288e495a54cf", "five points, one at the centre; 2.25 by 1.5 in and 60 by 40 mm"),
+    ("circle", "7a512e5e36588d03", "nine points and LockAspect; 1.5 in and 40 mm"),
+    ("triangle", "f303b67889c0d0b5", "its points, an apex handle and LockCalcWH; 1.5 by 1.3 in and 40 mm"),
+    ("right_triangle", "deeefeb9c808a09b", "its points and an apex handle; 1.5 by 1 in and 40 by 30 mm"),
+    ("diamond", "31a8de1ff58afff0", "its points in the spec's order; 40 by 30 mm"),
+    ("pentagon", "4d7cfc014304553f", "six points and LockCalcWH, its sides leaving the box; 40 mm (no US size known); under its own identity"),
+    ("hexagon", "7093d8a949e845aa", "seven points and LockCalcWH; 1.5 in and 40 mm"),
+    ("octagon", "9104de40db85f2cf", "nine points; 1.5 in and 40 mm"),
+    ("parallelogram", "52ec65b5450d1d08", "its points and a slant handle; 1.5 by 1 in and 40 by 30 mm"),
+    ("trapezoid", "abb20364dad3834b", "its points and an inset handle; 1.5 by 1 in and 40 by 30 mm"),
+    ("decorative.star-5", "a197213cee10dbca", "ten points and an inner-corner handle; 1.25 in and 30 mm"),
+    ("decorative.star-6", "878ff8d16a4a4753", "twelve points and an inner-corner handle; 30 mm; under its own identity"),
+    ("decorative.heart", "b6bbf66c2ae4540f", "eight points; 30 mm; under its own identity"),
+    ("decorative.lightning-bolt", "83d1440b1c359cc8", "eleven points; 1 by 1.25 in and 30 mm"),
+    ("decorative.cross", "e534fcbb4e25aa84", "five points, two bar handles, LockVtxEdit and a menu row; 40 mm; under its own identity"),
+    ("decorative.ribbon", "d9bc7f0f858bdf44", "the Up Ribbon: two handles and its points, 75 by 30 mm, under its own identity (ordinal 23)"),
+    // The six positions are the Outline family's groups of the position group contract, 1.625 by 0.875 in. Their words stand where
+    // places them and the master holds the picture flag at 1; the same release, so their identities are those already renewed.
+    (
+        "orgchart.executive",
+        "83e4bcadc6faf71a",
+        "a group of a band holding the name and a picture member, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+    (
+        "orgchart.manager",
+        "0802b94b7f0cde64",
+        "a group of a band holding the name and a picture member, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+    (
+        "orgchart.position",
+        "a9fbedba43382d33",
+        "a group of a band holding the name and a picture member, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+    (
+        "orgchart.assistant",
+        "ddcbb74142172348",
+        "a group of a band holding the name and a picture member, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+    (
+        "orgchart.consultant",
+        "60dbc6b1c82c8e5d",
+        "a group of a band holding the name and a picture member, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+    (
+        "orgchart.vacancy",
+        "e53f7bfed702a8a1",
+        "a group of a band holding the name and a frame of no size, the title on the group; five points, five data rows, eighteen menu rows",
+    ),
+];
+
+/// The masters that moved to another stencil and keep the series of the one they left: `(id, series, ordinal, the stencil that holds it now)`. The 5-Point Star keeps its identity
+/// too; the 6-Point Star and the Cross have new ordinals of series 4 (S-R8), with the old identities among theirs.
+const MOVED: [(&str, u16, u16, &str); 3] =
+    [("decorative.star-5", 4, 1, "basic"), ("decorative.star-6", 4, 24, "basic"), ("decorative.cross", 4, 26, "basic")];
+
+/// Holds a master that `stencil` defines to its series: the stencil's `series`, or, for a master that moved here ([`MOVED`]), exactly the identity [`MOVED`] says.
+#[track_caller]
+fn assert_series_of(stencil: &str, m: &MasterSpec, series: u16) {
+    match MOVED.iter().find(|(id, ..)| *id == m.id) {
+        Some((_, from, ordinal, holder)) => assert_eq!((m.identity, stencil), ((*from, *ordinal), *holder), "{}: the identity it holds", m.id),
+        None => assert_eq!(m.identity.0, series, "{}: one series for the stencil", m.id),
+    }
+}
+
 /// The masters that hold `ObjType` 1 (owner 2026-11-25), said by the stencils: every two-dimensional master of Basic Shapes (series 1), the Basic Flowchart (2), the Gane-Sarson
-/// shapes (6) and the Organization Chart Shapes (8). The decorative shapes (4) and the arrows (5) hold none, and nor does a connector.
+/// shapes (6) and the Organization Chart Shapes (8). The decorative shapes (4) and the arrows (5) hold none, and nor does a connector, but for the decorative shapes that moved into Basic
+/// Shapes ([`MOVED`]), which people join as Basic Shapes' others.
 fn people_join(m: &MasterSpec) -> bool {
-    !m.is_connector() && matches!(m.identity.0, 1 | 2 | 6 | 8)
+    !m.is_connector() && (matches!(m.identity.0, 1 | 2 | 6 | 8) || MOVED.iter().any(|(id, ..)| *id == m.id))
 }
 
 /// The `ObjType` a master holds: 1 where people join it, 4 for the Cross-Functional Flowchart's two parts, a swimlane and a separator (7: neither placeable nor routable, item 2), none for
@@ -116,33 +211,80 @@ fn object_type_of(m: &MasterSpec) -> Option<f64> {
     }
 }
 
+/// The masters of the 58 that rebuilt to what was observed (Basic Flowchart's, Bent Arrow, and the Cross-Functional Swimlane and
+/// Separator), with the stamp each builds now. Their ids and identities are those of 629feee1 (`series_tests`); every other master of the 58 still builds
+/// the cells it built there.
+const REBUILT_BY_B01: [(&str, &str); 12] = [
+    ("process", "db63fa7fffae659d"),
+    ("decision", "219f204b6d939234"),
+    ("terminator", "ed582d589edd9bf1"),
+    ("data", "8b6e4fff79b76fa4"),
+    ("document", "de17ec079a90ce5a"),
+    ("predefined_process", "b195d5d50407f634"),
+    ("on_page_reference", "86ba6b237803ef60"),
+    ("off_page_reference", "30ee742f79066f92"),
+    ("database", "09d4c27833fbfab9"),
+    ("arrows.bent", "0d4658e80be41cf0"),
+    ("xfunc.swimlane", "cbeef55cbfc6b2f7"),
+    ("xfunc.separator", "674f428090cc4005"),
+];
+
 #[test]
 fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objtype_1_where_people_join_them_and_4_for_the_cross_functional_parts() {
-    let first: Vec<&MasterSpec> = all_masters().filter(|m| m.identity.0 <= 8).collect();
+    // Each of the 58 ids is a master still, whatever stencil lists it now and wherever it stands.
+    let first: Vec<(&MasterSpec, &str)> =
+        PINNED.iter().map(|(id, was)| (all_masters().find(|m| m.id == *id).unwrap_or_else(|| panic!("{id} is a master")), *was)).collect();
     assert_eq!(first.len(), 58);
+    assert!(CHANGED.iter().all(|(id, ..)| PINNED.iter().any(|(pinned, _)| pinned == id)));
     let mut joined = 0;
-    for (m, (want_id, want)) in first.iter().zip(PINNED.iter()) {
-        assert_eq!(m.id, *want_id, "the order of the catalogue");
+    let mut differ = Vec::new();
+    for (m, was) in first {
+        // A master changed is held to its new stamp, and one rebuilt to its specification to the stamp of that build.
+        let want = CHANGED
+            .iter()
+            .find(|(id, ..)| *id == m.id)
+            .map(|(_, now, _)| *now)
+            .or_else(|| REBUILT_BY_B01.iter().find(|(id, _)| *id == m.id).map(|(_, stamp)| *stamp))
+            .unwrap_or(was);
         let mut master = build_master(m, 1);
+        assert_eq!(take_split_cells(&mut master), split_cells_of(m), "{}: the master's ShapeSplit and ShapeSplittable", m.id);
         let object_type = take_object_type(&mut master);
         assert_eq!(object_type, object_type_of(m), "{}: the master's ObjType", m.id);
         joined += usize::from(object_type.is_some());
         // **The `UniqueID` is the other thing that changed on purpose**: at 629feee1 it was the `BaseID`'s text, and now it is a GUID of its own whose first three groups no other master
-        // shares (`unique.rs`). The stamps stay those of the part as it was, so that they still say nothing else changed: the text it had goes back before the stamp is taken.
-        assert_eq!(master.raw.get("BaseID"), Some(m.guid().as_str()), "{}: the BaseID is the text it was", m.id);
-        assert_ne!(master.unique_id.as_deref(), Some(m.guid().as_str()), "{}: the UniqueID is no longer the BaseID's text", m.id);
-        master.unique_id = Some(Arc::from(m.guid().as_str()));
-        assert_eq!(stamp_of(&master), *want, "{} builds other cells than it built at 629feee1", m.id);
+        // shares (`unique.rs`). The stamps stay those of the part as it was, so that they still say nothing else changed: the text it had goes back before the stamp is taken. The `BaseID` of a
+        // master with a US and a metric size is the US one's.
+        let base = m.guid_for(Units::Us);
+        assert_eq!(master.raw.get("BaseID"), Some(base.as_str()), "{}: the BaseID is the text it was", m.id);
+        assert_ne!(master.unique_id.as_deref(), Some(base.as_str()), "{}: the UniqueID is no longer the BaseID's text", m.id);
+        // A master renewed has a new `BaseID` besides: the one its descriptor declares goes back too, so that its stamp still says nothing else changed
+        // (`renewed` holds the `BaseID` it writes).
+        let base = if m.written_identity() == m.identity {
+            base
+        } else {
+            let (series, at) = m.identity;
+            let before = format!("{{D1AC{series:04X}-0000-4000-8000-{at:012X}}}");
+            let mut raw = diacraft_doc::RawAttrs::new();
+            raw.push("BaseID", &before);
+            master.raw = raw;
+            before
+        };
+        master.unique_id = Some(Arc::from(base.as_str()));
+        let got = stamp_of(&master);
+        if got != want {
+            differ.push(format!("{}: {got}, not {want}", m.id));
+        }
     }
+    assert!(differ.is_empty(), "masters that build other cells than they are pinned to:\n{}", differ.join("\n"));
     assert_eq!(
-        joined, 41,
-        "twelve of Basic Shapes, eighteen of the flowchart, three of Gane-Sarson, six positions, and the swimlane and the separator"
+        joined, 44,
+        "twelve of Basic Shapes and the three that moved there, eighteen of the flowchart, three of Gane-Sarson, six positions, and the swimlane and the separator"
     );
 }
 
 // ---- the GUID form -------------------------------------------------------------------------------------------------------------------
 
-fn spec_with_identity(series: u8, at: u16) -> MasterSpec {
+fn spec_with_identity(series: u16, at: u16) -> MasterSpec {
     MasterSpec {
         id: "test.guid",
         name: "Guid",
@@ -156,15 +298,15 @@ fn spec_with_identity(series: u8, at: u16) -> MasterSpec {
 }
 
 #[test]
-fn the_guid_text_of_series_1_to_9_is_unchanged_and_series_10_to_22_are_guids() {
-    for series in 1..=9_u8 {
+fn the_guid_text_of_series_1_to_9_is_unchanged_and_every_series_is_a_guid() {
+    for series in 1..=9_u16 {
         for at in [0_u16, 1, 2, 99, 4_095, 65_535] {
             let was = format!("{{D1AC000{series}-0000-4000-8000-{at:012X}}}");
             assert_eq!(spec_with_identity(series, at).guid(), was, "series {series} keeps the text it had");
         }
     }
     // A series past 9 is a GUID too: 38 characters, braces, hyphens in the places of a GUID, and upper-case hexadecimal digits everywhere else.
-    for series in 0..=255_u8 {
+    for series in 0..=u16::MAX {
         for at in [0_u16, 1, 4_095, 65_535] {
             let text = spec_with_identity(series, at).guid();
             assert_eq!(text.len(), 38, "{text}");
@@ -185,10 +327,10 @@ fn the_guid_text_of_series_1_to_9_is_unchanged_and_series_10_to_22_are_guids() {
     assert_eq!(spec_with_identity(10, 1).guid(), "{D1AC000A-0000-4000-8000-000000000001}");
     assert_eq!(spec_with_identity(22, 3).guid(), "{D1AC0016-0000-4000-8000-000000000003}");
     // Two series never give one text.
-    let mut all: Vec<String> = (0..=255_u8).map(|series| spec_with_identity(series, 1).guid()).collect();
+    let mut all: Vec<String> = (0..=u16::MAX).map(|series| spec_with_identity(series, 1).guid()).collect();
     all.sort_unstable();
     all.dedup();
-    assert_eq!(all.len(), 256);
+    assert_eq!(all.len(), 65_536);
 }
 
 // ---- shipped and open by default -----------------------------------------------------------------------------------------------------
@@ -205,7 +347,7 @@ static ONE_MASTER: [MasterSpec; 1] = [MasterSpec {
 }];
 
 fn made(id: &'static str, masters: &'static [MasterSpec], default_open: bool) -> StencilSpec {
-    StencilSpec { id, name: id, category: "General", masters, default_open }
+    StencilSpec::new(id, id, &tree::GENERAL, masters, default_open)
 }
 
 #[test]
@@ -234,7 +376,7 @@ fn the_default_open_stencils_are_the_seven_of_629feee1() {
     assert_eq!(
         registered().iter().filter(|s| s.default_open).map(|s| s.id).collect::<Vec<_>>(),
         seven,
-        "the thirteen new stencils are closed by default"
+        "the stencils after the seven are closed by default"
     );
     assert_eq!(OpenedStencils::new().open_builtins(), seven);
     let mut opened = OpenedStencils::new();
@@ -249,31 +391,34 @@ fn the_default_open_stencils_are_the_seven_of_629feee1() {
 }
 
 #[test]
-fn the_catalogue_registers_twenty_stencils_in_order_and_ships_the_first_seven() {
-    let all: Vec<(&str, &str, &str)> = registered().iter().map(|s| (s.id, s.name, s.category)).collect();
+fn the_catalogue_registers_the_twenty_one_stencils_of_the_first_batches_first_and_ships_the_first_seven() {
+    // The families' stencils stand after these.
+    let all: Vec<(&str, &str, &str)> = registered().iter().take(21).map(|s| (s.id, s.name, s.category())).collect();
     assert_eq!(
         all,
         [
             ("basic", "Basic Shapes", "General"),
             ("flowchart", "Basic Flowchart", "Flowchart"),
             ("decorative", "Decorative Shapes", "General"),
-            ("arrows", "Arrow Shapes", "General"),
+            ("arrows", "Arrow Shapes", "Flowchart"),
             ("gane-sarson", "Gane-Sarson", "Software and Database"),
             ("cross-functional", "Cross-Functional Flowchart Shapes", "Flowchart"),
-            ("orgchart", "Organization Chart Shapes", "Business"),
+            ("orgchart", "Outline - Organization Chart Shapes", "Business"),
             ("uml-class", "UML Class", "Software and Database"),
             ("uml-usecase", "UML Use Case", "Software and Database"),
             ("uml-sequence", "UML Sequence", "Software and Database"),
             ("uml-activity", "UML Activity", "Software and Database"),
             ("uml-state", "UML State Machine", "Software and Database"),
-            ("uml-component", "UML Component and Deployment", "Software and Database"),
+            // UML Component and Deployment is UML Component.
+            ("uml-component", "UML Component", "Software and Database"),
             ("bpmn", "BPMN Shapes", "Flowchart"),
             ("c4", "C4 Model", "Software and Database"),
-            ("network", "Network Devices", "Network"),
-            ("computers", "Computers and Devices", "Network"),
-            ("cloud", "Cloud Services", "Network"),
+            ("network", "Network and Peripherals", "Network"),
+            ("computers", "Computers and Monitors", "Network"),
+            ("cloud", "Cloud General", "Network"),
             ("crows-foot", "Crow's Foot Database Notation", "Software and Database"),
             ("chen", "Chen's Database Notation", "Software and Database"),
+            ("embellishments", "Embellishments", "General"),
         ]
     );
     let shipped: Vec<&str> = stencils().iter().map(|s| s.id).collect();
@@ -283,8 +428,8 @@ fn the_catalogue_registers_twenty_stencils_in_order_and_ships_the_first_seven() 
 }
 
 /// The series (the first number of a master's identity, and the first group of its GUID) each stencil's masters hold, as the design's section 4.1 gives them. A family task fills its stub with
-/// masters of its own series, and the hidden line ends are series 22.
-const SERIES: [(&str, u8); 20] = [
+/// masters of its own series, and the hidden line ends are series 22. The stencils the families register say their own (`family::Family::series`): [`all_series`].
+const SERIES: [(&str, u16); 21] = [
     ("basic", 1),
     ("flowchart", 2),
     ("decorative", 4),
@@ -305,19 +450,25 @@ const SERIES: [(&str, u8); 20] = [
     ("cloud", 19),
     ("crows-foot", 20),
     ("chen", 21),
+    ("embellishments", 40),
 ];
 
+/// [`SERIES`] and the series each family's table says.
+fn all_series() -> Vec<(&'static str, u16)> {
+    SERIES.iter().copied().chain(family::FAMILIES.iter().flat_map(|f| f.series.iter().copied())).collect()
+}
+
 /// The series the hidden line-end masters have.
-const LINE_END_SERIES: u8 = 22;
+const LINE_END_SERIES: u16 = 22;
 
 #[test]
 fn every_stencil_has_one_series_of_its_own_and_every_master_of_it_holds_that_series() {
     let mut used = std::collections::BTreeSet::new();
-    for (id, series) in SERIES {
+    for (id, series) in all_series() {
         assert!(used.insert(series), "series {series} is no other stencil's");
         let stencil = registered().iter().find(|s| s.id == id).unwrap_or_else(|| panic!("{id} is registered"));
         for m in stencil.masters() {
-            assert_eq!(m.identity.0, series, "{}: its series", m.id);
+            assert_series_of(id, m, series);
         }
     }
     assert!(
@@ -328,7 +479,7 @@ fn every_stencil_has_one_series_of_its_own_and_every_master_of_it_holds_that_ser
         assert_eq!(m.identity.0, LINE_END_SERIES, "{}: a hidden line end", m.id);
         assert!(m.is_hidden(), "{}", m.id);
     }
-    assert_eq!(SERIES.len(), registered().len());
+    assert_eq!(all_series().len(), registered().len());
 }
 
 // ---- nothing unshipped is reachable --------------------------------------------------------------------------------------------------
@@ -620,14 +771,15 @@ fn a_connector_looks_cells_are_what_it_says_and_a_solid_look_writes_no_pattern()
 }
 
 #[test]
-fn the_data_flow_master_is_what_it_was_and_keeps_end_4() {
+fn the_data_flow_master_is_what_it_was_and_takes_the_end_its_spec_records() {
     let flow = find_master("gane-sarson.data-flow").unwrap();
     let look = flow.look().expect("a connector master has a look");
-    assert_eq!(look.numbers(), (0, 4, 1));
+    // The Data Flow ends in end 13 (M13 and M19); it ended in 4 before.
+    assert_eq!(look.numbers(), (0, 13, 1));
     assert!(flow.is_connector() && !flow.is_fixed_1d());
     let (doc, page, id) = dropped(flow, 4.0, 4.0);
     let sheet = sheet_of(&doc, page, id);
-    assert_eq!(effective(&doc, &sheet, "EndArrow"), Some(4.0));
+    assert_eq!(effective(&doc, &sheet, "EndArrow"), Some(13.0));
     assert_eq!(effective(&doc, &sheet, "BeginArrow"), Some(0.0));
     assert!(!has_own_cell(&doc, page, id, "EndArrow"), "the instance inherits its end: it holds no `EndArrow`");
     assert!(has_own_cell(&doc, page, id, "BeginX") && has_own_cell(&doc, page, id, "EndX"), "its ends are its own");
@@ -1031,7 +1183,8 @@ fn stencil_list_gives_a_connector_master_its_ends_and_pattern() {
     let gs = listed["stencils"].as_array().unwrap().iter().find(|s| s["id"] == "gane-sarson").unwrap();
     let flow = gs["masters"].as_array().unwrap().iter().find(|m| m["id"] == "gane-sarson.data-flow").unwrap();
     assert_eq!(flow["one_d"], true);
-    assert_eq!(flow["ends"], json!({ "begin": 0, "end": 4, "pattern": 1 }), "the Data Flow: a solid line ending in a solid arrowhead");
+    // The Data Flow ends in end 13 (M13 and M19).
+    assert_eq!(flow["ends"], json!({ "begin": 0, "end": 13, "pattern": 1 }), "the Data Flow: a solid line ending in its spec's arrowhead");
     let process = gs["masters"].as_array().unwrap().iter().find(|m| m["id"] == "gane-sarson.process").unwrap();
     assert!(process.get("ends").is_none() && process.get("one_d").is_none(), "a two-dimensional master has no ends");
     // A test master with a begin end and a dash.
@@ -1066,8 +1219,9 @@ fn ids_are_unique_and_namespaced_and_guids_are_unique_and_the_series_is_the_sten
         assert!(ids.insert(master.id), "{}: the id is another master's", master.id);
         assert!(guids.insert(master.guid()), "{}: the GUID is another master's", master.id);
         assert!(master.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b)), "{}", master.id);
-        let series = SERIES.iter().find(|(id, _)| *id == stencil.id).map(|(_, s)| *s).unwrap_or_else(|| panic!("{} has a series", stencil.id));
-        assert_eq!(master.identity.0, series, "{}: one series for the stencil", master.id);
+        let series =
+            all_series().into_iter().find(|(id, _)| *id == stencil.id).map(|(_, s)| s).unwrap_or_else(|| panic!("{} has a series", stencil.id));
+        assert_series_of(stencil.id, master, series);
         if master.identity.0 >= 9 {
             assert!(master.id.starts_with(&format!("{}.", stencil.id)), "{}: a master of the second batch is namespaced by its stencil", master.id);
         }
@@ -1081,16 +1235,69 @@ fn ids_are_unique_and_namespaced_and_guids_are_unique_and_the_series_is_the_sten
     }
 }
 
+/// Whether a source gives the master this size (`Catalog::sizes`).
+fn sourced(m: &MasterSpec, (width, height): (f64, f64)) -> bool {
+    let sizes = match m.catalog().map(|c| c.sizes) {
+        Some(Sizes::Variants { us, metric }) => [Some(us), Some(metric)],
+        Some(Sizes::Observed { us, metric }) => [us, metric],
+        _ => [None, None],
+    };
+    sizes.into_iter().flatten().any(|s| (s.width - width).abs() < 1e-12 && (s.height - height).abs() < 1e-12)
+}
+
+/// The masters of that are lines in a box of no height or no width, as their specs give them: UML Activity's separators and the primary key separators.
+const ZERO_SIDED: [&str; 5] = [
+    "uml-activity.separator",
+    "uml-activity.separator-vertical",
+    "uml-database.primary-key-separator",
+    "crows-foot.primary-key-separator",
+    "idef1x.primary-key-separator",
+];
+
+/// A master is at most three inches wide and tall before the second batch and ten after, and past that only at a size its own source gives. **The limits are of the size on the master's own
+/// paper** (MAPSCALE): a floor-plan master drawn at 1:100 holds 900 mm in drawing units, 9 mm on its paper.
 #[test]
-fn sizes_are_positive_and_at_most_three_inches_before_the_second_batch_and_ten_after() {
+fn sizes_are_positive_and_at_most_three_inches_before_the_second_batch_and_ten_after_unless_a_source_gives_them() {
     for (_, m) in shipped_masters() {
         let most = if m.identity.0 >= 9 { 10.0 } else { 3.0 };
-        assert!(m.width > 0.0 && m.width <= most, "{}: width {}", m.id, m.width);
-        if m.is_connector() {
-            assert_eq!(m.height, 0.0, "{}: a one-dimensional master has no height", m.id);
-        } else {
-            assert!(m.height > 0.0 && m.height <= most, "{}: height {}", m.id, m.height);
+        for units in [Units::Us, Units::Metric] {
+            let (width, height) = m.size_on_paper(units);
+            let within = width <= most && height <= most;
+            // A Separator of the Cross-Functional Flowchart is a line: its source gives it no width (or no height). So are UML Activity's separators and the database stencils' primary key
+            // separators.
+            let line = (m.id.starts_with("xfunc.separator") || ZERO_SIDED.contains(&m.id)) && sourced(m, m.declared_size_in(units));
+            // The perspective stencil's Vanishing point is a mark of no size, as its source gives it (whose tests drop it).
+            let nothing = (m.id == "blocks-perspective.vanishing-point" && (width, height) == (0.0, 0.0) && sourced(m, (0.0, 0.0)))
+                // Two engineering marks of no length or no width, as their sources give them.
+                || crate::stencil::family_engineering_process::sizeless(m.id)
+                // The Centerline of the dimensioning stencils is a mark of no size, as its source gives it.
+                || crate::stencil::family_drawing_aids::sizeless(m.id)
+                // An electrical mark observed with a side of no length keeps it as its source gives it (F155).
+                || (m.id.starts_with("ee-") && sourced(m, m.declared_size_in(units)));
+            // The Gantt chart's Milestone is a task of no duration, as its source gives it: no width.
+            let instant = m.id == "gantt.milestone" && width == 0.0 && height > 0.0 && sourced(m, m.declared_size_in(units));
+            assert!(
+                (width > 0.0 || line || nothing || instant) && (within || sourced(m, m.declared_size_in(units))),
+                "{}: {width} by {height} on paper",
+                m.id
+            );
+            let (_, height) = m.size_in(units);
+            if m.is_connector() {
+                // A figure drawn along its line may have a thickness its source gives (a block arrow); a connector, and a figure no source sizes, has none.
+                let thick = m.is_fixed_1d() && sourced(m, m.declared_size_in(units));
+                assert!(height == 0.0 || thick, "{}: a one-dimensional master has no height", m.id);
+            } else {
+                assert!(height > 0.0 || line || nothing, "{}: height {height}", m.id);
+            }
         }
+    }
+}
+
+/// The count of connection points a master's source gives, where it holds one (`Catalog::points`): such a master is held to it, and every other to DiaCraft's own rules.
+fn sourced_points(m: &MasterSpec) -> Option<u16> {
+    match m.catalog().map(|c| c.points) {
+        Some(Points::Observed(n)) => Some(n),
+        _ => None,
     }
 }
 
@@ -1113,7 +1320,8 @@ pub(super) fn assert_formulas_hold(m: &MasterSpec) {
             if f.ast.is_err() {
                 unparsed.push(f.source.to_string());
             }
-            assert!(cell.value.is_some(), "{}: `{}` has no cached value", m.id, f.source);
+            // A formula that reads the clock has no value in a build, which has none (Title/Date's date field): what it shows is worked out on the page.
+            assert!(cell.value.is_some() || f.source.contains("NOW()"), "{}: `{}` has no cached value", m.id, f.source);
         }
     };
     // The members of a group master hold formulas too (their frames, the heights of their texts): the shape and each member are looked at.
@@ -1156,12 +1364,17 @@ pub(super) fn assert_paths_close(m: &MasterSpec) {
             let rows = res.effective_rows(&sheet, &key).unwrap();
             let point = |row: &diacraft_doc::EffectiveRow<'_>| {
                 let at = |name: &str| effective_cell(&res, &sheet, &CellAddr::in_row("Geometry", key.ix, row.key.clone(), name)).unwrap_or(f64::NAN);
-                (at("X"), at("Y"))
+                if row.row_type.as_deref().is_some_and(|name| name.starts_with("Rel")) {
+                    let size = |name| effective_cell(&res, &sheet, &CellAddr::direct(name)).unwrap();
+                    (at("X") * size("Width"), at("Y") * size("Height"))
+                } else {
+                    (at("X"), at("Y"))
+                }
             };
             if rows.first().and_then(|r| r.row_type.as_deref()) == Some("Ellipse") {
                 continue;
             }
-            let runs = rows.iter().filter(|r| r.row_type.as_deref() == Some("MoveTo")).count();
+            let runs = rows.iter().filter(|r| matches!(r.row_type.as_deref(), Some("MoveTo" | "RelMoveTo"))).count();
             let (first, last) = (point(rows.first().unwrap()), point(rows.last().unwrap()));
             // A filled path is one run that comes back to where it started (a pen lifted and put down is a path that is two).
             assert_eq!(runs, 1, "{}: section {:?} fills and is {runs} runs", m.id, key.ix);
@@ -1209,7 +1422,7 @@ pub(super) fn assert_points_on_the_outline(m: &MasterSpec) {
 
 #[test]
 fn every_connection_point_lies_on_the_drawn_outline_and_faces_outward() {
-    for (_, m) in shipped_masters().into_iter().filter(|(_, m)| !m.is_connector() && !m.points.is_empty()) {
+    for (_, m) in shipped_masters().into_iter().filter(|(_, m)| !m.is_connector() && !m.points.is_empty() && sourced_points(m).is_none()) {
         assert_points_on_the_outline(m);
     }
 }
@@ -1217,7 +1430,9 @@ fn every_connection_point_lies_on_the_drawn_outline_and_faces_outward() {
 #[test]
 fn every_master_has_the_points_the_catalogue_asks_four_on_a_two_dimensional_one_and_none_on_a_pointless_one() {
     for (_, m) in shipped_masters() {
-        if m.is_connector() {
+        if let Some(n) = sourced_points(m) {
+            assert_sourced_points(m, usize::from(n));
+        } else if m.is_connector() {
             assert_eq!(m.point_count(), 0, "{}: a one-dimensional master has no points of its own", m.id);
         } else if m.dress().is_some_and(|d| matches!(d.role, Role::Pointless)) {
             assert_eq!(m.point_count(), 0, "{}: a title or a key has no connection point", m.id);
@@ -1227,10 +1442,73 @@ fn every_master_has_the_points_the_catalogue_asks_four_on_a_two_dimensional_one_
     }
 }
 
+/// Asserts that a master whose source gives its connection points holds that many, in the descriptor and in the master a drawing of either units gets, at places that are numbers.
+#[track_caller]
+fn assert_sourced_points(m: &MasterSpec, n: usize) {
+    assert_eq!(m.point_count(), n, "{}: the descriptor holds the source's count", m.id);
+    for units in [Units::Us, Units::Metric] {
+        let master = build_master_in(m, 1, units);
+        let sheet = &master.shapes.get(0).unwrap().sheet;
+        let rows: Vec<_> = sheet.sections.iter().filter(|s| s.name.as_str() == "Connection").flat_map(|s| s.rows.iter()).collect();
+        assert_eq!(rows.len(), n, "{}: {units:?}", m.id);
+        for row in rows {
+            for cell in ["X", "Y"] {
+                let value = row.cells.get(&CellName::new(cell)).and_then(|c| c.value.as_ref()).and_then(|v| v.number());
+                assert!(value.is_some_and(f64::is_finite), "{}: {units:?} {cell}", m.id);
+            }
+        }
+    }
+}
+
 #[test]
 fn every_master_of_the_second_batch_has_search_words() {
-    for (_, m) in shipped_masters().into_iter().filter(|(_, m)| m.identity.0 >= 9) {
-        assert!(!keywords::of(m.id).is_empty(), "{} has no search words", m.id);
+    for (stencil, m) in shipped_masters().into_iter().filter(|(_, m)| m.identity.0 >= 9) {
+        let words = catalogue::current().keywords(m.id);
+        let named = catalogue::current().alias_words(stencil.id, m.id).next().is_some();
+        assert!(!words.is_empty() || named, "{} has no search words", m.id);
+    }
+}
+
+// ---- what the families register -------------------------------------------------------------------------------------------------------
+
+#[test]
+fn every_entry_of_a_familys_catalogue_is_one_masters_and_no_master_has_two() {
+    let known: std::collections::BTreeSet<(u16, u16)> =
+        registered().iter().flat_map(|s| s.masters()).chain(line_ends::MASTERS.iter()).map(|m| m.identity).collect();
+    let mut taken = std::collections::BTreeSet::new();
+    for (identity, _) in family::FAMILIES.iter().flat_map(|f| f.catalog.iter()) {
+        assert!(known.contains(identity), "{identity:?} is no master's");
+        assert!(taken.insert(*identity), "{identity:?} is in two entries");
+    }
+}
+
+#[test]
+fn every_title_a_family_keeps_names_one_stencil_and_is_no_stencils_id() {
+    for (title, id) in family::FAMILIES.iter().flat_map(|f| f.stencil_aliases) {
+        assert_eq!(catalogue::current().titled(title).map(|s| s.id), Some(*id), "{title}");
+        assert!(builtin_stencil(&title.trim().to_ascii_lowercase()).is_none_or(|s| s.id == *id), "{title} is another stencil's id");
+    }
+}
+
+#[test]
+fn every_member_and_default_a_stencil_names_is_one_of_its_masters() {
+    for stencil in stencils() {
+        let members: Vec<&str> = stencil.members.iter().map(|m| m.id).collect();
+        for id in &members {
+            assert!(catalogue::current().find_exact(id).is_some(), "{}: `{id}` is no master", stencil.id);
+            assert_eq!(members.iter().filter(|m| *m == id).count(), 1, "{}: `{id}` twice", stencil.id);
+        }
+        if !members.is_empty() {
+            for own in stencil.masters() {
+                assert!(members.contains(&own.id), "{}: its own `{}` is not listed", stencil.id, own.id);
+            }
+        }
+        let Some(defaults) = stencil.default_quick() else { continue };
+        assert!(defaults.len() <= quick::MAX_QUICK_PER_STENCIL, "{}", stencil.id);
+        for id in defaults {
+            assert!(stencil.listed().any(|m| m.id == *id && !m.is_hidden()), "{}: `{id}` is not on view in it", stencil.id);
+            assert_eq!(defaults.iter().filter(|d| *d == id).count(), 1, "{}: `{id}` twice", stencil.id);
+        }
     }
 }
 
@@ -1246,7 +1524,12 @@ fn a_connector_masters_ends_are_numbers_of_the_set_or_the_custom_one_with_the_ma
                 assert!(brought.is_hidden() && brought.identity.0 == LINE_END_SERIES, "{id}: a hidden line end");
             }
         }
-        assert!((1..=4).contains(&look.pattern), "{}: pattern {}", m.id, look.pattern);
+        // Dotted Line is drawn in round dots (pattern 23 of the numbered set, M13).
+        // So are Value Stream Map's four pull arrows (M13); the relationship of Entity Relationship and Object Relational
+        // is in pattern 9.
+        let dotted = (m.id == "arrows.dotted-line" || m.id.starts_with("value-stream.pull-arrow-")) && look.pattern == 23;
+        let relational = matches!(m.id, "entity-relationship.relationship" | "object-relational.relationship") && look.pattern == 9;
+        assert!((1..=4).contains(&look.pattern) || dotted || relational, "{}: pattern {}", m.id, look.pattern);
     }
 }
 

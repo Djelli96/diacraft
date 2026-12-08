@@ -251,9 +251,10 @@ fn object_drawing(replacement: &[u8]) -> Vec<u8> {
 /// the drawing stands on its `.odg` or on a `.diacraft` file made of it, and nothing is written. Red on main: both crossings finish.
 #[test]
 fn the_crossing_refuses_what_the_plain_visit_refuses() {
-    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>"#;
+    // (An SVG was this case until a later change: DiaCraft holds it now and both paths write it.)
+    let wmf = b"\xD7\xCD\xC6\x9A\0\0\0\0\0\0\0\0";
     let cases: [(&str, Vec<u8>); 3] = [
-        ("a picture of another format", picture_drawing("Pictures/a.svg", "image/svg+xml", svg)),
+        ("a picture of another format", picture_drawing("Pictures/a.wmf", "image/x-wmf", wmf)),
         ("a table whose replacement is a metafile of LibreOffice's", table_drawing(METAFILE)),
         ("an embedded object whose replacement is a metafile of LibreOffice's", object_drawing(METAFILE)),
     ];
@@ -796,8 +797,8 @@ fn formulas_of(doc: &diacraft_doc::Document) -> Vec<(String, String, String)> {
 /// **the shapes a formula names keep their `ID`s**, so a `Sheet.N!` names the same shape after the trip. Counted 1,808 of 13,267 formulas lost in the 25 trips that finished: the engine
 /// handed the `.odg` writer each shape with its style and frame cells as constants of what they resolve to (`RGB()`, `GUARD`, `Sheet.N!` gone), and the writer took an outline whose rows are
 /// `Width*0` and `Width*1` for the rows the reader gives back (the constant 0 and `Width`). Now the copy keeps the shape's own formulas with their values, the file's attributes say the values,
-/// DiaCraft's data carries the formulas, and the rows ride beside the path where the reader would not give them back. **The place of a member of a group is the reader's to work out from the group's
-/// frame**: its formulas are written as their values, and the save says how many. Red on main: `RGB(255,0,0)`, `GUARD(0.02)`, `Sheet.7!PinX-3`, `Sheet.7!LineColor` and the outline's `Width*0` and
+/// DiaCraft's data carries the formulas, and the rows ride beside the path where the reader would not give them back. **The place of a member of a group keeps its formula too**: the group's entry in
+/// DiaCraft's data carries the group's own frame formulas and the members keep theirs, so a group read back holds them all. Red on main: `RGB(255,0,0)`, `GUARD(0.02)`, `Sheet.7!PinX-3`, `Sheet.7!LineColor` and the outline's `Width*0` and
 /// `Width*1` are gone, and nothing is said.
 #[test]
 fn formulas_and_ids_come_back_from_vsdx_through_an_odg() {
@@ -811,14 +812,9 @@ fn formulas_and_ids_come_back_from_vsdx_through_an_odg() {
     assert!(want.iter().any(|(_, _, f)| f == "RGB(255,0,0)") && want.iter().any(|(_, _, f)| f == "Width*0"), "the source holds them: {want:?}");
     let got = formulas_of(&after);
     let missing: Vec<(String, String, String)> = want.iter().filter(|w| !got.contains(w)).cloned().collect();
-    let pin = |at: &str, f: &str| (at.to_owned(), "PinX".to_owned(), f.to_owned());
-    assert_eq!(
-        missing,
-        [pin("20/21", "Sheet.20!Width*0.25"), pin("20/22", "Sheet.20!Width*0.75")],
-        "every formula but the members' places, on the shape of the same `ID`: {got:?}"
-    );
+    assert!(missing.is_empty(), "every formula, the members' places included, on the shape of the same `ID`: {missing:?} of {got:?}");
     let warnings = said[0]["warnings"].to_string();
-    assert!(warnings.contains("2 formulas of the shapes' own cells"), "the save says how many formulas it writes as their values: {warnings}");
+    assert!(!warnings.contains("of the shapes' own cells"), "no formula is written as its value, so the save does not say so: {warnings}");
     // The file another program reads draws the shape as the drawing does: the attributes say the values the formulas give.
     let odg = dir.read("b.odg");
     let content = crate::odg_build::content_of(&odg);
@@ -827,7 +823,7 @@ fn formulas_and_ids_come_back_from_vsdx_through_an_odg() {
     // And the `.odg` read again holds them too (the model of the middle of the trip).
     let middle = diacraft_odg::read(&odg, &diacraft_odg::Limits::default()).unwrap().0;
     let in_middle = formulas_of(&middle);
-    assert!(want.iter().filter(|w| !missing.contains(w)).all(|w| in_middle.contains(w)), "the `.odg` read again: {in_middle:?}");
+    assert!(want.iter().all(|w| in_middle.contains(w)), "the `.odg` read again: {in_middle:?}");
 }
 
 // ------------------------------------------------------------------------------------------------------------------ R3: a list style in a style's graphic properties
@@ -1152,5 +1148,24 @@ fn lo_files_of_round_2() {
         let (source, back) = (std::fs::read(&file).unwrap(), dir.read("c.odg"));
         assert_eq!(plain_style(&back), plain_style(&source), "{}: the style as the source had it", file.display());
         std::fs::write(std::path::Path::new(&out).join(file.file_name().unwrap()), back).unwrap();
+    }
+}
+
+/// An object whose replacement picture is an SVG, which DiaCraft holds as a picture since, is written by the visit and by the
+/// crossing, and its object and SVG come back.
+#[test]
+fn an_object_with_an_svg_replacement_is_written_by_the_visit_and_the_crossing() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#080"/></svg>"##;
+    let dir = Dir::new();
+    dir.write("a.odg", &object_drawing(svg));
+    trip(&dir, &["a.odg", "b.diacraft", "c.odg"]).unwrap();
+    leg(&dir, "b.diacraft", "d.vsdx").unwrap();
+    leg(&dir, "d.vsdx", "e.diacraft").unwrap();
+    leg(&dir, "e.diacraft", "f.odg").unwrap();
+    for file in ["c.odg", "f.odg"] {
+        let package = diacraft_odg::Package::read(&dir.read(file), &diacraft_odg::Limits::default()).unwrap();
+        let held: Vec<&str> = package.parts().filter(|n| package.part(n).is_some_and(|b| b == svg)).collect();
+        assert_eq!(held.len(), 1, "{file}: the SVG once: {held:?}");
+        assert!(package.parts().any(|n| n.starts_with("Object 1/")), "{file}: the object");
     }
 }

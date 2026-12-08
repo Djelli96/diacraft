@@ -320,9 +320,15 @@ fn the_windows_part_made_for_a_drawing_names_its_first_foreground_page_and_the_m
     let mut held = in_order.clone();
     held.vsdx = Some(Arc::new(diacraft_doc::VsdxHeld { windows: Some(Arc::new(part)), ..diacraft_doc::VsdxHeld::default() }));
     let written = model_write(&held, false);
-    assert_eq!(start_page(&written.bytes).0.as_deref(), Some("2"));
-    // A drawing of backgrounds only has no other page to open.
+    let (page, top) = start_page(&written.bytes);
+    assert_eq!((page.as_deref(), top.as_deref()), (Some("2"), Some("2")), "the window and `TopPage` name `Front`");
+    // A drawing of backgrounds only has no other page to open: the first there is.
     let only = DocBuilder::new().page(1, PageBuilder::new().name("B1").background()).page(2, PageBuilder::new().name("B2").background()).build();
     let part = diacraft_vsdx::new_windows_part(&only);
     assert!(part.children.iter().any(|n| matches!(n, diacraft_doc::RawNode::Element(e) if e.attrs.get("Page") == Some("1"))));
+    let mut held = only;
+    held.vsdx = Some(Arc::new(diacraft_doc::VsdxHeld { windows: Some(Arc::new(part)), ..diacraft_doc::VsdxHeld::default() }));
+    let written = model_write(&held, false);
+    let (page, top) = start_page(&written.bytes);
+    assert_eq!((page.as_deref(), top.as_deref()), (Some("1"), Some("1")), "a drawing of backgrounds only opens its first page");
 }

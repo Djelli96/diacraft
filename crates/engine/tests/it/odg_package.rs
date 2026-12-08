@@ -132,7 +132,7 @@ fn save_as_vsdx_document_keeps_vsdx() {
     assert!(matches!(&e, EngineError::BadParams { .. }), "{e:?}");
     assert!(
         e.to_string().contains(
-            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .odg or .otg"
+            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .odg, .otg, .drawio, .drawio.svg or .drawio.png"
         ),
         "{e}"
     );
@@ -173,7 +173,9 @@ fn an_odg_is_saved_as_an_odg_and_save_as_another_odg_makes_it_the_drawings_file(
     assert!(words.contains("file name must end in .odg"), "{words}");
     let e = s.execute("file.save_as", &json!({ "path": dir.path("noext") })).unwrap_err();
     assert!(
-        e.to_string().contains("must end in .diacraft") && e.to_string().contains(".odg or .otg") && !e.to_string().contains(&dir.path("noext")),
+        e.to_string().contains("must end in .diacraft")
+            && e.to_string().contains(".odg, .otg, .drawio, .drawio.svg or .drawio.png")
+            && !e.to_string().contains(&dir.path("noext")),
         "{e}"
     );
 }
@@ -281,7 +283,7 @@ fn an_odg_opened_through_a_link_is_saved_to_the_file_the_link_led_to_and_the_lin
     let dir = Dir::new();
     dir.write("real.odg", &four().bytes());
     std::os::unix::fs::symlink(dir.path("real.odg"), dir.path("link.odg")).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path("link.odg") }));
     assert_eq!(s.source().unwrap().path(), std::path::Path::new(&dir.path("link.odg")));
     shift(&mut s, "A", 1.0, 0.0);

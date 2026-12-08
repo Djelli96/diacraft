@@ -29,8 +29,10 @@
 //! name's own nor its twin, a run that names no font at all, and a bold or italic the face lacks and the renderer makes up. A `TEXTHEIGHT` counts
 //! only when the text wrapped (the lines a text takes in a wider face are at least the lines it takes in the original's).
 //!
-//! **What is not measured.** A text with a field and no text of its own (the master's, shown with the instance's field values) and a text
-//! the layout would cut (past `diacraft_text::limits`) and a cell the evaluator cannot read are `Unsupported`, so the saved value stands.
+//! **A text with a field and no text of its own** (the master's) is measured as the shape shows it, each field with the shape's own row (
+//! [`crate::inherited_parts`], the renderer's reader too).
+//!
+//! **What is not measured.** A text the layout would cut (past `diacraft_text::limits`) and a cell the evaluator cannot read are `Unsupported`, so the saved value stands.
 //!
 //! **Vertical text** (`TextDirection` 1). It is measured as it runs across, in the shape's own axes: `TEXTWIDTH` is the
 //! widest line and the left and right margins, `TEXTHEIGHT` the stack of lines and the top and bottom margins, as for `TextDirection` 0, though the block draws
@@ -529,21 +531,25 @@ impl Evaluator<'_, '_> {
         Ok(made)
     }
 
-    /// The text a shape shows: its own `Text`, or when it has none its master shape's. `Err` for a text that can't be measured here.
-    fn text_to_measure(&mut self, at: &ShapeRef, name: &str) -> Result<Option<Arc<Text>>, Value> {
+    /// The text a shape shows: its own `Text`, or when it has none its master shape's, each field of that showing the shape's own row. `Err` for a text that
+    /// can't be measured here.
+    fn text_to_measure(&mut self, at: &ShapeRef, _name: &str) -> Result<Option<Arc<Text>>, Value> {
         let Some(shape) = self.res.shape(at) else { return Err(Value::Error(CellError::Ref)) };
         if let Some(own) = &shape.text {
             return Ok(Some(Arc::clone(own)));
         }
-        let inherited = match self.res.master_step(at) {
+        let Some(master) = (match self.res.master_step(at) {
             Ok(Some(step)) => self.res.shape(&step.shape).and_then(|m| m.text.clone()),
             _ => None,
+        }) else {
+            return Ok(None);
         };
-        // An instance shows its master's text with its own field values, which are not worked out here.
-        if inherited.as_ref().is_some_and(|t| t.parts.iter().any(|p| matches!(p, TextPart::Fld { .. }))) {
-            return Err(Value::unsupported(name));
+        // A step for each field worked out, beside the steps the measure charges for the characters.
+        let fields = master.parts.iter().filter(|p| matches!(p, TextPart::Fld { .. })).count().min(crate::MAX_INHERITED_FIELDS);
+        if !self.steps(fields) {
+            return Err(Value::Error(LOOP_ERROR));
         }
-        Ok(inherited)
+        Ok(Some(crate::inherited_text(&self.res, at, &master)))
     }
 
     /// The scale of the page the shape is on: `PageScale` over `DrawingScale`, each read as 1 when missing, zero, negative or not a number

@@ -106,6 +106,8 @@ fn counts() -> BTreeMap<String, usize> {
 const HELD: &[(&str, usize)] = &[
     // The lists a Save As across the formats rebuilds (it puts back what the other format left out, and strips what it cannot show), **one shape for one**: each shape of a list is given back as
     // itself or as the shape it was, in the same place, so no shape comes or goes and the counts of the nodes among them stay right (`across::dropped`'s test holds it).
+    // The VSDX connector text pass uses the same one-for-one rewrite_list. Only three existing cell formulas change inside a shape.
+    ("across/connector_text.rs", 1),
     ("across/dropped.rs", 2),
     ("across/hold.rs", 4),
     // (`onto.rs` gives the shapes whose ends hold plain places the glue formulas, one shape for one too, and the connectors of DiaCraft's that lack them the cells the
@@ -119,30 +121,54 @@ const HELD: &[(&str, usize)] = &[
     // geometry a shape operation makes for its result. Nobody holds a node in it.
     ("draw/change.rs", 1),
     ("draw/clipboard.rs", 1),
+    // The group a picture becomes is a new sheet with new sections and rows (Convert to Group); and a count of shapes read, which is another list of the name.
+    ("draw/convert_group.rs", 4),
     ("draw/connectors.rs", 3),
+    // A data graphic's group is made new with its list of members.
+    ("draw/data_graphic/build.rs", 1),
+    // The shapes of a page design are made new, each with its sheet, its sections and its rows. The design page's own list of shapes is changed with `Page::edit_shapes`.
+    ("draw/decor/shape.rs", 13),
     ("draw/pen/edit.rs", 1),
     ("draw/shapeops/apply.rs", 2),
     ("draw/shapeops/carry.rs", 1),
     ("draw/shapeops/look.rs", 3),
     ("draw/shapes.rs", 1),
     ("snap/guides.rs", 2),
-    ("stencil.rs", 9),
-    ("stencil/bring.rs", 2),
-    ("stencil/callout.rs", 9),
+    // (One of these cuts a finisher's members to a master's cap: the list is a new master's, which nobody holds a node in.)
+    ("stencil.rs", 10),
+    // (the third of `bring.rs` is `relink_list`, the shapes of a page given back one shape for one, as `remap_list` gives a master's.)
+    ("stencil/bring.rs", 3),
+    // A new callout's own sections, and the text rows of a basic tile's.
+    ("stencil/callout.rs", 13),
     ("stencil/container.rs", 13),
+    // The connection points a new gallery container is given before it is put on a page.
+    ("stencil/container/reference.rs", 3),
     ("stencil/drawn.rs", 2),
     ("stencil/dress.rs", 16),
+    // The members of a group a General stencil family builds into a new master: the list is new and nobody holds a node in it.
+    ("stencil/family_general/figure.rs", 1),
+    // The sections and rows a family's finisher gives the masters of the Extras stencils, new when each is built.
+    ("stencil/extras/plan.rs", 20),
     ("stencil/group_master.rs", 3),
-    ("stencil/instance.rs", 4),
-    ("stencil/orgchart.rs", 9),
+    // (One lists the members of a new one-dimensional group instance.)
+    ("stencil/instance.rs", 5),
     ("stencil/picture.rs", 1),
+    // The masters of the tests' own family, built new (`synthetic`, only in `test-support` builds).
+    ("stencil/synthetic/registry.rs", 4),
     ("stencil/text_box.rs", 2),
     ("theme/style.rs", 4),
+    // The copy of shapes that crosses to another drawing: the members of a group and the shapes of a master given back **one shape for one**, with their pictures, masters, layers,
+    // formulas or kept data made the destination's, so no shape comes or goes and the counts stay right; and `carry.rs` puts the shapes copied on a page that is **new**. The layer rows its
+    // page leaves out are taken with `Section::retain_rows`.
+    ("draw/clipboard/adopt.rs", 5),
+    ("draw/clipboard/carry.rs", 2),
+    ("draw/clipboard/clean.rs", 2),
     // The merge of the rows a copy into an instance puts in (`put_in_order`), which moves the nodes by hand in one pass.
     ("draw/sheet_copy.rs", 1),
     // The copy an `.odg` save is given (`odgfile/flatten.rs`): the sections of a sheet it builds again, whose nodes are moved with the cells and the sections they followed once the sheet is
-    // complete (`Sheet::take_places_of`, `Section::take_places_of` and `owner_places_after`), and the members of a group, one for one.
-    ("odgfile/flatten.rs", 13),
+    // complete (`Sheet::take_places_of`, `Section::take_places_of` and `owner_places_after`), and the members of a group, one for one; and the text rows of a group's words
+    // (`Flattener::words`, ORG.GROUPS.ODG), put on a sheet made new that holds no node and is no model's: the writer reads it, and it goes with the save.
+    ("odgfile/flatten.rs", 16),
     ("odgfile/hold.rs", 2),
     // The fixtures of cost tests, declared under `cfg(test)`.
     ("draw/relayout/glue_cost.rs", 3),
@@ -266,6 +292,10 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("doc/src/alt_text.rs", 2),
     ("doc/src/document.rs", 2),
     ("engine/src/draw/connectors.rs", 1),
+    // The shapes of a page design are made new, each with its sheet, its sections and its rows.
+    ("engine/src/draw/decor/shape.rs", 6),
+    // The shapes of a data graphic are made new, each with its sheet, its sections and its rows.
+    ("engine/src/draw/data_graphic/build.rs", 5),
     ("engine/src/draw/container/swimlane.rs", 1),
     ("engine/src/draw/drop_scale.rs", 2),
     ("engine/src/draw/group.rs", 6),
@@ -280,10 +310,14 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("engine/src/stencil.rs", 1),
     ("engine/src/stencil/container.rs", 1),
     ("engine/src/stencil/dress.rs", 5),
+    // The cells of the rows and the sheet a family's finisher gives the masters of the Extras stencils, new when each is built.
+    ("engine/src/stencil/extras/plan.rs", 3),
     ("engine/src/stencil/instance.rs", 6),
-    ("engine/src/stencil/orgchart.rs", 4),
+    ("engine/src/stencil/meta.rs", 3),
     ("engine/src/stencil/swimlane.rs", 3),
     ("engine/src/theme/style.rs", 3),
+    // The master of one of DiaCraft's line ends, with its shapes, sections and rows, which a command makes new (`line_styles/build.rs`).
+    ("engine/src/line_styles/build.rs", 1),
     // The cells of a row a command **plans** in a map of its own (a copy of the row's, or a new row's), which `Row::replace_cells` or a new row writes: the model's writers move the nodes.
     ("engine/src/draw/change.rs", 2),
     ("engine/src/formatting/effects.rs", 3),
@@ -297,9 +331,10 @@ const HELD_CELLS: &[(&str, usize)] = &[
     // A cell **put under the name it holds** replaces it and makes none: no node moves (the colours of a stencil's style a bring maps to the drawing's palette).
     ("engine/src/stencil/bring.rs", 3),
     // The copy an `.odg` save is given (`flatten.rs`): a sheet, a section or a row it makes new, whose nodes are put on it when it is complete (`Sheet::take_places_of`, `Section::take_places_of` and
-    // `owner_places_after`), the merge of a master's row, which keeps the count right by hand, the colour cells a copy of a shape the file holds puts over their own, and the size a line end is
-    // drawn at, put in a new copy of a connector before its nodes are.
-    ("engine/src/odgfile/flatten.rs", 23),
+    // `owner_places_after`), the merge of a master's row, which keeps the count right by hand, the colour cells a copy of a shape the file holds puts over their own (a run's colour keeps its formula now, ORG.GROUPS.ODG), the size a line end is
+    // drawn at, put in a new copy of a connector before its nodes are, and the cells of the sheet of a group's own figure and words (`Flattener::figure`;  `Flattener::words`, ORG.GROUPS.ODG),
+    // a sheet made new that holds no node and is no model's: the writer reads it, and it goes with the save.
+    ("engine/src/odgfile/flatten.rs", 24),
     // Another list of the name: the cells to work out again (`Vec<(SheetRef, CellAddr)>`), the numbers a command asks for, a count of cells, a list of a view, a plan of a page's cells.
     ("calc/src/changes.rs", 1),
     ("doc/src/resolve.rs", 1),
@@ -339,13 +374,20 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("odg/src/read/layers.rs", 1),
     ("odg/src/read/outputs.rs", 1),
     ("odg/src/read/pages.rs", 1),
-    ("odg/src/read/shapes.rs", 9),
+    // (One more: the formulas of a member group's entry taken out of the cells the entry puts over the sheet, `put_group_entry`: `Cells` of a document file's entry, which hold no node.)
+    // (Two more: the carried end cells of an end whose glue to a connector is not held, `keep_glue_held`: `Cells` of a payload, which hold no node.)
+    ("odg/src/read/shapes.rs", 12),
     ("odg/src/ext/payload.rs", 3),
     // The draw.io reader (`put`) makes every sheet new: the model it builds holds no node of the file.
     ("mxfile/src/model/kit.rs", 1),
+    // The draw.io reader's counting read (`Builder::let_go`) drops the cells of a sheet it made new, in a drawing that is thrown away: it holds no node of a file.
+    ("mxfile/src/model/mod.rs", 2),
+    // The reader of pasted SVG (`put`) makes every sheet new: the model it builds holds no node of the file.
+    ("svg/src/read/build/cells.rs", 1),
     // What an `.odg` writer compares: the sheet the reader would rebuild from the markup, and the data a shape carries beside it (`Tier2`, which holds cells and sections and no node: the nodes ride in
     // the shell). None of them is the model's, and none is given back to it.
-    ("odg/src/ext/docfile.rs", 6),
+    // (One more: the cells of a group's frame that a flat drawing's check takes as data of no consequence.)
+    ("odg/src/ext/docfile.rs", 7),
     // (Two of its writes put a shape's inherited style cells in the data it carries, or take them out.)
     ("odg/src/ext/native.rs", 15),
     ("odg/src/ext/tier3.rs", 8),
@@ -353,7 +395,11 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("odg/src/write/own.rs", 4),
     ("odg/src/write/plan.rs", 2),
     ("odg/src/write/runs/model.rs", 2),
-    ("odg/src/write/styles.rs", 5),
+    // The cells a text face's style says (`text_face_ops`, ORG.GROUPS.ODG): a sheet made new that the style is made from, and no model's.
+    ("odg/src/write/shapes.rs", 1),
+    // The tier 2 a style carries, made from the held data and the edit's (`merged_dia` and its helpers): a list of the extension's own, which holds no node of the file. The sixth
+    // is the `TxtAngle` that data first made for a 1-D element takes, so that the level label stays.
+    ("odg/src/write/styles.rs", 6),
     // Tests of the `.odg` writer, declared under `cfg(test)`.
     ("odg/src/write/own/section_agrees.rs", 15),
     ("odg/src/write/own/stamp_agrees.rs", 1),

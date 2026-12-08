@@ -138,7 +138,7 @@ fn to_paper(reader: &Reader<'_>, at: &ShapeRef, k: f64) -> Affine {
 }
 
 /// The text of a row's constructor cell, if the row has one: `A` of a `PolylineTo`, `E` of a `NURBSTo` (the cells `diacraft_render::geom_rows` reads).
-fn constructor_text<'r>(row: &'r EffectiveRow<'_>) -> Option<&'r str> {
+pub(crate) fn constructor_text<'r>(row: &'r EffectiveRow<'_>) -> Option<&'r str> {
     let name = match row.row_type.as_deref()? {
         "PolylineTo" => "A",
         "NURBSTo" => "E",

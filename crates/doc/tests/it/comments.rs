@@ -215,6 +215,26 @@ fn a_page_taken_away_takes_its_comments() {
     assert_eq!(c.remove_page(2), 0);
 }
 
+/// A shape given a new id keeps its comments, replies included; the same id on another page, the page's own comments and the other shapes' stay.
+#[test]
+fn comments_on_a_shape_given_a_new_id_move_to_it_with_their_replies() {
+    let mut c = with_author();
+    let on5 = c.add(new(1, Some(5), None, "on 5")).unwrap();
+    let on6 = c.add(new(1, Some(6), None, "on 6")).unwrap();
+    let page = c.add(new(1, None, None, "on the page")).unwrap();
+    let other = c.add(new(2, Some(5), None, "same id, other page")).unwrap();
+    let reply = c.add(new(1, None, Some(on5), "reply to the one on 5")).unwrap();
+    let before = c.clone();
+    let moved: std::collections::HashMap<u32, u32> = [(5, 9)].into_iter().collect();
+    assert_eq!(c.move_shapes(1, &moved), 2, "the comment and its reply");
+    let shape = |id: u32| c.get(id).unwrap().shape;
+    assert_eq!((shape(on5), shape(reply)), (Some(9), Some(9)));
+    assert_eq!((shape(on6), shape(page), shape(other)), (Some(6), None, Some(5)));
+    assert_eq!(c.len(), before.len());
+    assert_eq!(c.move_shapes(1, &std::collections::HashMap::new()), 0);
+    assert_eq!(c.move_shapes(1, &moved), 0, "nothing is on shape 5 of page 1 any more");
+}
+
 #[test]
 fn shapes_taken_away_take_their_comments_and_the_replies() {
     let mut c = with_author();

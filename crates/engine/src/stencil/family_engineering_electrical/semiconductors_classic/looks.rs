@@ -1,0 +1,39 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-semiconductors-classic.diode" => super::super::semiconductors::draw::diode,
+        "ee-semiconductors-classic.photodiode" => super::super::semiconductors::draw::photodiode,
+        "ee-semiconductors-classic.breakdown-diode" => super::super::semiconductors::draw::breakdown_diode,
+        "ee-semiconductors-classic.tunnel-diode" => super::super::semiconductors::draw::tunnel_diode,
+        "ee-semiconductors-classic.backward-diode" => super::super::semiconductors::draw::backward_diode,
+        "ee-semiconductors-classic.varactor" => super::super::semiconductors::draw::varactor,
+        "ee-semiconductors-classic.four-layer-diode" => super::super::semiconductors::draw::four_layer_diode,
+        "ee-semiconductors-classic.diac" => super::super::semiconductors::draw::diac,
+        "ee-semiconductors-classic.bipolar" => super::super::semiconductors::draw::bipolar,
+        "ee-semiconductors-classic.darlington" => super::super::semiconductors::draw::darlington,
+        "ee-semiconductors-classic.transverse" => super::super::semiconductors::draw::transverse,
+        "ee-semiconductors-classic.ohmic" => super::super::semiconductors::draw::ohmic,
+        "ee-semiconductors-classic.unijunction" => super::super::semiconductors::draw::unijunction,
+        "ee-semiconductors-classic.junction" => super::super::semiconductors::draw::junction,
+        "ee-semiconductors-classic.mosfet" => draw::mosfet,
+        "ee-semiconductors-classic.igfet-n-type" => draw::igfet_n_type,
+        "ee-semiconductors-classic.igfet-p-type" => draw::igfet_p_type,
+        "ee-semiconductors-classic.controlled-rectifier" => super::super::semiconductors::draw::controlled_rectifier,
+        "ee-semiconductors-classic.turn-off-rectifier" => super::super::semiconductors::draw::turn_off_rectifier,
+        "ee-semiconductors-classic.turn-off-triode" => super::super::semiconductors::draw::turn_off_triode,
+        "ee-semiconductors-classic.controlled-switch" => super::super::semiconductors::draw::controlled_switch,
+        "ee-semiconductors-classic.latch" => super::super::semiconductors::draw::latch,
+        "ee-semiconductors-classic.triac" => super::super::semiconductors::draw::triac,
+        "ee-semiconductors-classic.tube-diode" => draw::tube_diode,
+        "ee-semiconductors-classic.tube-triode" => draw::tube_triode,
+        "ee-semiconductors-classic.tube-tetrode" => draw::tube_tetrode,
+        "ee-semiconductors-classic.tube-pentode" => draw::tube_pentode,
+        _ => return None,
+    })
+}

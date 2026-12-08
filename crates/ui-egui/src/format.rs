@@ -12,6 +12,11 @@
 //! property is the one value its runs share or mixed. A toggle is pressed, not pressed or half pressed (mixed); the Font and Size boxes show the value
 //! or nothing; the Font Color bar shows the colour or the slash; and a press on a mixed toggle turns it on (again).
 //!
+//! **With nothing selected the controls are the next shape's**: a press of a Font, Paragraph or Shape Styles control sends
+//! `document.next_format`, one undo step named after the control, which sets what the next shapes drawn take (to 3, `formatting/next.rs` in the engine); a shape already on the
+//! page is not changed. The Font and Paragraph controls show the next shape (`document.next_formatting`, the look of the shape the Rectangle tool would draw on the page on view): the Font
+//! Size box 12 in a new drawing, Bold pressed after Bold. The Fill and Line bars and the Format Shape pane show the selection only, as before.
+//!
 //! **Every change is a command** (`docs/editing-commands.md`). The window's `format.*` commands act on the selection and send one engine
 //! command, `shape.format` or `text.format`, with the ids and the page; Fill and Line colours, weights, dashes and line ends go the first
 //! way, and fonts, sizes, styles, colours and alignment the second. **A text box that is open**: `format.text` and the commands
@@ -135,6 +140,7 @@ impl FormatState {
     /// A drawing replaced the open one: what was read of the old one is not read again.
     pub(crate) fn forget_looks(&mut self) {
         self.view = None;
+        self.next = None;
         self.range = None;
     }
 }
@@ -143,6 +149,8 @@ impl FormatState {
 #[derive(Default)]
 pub struct FormatState {
     view: Option<FormatView>,
+    /// With nothing selected, what the next shape drawn takes (`DiacraftApp::refresh_next_view`).
+    next: Option<FormatView>,
     /// The faces the application is finding (`DiacraftApp::with_fonts`): while they are not in hand the window asks for a frame soon, so that the face the Font box
     /// names is read again when they are, with no edit and no change of selection.
     pub(crate) shared: Option<diacraft_engine::measure::SharedFonts>,
@@ -204,6 +212,7 @@ impl DiacraftApp {
         self.refresh_range();
         // The formatting of the selection is read for the page on view only when the selection is of it (`selection_on_view`): the controls and the Format Shape
         // pane never show another page's values.
+        self.refresh_next_view();
         let Some((page, mut ids)) = self.selection_here() else {
             self.ui.format.view = None;
             return;
@@ -216,6 +225,32 @@ impl DiacraftApp {
         // A refusal (a shape that is not on the page: the selection is pruned a frame later) leaves the controls with nothing to show for one frame.
         let looks = self.session.document().and_then(|doc| look_of(doc, key.2, &key.3).ok()).unwrap_or_default();
         self.ui.format.view = Some(FormatView { key, looks });
+    }
+
+    /// With nothing selected on the page on view, what the next shape drawn there takes: a view of its own (`FormatState::next`), its one look read once for
+    /// each revision. With no drawing, a selection, or a selection of another page, none. **Only the Font and Paragraph controls read it** ([`DiacraftApp::next_or_selection_view`]): the Format Shape
+    /// pane and the Fill and Line bars show the selection alone, so nothing of the next shape is ever shown as a shape's.
+    fn refresh_next_view(&mut self) {
+        let page = match self.selection_on_view() {
+            OnView::Nothing => self.current_page(),
+            OnView::NoDocument | OnView::Elsewhere | OnView::Here(..) => None,
+        };
+        let Some(page) = page else {
+            self.ui.format.next = None;
+            return;
+        };
+        let key = (self.ui.generation, self.session.revision(), page, Vec::new(), fonts_ready());
+        if self.ui.format.next.as_ref().is_some_and(|view| view.key == key) {
+            return;
+        }
+        // A refusal (a page that went away a frame ago) leaves the controls with nothing to show for one frame.
+        let looks = self.session.document().and_then(|doc| diacraft_engine::formatting::next_shape_look(doc, page).ok()).into_iter().collect();
+        self.ui.format.next = Some(FormatView { key, looks });
+    }
+
+    /// What the Font and Paragraph controls show: the selection's view, and with nothing selected the next shape's.
+    fn next_or_selection_view(&self) -> Option<&FormatView> {
+        self.format_view().or_else(|| self.ui.format.next.as_ref().filter(|view| !view.looks.is_empty()))
     }
 
     /// Reads what the characters selected in the open text box are (the run before the caret, for a caret), as `shape.formatting` answers with `start` and
@@ -266,7 +301,7 @@ impl DiacraftApp {
 
     /// How far `press` is on for the shapes selected, from the state of each shape's first run (not the range of a text box).
     fn press_state_of_view(&self, press: Press) -> Pressed {
-        let Some(view) = self.format_view() else { return Pressed::Off };
+        let Some(view) = self.next_or_selection_view() else { return Pressed::Off };
         match press {
             Press::None | Press::AutoSize => Pressed::Off,
             Press::Bold => view.pressed(|l| l.bold),
@@ -295,7 +330,7 @@ impl DiacraftApp {
         if let Some((_, range)) = &self.ui.format.range {
             return if range.mixed.case { Mix::Mixed } else { Mix::One(range.look.case) };
         }
-        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.case))
+        self.next_or_selection_view().map_or(Mix::Nothing, |v| v.mix(|l| l.case))
     }
 
     /// The bullet of the paragraphs of the selection (0 for none).
@@ -303,7 +338,7 @@ impl DiacraftApp {
         if let Some((_, range)) = &self.ui.format.range {
             return if range.mixed.bullet { Mix::Mixed } else { Mix::One(range.look.bullet) };
         }
-        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.bullet))
+        self.next_or_selection_view().map_or(Mix::Nothing, |v| v.mix(|l| l.bullet))
     }
 
     /// The fill colours of the selection: `One(None)` is a fill that paints nothing.
@@ -321,7 +356,7 @@ impl DiacraftApp {
         if let Some((_, range)) = &self.ui.format.range {
             return if range.mixed.color { Mix::Mixed } else { Mix::One(range.look.color) };
         }
-        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.color))
+        self.next_or_selection_view().map_or(Mix::Nothing, |v| v.mix(|l| l.color))
     }
 
     /// The face the selection is in, if every shape has one and it is the same.
@@ -329,7 +364,7 @@ impl DiacraftApp {
         if let Some((_, range)) = &self.ui.format.range {
             return if range.mixed.font { Mix::Mixed } else { Mix::One(range.look.font.clone()) };
         }
-        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.font.clone()))
+        self.next_or_selection_view().map_or(Mix::Nothing, |v| v.mix(|l| l.font.clone()))
     }
 
     /// The size of the text of the selection, in thousandths of a point.
@@ -337,7 +372,7 @@ impl DiacraftApp {
         if let Some((_, range)) = &self.ui.format.range {
             return if range.mixed.size { Mix::Mixed } else { Mix::One(thousandths(range.look.size)) };
         }
-        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| thousandths(l.size)))
+        self.next_or_selection_view().map_or(Mix::Nothing, |v| v.mix(|l| thousandths(l.size)))
     }
 
     /// The weight of the lines of the selection, in thousandths of a point.
@@ -356,6 +391,21 @@ impl DiacraftApp {
 
     pub fn end_arrow_mix(&self) -> Mix<u32> {
         self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.end_arrow))
+    }
+
+    /// The id of DiaCraft's dash style the shapes selected agree on: `One(None)` where none of them wears one.
+    pub fn dash_style_mix(&self) -> Mix<Option<&'static str>> {
+        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.dash_style))
+    }
+
+    /// The id of DiaCraft's line end at the start of the lines selected: `One(None)` where none of them wears one there.
+    pub fn begin_marker_mix(&self) -> Mix<Option<&'static str>> {
+        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.begin_marker))
+    }
+
+    /// As [`DiacraftApp::begin_marker_mix`], at the end of the lines.
+    pub fn end_marker_mix(&self) -> Mix<Option<&'static str>> {
+        self.format_view().map_or(Mix::Nothing, |v| v.mix(|l| l.end_marker))
     }
 
     /// The size class of the line end at the start (`BeginArrowSize`, 0 to 6) the shapes selected agree on.
@@ -413,6 +463,9 @@ impl DiacraftApp {
 
     /// `format.shape`: `shape.format` of the selection.
     pub(crate) fn format_shape(&mut self, p: &Map<String, Value>) -> Result<()> {
+        if matches!(self.selection_on_view(), OnView::Nothing) {
+            return self.format_next(p, None);
+        }
         let (page, ids) = self.selection_target("format.shape")?;
         let mut params = p.clone();
         params.insert("ids".to_owned(), json!(ids));
@@ -429,16 +482,38 @@ impl DiacraftApp {
 
     /// `format.text`: `text.format` of the selection, or of the characters selected in the text box that is open.
     pub(crate) fn format_text(&mut self, p: &Map<String, Value>) -> Result<()> {
-        self.format_text_of(p, None)
+        self.format_text_of(p, None, None)
+    }
+
+    /// `document.next_format` with `p` on the page on view: what a format command does with nothing selected. `label` names the undo step where the engine's name
+    /// for the keys is not the control's (Increase Font Size).
+    fn format_next(&mut self, p: &Map<String, Value>, label: Option<&str>) -> Result<()> {
+        let page = self.current_page().ok_or_else(|| EngineError::BadParams { cmd: "format.text".to_owned(), msg: "no document open".to_owned() })?;
+        let mut params = p.clone();
+        params.insert("page".to_owned(), json!(page));
+        if let Some(label) = label {
+            params.insert("label".to_owned(), json!(label));
+        }
+        self.execute("document.next_format", &Value::Object(params)).map(|_| ())
     }
 
     /// `format.text`, and for a toggle (`Some((what, press))`) the value to send is worked out **after what was typed is sent and from what the
     /// controls show**, the characters selected in the open box or the run before its caret: off when they all have the style, on otherwise, a
     /// mixed range included; with no box open, from the state of each shape's first run as `shape.formatting` gives it.
-    fn format_text_of(&mut self, p: &Map<String, Value>, toggle: Option<(&str, Press)>) -> Result<()> {
+    fn format_text_of(&mut self, p: &Map<String, Value>, toggle: Option<(&str, Press)>, label: Option<&str>) -> Result<()> {
         const CMD: &str = "format.text";
         // The box first: its range is read before sending what was typed closes it.
         let open = self.open_text_selection();
+        // With nothing selected (and so no box open) the press is the next shape's, from what the controls show of it.
+        if open.is_none() && matches!(self.selection_on_view(), OnView::Nothing) {
+            let mut params = p.clone();
+            if let Some((what, press)) = toggle {
+                self.refresh_format_view();
+                let (key, value) = toggle_param(what, self.press_state_of_view(press) != Pressed::On);
+                params.insert(key.to_owned(), value);
+            }
+            return self.format_next(&params, label);
+        }
         // `shown`: the range the controls were showing, read again from the drawing once what was typed is in it (a caret is a point).
         let (page, ids, range, shown) = match open {
             Some(open) => {
@@ -501,7 +576,7 @@ impl DiacraftApp {
                 });
             }
         };
-        self.format_text_of(&Map::new(), Some((what, press)))
+        self.format_text_of(&Map::new(), Some((what, press)), None)
     }
 
     /// `format.size`: Increase or Decrease Font Size.
@@ -518,11 +593,11 @@ impl DiacraftApp {
         // With a box open the size is that of the characters it shows (their size when they agree, else the first run's, which is what the engine gives).
         let first = match &self.ui.format.range {
             Some((_, range)) => range.look.size,
-            None => self.format_view().and_then(|v| v.looks.first()).map_or(12.0, |l| l.size),
+            None => self.next_or_selection_view().and_then(|v| v.looks.first()).map_or(12.0, |l| l.size),
         };
         let mut params = Map::new();
         params.insert("size".to_owned(), json!(step_size(first, up)));
-        self.format_text(&params)
+        self.format_text_of(&params, None, Some(if up { "Increase Font Size" } else { "Decrease Font Size" }))
     }
 }
 
@@ -557,6 +632,9 @@ mod tests {
             end_arrow: 0,
             begin_arrow_size: 2,
             end_arrow_size: 2,
+            dash_style: None,
+            begin_marker: None,
+            end_marker: None,
             rounding: 0.0,
             font: None,
             size: 12.0,
@@ -582,6 +660,8 @@ mod tests {
                 gradient: None,
                 line_gradient: None,
                 shadow: None,
+                fill_pattern_master: None,
+                line_pattern_master: None,
             },
         };
         let view = |bolds: &[bool]| FormatView {

@@ -145,7 +145,7 @@ fn a_cell_that_names_a_page_the_save_renamed_names_its_new_name_keeps_its_value_
         "{}",
         words[0]
     );
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     reopened.execute("file.open", &json!({ "path": dir.path("out.vsdx") })).unwrap();
     for (what, session) in [("the file", &mut reopened), ("the drawing the save left", &mut s)] {
         let after = crate::page_readers::full(session, 1, id, "Width");

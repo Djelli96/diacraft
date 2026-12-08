@@ -1,0 +1,37 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-transmission-paths-classic.transmission-path" => super::super::transmission_paths::draw::transmission_path,
+        "ee-transmission-paths-classic.line-cable" => super::super::transmission_paths::draw::line_cable,
+        "ee-transmission-paths-classic.optical-fiber" => super::super::transmission_paths::draw::optical_fiber,
+        "ee-transmission-paths-classic.cable-group" => super::super::transmission_paths::draw::cable_group,
+        "ee-transmission-paths-classic.lead-group" => super::super::transmission_paths::draw::lead_group,
+        "ee-transmission-paths-classic.line-concentrator" => super::super::transmission_paths::draw::line_concentrator,
+        "ee-transmission-paths-classic.straight-bus" => super::super::transmission_paths::draw::straight_bus,
+        "ee-transmission-paths-classic.elbow-bus-1" => super::super::transmission_paths::draw::elbow_bus_1,
+        "ee-transmission-paths-classic.elbow-bus-2" => super::super::transmission_paths::draw::elbow_bus_2,
+        "ee-transmission-paths-classic.bus-width" => super::super::transmission_paths::draw::bus_width,
+        "ee-transmission-paths-classic.2-line-bus" => super::super::transmission_paths::draw::m_2_line_bus,
+        "ee-transmission-paths-classic.3-line-bus" => super::super::transmission_paths::draw::m_3_line_bus,
+        "ee-transmission-paths-classic.4-line-bus" => super::super::transmission_paths::draw::m_4_line_bus,
+        "ee-transmission-paths-classic.2-line-bus-elbow" => super::super::transmission_paths::draw::m_2_line_bus_elbow,
+        "ee-transmission-paths-classic.3-line-bus-elbow" => super::super::transmission_paths::draw::m_3_line_bus_elbow,
+        "ee-transmission-paths-classic.4-line-bus-elbow" => super::super::transmission_paths::draw::m_4_line_bus_elbow,
+        "ee-transmission-paths-classic.terminal" => super::super::transmission_paths::draw::terminal,
+        "ee-transmission-paths-classic.terminal-3-phase" => super::super::transmission_paths::draw::terminal_3_phase,
+        "ee-transmission-paths-classic.test-point" => super::super::transmission_paths::draw::test_point,
+        "ee-transmission-paths-classic.junction" => draw::junction,
+        "ee-transmission-paths-classic.junction-crossing" => draw::junction_crossing,
+        "ee-transmission-paths-classic.label" => super::super::transmission_paths::draw::label,
+        "ee-transmission-paths-classic.direction-of-flow" => super::super::transmission_paths::draw::direction_of_flow,
+        "ee-transmission-paths-classic.anticreepage-device" => super::super::transmission_paths::draw::anticreepage_device,
+        "ee-transmission-paths-classic.overground-enclosure" => super::super::transmission_paths::draw::overground_enclosure,
+        _ => return None,
+    })
+}

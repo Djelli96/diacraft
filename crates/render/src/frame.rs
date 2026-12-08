@@ -23,14 +23,16 @@ use kurbo::{Affine, BezPath, ParamCurveArclen, Rect, Shape as _};
 use crate::clock::Clock;
 use crate::corners;
 use crate::custom_end::{self, Refusal, Sizing};
+use crate::custom_pattern::{self, Tile, Why};
 use crate::dash;
 use crate::ends;
 use crate::geometry::{self, ShapeGeometry};
 use crate::gradient::{self, GradFill};
 use crate::layers::{LayerColour, LayerTable, Verdict, members_of};
 use crate::limits::{
-    Cancel, DRAWN_PIXELS_PER_WORK, Limits, MAX_BLUR_PIXELS_PER_FRAME, MAX_BLUR_SPREAD_PX, MAX_BLURS_PER_FRAME, MAX_STROKE_PX, RECT_GRADIENT_BANDS,
-    WORK_PER_DASH, WORK_PER_DRAWN_SHAPE, WORK_PER_END_FILL, WORK_PER_END_ROW, WORK_PER_MARK, WORK_PER_SHAPE,
+    Cancel, DRAWN_PIXELS_PER_WORK, Limits, MAX_BLUR_PIXELS_PER_FRAME, MAX_BLUR_SPREAD_PX, MAX_BLURS_PER_FRAME, MAX_PATTERN_PIECES_PER_FRAME,
+    MAX_STROKE_PX, RECT_GRADIENT_BANDS, WORK_PER_DASH, WORK_PER_DRAWN_SHAPE, WORK_PER_END_FILL, WORK_PER_END_ROW, WORK_PER_MARK,
+    WORK_PER_PATTERN_COPY, WORK_PER_SHAPE,
 };
 use crate::read::{Cx, sheet_of};
 use crate::share::Tally;
@@ -182,6 +184,9 @@ pub(crate) struct Frame<'f, 'a, 'c, T: Target> {
     pub omit_text: Option<(u32, u32)>,
     /// Starts a transparent foreground at the omitted label's place in the serial raster walk.
     pub(crate) split_at_text: Option<TextSplit<'f, T>>,
+    /// A print of a selection (`print.rs`, `Sheet::shapes`): the top shapes of the page (by `ID`, sorted) the walk draws, each with what is in
+    /// it; the page's other top shapes are not entered. `None`: all of them.
+    pub only: Option<std::sync::Arc<[u32]>>,
     /// This is a share of a parallel walk (`share.rs`): it has the cache and the counters of its own, so what depends on the shapes before it
     /// (a picture, which the frame's one forced decode and the kept pictures serve in order) is not done here. A share that meets such a shape sets
     /// [`Frame::bailed`] and stops, and the whole walk is done again on one thread.
@@ -193,6 +198,10 @@ pub(crate) struct Frame<'f, 'a, 'c, T: Target> {
     /// What the share has added to the tally so far, and how many steps ago it did.
     published: Counts,
     since_publish: u32,
+    /// The scale of the page being walked (paper inches to a drawing unit): what a pattern that scales with the page is sized by (`custom_pattern.rs`).
+    page_scale_now: f64,
+    /// The rows of pattern tiles drawn so far ([`MAX_PATTERN_PIECES_PER_FRAME`]).
+    pattern_pieces: usize,
 }
 
 pub(crate) struct TextSplit<'f, T> {
@@ -258,11 +267,14 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
             snap_strokes: true,
             omit_text: None,
             split_at_text: None,
+            only: None,
             speculative: false,
             bailed: false,
             tally: None,
             published: Counts::default(),
             since_publish: 0,
+            page_scale_now: 1.0,
+            pattern_pieces: 0,
         }
     }
 
@@ -455,6 +467,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         #[cfg(test)]
         crate::fault::strike(self.cx, 0, crate::fault::At::Page);
         let scale = self.page_scale(&sheet);
+        self.page_scale_now = scale;
         let mut ctx = PageCtx { layers: LayerTable::read(self.cx, &sheet), sheet, scale, master_layers: HashMap::new() };
         let owner = Owner::Page(page_id);
         let Some(top) = self.cx.res.shapes(owner) else {
@@ -468,11 +481,20 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         // The walk holds a step for each shape it has yet to visit, so the shapes it will visit are bounded by the frame's count before
         // they are queued (a page may hold a million, and a group of a million members costs 90 ms to list: the Task 4 review).
         let room = self.limits.max_shapes.saturating_sub(self.drawn);
-        let wanted = range.len();
-        if wanted > room {
-            self.cx.note_n(SkipKind::ShapeLimit, wanted - room, || "shapes of the page past the count a frame draws".to_owned());
+        // The places of the shapes to visit, in the page's order, and how many past the room are left out. A print of a selection takes the selected shapes of the whole range, so that
+        // the count holds the shapes it draws and not the ones it passes by.
+        let (places, past): (Vec<usize>, usize) = match &self.only {
+            None => (range.clone().take(room).collect(), range.len().saturating_sub(room)),
+            Some(only) => {
+                let mut selected = range.clone().filter(|&i| top.get(i).is_some_and(|shape| only.binary_search(&shape.id).is_ok()));
+                let places: Vec<usize> = selected.by_ref().take(room).collect();
+                (places, selected.count())
+            }
+        };
+        if past > 0 {
+            self.cx.note_n(SkipKind::ShapeLimit, past, || "shapes of the page past the count a frame draws".to_owned());
         }
-        for i in (range.start..range.start + wanted.min(room)).rev() {
+        for i in places.into_iter().rev() {
             if let Ok(i) = u32::try_from(i) {
                 stack.push(Work::Enter { at: ShapeRef::top(owner, i), parent: Affine::IDENTITY, flips: Flips::default(), depth: 0 });
             }
@@ -713,7 +735,12 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         // The shadow, behind the shape.
         if let Some(shadow) = Looks::shadow(cx, &sc.sheet, &sc.page.sheet, layer)
             && geom.has_geometry
-            && (shadow.show >= 2 || sc.depth == 0)
+            && (sc.depth == 0
+                || shadow.show != 1
+                || sc.at.parent().is_some_and(|parent| {
+                    let show = cx.num(&sheet_of(&parent), "ShapeShdwShow");
+                    show.is_finite() && show.abs() < 1.0e9 && show.round() >= 1.0
+                }))
         {
             self.draw_shadow(sc, &shadow, &paths, (&fill, line.as_ref()), who);
         }
@@ -751,6 +778,135 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
                 let marks = crate::pattern::marks(&*self.canvas, *number, paper);
                 if self.charge(marks.saturating_mul(WORK_PER_MARK), who) {
                     crate::pattern::draw(&mut *self.canvas, *number, *fore, *back, paper);
+                }
+            }
+            // A master as the pattern; one that cannot be drawn paints the foreground and says why. One the budget has no room for draws nothing.
+            FillLook::Custom { used, fore } => match self.custom_fill(used.as_ref(), *fore, local, paper, to_paper, who) {
+                Ok(()) | Err(Why::Budget) => {}
+                Err(why) => {
+                    self.cx.note(SkipKind::CustomPattern, || format!("{}: fill pattern 254 painted plain: {}", who(), why.words()));
+                    self.canvas.fill(paper, &Paint::Solid(*fore), true);
+                }
+            },
+        }
+    }
+
+    /// The master `used` names, built and charged as work, for a pattern of the kind `kind` reads from its flags (`custom_pattern.rs`).
+    fn pattern_tile<M>(
+        &mut self,
+        used: Option<&std::sync::Arc<str>>,
+        kind: fn(u32) -> Option<M>,
+        who: &dyn Fn() -> String,
+    ) -> Result<(Tile, M), Why> {
+        let cx = self.cx;
+        let master = custom_pattern::find(cx.doc, used)?;
+        let mode = kind(master.pattern_flags.unwrap_or(0)).ok_or(Why::NotThatKind)?;
+        let counted = custom_pattern::count(cx, master)?;
+        let units =
+            (counted.shapes as u64).saturating_mul(WORK_PER_DRAWN_SHAPE).saturating_add((counted.rows as u64).saturating_mul(WORK_PER_END_ROW));
+        if !self.charge(units, who) {
+            return Err(Why::Budget);
+        }
+        let tile = custom_pattern::build(cx, master, self.limits.max_rows.saturating_sub(self.rows))?;
+        self.rows = self.rows.saturating_add(tile.rows);
+        Ok((tile, mode))
+    }
+
+    /// Charges `copies` copies of `tile` before they are drawn, within the frame's count of tile rows.
+    fn charge_copies(&mut self, tile: &Tile, copies: usize, who: &dyn Fn() -> String) -> Result<(), Why> {
+        let pieces = copies.saturating_mul(tile.rows_each());
+        if self.pattern_pieces.saturating_add(pieces) > MAX_PATTERN_PIECES_PER_FRAME {
+            return Err(Why::TooMany);
+        }
+        let units = (copies as u64).saturating_mul(WORK_PER_PATTERN_COPY).saturating_add((pieces as u64).saturating_mul(WORK_PER_END_ROW));
+        if !self.charge(units, who) {
+            return Err(Why::Budget);
+        }
+        self.pattern_pieces = self.pattern_pieces.saturating_add(pieces);
+        Ok(())
+    }
+
+    /// A fill whose pattern is a master: the copies of its tile that cover `local` (the fill in the shape's frame, which `to_paper` takes to paper inches), clipped to `paper`,
+    /// each shape in its own colours under the foreground's transparency.
+    fn custom_fill(
+        &mut self,
+        used: Option<&std::sync::Arc<str>>,
+        fore: Rgba,
+        local: &BezPath,
+        paper: &BezPath,
+        to_paper: Affine,
+        who: &dyn Fn() -> String,
+    ) -> Result<(), Why> {
+        let (tile, mode) = self.pattern_tile(used, custom_pattern::fill_mode, who)?;
+        // The part of the shape's frame the target shows: only the copies there are drawn.
+        let view = self.canvas.paper_view().filter(|_| to_paper.determinant().abs() > 1.0e-18).map(|v| to_paper.inverse().transform_rect_bbox(v));
+        let copies = tile.fill_copies(mode, self.page_scale_now, local.control_box(), view)?;
+        self.charge_copies(&tile, copies.len(), who)?;
+        self.canvas.push_clip(paper);
+        for copy in &copies {
+            self.draw_tile(&tile, to_paper * *copy, &Ink::Own(fore.a), who);
+        }
+        self.canvas.pop_clip();
+        Ok(())
+    }
+
+    /// A line whose pattern is a master: copies of its tile along `shaft` (paper inches), in the line's paint and as wide as the line.
+    fn custom_line(&mut self, line: &LineLook, shaft: &BezPath, page_scale: f64, ink: &Ink<'_>, who: &dyn Fn() -> String) -> Result<(), Why> {
+        let (tile, mode) = self.pattern_tile(line.pattern_use.as_ref(), custom_pattern::line_mode, who)?;
+        // As true as a quarter of a pixel of the target, and never finer than a ten-thousandth of an inch.
+        let tolerance = (0.25 / self.px_per_inch.max(1.0e-9)).max(1.0e-4);
+        let copies = tile.line_copies(mode, page_scale, shaft, tolerance)?;
+        self.charge_copies(&tile, copies.len(), who)?;
+        for (place, cut) in copies {
+            let clipped = match cut {
+                Some(rect) => {
+                    let clip = place * rect.to_path(0.1);
+                    if !matches!(self.canvas.check(&clip, 0.0), Ok(true)) {
+                        continue;
+                    }
+                    self.canvas.push_clip(&clip);
+                    true
+                }
+                None => false,
+            };
+            self.draw_tile(&tile, place, ink, who);
+            if clipped {
+                self.canvas.pop_clip();
+            }
+        }
+        Ok(())
+    }
+
+    /// One copy of a tile, placed on paper by `place`: each shape's fill and outline, in the paint `ink` says.
+    fn draw_tile(&mut self, tile: &Tile, place: Affine, ink: &Ink<'_>, who: &dyn Fn() -> String) {
+        let ppi = self.px_per_inch.max(1.0e-9);
+        for part in &tile.parts {
+            let (fill, stroke, width) = match ink {
+                Ink::Own(alpha) => {
+                    let tint = |c: Rgba| Paint::Solid(Rgba { a: u8::try_from(u16::from(c.a) * u16::from(*alpha) / 255).unwrap_or(u8::MAX), ..c });
+                    (part.fill_colour.map(tint), part.stroke_colour.map(tint), dash::Widths::of(part.weight, self.hairline()).drawn)
+                }
+                Ink::Line(paint, width) => (part.fill_colour.map(|_| (*paint).clone()), part.stroke_colour.map(|_| (*paint).clone()), *width),
+            };
+            if let Some(paint) = fill.filter(|_| !part.fill.is_empty()) {
+                let path = place * part.fill.clone();
+                match self.canvas.check(&path, 0.0) {
+                    Ok(true) => self.canvas.fill(&path, &paint, true),
+                    Ok(false) => {}
+                    Err(Refused::OutOfRange) => self.cx.note(SkipKind::OutOfRange, || format!("{}: a copy of a pattern's tile", who())),
+                }
+            }
+            if let Some(paint) = stroke.filter(|_| !part.stroke.is_empty()) {
+                let width = width.min(MAX_STROKE_PX / ppi);
+                let path = place * part.stroke.clone();
+                match self.canvas.check(&path, width * ppi) {
+                    Ok(true) => {
+                        let (cap, join) = dash::cap_and_join(part.cap);
+                        let pen = kurbo::Stroke::new(width).with_caps(cap).with_join(join).with_miter_limit(dash::MITRE_LIMIT);
+                        self.canvas.stroke(&path, &pen, &paint);
+                    }
+                    Ok(false) => {}
+                    Err(Refused::OutOfRange) => self.cx.note(SkipKind::OutOfRange, || format!("{}: a copy of a pattern's tile", who())),
                 }
             }
         }
@@ -838,7 +994,10 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         let ends = if wants_ends { self.plan_ends(line, &paper, (widths, page_scale), who) } else { None };
         let shaft = ends.as_ref().map_or(&paper, |e| &e.shaft);
         let length = if line.pattern > 1 { path_length(shaft) } else { 0.0 };
-        let plan = dash::plan(widths, line.pattern, line.cap, length, ppi);
+        let plan = match line.dash {
+            Some(style) => dash::plan_style(widths, style, line.cap, length, ppi),
+            None => dash::plan(widths, line.pattern, line.cap, length, ppi),
+        };
         // A compound line is a stroke for each band, along the path offset to the band's side. The dashes of each band and the offset of the path are work, counted
         // before they are done.
         let bands = dash::bands(line.compound, widths.drawn);
@@ -859,9 +1018,6 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         if plan.solid_for_count {
             self.cx.note(SkipKind::DashesTooMany, || format!("{}: pattern {} on a path {length:.1} inches long", who(), line.pattern));
         }
-        if line.pattern == 254 {
-            self.cx.note(SkipKind::CustomPattern, || format!("{}: line pattern 254", who()));
-        }
         let paint = match &line.gradient {
             Some(spec) => match gradient::build(spec, paper.control_box(), Affine::IDENTITY) {
                 GradFill::Paint { paint, .. } => paint,
@@ -870,7 +1026,17 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
             },
             None => Paint::Solid(line.color),
         };
-        if !shaft.is_empty() {
+        // A master as the pattern is drawn in place of the stroke; one that cannot be is a solid line, and the frame says why.
+        let custom = line.pattern == 254
+            && !shaft.is_empty()
+            && match self.custom_line(line, shaft, page_scale, &Ink::Line(&paint, widths.drawn), who) {
+                Ok(()) | Err(Why::Budget) => true,
+                Err(why) => {
+                    self.cx.note(SkipKind::CustomPattern, || format!("{}: line pattern 254 drawn solid: {}", who(), why.words()));
+                    false
+                }
+            };
+        if !shaft.is_empty() && !custom {
             let snapped = if snap { dash::on_pixel_middles(shaft, self.canvas.to_px()) } else { None };
             self.stroke_shaft(snapped.as_ref().unwrap_or(shaft), &plan, &bands, &paint);
         }
@@ -888,6 +1054,38 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
             if !ends.strokes.is_empty() {
                 let mark = kurbo::Stroke::new(widths.drawn).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round);
                 self.canvas.stroke(&ends.strokes, &mark, &paint);
+            }
+            self.draw_end_parts(&ends.parts, line, &paint, (widths, ppi), who);
+        }
+    }
+
+    /// The shapes of DiaCraft line ends (`custom_end.rs`), one after the other: each filled, then outlined at its own width (no narrower than the target can show), in its own colour
+    /// under the line's transparency, or in the line's paint when it keeps none. A layer's colour paints them as the line.
+    fn draw_end_parts(&mut self, parts: &[ends::EndPart], line: &LineLook, paint: &Paint, size: (dash::Widths, f64), who: &dyn Fn() -> String) {
+        let (widths, ppi) = size;
+        for part in parts {
+            // The line's transparency over the part's own.
+            let tinted = |own: Option<diacraft_color::Rgba>| match own.filter(|_| !line.layered) {
+                Some(c) => {
+                    let alpha = u16::from(c.a) * u16::from(line.color.a) / 255;
+                    Paint::Solid(diacraft_color::Rgba { a: u8::try_from(alpha).unwrap_or(u8::MAX), ..c })
+                }
+                None => paint.clone(),
+            };
+            if !part.fill.is_empty() {
+                self.canvas.fill(&part.fill, &tinted(part.fill_color), true);
+            }
+            if !part.stroke.is_empty() {
+                let mut width = part.width.max(self.hairline());
+                if width * ppi > MAX_STROKE_PX {
+                    width = MAX_STROKE_PX / ppi;
+                    self.cx.note(SkipKind::StrokeClamped, || format!("{}: a line end's outline {} inches", who(), part.width));
+                }
+                // A part of no width draws as the line's thinnest.
+                let width = if width > 0.0 { width } else { widths.drawn };
+                let (cap, join) = dash::cap_and_join(part.cap);
+                let stroke = kurbo::Stroke::new(width).with_caps(cap).with_join(join).with_miter_limit(dash::MITRE_LIMIT);
+                self.canvas.stroke(&part.stroke, &stroke, &tinted(part.stroke_color));
             }
         }
     }
@@ -944,7 +1142,11 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         let mut ends = planned.ends?;
         // A custom end is sized by the master and not by a table: it is held to what a target takes, as any path is.
         let margin = widths.drawn * self.px_per_inch.max(1.0e-9);
-        for path in [&mut ends.fill_even_odd, &mut ends.strokes] {
+        let part_paths = ends.parts.iter_mut().flat_map(|p| {
+            let margin = (p.width * self.px_per_inch.max(1.0e-9)).max(margin);
+            [(&mut p.fill, margin), (&mut p.stroke, margin)]
+        });
+        for (path, margin) in [(&mut ends.fill_even_odd, margin), (&mut ends.strokes, margin)].into_iter().chain(part_paths) {
             if !path.is_empty() && matches!(self.canvas.check(path, margin), Err(Refused::OutOfRange)) {
                 self.cx.note(SkipKind::OutOfRange, || format!("{}: a line end", who()));
                 *path = BezPath::new();
@@ -1101,6 +1303,12 @@ pub(crate) struct ShapeCtx<'p> {
     pub(crate) to_paper: Affine,
     depth: usize,
     layer: Option<LayerColour>,
+}
+
+/// What a copy of a pattern's tile is painted with: its shapes' own colours under an alpha (a fill pattern), or the line's paint at the line's width.
+enum Ink<'p> {
+    Own(u8),
+    Line(&'p Paint, f64),
 }
 
 /// The fill ring and the stroke path of a shape, in its own frame.

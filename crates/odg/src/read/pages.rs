@@ -5,7 +5,8 @@
 //!   with none, `n` its ordinal from 1, our choice: the form a new page of DiaCraft's takes), and `ID`s 0, 1, 2, ... in document order.
 //!   `PageScale` and `DrawingScale` are `ScaleNumerator` and `ScaleDenominator` in the unit of `fo:page-width`, 1 and 1 when absent.
 //! * **A master page holding shapes** is a background page (`Background` 1) named after its display name, holding them, and every page on it
-//!   has `BackPage` naming it. Background pages take the `ID`s after the drawing's pages, in master page order.
+//!   has `BackPage` naming it. Background pages take the `ID`s after the drawing's pages, in master page order. DiaCraft's document file says which master page is a background page
+//!   with no shapes, and which is a copy of one made for another page size (no page of its own: a page on it has the `BackPage` of the one it is a copy of).
 //! * **Layers**: the layer set of `office:master-styles`, less LibreOffice's five, is a `Layer` row on every page, in set order;
 //!   a page with a layer set of its own has those rows instead.
 
@@ -154,11 +155,52 @@ pub(crate) struct MasterOdf {
     attrs: RawAttrs,
 }
 
+/// The size, margins and orientation a page layout gives, in inches (`1` portrait, `2` landscape).
+#[derive(Clone, Debug)]
+pub(crate) struct LayoutSize {
+    pub width: f64,
+    pub height: f64,
+    /// Left, right, top and bottom.
+    pub margins: [Option<f64>; 4],
+    pub orientation: Option<u8>,
+}
+
+/// What a master page of the file is to a save.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MasterInfo {
+    pub name: String,
+    /// The `ID` the reader gave the background page it is read as, when it is one (not the `ID` DiaCraft's data may give it after).
+    pub page: Option<u32>,
+    /// The place among the master pages of the one this is a copy of.
+    pub copy_of: Option<usize>,
+    /// It holds drawing shapes.
+    pub shapes: bool,
+    pub layout: Option<String>,
+    pub size: Option<LayoutSize>,
+    /// Its drawing-page style.
+    pub style: Option<String>,
+}
+
+/// The master pages of the file. Bookkeeping: two reports are equal whatever it holds.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FileMasters(pub Vec<MasterInfo>);
+
+impl PartialEq for FileMasters {
+    fn eq(&self, _: &FileMasters) -> bool {
+        true
+    }
+}
+
+impl Eq for FileMasters {}
+
 /// What a master page gives the pages on it: its layout, and its background page when it holds shapes.
 pub(crate) struct MasterOut {
     pub name: String,
     pub layout: Option<String>,
     odf: MasterOdf,
+    /// The master page it is a copy of, by name.
+    copy_of: Option<String>,
+    info: MasterInfo,
     /// The background page made of it, with its index, when it holds shapes.
     pub background: Option<(Page, PageShapes)>,
 }
@@ -229,7 +271,7 @@ pub(crate) fn read_styles_part<'t>(
                             let master = master_page(r, names, item)?;
                             // A master page that holds no shape is kept whole, its attributes and children, whether or not a page is on it: a copy writes each, and one no page
                             // names was lost, as were the children of the others (a theme, notes). One that holds shapes is a background page, which keeps them as a page does.
-                            if !master.holds_shapes {
+                            if !master.holds_shapes && !r.marks.marks(&master.name) {
                                 set.doc.keep_style(r, names, super::odfdoc::Container::Master, item)?;
                             }
                             masters.list.push(master);
@@ -436,8 +478,21 @@ pub(crate) fn read_master_pages<'t>(
     // The root of the part and the element that holds the master pages are the declarations the model holds: a master page's own, and its shapes', are local.
     let held = names.hold();
     for (ordinal, master) in masters.list.iter().enumerate() {
-        let background = if master.holds_shapes {
+        let copy_of = r.marks.copy_of(&master.name).map(str::to_owned);
+        let size = master.layout.as_deref().and_then(|l| cx.set.page_layouts.get(l)).and_then(layout_size);
+        let info = MasterInfo {
+            name: master.name.clone(),
+            shapes: master.holds_shapes,
+            layout: master.layout.clone(),
+            size,
+            style: master.odf.attrs.get("draw:style-name").map(str::to_owned),
+            ..MasterInfo::default()
+        };
+        let background = if master.holds_shapes || r.marks.is_background(&master.name) {
             let layout = master.layout.as_deref().and_then(|l| cx.set.page_layouts.get(l));
+            let name = master.display.clone().unwrap_or_else(|| master.name.clone());
+            // A copy takes no group's data: it is no page.
+            let groups = if copy_of.is_some() { crate::ext::docfile::PageGroups::new() } else { r.groups.take_page(&name) };
             let (mut sheet, height) = page_sheet(r, layout, scale)?;
             let own_layers = master.layers.as_deref().or(cx.set.layers.as_deref());
             let layers = layers::layer_rows(r, &mut sheet, own_layers)?;
@@ -445,7 +500,7 @@ pub(crate) fn read_master_pages<'t>(
                 height,
                 layers,
                 budget: Budget::new(r.limits.max_path_commands_per_page),
-                groups: crate::ext::docfile::PageGroups::new(),
+                groups,
                 ambiguous: std::collections::HashSet::new(),
                 annotations: super::comments::PageAnnotations::default(),
             };
@@ -453,7 +508,6 @@ pub(crate) fn read_master_pages<'t>(
             let mut read = shapes::read_page(r, names, cx, master.el, &mut pcx, PageSource::MasterPage(ordinal))?;
             read.index.set_own_layers(master.layers.is_some());
             names.leave(mark);
-            let name = master.display.clone().unwrap_or_else(|| master.name.clone());
             // The page itself, its sheet, its names and its places, before it is made.
             r.take_items(super::cost::PAGE)?;
             let mut page = Page::new(0, &name);
@@ -467,7 +521,7 @@ pub(crate) fn read_master_pages<'t>(
         } else {
             None
         };
-        out.push(MasterOut { name: master.name.clone(), layout: master.layout.clone(), odf: master.odf.clone(), background });
+        out.push(MasterOut { name: master.name.clone(), layout: master.layout.clone(), odf: master.odf.clone(), copy_of, info, background });
     }
     if held {
         names.release();
@@ -476,6 +530,20 @@ pub(crate) fn read_master_pages<'t>(
         names.leave(mark);
     }
     Ok(out)
+}
+
+/// The size a page layout gives, when it gives a width and a height.
+fn layout_size(layout: &PageLayout) -> Option<LayoutSize> {
+    Some(LayoutSize {
+        width: layout.width.as_ref()?.inches,
+        height: layout.height.as_ref()?.inches,
+        margins: std::array::from_fn(|at| layout.margins.get(at).and_then(|m| m.as_ref()).map(|m| m.inches)),
+        orientation: match layout.orientation.as_deref() {
+            Some("portrait") => Some(1),
+            Some("landscape") => Some(2),
+            _ => None,
+        },
+    })
 }
 
 /// Step 4's first half: the font faces and automatic styles of `content.xml`, before its pages are read.
@@ -760,26 +828,60 @@ pub(crate) fn assemble(
     masters: Vec<MasterOut>,
 ) -> Result<(), OdgError> {
     let most = r.limits.max_pages.min(diacraft_doc::MAX_PAGES);
-    let backgrounds = masters.iter().filter(|m| m.background.is_some()).count();
+    let mut first_of: HashMap<&str, usize> = HashMap::with_capacity(masters.len());
+    for (at, m) in masters.iter().enumerate() {
+        first_of.entry(m.name.as_str()).or_insert(at);
+    }
+    // The master page each copy is a copy of: one that is a background page and no copy itself. A copy of none is read as any master page is.
+    let original: Vec<Option<usize>> = masters
+        .iter()
+        .map(|m| {
+            let at = *first_of.get(m.copy_of.as_deref()?)?;
+            masters.get(at).filter(|o| o.background.is_some() && o.copy_of.is_none()).map(|_| at)
+        })
+        .collect();
+    let backgrounds = masters.iter().zip(&original).filter(|(m, o)| m.background.is_some() && o.is_none()).count();
     if pages.len().saturating_add(backgrounds) > most {
         return Err(OdgError::Limit { kind: LimitKind::Pages, max: most as u64 });
     }
     // Each background page's `ID`, in the order of its master page; a page's back page is the first master page of the name it gives.
     let mut next = u32::try_from(pages.len()).unwrap_or(u32::MAX);
     let mut ids: Vec<Option<u32>> = Vec::with_capacity(masters.len());
-    for m in &masters {
-        ids.push(m.background.is_some().then(|| {
+    for (m, original) in masters.iter().zip(&original) {
+        ids.push((m.background.is_some() && original.is_none()).then(|| {
             let id = next;
             next = next.saturating_add(1);
             id
         }));
     }
-    let mut first_of: HashMap<&str, usize> = HashMap::with_capacity(masters.len());
+    let back_page_of: HashMap<String, u32> = first_of
+        .iter()
+        .filter_map(|(name, &at)| {
+            let at = original.get(at).copied().flatten().unwrap_or(at);
+            ids.get(at).copied().flatten().map(|id| ((*name).to_owned(), id))
+        })
+        .collect();
+    let first_page = pages.len();
+    let mut infos = Vec::with_capacity(masters.len());
     for (at, m) in masters.iter().enumerate() {
-        first_of.entry(m.name.as_str()).or_insert(at);
+        let page = ids.get(at).copied().flatten();
+        if let Some(id) = page
+            && first_of.get(m.name.as_str()) == Some(&at)
+        {
+            let place = first_page.saturating_add((id as usize).saturating_sub(first_page));
+            r.take_items(1)?;
+            r.take_bytes(m.name.len())?;
+            r.master_pages.insert(m.name.clone(), place);
+        }
+        let copy_of = original.get(at).copied().flatten();
+        if let Some(of) = copy_of.and_then(|o| masters.get(o)) {
+            r.take_items(1)?;
+            r.take_bytes(m.name.len().saturating_add(of.name.len()))?;
+            r.master_copies.push((m.name.clone(), of.name.clone()));
+        }
+        infos.push(MasterInfo { page, copy_of, ..m.info.clone() });
     }
-    let back_page_of: HashMap<String, u32> =
-        first_of.iter().filter_map(|(name, &at)| ids.get(at).copied().flatten().map(|id| ((*name).to_owned(), id))).collect();
+    r.report.masters = FileMasters(infos);
     for (i, out) in pages.into_iter().enumerate() {
         let mut page = out.page;
         page.id = u32::try_from(i).unwrap_or(u32::MAX);
@@ -792,6 +894,7 @@ pub(crate) fn assemble(
         index.push(out.index.with_page_id(id));
     }
     for (m, id) in masters.into_iter().zip(ids) {
+        // (A copy has no `ID`: it is no page.)
         if let (Some((mut page, shapes_index)), Some(id)) = (m.background, id) {
             page.id = id;
             doc.pages.push(Arc::new(page));

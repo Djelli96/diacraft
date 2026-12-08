@@ -1,9 +1,10 @@
 //! What a theme part answers.
 //!
 //! **The route.** A call finds its parts by the scheme numbers of the sheet (`vt:schemeID`'s `schemeEnum`, never a part's place; a number no part holds takes the first part):
-//! the colour scheme's part for colours and variants, and the effect scheme's or
-//! the connector scheme's for the lists (a 1-D shape is a connector at `QuickStyleType` 0). The Quick Style matrix of the property's
-//! family then picks an entry and the Quick Style colour cell picks the colour that stands for `phClr`.
+//! the colour scheme's part for colours, the theme scheme's part for the style variants
+//! a Quick Style matrix of 100 to 103 reads, and the effect scheme's or the connector scheme's for the lists (a 1-D shape is
+//! a connector at `QuickStyleType` 0). The Quick Style matrix of the property's family then picks an entry and the Quick Style colour
+//! cell picks the colour that stands for `phClr`.
 //!
 //! **What stands where the theme cannot say.** A matrix of 0 and a cell the entry does not give take the root style's cell; a colour
 //! past a list takes the no-theme table. A part, list or entry that could not be read (the reader left it `None`) and a
@@ -15,8 +16,8 @@
 
 use diacraft_color::{ColorTransform, SchemeSlot};
 use diacraft_doc::{
-    CellAddr, Document, EffectEntry, FillEntry, GradientEntry, GradientKind, LineEntry, LineEx, SchemeId, SheetRef, Theme, ThemeBase, ThemeColour,
-    VarStyle,
+    CellAddr, Document, EffectEntry, FillEntry, FillToRect, GradientEntry, GradientKind, LineEntry, LineEx, SchemeId, ShadowEntry, SheetRef, Theme,
+    ThemeBase, ThemeColour, VarStyle,
 };
 use diacraft_units::{Quantity, Unit};
 
@@ -72,6 +73,8 @@ pub(crate) struct Sel<'d> {
     pub sheet: SheetRef,
     /// The part of the colour scheme: the slots, the background and the colour variants.
     pub colour: &'d Theme,
+    /// The part of the theme scheme: the style variants a Quick Style matrix of 100 to 103 reads.
+    pub theme: &'d Theme,
     /// The part whose lists answer: the effect scheme's, or the connector scheme's.
     pub lists: &'d Theme,
     /// The part of the font scheme.
@@ -116,6 +119,10 @@ fn effect_id(t: &Theme) -> Option<&SchemeId> {
 
 fn connector_id(t: &Theme) -> Option<&SchemeId> {
     t.connector_scheme_id.as_ref()
+}
+
+fn theme_id(t: &Theme) -> Option<&SchemeId> {
+    t.theme_scheme_id.as_ref()
 }
 
 fn font_id(t: &Theme) -> Option<&SchemeId> {
@@ -169,8 +176,8 @@ impl<'d> Evaluator<'d, '_> {
         if doc.themes.is_empty() || cells[1] == 65535.0 {
             return Err(unsupported());
         }
-        // Three scans of the part list, one for each scheme the call reads.
-        if !self.steps(doc.themes.len().saturating_mul(3)) {
+        // Four scans of the part list, one for each scheme the call reads.
+        if !self.steps(doc.themes.len().saturating_mul(4)) {
             return Err(spent());
         }
         let kind = self.theme_number(sheet, "QuickStyleType");
@@ -180,13 +187,14 @@ impl<'d> Evaluator<'d, '_> {
             _ => self.is_one_dimensional(sheet),
         };
         let (colour, missed_colour) = part_for(doc, cells[1], color_id).ok_or_else(unsupported)?;
+        let (theme, missed_theme) = part_for(doc, cells[0], theme_id).ok_or_else(unsupported)?;
         let (lists, missed_lists) =
             if connector { part_for(doc, cells[3], connector_id) } else { part_for(doc, cells[2], effect_id) }.ok_or_else(unsupported)?;
         let (font, missed_font) = part_for(doc, cells[4], font_id).ok_or_else(unsupported)?;
-        for missed in [missed_colour, missed_lists, missed_font] {
+        for missed in [missed_colour, missed_theme, missed_lists, missed_font] {
             self.note_fallback(missed);
         }
-        Ok(Sel { sheet: sheet.clone(), colour, lists, font, connector })
+        Ok(Sel { sheet: sheet.clone(), colour, theme, lists, font, connector })
     }
 
     // ---- colours ---------------------------------------------------------------------------------------------------------
@@ -245,7 +253,8 @@ impl<'d> Evaluator<'d, '_> {
     // ---- entries ---------------------------------------------------------------------------------------------------------
 
     /// The entry a Quick Style matrix cell picks from `list`: 0 is the root style, 1 to 99 an entry counting from 1, and 100 to 103
-    /// read the first to fourth `vt:varStyle` of the variant `VariationStyleIndex` picks, whose number (`pick`) is the entry.
+    /// read the first to fourth `vt:varStyle` of the variant `VariationStyleIndex` picks from the `ThemeIndex` part, whose number
+    /// (`pick`) is the entry.
     fn entry<'t, T>(&mut self, sel: &Sel<'d>, matrix: &str, list: &'t [Option<T>], pick: fn(&VarStyle) -> Option<u32>) -> Out<Found<'t, T>> {
         let m = self.theme_number(&sel.sheet, matrix);
         if !m.is_finite() {
@@ -257,7 +266,7 @@ impl<'d> Evaluator<'d, '_> {
             n @ 1..=99 => n as usize,
             n @ 100..=103 => {
                 let at = index_of(self.scheme_cell(&sel.sheet, "VariationStyleIndex")).ok_or_else(unsupported)?;
-                let variant = sel.lists.entries.style_variants.get(at).and_then(Option::as_ref).ok_or_else(unsupported)?;
+                let variant = sel.theme.entries.style_variants.get(at).and_then(Option::as_ref).ok_or_else(unsupported)?;
                 let style = variant.styles.get((n - 100) as usize).ok_or_else(unsupported)?;
                 match pick(style) {
                     Some(k) if k >= 1 => k as usize,
@@ -495,18 +504,14 @@ impl<'d> Evaluator<'d, '_> {
         value.map_or_else(|| self.fallback(p, true), |x| Ok(whole(x)))
     }
 
-    /// The direction and angle of a gradient entry (`FillGradientDir`, `FillGradientAngle`), and whether there is one.
+    /// The direction and angle of a gradient entry (`FillGradientDir`, `FillGradientAngle`), and whether there is one (a path
+    /// gradient's origin by its focus).
     fn gradient_property(&mut self, p: P, fill: Option<&FillEntry>) -> Out<Value> {
         let gradient: Option<&GradientEntry> = if let Some(FillEntry::Gradient(g)) = fill { Some(g) } else { None };
         match (p, gradient) {
             (P::FillGradEnabled | P::LineGradEnabled, g) => Ok(Value::num(if g.is_some() { 1.0 } else { 0.0 })),
             (_, None) => self.fallback(p, true),
-            (P::FillGradDir | P::LineGradDir, Some(g)) => Ok(Value::num(match g.kind {
-                GradientKind::Linear { .. } | GradientKind::Unstated => 0.0,
-                GradientKind::Circle => 3.0,
-                GradientKind::Rect => 10.0,
-                GradientKind::Shape => 13.0,
-            })),
+            (P::FillGradDir | P::LineGradDir, Some(g)) => Ok(Value::num(f64::from(gradient_direction(g.kind)))),
             (P::FillGradAngle | P::LineGradAngle, Some(g)) => match g.kind {
                 // `a:lin`'s angle is the cell's, in the same degrees.
                 GradientKind::Linear { degrees } => Ok(Value::Number(Quantity::new(degrees.to_radians(), Unit::AngleDefault))),
@@ -555,14 +560,21 @@ impl<'d> Evaluator<'d, '_> {
         let bearing = (shadow.dir as f64 / DIR_PER_DEGREE).to_radians();
         let inches = |emu: i64| emu as f64 / EMU_PER_INCH;
         let inch = |x: f64| Ok(Value::Number(Quantity::new(x, Unit::DrawingDefault)));
+        let oblique = oblique_shadow(shadow);
         match p {
-            P::ShadowPattern | P::ShadowStyle => Ok(Value::num(1.0)),
+            P::ShadowPattern => Ok(Value::num(1.0)),
+            // A skew or a vertical scale makes it an oblique shadow; anything else is a simple one, scaled by `sx`.
+            P::ShadowStyle => Ok(Value::num(if oblique.is_some() { 2.0 } else { 1.0 })),
             P::ShadowTrans => Ok(Self::transparency(self.resolve(sel, &shadow.colour, QColour::Shadow)?.1)),
             // The offset is the distance along the bearing, with y up: a bearing of 90 degrees moves the shadow down.
             P::ShadowX => inch(inches(shadow.dist_emu) * bearing.cos()),
             P::ShadowY => inch(-inches(shadow.dist_emu) * bearing.sin()),
             P::ShadowBlur => inch(inches(shadow.blur_emu)),
-            P::ShadowMag => Ok(Value::num(shadow.scale_x)),
+            P::ShadowMag => Ok(Value::num(oblique.map_or(shadow.scale_x, |(scale, _)| scale))),
+            P::ShadowDir => match oblique {
+                Some((_, angle)) => Ok(Value::Number(Quantity::new(angle, Unit::AngleDefault))),
+                None => self.fallback(p, true),
+            },
             _ => self.fallback(p, true),
         }
     }
@@ -643,6 +655,65 @@ impl<'d> Evaluator<'d, '_> {
     pub(crate) fn quick_property(&mut self, sel: &Sel<'d>, number: f64) -> Out<Value> {
         self.quick_colour(sel, number).map(Value::Color)
     }
+}
+
+/// The scale and the angle (radians, clockwise from straight up) of the oblique shadow a theme shadow is, or `None` for a simple one.
+/// A shadow with a horizontal skew `kx` or a vertical scale `sy` other than identity is oblique: with `k` the skew taken in radians and `s` the
+/// scale as a share, the scale is √(k² + s²) and the angle −atan2(k, s). Drawn by the oblique shear, the shadow then stands at
+/// `s` of the shape's height and its top leans `k` of that height to the left: the skew read in radians, not through its tangent.
+/// `ky` and `sx` alone leave a simple shadow, and so does a skew or a scale that is no finite number.
+pub(crate) fn oblique_shadow(shadow: &ShadowEntry) -> Option<(f64, f64)> {
+    if shadow.skew_x == 0 && (shadow.scale_y - 1.0).abs() <= f64::EPSILON {
+        return None;
+    }
+    let k = (shadow.skew_x as f64 / DIR_PER_DEGREE).to_radians();
+    let s = shadow.scale_y;
+    let (scale, angle) = (k.hypot(s), -k.atan2(s));
+    (scale.is_finite() && angle.is_finite()).then_some((scale, angle))
+}
+
+/// The radial origins in its table's order, each with where it sits in the box from its top-left corner, in 100000ths of the box's
+/// width and height (x right, y down): bottom-right, bottom-left, centre, middle of the bottom edge, middle of the top edge, top-right, top-left.
+const RADIAL_ORIGINS: [(u8, i128, i128); 7] =
+    [(1, 100_000, 100_000), (2, 0, 100_000), (3, 50_000, 50_000), (4, 50_000, 100_000), (5, 50_000, 0), (6, 100_000, 0), (7, 0, 0)];
+
+/// The rectangular origins in its table's order: bottom-right, bottom-left, centre, top-right, top-left.
+const RECTANGULAR_ORIGINS: [(u8, i128, i128); 5] = [(8, 100_000, 100_000), (9, 0, 100_000), (10, 50_000, 50_000), (11, 100_000, 0), (12, 0, 0)];
+
+/// `FillGradientDir` (or `LineGradientDir`) of a theme gradient's kind: 0 for `a:lin` and for an entry that
+/// states neither, 13 for a `shape` path, and for `circle` and `rect` the radial or rectangular origin nearest to the focus of `a:fillToRect`
+/// (the centre where the part has none).
+pub(crate) fn gradient_direction(kind: GradientKind) -> u8 {
+    match kind {
+        GradientKind::Linear { .. } | GradientKind::Unstated => 0,
+        GradientKind::Circle { focus } => nearest_origin(&RADIAL_ORIGINS, focus.unwrap_or_default()).unwrap_or(3),
+        GradientKind::Rect { focus } => nearest_origin(&RECTANGULAR_ORIGINS, focus.unwrap_or_default()).unwrap_or(10),
+        GradientKind::Shape { .. } => 13,
+    }
+}
+
+/// The direction of the origin in `origins` nearest to the focus of `rect`. Distances are squared and in 200000ths of the box,
+/// whole numbers, so a tie is exact: a focus as near to several origins takes the centre if it is one of them, else the first in the table's order
+/// A square past what an `i128` holds saturates, which only a focus far outside the box reaches. `None` where `origins` is empty.
+pub(crate) fn nearest_origin(origins: &[(u8, i128, i128)], rect: FillToRect) -> Option<u8> {
+    const CENTRE: i128 = 50_000;
+    let (fx, fy) = rect.focus();
+    let distance = |ox: i128, oy: i128| {
+        let (dx, dy) = (fx.saturating_sub(ox.saturating_mul(2)), fy.saturating_sub(oy.saturating_mul(2)));
+        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+    };
+    let mut best: Option<(u8, i128, bool)> = None;
+    for &(dir, ox, oy) in origins {
+        let d = distance(ox, oy);
+        let centre = ox == CENTRE && oy == CENTRE;
+        best = match best {
+            Some((_, bd, _)) if d < bd => Some((dir, d, centre)),
+            Some((_, bd, false)) if d == bd && centre => Some((dir, d, centre)),
+            None => Some((dir, d, centre)),
+            kept => kept,
+        };
+    }
+    best.map(|(dir, _, _)| dir)
 }
 
 /// The slot of a colour scheme that `Quick Style` colour 0 to 7 names: `dk1`, `lt1`, `accent1` to `accent6`.

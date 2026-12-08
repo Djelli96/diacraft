@@ -2,12 +2,14 @@
 //!
 //! **Where the font allows.** An SVG file cannot carry a font the way a PDF does, so `<text>` names the face (`font-family`, its weight and
 //! slant) and a viewer that has it draws the face we laid the text out in; one that has not draws another, and the letters keep the places
-//! the layout gave them, since every one has its own x. Two kinds of run are not written so, and are drawn as outlines (the walk does that
-//! when this answers `false`, and counts them as `TextAsOutlines`):
+//! the layout gave them, since every one has its own x. A run where a letter and a glyph are not one for one is not written so, and is drawn
+//! as outlines (the walk does that when this answers `false`, and counts it as `TextAsOutlines`): a ligature, a letter with its marks, a joined
+//! script, text that runs right to left (its glyphs are in visual order, so a `<text>` would be read backwards), or a letter the face has no
+//! glyph for.
 //!
-//! * a run where a letter and a glyph are not one for one: a ligature, a letter with its marks, a joined script, text that runs right to left
-//!   (its glyphs are in visual order, so a `<text>` would be read backwards), or a letter the face has no glyph for;
-//! * a run with a made-up bold or slant, which the element has no way to say (the walk filters those out before it asks).
+//! **A made-up bold or slant** (the face has none, so the renderer makes it up) stays text. The element names the face with
+//! `font-weight="700"` for the bold and `font-style="italic"` for the slant, so the file says what the text is and a viewer that has the face
+//! draws it, one that has not making its own. The element adds no stroke and no lean of its own, which would double the style.
 //!
 //! **Where it sits.** The element's own frame is the block's: its transform is the page's, the block's to paper, and a flip, so that the
 //! block's y (up) is the element's (down), and a scale to take the numbers back to output units, in which the font size and the x of each
@@ -42,6 +44,9 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
     if family.is_empty() || run.glyphs.is_empty() || run.glyphs.len() > MAX_RUN_CHARS {
         return false;
     }
+    if !(run.embolden.is_finite() && run.embolden >= 0.0 && run.slant.is_finite()) {
+        return false;
+    }
     let color = run.color;
     // One glyph for one letter, in the order of the text.
     let mut letters = String::with_capacity(run.glyphs.len());
@@ -73,6 +78,7 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
     }
     // The element's frame: x right in output units over the stretch, y down in output units; the block's frame is x right and y up in
     // inches. `to_local` takes the element's frame to the block's.
+    let first_y = run.glyphs.first().map_or(0.0, |g| g.y);
     let to_local = Affine::new([run.x_scale / k, 0.0, 0.0, -1.0 / k, 0.0, 0.0]);
     let m = target.to_px_matrix() * run.to_paper * to_local;
     let coeffs = m.as_coeffs();
@@ -80,7 +86,6 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
         return false;
     }
     let xs: Vec<String> = run.glyphs.iter().map(|g| coord(g.x * k / run.x_scale)).collect();
-    let first_y = run.glyphs.first().map_or(0.0, |g| g.y);
     let same_baseline = run.glyphs.iter().all(|g| (g.y - first_y).abs() < 1.0e-9);
     let ys = if same_baseline { coord(-first_y * k) } else { run.glyphs.iter().map(|g| coord(-g.y * k)).collect::<Vec<_>>().join(" ") };
     let mut s = format!(
@@ -90,10 +95,13 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
         generic(family),
         num(run.size * k, 4)
     );
-    if run.face.weight() != 400 {
+    let (bold, slanted) = (run.embolden > 0.0, run.slant != 0.0);
+    if bold {
+        s.push_str(" font-weight=\"700\"");
+    } else if run.face.weight() != 400 {
         s.push_str(&format!(" font-weight=\"{}\"", run.face.weight()));
     }
-    if run.face.is_italic() {
+    if slanted || run.face.is_italic() {
         s.push_str(" font-style=\"italic\"");
     }
     s.push_str(&format!(" fill=\"{}\"", hex(color)));

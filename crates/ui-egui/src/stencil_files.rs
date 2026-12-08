@@ -10,16 +10,19 @@
 //! stencil read elsewhere to it), so a very large stencil holds the window while it is read, up to what a drawing file may be (gap U22). The
 //! window commands are `shapes.openStencil {path?}` (no `path`: the chooser) and `shapes.closeStencil {id}`.
 //!
-//! **A drawing read from a file** is a new session, so the stencils opened are opened again in it by the thread that reads the file (`file_open.rs`), by the
-//! paths the window opened them from, and a stencil whose file is gone, or does not fit the memory a read may use beside the drawing, is not in the list after and **is said**
+//! **A drawing read from a file** is a new session, so the stencils opened are opened in it by the thread that reads the file (`file_open.rs`) **as the window holds them, and not read again**
+//! where the file looks as it did when it was read (the model is shared, so a file is parsed once for as long as the window has it open); a file that changed since (its size or modified
+//! time) is read again by the path the window opened it from, and a stencil whose file is gone, or does not fit the memory a read may use beside the drawing, is not in the list after and **is said**
 //! (the window's message and `stencil_notes` in the answer of the open). A stencil opened by a program through the engine's own command
 //! has no path the window knows: it is listed, and used, but not opened again after a drawing is read.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{TryRecvError, channel};
 use std::time::Duration;
 
 use diacraft_engine::file_access::ScopeHandle;
+use diacraft_engine::stencil::OpenedStencil;
 use diacraft_engine::{EngineError, Result, Session, guard};
 use egui::Context;
 use serde_json::{Value, json};
@@ -30,26 +33,41 @@ use crate::file_open::FilePicker;
 /// How often the window looks again at the dialog's thread if the thread has not woken it.
 const POLL: Duration = Duration::from_millis(250);
 
-/// Opens, in a session that was just made, the stencils the window had open (by the paths it opened them from). A file that cannot be opened now (it is
+/// Opens, in a session that was just made, the stencils the window had open: **each as the window's session holds it where its file looks as it did when it was read** (`Session::reopen_stencil_file`: the
+/// model is shared and nothing is parsed), and by the path it was opened from where the file changed. A file that cannot be opened now (it is
 /// gone, it changed into something that is not a stencil, or it does not fit the memory a read may use beside the drawing just read) is left out, and the list shows what is
 /// open. **What is left out is said** (a stencil near the budget dropped out unseen): one note for each, in words and by the file's name, for the window's
 /// message and the answer of the open.
 ///
 /// **Each is opened again in the scope it was first opened in** (`ScopeHandle::run_replay`): a stencil a request opened is judged again under that request's roots, so that a link
 /// put in its place since is refused (and said), and one the person opened is the person's, so that a request that has a drawing read does not take it away.
-pub(crate) fn reopen(session: &mut Session, files: &[(PathBuf, ScopeHandle)]) -> Vec<String> {
+pub(crate) fn reopen(session: &mut Session, files: &[OpenFile]) -> Vec<String> {
     let mut notes = Vec::new();
-    for (path, scope) in files {
+    for OpenFile { path, scope, held } in files {
         let name = crate::file_open::name_of(path);
         let Some(text) = path.to_str() else {
             notes.push(format!("{name} was not opened again in the new drawing: its name is not text DiaCraft can use."));
             continue;
         };
-        if let Err(e) = scope.clone().run_replay(|| session.execute("stencil.open", &json!({ "path": text }))) {
+        // **A file is parsed once for as long as the window holds it**: where it still looks as it did, the new session takes the model the window's session holds, and a file that
+        // changed is read again. A stencil the window's session does not hold (it was closed meanwhile) is opened by its path.
+        let opened = scope.clone().run_replay(|| match held {
+            Some(held) => session.reopen_stencil_file(text, held),
+            None => session.execute("stencil.open", &json!({ "path": text })),
+        });
+        if let Err(e) = opened {
             notes.push(not_opened_again(&name, &e));
         }
     }
     notes
+}
+
+/// A stencil file the window has open, as the thread that reads a drawing is given it: the path it was opened from, the scope it was opened in, and the model the window's session holds, which the
+/// new session takes where the file is as it was.
+pub(crate) struct OpenFile {
+    path: PathBuf,
+    scope: ScopeHandle,
+    held: Option<Arc<OpenedStencil>>,
 }
 
 /// The words for a stencil that did not open again: why, by the kind of trouble, and that it is not in the new drawing's stencils.
@@ -197,8 +215,9 @@ impl DiacraftApp {
     }
 
     /// The paths the window opened its stencils from, in the order opened: what a thread that reads a drawing opens again in the session it makes.
-    pub(crate) fn stencil_paths(&self) -> Vec<(PathBuf, ScopeHandle)> {
-        self.ui.stencils.files.iter().map(|(_, path, scope)| (path.clone(), scope.clone())).collect()
+    pub(crate) fn stencil_paths(&self) -> Vec<OpenFile> {
+        let held = |id: &str| self.session.stencils().get(id).cloned();
+        self.ui.stencils.files.iter().map(|(id, path, scope)| OpenFile { path: path.clone(), scope: scope.clone(), held: held(id) }).collect()
     }
 
     /// A session read from a file replaced the old one, and opened the stencils again: the ids they have now are found by their files, and the stencil that was

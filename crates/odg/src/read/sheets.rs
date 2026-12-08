@@ -170,6 +170,11 @@ pub(crate) fn build(r: &mut Reader, set: &mut StyleSet, res: &mut Resolver) -> R
         let own = |kind: Kind, p: P| defaults.iter().any(|(d, _)| d.get(kind, p).is_some());
         let size = view_size(r, set, res, &view, base.size);
         let mut out = convert(r, &mut texts, &view, &own, size, &base, false)?;
+        // **A paragraph that says no alignment is left-aligned, as the program that wrote the file draws it**: the root starts from DiaCraft's own, which centres
+        // it, and a file whose default styles say none is not DiaCraft's root. A file DiaCraft wrote says its root's alignment on the default graphic style, so it reads back as written.
+        if !out.paragraph.iter().any(|(name, _)| *name == "HorzAlign") {
+            out.paragraph.push(("HorzAlign", super::cells::plain(0.0)));
+        }
         // Nothing is under the root to delete rows of.
         out.stops_through = 0;
         if view.tabs().is_some() {

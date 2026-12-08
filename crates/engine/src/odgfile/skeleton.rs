@@ -18,6 +18,7 @@ use diacraft_doc::{Document, Passthrough, RawAttrs, RawElement, VsdxHeld, VsdxRe
 use crate::template;
 
 /// What a built-in template's page holds of its VSDX part: the relationship that names it, its name in the package, and its element's attributes and unknown children.
+#[derive(PartialEq)]
 struct PageData {
     id: u32,
     rel_id: Option<Arc<str>>,
@@ -79,11 +80,19 @@ impl Skeleton {
 fn skeletons() -> &'static [Skeleton] {
     static SKELETONS: OnceLock<Vec<Skeleton>> = OnceLock::new();
     SKELETONS.get_or_init(|| {
-        template::templates()
-            .iter()
-            .filter_map(|spec| template::build("file.save_as", spec).ok())
-            .map(|built| Skeleton::of(&built.document))
-            .collect()
+        let mut skeletons = Vec::new();
+        for spec in template::templates() {
+            for variant in spec.variants() {
+                if let Ok(built) = template::build_variant("file.save_as", spec, variant) {
+                    let skeleton = Skeleton::of(&built.document);
+                    // Two templates alike but for their window settings are two skeletons: a drawing is held to the one whose settings it holds.
+                    if !skeletons.iter().any(|s: &Skeleton| s.is_all_that(&skeleton) && s.pages == skeleton.pages && s.windows == skeleton.windows) {
+                        skeletons.push(skeleton);
+                    }
+                }
+            }
+        }
+        skeletons
     })
 }
 
@@ -101,14 +110,20 @@ pub(crate) fn without_skeleton(doc: &Document) -> Option<Document> {
     if !holds_package {
         return None;
     }
-    let skeleton = skeletons().iter().find(|skeleton| skeleton.is_all_that(&own))?;
+    // Templates whose packages are alike (two business templates listed once their stencils ship) may differ in their window settings: the drawing is
+    // held to the one whose settings it holds, where one does.
+    let mut alike = skeletons().iter().filter(|skeleton| skeleton.is_all_that(&own));
+    let first = alike.clone().next()?;
+    let skeleton = alike.find(|skeleton| skeleton.windows == own.windows).unwrap_or(first);
     let mut copy = doc.clone();
     // The Snap & Glue words are the drawing's own and an `.odg` says them: they stay, in an element of their own.
     let words = doc.snap_words();
     copy.passthrough = Passthrough::default();
     copy.set_snap_words(&words);
     copy.parts = diacraft_doc::SharedVec::from_vec(Vec::new());
-    let turned = own.windows.filter(|windows| skeleton.windows.as_ref() != Some(windows));
+    // A non-default grid belongs to the drawing even when the template originally set it.
+    let turned =
+        own.windows.filter(|windows| skeleton.windows.as_ref() != Some(windows) || crate::view::view_settings(doc) != crate::view::NEW_DRAWING);
     copy.vsdx = turned.map(|windows| Arc::new(VsdxHeld { windows: Some(windows), ..VsdxHeld::default() }));
     if copy.ext.get().is_some() {
         copy.ext.make_mut().vsdx = VsdxRest::default();
@@ -162,7 +177,8 @@ mod tests {
             assert!(holds_package_data(&doc), "{}: a template's drawing holds the skeleton's data", spec.id);
             let bare = without_skeleton(&doc).unwrap_or_else(|| panic!("{}: the skeleton's data is left out", spec.id));
             assert!(!holds_package_data(&bare), "{}", spec.id);
-            assert!(bare.vsdx.is_none() && bare.parts.is_empty(), "{}", spec.id);
+            assert_eq!(crate::view::view_settings(&bare), crate::view::view_settings(&doc), "{}", spec.id);
+            assert!(bare.parts.is_empty(), "{}", spec.id);
             assert_eq!(bare.pages.len(), doc.pages.len(), "{}", spec.id);
             assert_eq!(bare.styles.len(), doc.styles.len(), "{}", spec.id);
             assert_eq!(bare.themes.len(), doc.themes.len(), "{}", spec.id);
@@ -174,7 +190,7 @@ mod tests {
     /// Anything of VSDX that is not exactly a built-in template's stays, whichever part of it: an extra row, an extra part, an extra element of the document's, or a row that is not the skeleton's.
     #[test]
     fn data_that_is_not_exactly_a_templates_is_not_left_out() {
-        let doc = started_from("basic_diagram");
+        let doc = started_from("c4_diagram");
         let held = doc.vsdx.as_deref().cloned().unwrap();
         let mut extra_row = doc.clone();
         let mut more = held.clone();

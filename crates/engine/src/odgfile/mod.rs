@@ -80,18 +80,37 @@ pub struct OdgState {
     saved: Arc<Vec<Arc<Page>>>,
     /// What the save that wrote the file from the model left out, which every save into the file leaves out too ([`LeftOut`]).
     left_out: LeftOut,
+    /// The shapes and pages the saves into the file have rewritten, which the check after a save does not ask for the markup of.
+    rewritten: Arc<crate::check::Rewritten>,
 }
 
 impl OdgState {
     /// The state of a file just read: the index the read gave, and nothing flattened or left out.
     pub fn new(index: ShapeIndex) -> OdgState {
-        OdgState { index: Arc::new(index), flattened: Arc::new(Flattened::default()), saved: Arc::new(Vec::new()), left_out: LeftOut::default() }
+        OdgState {
+            index: Arc::new(index),
+            flattened: Arc::new(Flattened::default()),
+            saved: Arc::new(Vec::new()),
+            left_out: LeftOut::default(),
+            rewritten: Arc::default(),
+        }
     }
 
     /// The state after a save: the index the save gave, the shapes that save flattened (so that the save after gives their copies again when they have not
     /// changed, and does not say again what this one said), the pages the writer was given, and what the file was written without (`left_out`).
-    pub(crate) fn saved(index: ShapeIndex, flattened: Flattened, pages: Vec<Arc<Page>>, left_out: LeftOut) -> OdgState {
-        OdgState { index: Arc::new(index), flattened: Arc::new(flattened), saved: Arc::new(pages), left_out }
+    pub(crate) fn saved(
+        index: ShapeIndex,
+        flattened: Flattened,
+        pages: Vec<Arc<Page>>,
+        left_out: LeftOut,
+        rewritten: crate::check::Rewritten,
+    ) -> OdgState {
+        OdgState { index: Arc::new(index), flattened: Arc::new(flattened), saved: Arc::new(pages), left_out, rewritten: Arc::new(rewritten) }
+    }
+
+    /// The shapes and pages the saves into the file have rewritten.
+    pub(crate) fn rewritten(&self) -> &crate::check::Rewritten {
+        &self.rewritten
     }
 
     /// What the save that wrote the file from the model left out of the drawing (see [`LeftOut`]).

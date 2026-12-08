@@ -1,0 +1,15 @@
+[package]
+name = "diacraft-data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded tabular input for drawing wizards"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+diacraft-opc.workspace = true
+thiserror.workspace = true

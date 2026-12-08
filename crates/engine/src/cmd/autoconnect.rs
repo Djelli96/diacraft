@@ -15,6 +15,7 @@ use crate::draw::route::Dir;
 use crate::draw::{self, Problem};
 use crate::error::{Result, bad, failed, shown};
 use crate::stencil;
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -145,7 +146,7 @@ fn making_of(s: &Session, p: &Value) -> Result<Making> {
     }
     let key = super::stencils::master_key(p, ID)?;
     match optional_text(p, "stencil", ID)? {
-        Some(id) if stencil::builtin_stencil(id).is_none() => {
+        Some(id) if stencil::named_stencil(id).is_none() => {
             let opened = s
                 .stencils()
                 .get(id)
@@ -157,7 +158,7 @@ fn making_of(s: &Session, p: &Value) -> Result<Making> {
                 .ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(&key), opened.id())))?;
             Ok(Making::File(opened, entry))
         }
-        Some(id) => stencil::builtin_stencil(id)
+        Some(id) => stencil::named_stencil(id)
             .and_then(|st| stencil::find_master_in(st, &key))
             .map(Making::Builtin)
             .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencil `{id}` (see stencil.list)", shown(&key)))),
@@ -233,8 +234,13 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
             ));
         }
     }
+    // A click or a program that names a master drops it, and its step is named as a drop is (census). A copy or a join keeps AutoConnect's own name.
+    let label = match making {
+        Making::Copy => undo_label::AUTOCONNECT,
+        Making::Builtin(_) | Making::File(..) => undo_label::DROP_ON_PAGE,
+    };
     let mut dropped: Option<draw::DropInfo> = None;
-    let made = s.edit("AutoConnect", |doc| {
+    let made = s.edit(label, |doc| {
         if let Some(target) = join {
             let made = draw::autoconnect_join(doc, page, from, dir, target, above).map_err(|e| e.into_engine(ID))?;
             // A page that has a theme gives it to the connector; the shape that was there keeps its own look.
@@ -242,7 +248,7 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
             crate::draw::layers::join_active(doc, page, made.connector.id).map_err(|e| e.into_engine(ID))?;
             return Ok(made);
         }
-        let make = |doc: &mut diacraft_doc::Document, centre: (f64, f64)| -> std::result::Result<u32, Problem> {
+        let make = |doc: &mut diacraft_doc::Document, centre: (f64, f64)| -> std::result::Result<(u32, bool), Problem> {
             match &making {
                 Making::Copy => {
                     let pasted = draw::duplicate_shapes(doc, page, &[from], (0.0, 0.0), above)?;
@@ -255,25 +261,33 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
                     if has_text && !is_group {
                         draw::set_text(doc, page, id, "")?;
                     }
-                    Ok(id)
+                    Ok((id, false))
                 }
                 Making::Builtin(spec) => {
                     let info = draw::drop_shape_above(doc, page, spec, centre.0, centre.1, above)?;
-                    let id = info.id;
+                    let made = (info.id, info.page_sized);
                     dropped = Some(info);
-                    Ok(id)
+                    Ok(made)
                 }
                 Making::File(opened, entry) => {
                     let done = stencil::drop_opened(doc, page, opened, entry, centre.0, centre.1, above)?;
-                    let id = done.info.id;
+                    let made = (done.info.id, done.info.page_sized);
                     dropped = Some(done.info);
-                    Ok(id)
+                    Ok(made)
                 }
             }
         };
         let made = draw::autoconnect(doc, page, from, dir, above, make).map_err(|e| e.into_engine(ID))?;
-        // A page that has a theme gives it to the new shape and its connector (`theme/apply.rs`).
-        for id in [made.shape, made.connector.id] {
+        // A UML classifier picked from the quick shapes makes its items where it now stands, as a drop of it does (a drop by a person or a program).
+        let items = match &making {
+            Making::Builtin(spec) => {
+                let top = above.max(made.shape).max(made.connector.id);
+                stencil::uml_class::lists::on_drop(doc, page, made.shape, spec.id, top).map_err(|e| e.into_engine(ID))?
+            }
+            Making::Copy | Making::File(..) => Vec::new(),
+        };
+        // A page that has a theme gives it to the new shape, its items and its connector (`theme/apply.rs`).
+        for id in [made.shape, made.connector.id].into_iter().chain(items) {
             crate::theme::follow_page_theme(doc, page, id).map_err(|e| e.into_engine(ID))?;
             crate::draw::layers::join_active(doc, page, id).map_err(|e| e.into_engine(ID))?;
         }

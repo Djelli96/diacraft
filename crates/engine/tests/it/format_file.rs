@@ -125,7 +125,7 @@ impl Drop for Dir {
 fn opened(dir: &Dir, name: &str, bytes: &[u8]) -> Session {
     let path = dir.path(name);
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -234,7 +234,7 @@ fn a_formatted_drawing_saves_with_only_the_page_changed_and_opens_again_with_wha
     assert!(!theme_parts.is_empty() && theme_parts.iter().all(|k| a[*k] == b[*k]), "the theme part is the file's own");
 
     // Read back: the same cells, and the picture is the same.
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["warning_count"], 0, "{opened}");
     let (d, e) = (s.document().unwrap(), again.document().unwrap());
@@ -276,7 +276,7 @@ fn a_range_of_a_label_splits_its_runs_and_keeps_the_field_through_a_save_and_a_r
     // It saves and reads back with the same text parts and rows, and the field.
     let path = dir.path("label-out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     let opened = run(&mut again, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["warning_count"], 0, "{opened}");
     let e = again.document().unwrap();
@@ -295,7 +295,7 @@ fn a_face_added_to_the_font_table_is_in_the_saved_table() {
     assert_eq!(s.document().unwrap().fonts.iter().map(|f| f.name_u.to_string()).collect::<Vec<_>>(), ["Calibri", "Liberation Serif"]);
     let path = dir.path("fonts.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     let names: Vec<String> = again.document().unwrap().fonts.iter().map(|f| f.name_u.to_string()).collect();
     assert_eq!(names, ["Calibri", "Liberation Serif"]);
@@ -343,7 +343,7 @@ fn the_formatting_of_a_themed_shape_is_what_the_picture_draws_and_follows_a_form
 #[test]
 fn the_formatting_of_a_blank_page_shape_and_of_a_missing_one() {
     let mut s = crate::blank_session();
-    let id = crate::edit::drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let id = crate::edit::drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "shape.formatting", json!({"ids": [id]}));
     let shape = &r["shapes"][0];
     assert_eq!((shape["fill"].as_str(), shape["line"].as_str()), (Some("#ffffff"), Some("#000000")));
@@ -420,7 +420,7 @@ fn the_size_of_an_arrowhead_is_kept_by_a_save_and_a_read_in_each_format() {
     for name in ["sizes.diacraft", "sizes.vsdx", "sizes.odg"] {
         let path = dir.path(name);
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         let opened = run(&mut again, "file.open", json!({"path": path}));
         assert_eq!(opened["file"]["warning_count"], 0, "{name}: {opened}");
         let shapes = run(&mut again, "shape.formatting", json!({"ids": [c]}));

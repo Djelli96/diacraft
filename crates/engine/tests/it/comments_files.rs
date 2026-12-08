@@ -42,7 +42,7 @@ fn said(s: &mut Session) -> Vec<(u64, Json, bool, String, String)> {
 }
 
 fn reopened(dir: &Dir, name: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": dir.path(name) })).unwrap_or_else(|e| panic!("{name} did not open: {e}"));
     s
 }
@@ -129,10 +129,10 @@ fn a_vsdx_comments_part_goes_through_diacraft_and_back_as_the_content_it_was() {
     // one and `xml:space` on the root).
     let dir = Dir::new();
     let original = bare_comments_vsdx();
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &original) }));
     run(&mut v, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": dir.path("a.diacraft") }));
     run(&mut t, "file.save_as", json!({ "path": dir.path("b.vsdx") }));
     let same = diacraft_vsdx::compare_content(&original, &dir.read("b.vsdx"), &diacraft_vsdx::Limits::default()).unwrap();

@@ -12,6 +12,8 @@ use diacraft_vsdx::{OriginalBytes, WriteError, WriteOptions, write_with};
 
 use crate::read_ok;
 
+const DOCUMENT: &str = concat!("/vi", "sio/document.xml");
+
 fn options() -> WriteOptions {
     WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }
 }
@@ -151,6 +153,59 @@ fn a_new_drawing_carries_its_words_in_the_skeletons_settings() {
     // The model the save hands back is the caller's, so the next save compares against what the caller's model said.
     assert_eq!(written.document.snap_words(), doc.snap_words());
     assert_eq!(written.document.passthrough, doc.passthrough);
+}
+
+/// The model a built-in template makes: the four words in the bare `DocumentSettings` that `Document::set_snap_words` made, and a windows part
+/// that sends the drawing of no file down the model writer. The words alone do not make the element the file's own: the file gets the skeleton's element, with
+/// its attributes and the empty `SnapAngles` between the extensions and the dynamic grid.
+#[test]
+fn a_fresh_drawing_whose_settings_hold_the_words_alone_gets_the_skeletons_element() {
+    let mut doc = Document::new_blank();
+    doc.set_snap_words(&words(Some("9"), Some("65847"), Some("34"), Some("1")));
+    doc.vsdx = Some(Arc::new(diacraft_doc::VsdxHeld { windows: Some(Arc::new(diacraft_vsdx::new_windows_part(&doc))), ..Default::default() }));
+    let written = write_with(&doc, None, &options()).unwrap_or_else(|e| panic!("{e}"));
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(
+        xml.contains(r#"<DocumentSettings TopPage="1" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0">"#),
+        "the skeleton's attributes: {xml}"
+    );
+    assert!(
+        xml.contains(
+            "<GlueSettings>9</GlueSettings><SnapSettings>65847</SnapSettings><SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1</DynamicGridEnabled>"
+        ),
+        "the words in the order files write them, with the empty SnapAngles: {xml}"
+    );
+    let (again, _) = read_ok(&written.bytes);
+    assert_eq!(again.snap_words(), doc.snap_words());
+    // The next save after an edit patches the file's own element: its attributes and the empty `SnapAngles` stay, and only the word moves.
+    let mut edited = written.document.clone();
+    edited.set_snap_words(&words(Some("9"), Some("65847"), Some("34"), Some("0")));
+    let second = save(&edited, &written.bytes, &written.document).unwrap_or_else(|e| panic!("{e}"));
+    let next = part(&second.bytes, DOCUMENT);
+    assert!(next.contains(r#"TopPage="1""#) && next.contains("<SnapAngles/>"), "the skeleton's settings stay: {next}");
+    assert!(next.contains("<DynamicGridEnabled>0</DynamicGridEnabled>"), "{next}");
+    // A save with no edit writes the document part as the first one did.
+    let same = save(&written.document, &written.bytes, &written.document).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(part(&same.bytes, DOCUMENT), xml);
+}
+
+/// A fresh model may hold a `DocumentSettings` of its own (a `.diacraft` drawing, say). Its attributes, its `SnapAngles` and its other children are the model's
+/// and are written as they are: only an element that holds the words alone is given the skeleton's.
+#[test]
+fn a_fresh_drawing_keeps_settings_that_hold_more_than_the_words() {
+    let original = drawing(concat!(
+        r#"<DocumentSettings TopPage="1" DefaultTextStyle="3" DefaultLineStyle="3" DefaultFillStyle="3" DefaultGuideStyle="4">"#,
+        r#"<GlueSettings>9</GlueSettings><SnapSettings>3</SnapSettings><SnapExtensions>34</SnapExtensions>"#,
+        r#"<SnapAngles><SnapAngle>45</SnapAngle></SnapAngles><DynamicGridEnabled>0</DynamicGridEnabled><ProtectStyles>0</ProtectStyles></DocumentSettings>"#
+    ));
+    let (mut doc, _) = read_ok(&original);
+    doc.vsdx = Some(Arc::new(diacraft_doc::VsdxHeld { windows: Some(Arc::new(diacraft_vsdx::new_windows_part(&doc))), ..Default::default() }));
+    let written = write_with(&doc, None, &options()).unwrap_or_else(|e| panic!("{e}"));
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(xml.contains(r#"DefaultTextStyle="3""#), "the element's own attributes stay: {xml}");
+    assert!(xml.contains("<SnapAngles><SnapAngle>45</SnapAngle></SnapAngles>"), "its angles stay: {xml}");
+    assert!(xml.contains("<ProtectStyles>0</ProtectStyles>"), "its other child stays: {xml}");
+    assert!(!xml.contains(r#"DefaultGuideStyle="0""#), "the skeleton's attributes do not replace it: {xml}");
 }
 
 #[test]

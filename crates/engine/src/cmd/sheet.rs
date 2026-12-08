@@ -21,6 +21,7 @@ use crate::sheetview::{
     self, Counts, Ctx, MAX_LINES_PER_READ, MAX_SECTION_NAMES, Options, Outline, Place, SectionInfo, Target, ViewError, cut_text, default_of,
     kind_word, read_count, read_lines,
 };
+use crate::undo_label;
 
 /// The most bytes of a formula a call may give (no limit is published, and a file's formula may be up to 1 MiB and is kept).
 const MAX_TEXT_BYTES: usize = 65_536;
@@ -118,6 +119,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              The text is cut of white space at its ends and of one leading =, at most 65536 bytes. An empty text clears the cell's own formula (the cell inherits again, or reads No Formula where nothing is inherited). \
              A text that does not parse is refused with the kind of fault, its byte and words. A number alone (3, 3 in, -0.25 mm, 25%) is a value with no formula, and a bare number is read in the unit the cell shows (3 in a cell showing 50 mm is 3 mm). \
              In a cell that expects text, what is typed without a leading = is a string. A cell must be there: one the sheet holds or inherits, or the catalogue lists for this kind of sheet (a cell of a row that is not there is refused: add the row first). \
+             Quotes a shape's name does not need are dropped from a formula as it is entered: 'Step.3'!Width is kept as Step.3!Width where that reads the same shape, and a file's formulas are never rewritten. \
              A guarded cell (GUARD) is refused unless force is true. A shape on a locked layer is refused; \
              page: whole number, the page, whose sheet is written when it is alone; \
              master: whole number, the master, whose page sheet is written when it is alone, and with id the master's shape; \
@@ -234,10 +236,10 @@ fn set_cell(s: &mut Session, p: &Value) -> Result<Value> {
     if text.len() > writing::MAX_FORMULA_BYTES {
         return Err(bad(ID, format!("a formula is at most {} bytes long, and this one has {}", writing::MAX_FORMULA_BYTES, text.len())));
     }
-    let label = if cut_text(text).0.trim().is_empty() { "Clear formula" } else { "Edit formula" };
+    let label = if cut_text(text).0.trim().is_empty() { "Clear formula" } else { undo_label::EDIT_FORMULA };
     let write = Write { target, addr, text: text.to_owned(), force };
     let done = s.edit_if(label, |doc| {
-        let done = writing::apply(doc, std::slice::from_ref(&write), false).map_err(|problem| problem.into_engine(ID))?;
+        let done = writing::apply_entered(doc, std::slice::from_ref(&write), false).map_err(|problem| problem.into_engine(ID))?;
         let changed = done.changed;
         Ok((done, changed))
     })?;
@@ -284,7 +286,7 @@ fn set_cells(s: &mut Session, p: &Value) -> Result<Value> {
         writes.push(Write { target, addr, text: text.to_owned(), force });
     }
     let done = s.edit_if("Edit formulas", |doc| {
-        let done = writing::apply(doc, &writes, true).map_err(|problem| problem.into_engine(ID))?;
+        let done = writing::apply_entered(doc, &writes, true).map_err(|problem| problem.into_engine(ID))?;
         let changed = done.changed;
         Ok((done, changed))
     })?;

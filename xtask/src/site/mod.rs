@@ -287,6 +287,18 @@ fn inspect_file(dir: &Path, name: &str, origins: &Origins, hashed: bool) -> Resu
     }
     let bytes = fs::read(&path).map_err(|e| e.to_string())?;
     let mut file = File { bytes: size, ..File::default() };
+    // These release downloads contain binary drawing and stencil packages. Keep only the audited bytes at these paths.
+    let download_sha = match name {
+        xtask::GARDEN_PANEL_COLLECTIONS_PATH => Some(xtask::GARDEN_PANEL_COLLECTIONS_SHA256),
+        "downloads/0.2.6/garden-panel-examples.zip" => Some("d7152f8620b04ab1d25a8e2b31981b4ed058bbbf3fd707e67c1d74dfe03ba080"),
+        _ => None,
+    };
+    if let Some(expected) = download_sha {
+        if parts::sha256(&bytes) != expected {
+            return Err("release download SHA-256 does not match the audited archive".into());
+        }
+        return Ok(file);
+    }
     brands(&String::from_utf8_lossy(&bytes), &allowed(name), &denied(name))?;
     let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
     if matches!(extension, "png" | "jpg" | "jpeg" | "webp" | "ico" | "avif" | "gif") {

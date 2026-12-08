@@ -65,7 +65,8 @@ fn paragraph_rows(parts: &[TextPart]) -> Vec<u32> {
 pub fn editor_paragraphs(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>) -> Result<Vec<EditorParagraph>, Problem> {
     let at = single(doc, page, &[id])?;
     // The text the shape shows, which is the text the box opened on: its own, or its master's when it holds none.
-    let own: &[TextPart] = shown_parts(doc, &at);
+    let shown = shown_parts(doc, &at);
+    let own: &[TextPart] = &shown;
     let changed;
     let parts: &[TextPart] = match edit {
         Some((start, end, text)) => match replaced(own, start, end, text)? {

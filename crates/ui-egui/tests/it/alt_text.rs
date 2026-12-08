@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::{Master, Section, Shape, ShapeList, Sheet, alt_text};
-use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
+use diacraft_ui_egui::{DiacraftApp, Pane};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2, Rect};
 use egui_kittest::kittest::{By, NodeT, Queryable};
@@ -532,11 +532,10 @@ fn the_shape_menu_has_edit_alt_text_which_opens_the_pane_at_the_section_with_the
     let mut w = edit_window([1280.0, 900.0]);
     drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
     assert!(w.state().window_state()["panes"].as_array().unwrap().is_empty());
-    // With nothing selected the row is there and quiet, and says why.
-    w.state_mut().select(&[]);
-    w.rest();
-    let on_page = at(&w, 7.0, 3.0);
-    right_click(&mut w, on_page);
+    // With nothing selected the row is there and quiet, and says why: the shape's menu stays open on its shape as the selection is cleared.
+    let on_shape = at(&w, 4.0, 5.0);
+    right_click(&mut w, on_shape);
+    run_command(&mut w, "edit.select", json!({"ids": []}));
     assert!(
         w.state().element("menu.CanvasAltText").is_some_and(|e| !e.enabled),
         "Edit Alt Text is quiet with nothing selected: {:?} {:?}",
@@ -680,6 +679,21 @@ fn unchecked_window() -> (Window, Vec<u32>, u32) {
 
 fn accessibility(w: &Window) -> Value {
     w.state().window_state()["accessibility"].clone()
+}
+
+/// The pane is titled "Accessibility Assistant", and the word `accessibility` stays its name in the window's commands; `from_name`
+/// finds it by either.
+#[test]
+fn the_accessibility_pane_is_titled_accessibility_assistant() {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "window.pane", json!({"pane": "accessibility", "shown": true}));
+    w.rest();
+    assert_eq!(Pane::Accessibility.title(), "Accessibility Assistant");
+    assert_eq!(Pane::from_name("accessibility"), Some(Pane::Accessibility), "found by its word");
+    assert_eq!(Pane::from_name("Accessibility Assistant"), Some(Pane::Accessibility), "and by its title");
+    assert!(w.state().element("pane.accessibility.title").is_some(), "the pane draws its heading");
+    w.get_by_label("Accessibility Assistant");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Review, Accessibility, Check Accessibility opens the Accessibility pane, which lists the findings under Errors and Warnings, each with its count.

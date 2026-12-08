@@ -83,6 +83,9 @@ pub(crate) struct Native<'a> {
     pub connection: bool,
     /// The shape is a connector: the reader adds the `User` row `DiaCraftRoute` and the route kind, and rebuilds the glue formulas of its ends.
     pub connector: bool,
+    /// The shape is a callout, a dimension line or a 3-D scene written as its own element: the reader gives it, with no picture to show, the `User` row `ODFObject` that names it
+    /// So the row the model holds is the rebuild's, and a model that lacks it has the section carried.
+    pub object: bool,
     /// For a connector, **the route kind the reader makes of the `draw:type` written** (`ShapeRouteStyle` and `ConLineRouteExt`): a cell of the model that is not that number is
     /// not reproduced, and is carried (the page's own route style a VSDX connector says as 0, a kind of the VSDX application's own). `None`: the cells are taken as the model holds them (the
     /// writer wrote the type from them).
@@ -167,6 +170,11 @@ fn style_reproduced_by(name: &str, cell: &Cell, read: bool) -> bool {
 /// Whether a cell holds exactly the formula `text` of its own.
 fn formula_is(cell: Option<&Cell>, text: &str) -> bool {
     cell.is_some_and(|c| matches!(c.formula, FormulaSlot::Local(_)) && c.formula.text() == Some(text) && c.extra.is_none() && c.raw.is_empty())
+}
+
+/// Whether the value a cell holds is the length `want` to the nine places a drawing's cached values keep: a cache rounded there, of a width rounded there, is within a billionth of an inch.
+fn to_nine_places(held: f64, want: f64) -> bool {
+    (held - want).abs() <= 1e-9
 }
 
 /// A cell that is only here to be unequal to any the model holds: what stands for a cell the reader rebuilds in a form the model does not have.
@@ -328,8 +336,12 @@ pub(crate) fn rebuilt(shape: &Shape, n: &Native<'_>) -> Sheet {
             let pin = |name: &str| m.cells.get(name);
             keep(&mut p, "Width", constant_near(pin("Width"), w));
             keep(&mut p, "Height", constant_near(pin("Height"), h));
-            keep(&mut p, "LocPinX", formula_is(pin("LocPinX"), "Width*0.5"));
-            keep(&mut p, "LocPinY", formula_is(pin("LocPinY"), "Height*0.5"));
+            // A place that is half the size is what the reader gives, unless the model's size is not the one the markup says (a 3-D scene turned, written in the box LibreOffice fits it into): the
+            // cached half of the box is then not the model's.
+            let off =
+                |name: &str, said: f64| pin(name).and_then(|c| c.value.as_ref()?.number()).is_some_and(|v| !crate::write::lengths::same(v, said));
+            keep(&mut p, "LocPinX", !off("Width", w) && formula_is(pin("LocPinX"), "Width*0.5"));
+            keep(&mut p, "LocPinY", !off("Height", h) && formula_is(pin("LocPinY"), "Height*0.5"));
             // The pin is what the reader gives: the markup's edge plus the place the shape carries, by the map of the turn and the mirrors the markup has, when the
             // reader derives it (`tier3::derive_pins`, `tier3::derive_turned`), and the centre otherwise; a pin that is what the reader gives is not carried.
             let (px, py) = expected_pin(m, (cx, cy), (w, h), angle, flip);
@@ -366,8 +378,13 @@ pub(crate) fn rebuilt(shape: &Shape, n: &Native<'_>) -> Sheet {
             keep(&mut p, "Angle", formula_is(pin("Angle"), "ATAN2(EndY-BeginY,EndX-BeginX)"));
             keep(&mut p, "PinX", formula_is(pin("PinX"), "(BeginX+EndX)/2"));
             keep(&mut p, "PinY", formula_is(pin("PinY"), "(BeginY+EndY)/2"));
-            keep(&mut p, "LocPinX", formula_is(pin("LocPinX"), "Width*0.5"));
-            keep(&mut p, "LocPinY", formula_is(pin("LocPinY"), "Height*0.5"));
+            // The local pin is the reader's only with the value the reader gives it too, half the length and 0: a shape whose own `Width` or `Height` is another (a figure with a frame of its
+            // own) holds another value under the same formula, which is carried.
+            let at = |name: &str| pin(name).and_then(|c| c.value.as_ref()?.number());
+            let length = at("BeginX").zip(at("BeginY")).zip(at("EndX").zip(at("EndY"))).map(|((bx, by), (ex, ey))| (ex - bx).hypot(ey - by));
+            let holds = |name: &str, want: f64| at(name).is_some_and(|v| to_nine_places(v, want));
+            keep(&mut p, "LocPinX", formula_is(pin("LocPinX"), "Width*0.5") && length.is_none_or(|l| holds("LocPinX", l * 0.5)));
+            keep(&mut p, "LocPinY", formula_is(pin("LocPinY"), "Height*0.5") && holds("LocPinY", 0.0));
         }
         Frame::Segment => {
             // Every frame cell of the model is carried, and none is the reader's: a cell the reader makes of the polyline's box and the model lacks is said gone, and a cell the reader does not
@@ -434,10 +451,9 @@ pub(crate) fn rebuilt(shape: &Shape, n: &Native<'_>) -> Sheet {
     // section with cells of its own: the delta against the section rebuilt carries it whole, and a model that holds none of the rows the reader makes has them taken away (`Gone`).
     let user_key = SectionKey::new("User", None);
     let model_user = m.sections.iter().find(|s| s.name.as_str() == "User");
-    let marker: Option<Vec<Arc<diacraft_doc::Row>>> = if n.connector {
-        model_user
-            .map(|s| s.rows.iter().filter(|r| r.name.as_deref() == Some("DiaCraftRoute")).cloned().collect())
-            .filter(|rows: &Vec<_>| !rows.is_empty())
+    let marker: Option<Vec<Arc<diacraft_doc::Row>>> = if n.connector || n.object {
+        let name = if n.connector { "DiaCraftRoute" } else { "ODFObject" };
+        model_user.map(|s| s.rows.iter().filter(|r| r.name.as_deref() == Some(name)).cloned().collect()).filter(|rows: &Vec<_>| !rows.is_empty())
     } else {
         Some(Vec::new())
     };
@@ -538,7 +554,7 @@ pub(crate) fn tier2(shape: &Shape, n: &Native<'_>, referenced: bool) -> Tier2 {
     t.kind = (shape.kind == ShapeType::Guide).then_some(ShapeType::Guide);
     // The VSDX data no ODF attribute says, and the foreign data beyond the picture: shells of the shape and of its foreign data.
     t.vsdx = super::shell::shape_shell(shape, &n.expected).map(Arc::new);
-    let reads = n.picture_bytes.map(|bytes| crate::picturetype::picture_kind(bytes).map(|kind| kind.foreign));
+    let reads = n.picture_bytes.map(|bytes| crate::picturetype::held_kind(bytes).map(|kind| kind.foreign));
     t.foreign = shape.foreign.as_deref().and_then(|f| super::shell::foreign_shell(f, reads));
     gone.sort_by_cached_key(Gone::token);
     gone.dedup();
@@ -655,6 +671,34 @@ pub(crate) fn with_ends_on_page(t: &Tier2, page: &[(f64, f64); 2]) -> Option<Tie
         }
     }
     out
+}
+
+/// **A turn or a flip that DiaCraft's data carries for a member of a turned or flipped group, as the page shows it** (the reader takes it back into the group's frame
+/// with what the markup gives, as it takes a carried end): the value of a carried `Angle` is `a + gx gy theta` and of a carried flip is the group's flip taken
+/// off or put on, for the page pose `parent` of the frame the shape is in. Cells that hold no number stay; nothing changes for a frame that is not turned or flipped.
+pub(crate) fn turn_cells_on_page(cells: &mut Cells, parent: crate::write::own::PageTurn) {
+    if parent == crate::write::own::PageTurn::NONE {
+        return;
+    }
+    let handed = parent.flips.0 * parent.flips.1;
+    let number = |cells: &Cells, name: &str| cells.get(name).and_then(|c| c.value.as_ref()?.number());
+    let put = |cells: &mut Cells, name: &str, value: f64| {
+        if let Some(value) = Value::from_number(value)
+            && let Some(cell) = cells.get_mut(name)
+        {
+            cell.value = Some(value);
+        }
+    };
+    if let Some(v) = number(cells, "Angle") {
+        put(cells, "Angle", parent.angle + handed * v);
+    }
+    for (name, flip) in [("FlipX", parent.flips.0), ("FlipY", parent.flips.1)] {
+        if flip == -1.0
+            && let Some(v) = number(cells, name)
+        {
+            put(cells, name, if v == 1.0 { 0.0 } else { 1.0 });
+        }
+    }
 }
 
 /// The `ID`s of the sheets that the formulas of a shape's cells name (`Sheet.5!Width`, `Sheet.5`), in order and once each, leaving out the cells named in
@@ -885,6 +929,7 @@ mod tests {
         picture: false,
         connection: true,
         connector: false,
+        object: false,
         route: None,
         glued: [false, false],
         text: "",
@@ -1368,6 +1413,7 @@ mod tests {
             picture: false,
             connection: true,
             connector: false,
+            object: false,
             route: None,
             glued: [false, false],
             text: "",
@@ -1406,6 +1452,7 @@ mod tests {
             picture: false,
             connection: true,
             connector: false,
+            object: false,
             route: None,
             glued: [false, false],
             text: "",
@@ -1742,5 +1789,18 @@ mod tests {
         let t = tier2(&lacking, &native, false);
         assert!(t.gone.contains(&Gone::Cell("LocPinY".to_owned())), "the reader makes LocPinY of the box");
         assert!(!t.gone.contains(&Gone::Cell("Angle".to_owned())), "the reader makes no Angle of an unturned box");
+    }
+
+    /// A glued connector's caches keep nine places: its local pin is the reader's, and is not carried. A pin of another place (a figure with a frame of its own) is.
+    #[test]
+    fn a_lines_local_pin_cached_to_nine_places_is_not_carried_and_another_pin_is() {
+        for (pin, carried) in [("1.015748031", false), ("0.9", true)] {
+            let (mut shape, native) = one_d(true);
+            put(&mut shape, "EndX", None, "2.031496063");
+            put(&mut shape, "Width", Some("SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"), "2.031496063");
+            put(&mut shape, "LocPinX", Some("Width*0.5"), pin);
+            let t = tier2(&shape, &native, false);
+            assert_eq!(t.cells.contains_key("LocPinX"), carried, "LocPinX {pin}");
+        }
     }
 }

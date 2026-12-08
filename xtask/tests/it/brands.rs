@@ -3,8 +3,8 @@
 //! `tests/`, which the scanner skips.
 
 use xtask::brands::{
-    BANNED_NAMES, COMPARED_NAMES, COMPARISON_FILES, DENY, Hit, Kind, MARK_ABOVE, NAME_EXCEPTIONS, PRODUCT_USES, SITE_PAGE_NAMES, TRADEMARK,
-    allowed_in, denied_in, is_site_page, kind_of, run, scan, scan_names, scan_text, scan_text_with, stale_uses,
+    BANNED_NAMES, COMPARED_NAMES, COMPARISON_FILES, DENY, Hit, IMPORT_KEY_FILE, Kind, MARK_ABOVE, NAME_EXCEPTIONS, PRODUCT_USES, PROVIDER_NAMES,
+    SITE_PAGE_NAMES, TRADEMARK, allowed_in, denied_in, is_site_page, kind_of, run, scan, scan_names, scan_text, scan_text_with, stale_uses,
 };
 
 fn hits(path: &str, text: &str) -> Vec<(usize, &'static str)> {
@@ -304,6 +304,35 @@ fn files_with_non_ascii_or_spaced_names_are_scanned() {
     let files = xtask::repo_files(dir.path()).unwrap();
     let found: Vec<(String, usize, &str)> = scan(dir.path(), &files).unwrap().into_iter().map(|h| (h.path, h.line, h.term)).collect();
     assert_eq!(found, [("crates/x/src/naïve module.rs".to_string(), 1, "visio"), ("packaging/linux/Ünïcode app.desktop".to_string(), 1, "visio")]);
+}
+
+/// The cloud providers' names (each cloud spec's V2) are hits in the program's text and its data files, and the one file of the cloud stencils' import keys is
+/// the one exception (the owner's ruling of 2026-11-29): a provider's name in any other file of the program fails the gate.
+#[test]
+fn a_providers_name_is_a_hit_in_the_programs_text_and_data_but_in_the_one_file_of_import_keys() {
+    assert_eq!(PROVIDER_NAMES, ["aws", "amazon", "azure"]);
+    assert_eq!(kind_of(IMPORT_KEY_FILE), None, "the file of import keys is the one exception");
+    assert!(hits(IMPORT_KEY_FILE, "Azure Thing\tcloud.x\t12.7\t12.7\n").is_empty());
+    let beside = "crates/engine/src/stencil/family_cloud/more_keys.tsv";
+    assert_eq!(kind_of(beside), Some(Kind::Data), "a data file beside it is scanned");
+    assert_eq!(hits(beside, "Azure Thing\tcloud.x\n"), [(1, "azure")]);
+    assert_eq!(hits(beside, concat!("Micro", "soft Thing\n")), [(1, DENY[0])]);
+    assert_eq!(hits(RUST, "fn f() { let a = \"An Amazon queue\"; let b = \"AWS icons\"; }\n"), [(1, "amazon"), (1, "aws")]);
+    assert_eq!(hits("help/topics/shapes/cloud.md", "Draw Azure icons.\n"), [(1, "azure")]);
+    assert!(hits(RUST, "fn f() { let a = \"Draws, laws and awesome\"; }\n").is_empty(), "whole words only");
+    // The docs and the comparison's files may name a dependency or the services a comparison is about.
+    assert!(hits("docs/notice.txt", "aws-lc-sys builds a TLS stack\n").is_empty());
+    for file in COMPARISON_FILES {
+        assert!(!denied_in(file).contains(&"aws"), "{file}");
+    }
+    assert!(kind_of("crates/engine/tests/it/keys.tsv").is_none(), "a test's data is not the program's");
+}
+
+#[test]
+fn a_data_file_takes_the_mark_only_in_a_hash_comment() {
+    let beside = "crates/engine/src/stencil/family_cloud/more_keys.tsv";
+    assert!(hits(beside, "Azure Thing\tcloud.x\t# brand-ok\n").is_empty(), "a mark in a `#` comment counts");
+    assert_eq!(hits(beside, "Azure Thing\tcloud.x\tbrand-ok\n"), [(1, "azure")], "a bare mark is not a comment");
 }
 
 #[test]

@@ -5,11 +5,11 @@
 //! changed through those commands, and what `ui.inspect` and `ui.elements` report of the tab.
 
 use diacraft_engine::draw::routing::page_routing;
-use egui::{Key, Modifiers, Pos2, Rect, vec2};
-use egui_kittest::kittest::Queryable;
+use egui::{Key, Modifiers, Pos2, Rect, accesskit::Role, vec2};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::{Value, json};
 
-use crate::editing::{at, edit_window, key, shape_ids, type_text};
+use crate::editing::{at, edit_window, key, legacy_drop, shape_ids, type_text};
 use crate::support::{Rest, Window, click, controlled_with, elements_named, move_to, press, run_command};
 
 const TAB: &str = "Layout and Routing";
@@ -186,7 +186,7 @@ fn the_tab_shows_what_page_routing_gives_for_a_page_set_up_by_commands() {
 }
 
 #[test]
-fn direction_is_greyed_for_right_angle_straight_network_and_center_to_center() {
+fn direction_is_greyed_for_the_styles_that_take_none() {
     let mut w = design_window();
     open_tab(&mut w);
     for (word, takes) in [
@@ -196,8 +196,9 @@ fn direction_is_greyed_for_right_angle_straight_network_and_center_to_center() {
         ("simple", true),
         ("right_angle", false),
         ("straight", false),
-        ("network", false),
         ("centre_to_centre", false),
+        ("simple_horizontal_vertical", false),
+        ("simple_vertical_horizontal", false),
     ] {
         choose(&mut w, "pagesetup.routing.style", &format!("pagesetup.routing.style.{word}"));
         assert_eq!(tab(&w)["style"], word);
@@ -209,7 +210,129 @@ fn direction_is_greyed_for_right_angle_straight_network_and_center_to_center() {
 }
 
 #[test]
-fn the_directions_a_style_takes_are_listed_and_the_simple_style_has_two_more() {
+fn the_routing_style_list_no_longer_offers_network() {
+    let mut w = design_window();
+    open_tab(&mut w);
+    press(&mut w, "pagesetup.routing.style");
+    w.rest();
+    assert!(w.state().element("pagesetup.routing.style.network").is_none(), "Network left the Routing style list");
+    for word in [
+        "right_angle",
+        "straight",
+        "org_chart",
+        "flowchart",
+        "tree",
+        "centre_to_centre",
+        "simple",
+        "simple_horizontal_vertical",
+        "simple_vertical_horizontal",
+    ] {
+        assert!(w.state().element(&format!("pagesetup.routing.style.{word}")).is_some(), "{word} is offered");
+    }
+    assert_eq!(tab(&w)["style"], "right_angle", "a new page still opens on Right Angle");
+    escape(&mut w);
+    assert_eq!(w.state().window_state()["pageSetup"], TAB, "Escape closed the list and not the dialog");
+}
+
+/// The words of the rows of the open list `prefix`, in the order the list draws them.
+fn list_words(w: &Window, prefix: &str) -> Vec<String> {
+    elements_named(w, prefix).into_iter().map(|(name, ..)| name.trim_start_matches(prefix).to_owned()).collect()
+}
+
+/// The Style list's nine rows in the census order.
+#[test]
+fn the_style_list_runs_in_the_census_order() {
+    let mut w = design_window();
+    open_tab(&mut w);
+    press(&mut w, "pagesetup.routing.style");
+    w.rest();
+    assert_eq!(
+        list_words(&w, "pagesetup.routing.style."),
+        [
+            "right_angle",
+            "straight",
+            "centre_to_centre",
+            "flowchart",
+            "tree",
+            "org_chart",
+            "simple",
+            "simple_horizontal_vertical",
+            "simple_vertical_horizontal",
+        ],
+        "Right Angle, Straight, Center to Center, Flowchart, Tree, Organization Chart, Simple, Simple Horizontal-Vertical, Simple Vertical-Horizontal"
+    );
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The Direction list, for Flowchart and for Simple, in the census order.
+#[test]
+fn the_direction_lists_run_in_the_census_order() {
+    let mut w = design_window();
+    open_tab(&mut w);
+    for style in ["flowchart", "simple"] {
+        choose(&mut w, "pagesetup.routing.style", &format!("pagesetup.routing.style.{style}"));
+        press(&mut w, "pagesetup.routing.direction");
+        w.rest();
+        assert_eq!(
+            list_words(&w, "pagesetup.routing.direction."),
+            ["top_to_bottom", "bottom_to_top", "left_to_right", "right_to_left"],
+            "{style}: Top to Bottom, Bottom to Top, Left to Right, Right to Left"
+        );
+        escape(&mut w);
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Owner ruling 2026-11-29: a page whose `RouteStyle` is 9 opens with the
+/// Style field blank and nothing marked, and Direction blank and greyed; the stored value stays 9.
+#[test]
+fn a_page_whose_route_style_is_9_shows_a_blank_style_and_no_direction() {
+    let mut w = design_window();
+    let page = page_id(&w);
+    run_command(&mut w, "sheet.set_cell", json!({"page": page, "cell": "RouteStyle", "formula": "9"}));
+    open_tab(&mut w);
+    let now = tab(&w);
+    assert!(now["style"].is_null(), "the Style field is blank: {now}");
+    assert!(now["direction"].is_null(), "Direction is blank: {now}");
+    assert_eq!(now["directionEnabled"], false);
+    assert!(!is_enabled(&w, "pagesetup.routing.direction"), "Direction is greyed");
+    let shown = w.get_by_role_and_label(Role::ComboBox, "Style").accesskit_node().value().map(|value| value.to_string()).unwrap_or_default();
+    assert!(shown.is_empty(), "the Style box shows nothing: `{shown}`");
+    assert_eq!(routing(&mut w)["style_code"], 9, "the page keeps 9");
+    cancel(&mut w);
+    assert_eq!(routing(&mut w)["style_code"], 9, "Cancel keeps 9");
+}
+
+#[test]
+fn choosing_another_style_on_a_route_style_9_page_writes_it_in_one_undo_step() {
+    let mut w = design_window();
+    let page = page_id(&w);
+    run_command(&mut w, "sheet.set_cell", json!({"page": page, "cell": "RouteStyle", "formula": "9"}));
+    open_tab(&mut w);
+    let steps = undo_steps(&w);
+    choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.straight");
+    assert_eq!(tab(&w)["style"], "straight");
+    ok(&mut w);
+    assert_eq!(undo_steps(&w), steps + 1, "the new style is one undo step");
+    assert_eq!(routing(&mut w)["style_code"], 2, "Straight is the code 2");
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_eq!(routing(&mut w)["style_code"], 9, "undo puts 9 back");
+}
+
+#[test]
+fn ok_without_touching_style_keeps_a_route_style_9_page() {
+    let mut w = design_window();
+    let page = page_id(&w);
+    run_command(&mut w, "sheet.set_cell", json!({"page": page, "cell": "RouteStyle", "formula": "9"}));
+    open_tab(&mut w);
+    let revision = w.state().session().revision();
+    ok(&mut w);
+    assert_eq!(routing(&mut w)["style_code"], 9, "OK without touching Style keeps 9");
+    assert_eq!(w.state().session().revision(), revision, "and sends nothing");
+}
+
+#[test]
+fn the_directions_a_style_takes_are_listed_and_the_simple_variants_are_no_directions() {
     let mut w = design_window();
     open_tab(&mut w);
     choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.flowchart");
@@ -219,24 +342,26 @@ fn the_directions_a_style_takes_are_listed_and_the_simple_style_has_two_more() {
     for word in ["top_to_bottom", "left_to_right", "bottom_to_top", "right_to_left"] {
         assert!(w.state().element(&format!("pagesetup.routing.direction.{word}")).is_some(), "{word} is listed for a flowchart");
     }
-    assert!(w.state().element("pagesetup.routing.direction.level_first").is_none(), "level first is the simple style's alone");
+    for word in ["level_first", "upright_first"] {
+        assert!(w.state().element(&format!("pagesetup.routing.direction.{word}")).is_none(), "{word} is a style now, not a direction");
+    }
     escape(&mut w);
     assert_eq!(w.state().window_state()["pageSetup"], TAB, "Escape closed the list and not the dialog");
     choose(&mut w, "pagesetup.routing.direction", "pagesetup.routing.direction.bottom_to_top");
     assert_eq!(tab(&w)["direction"], "bottom_to_top");
-    // Another style that takes a direction keeps it; the simple style lists two more, and a direction it does not take starts over.
+    // Another style that takes a direction keeps it; the simple style has the four, and a direction it does not take starts over.
     choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.simple");
     assert_eq!(tab(&w)["direction"], "bottom_to_top");
     press(&mut w, "pagesetup.routing.direction");
     w.rest();
     for word in ["level_first", "upright_first"] {
-        assert!(w.state().element(&format!("pagesetup.routing.direction.{word}")).is_some(), "{word} is listed for the simple style");
+        assert!(w.state().element(&format!("pagesetup.routing.direction.{word}")).is_none(), "{word} is not a direction of the simple style");
     }
-    press(&mut w, "pagesetup.routing.direction.level_first");
+    press(&mut w, "pagesetup.routing.direction.right_to_left");
     w.rest();
-    assert_eq!(tab(&w)["direction"], "level_first");
+    assert_eq!(tab(&w)["direction"], "right_to_left");
     choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.tree");
-    assert_eq!(tab(&w)["direction"], "top_to_bottom", "a tree does not take level first");
+    assert_eq!(tab(&w)["direction"], "right_to_left", "a tree takes right to left too");
     cancel(&mut w);
 }
 
@@ -326,14 +451,14 @@ fn cancel_and_escape_send_nothing() {
     let mut w = design_window();
     let revision = w.state().session().revision();
     open_tab(&mut w);
-    choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.network");
+    choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.straight");
     choose(&mut w, "pagesetup.routing.jump_to", "pagesetup.routing.jump_to.0");
     click_on(&mut w, "pagesetup.routing.plow");
     cancel(&mut w);
     assert!(w.state().window_state()["pageSetup"].is_null());
     open_tab(&mut w);
     assert_eq!(tab(&w)["style"], "right_angle", "a dialog opened again starts from the page and not from the draft that was thrown away");
-    choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.network");
+    choose(&mut w, "pagesetup.routing.style", "pagesetup.routing.style.straight");
     escape(&mut w);
     assert!(w.state().window_state()["pageSetup"].is_null(), "Escape is Cancel");
     assert_eq!(w.state().session().revision(), revision);
@@ -360,10 +485,7 @@ fn the_draft_is_kept_while_another_tab_is_shown() {
 fn a_new_style_routes_the_connectors_that_follow_the_page_and_the_other_cells_route_nothing() {
     let mut w = design_window();
     let page = page_id(&w);
-    let drop = |w: &mut Window, x: f64, y: f64| -> u32 {
-        let answer = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": x, "y": y})).unwrap();
-        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
-    };
+    let drop = |w: &mut Window, x: f64, y: f64| -> u32 { legacy_drop(w, "rectangle", x, y) };
     let (a, b) = (drop(&mut w, 2.0, 3.0), drop(&mut w, 6.0, 5.0));
     let added = w.state_mut().execute("connector.add", &json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}, "page": page})).unwrap();
     let c = added["id"].as_u64().unwrap();
@@ -430,13 +552,9 @@ fn the_slider_and_its_box_show_one_number() {
 // ---- the Other group -------------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn the_two_other_boxes_write_their_cells_and_say_in_their_tip_that_they_are_not_acted_on() {
+fn the_two_other_boxes_write_their_cells_and_say_in_their_tips_what_they_do() {
     let mut w = design_window();
-    let page = page_id(&w);
-    let drop = |w: &mut Window, x: f64, y: f64| -> u32 {
-        let answer = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": x, "y": y})).unwrap();
-        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
-    };
+    let drop = |w: &mut Window, x: f64, y: f64| -> u32 { legacy_drop(w, "rectangle", x, y) };
     drop(&mut w, 2.0, 3.0);
     drop(&mut w, 3.0, 3.0);
     w.rest();
@@ -447,7 +565,7 @@ fn the_two_other_boxes_write_their_cells_and_say_in_their_tip_that_they_are_not_
     open_tab(&mut w);
     assert_eq!(tab(&w)["other"], json!({"plow": before["plow"], "split": before["split"]}));
     // The words are on the page of the tab: one line under the group, and each box's tooltip.
-    w.get_by_label_contains("does not act on these two");
+    w.get_by_label_contains("does not move shapes away on a drop yet");
     click_on(&mut w, "pagesetup.routing.plow");
     click_on(&mut w, "pagesetup.routing.split");
     let flipped = json!({"plow": !before["plow"].as_bool().unwrap(), "split": !before["split"].as_bool().unwrap()});
@@ -462,7 +580,7 @@ fn the_two_other_boxes_write_their_cells_and_say_in_their_tip_that_they_are_not_
     hover_for_a_tip(&mut w, "pagesetup.routing.plow");
     w.get_by_label_contains("does not move shapes aside");
     hover_for_a_tip(&mut w, "pagesetup.routing.split");
-    w.get_by_label_contains("does not split a connector");
+    w.get_by_label_contains("splits it in two and goes between the two parts");
 }
 
 /// The greyed Direction says which styles take one ("available for the Flowchart, Tree, Organization Chart and Simple styles").
@@ -499,7 +617,7 @@ fn spacing_ok(w: &mut Window) {
     w.rest();
 }
 
-const GROUPS: [&str; 4] = ["between_shapes", "shape_size", "connector_to_connector", "connector_to_shape"];
+const GROUPS: [&str; 4] = ["between_shapes", "connector_to_connector", "shape_size", "connector_to_shape"];
 
 fn boxes(v: &Value) -> Vec<(String, String)> {
     GROUPS.iter().map(|g| (v[*g][0].as_str().unwrap().to_owned(), v[*g][1].as_str().unwrap().to_owned())).collect()
@@ -507,6 +625,54 @@ fn boxes(v: &Value) -> Vec<(String, String)> {
 
 fn words(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs.iter().map(|(x, y)| ((*x).to_owned(), (*y).to_owned())).collect()
+}
+
+/// The captions of `wanted` among the labels drawn, top to bottom.
+fn captions_in_order(w: &Window, wanted: &[&str]) -> Vec<String> {
+    let mut found: Vec<(f32, String)> = w
+        .query_all(By::new().role(Role::Label))
+        .filter_map(|node| {
+            let text = node.accesskit_node().label().map(|v| v.to_string()).or_else(|| node.accesskit_node().value().map(|v| v.to_string()))?;
+            wanted.contains(&text.as_str()).then(|| (node.rect().top(), text))
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|(_, text)| text).collect()
+}
+
+/// The keys of the Spacing dialog's groups, top to bottom, taken from the boxes it draws.
+fn group_key_order(w: &Window) -> Vec<String> {
+    elements_named(w, "routingspacing.")
+        .into_iter()
+        .filter_map(|(name, ..)| name.strip_prefix("routingspacing.").and_then(|rest| rest.strip_suffix(".x")).map(str::to_owned))
+        .collect()
+}
+
+/// The Spacing dialog's groups in the census order, and Defaults filling each group
+/// under its own key in a metric drawing.
+#[test]
+fn the_spacing_groups_run_in_the_census_order_and_defaults_fills_each_under_its_own_key() {
+    let mut w = design_window();
+    run_command(&mut w, "page.scale", json!({"paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
+    open_tab(&mut w);
+    open_spacing(&mut w);
+    let captions = ["Space between shapes", "Connector to connector", "Average shape size", "Connector to shape"];
+    assert_eq!(captions_in_order(&w, &captions), captions, "the four group captions, top to bottom");
+    assert_eq!(group_key_order(&w), ["between_shapes", "connector_to_connector", "shape_size", "connector_to_shape"]);
+    press(&mut w, "routingspacing.defaults");
+    w.rest();
+    let filled = tab(&w)["spacingDialog"].clone();
+    for (key, mm) in [("between_shapes", "7.5"), ("connector_to_connector", "2.5"), ("shape_size", "5"), ("connector_to_shape", "2.5")] {
+        assert_eq!(filled[key], json!([mm, mm]), "{key}: the box of its own group");
+    }
+    spacing_ok(&mut w);
+    ok(&mut w);
+    let now = routing(&mut w);
+    for (key, mm) in [("between_shapes", 7.5), ("connector_to_connector", 2.5), ("shape_size", 5.0), ("connector_to_shape", 2.5)] {
+        let pair = |axis: &str| now[key][axis].as_f64().unwrap_or(f64::NAN);
+        assert!(near(pair("x"), mm / 25.4) && near(pair("y"), mm / 25.4), "{key}: {mm} mm reads back under its own key: {now}");
+    }
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 #[test]
@@ -548,7 +714,7 @@ fn defaults_give_the_roots_values_in_inches_for_a_us_drawing() {
     open_spacing(&mut w);
     press(&mut w, "routingspacing.defaults");
     w.rest();
-    let defaults = words(&[("0.375", "0.375"), ("0.25", "0.25"), ("0.125", "0.125"), ("0.125", "0.125")]);
+    let defaults = words(&[("0.375", "0.375"), ("0.125", "0.125"), ("0.25", "0.25"), ("0.125", "0.125")]);
     assert_eq!(boxes(&tab(&w)["spacingDialog"]), defaults, "Defaults fills the boxes of the dialog: nothing is sent yet");
     assert_eq!(cells(&w).connector_to_shape.0, 0.5, "the page still holds what it held");
     spacing_ok(&mut w);
@@ -575,7 +741,7 @@ fn defaults_give_the_roots_values_in_millimetres_for_a_metric_drawing() {
     w.rest();
     assert_eq!(
         boxes(&tab(&w)["spacingDialog"]),
-        words(&[("7.5", "7.5"), ("5", "5"), ("2.5", "2.5"), ("2.5", "2.5")]),
+        words(&[("7.5", "7.5"), ("2.5", "2.5"), ("5", "5"), ("2.5", "2.5")]),
         "the metric root's 7.5, 5, 2.5 and 2.5 mm"
     );
     spacing_ok(&mut w);
@@ -592,7 +758,7 @@ fn defaults_give_the_roots_values_in_millimetres_for_a_metric_drawing() {
     }
     // The tab reads them back in millimetres.
     open_tab(&mut w);
-    assert_eq!(boxes(&tab(&w)["spacing"]), words(&[("7.5", "7.5"), ("5", "5"), ("2.5", "2.5"), ("2.5", "2.5")]));
+    assert_eq!(boxes(&tab(&w)["spacing"]), words(&[("7.5", "7.5"), ("2.5", "2.5"), ("5", "5"), ("2.5", "2.5")]));
 }
 
 /// V8, scaled: Defaults are lengths on paper, so on a page of 1 inch to 10 inches `LineToLineX` is written 1.25, and the window shows what it showed.
@@ -613,7 +779,7 @@ fn on_a_scaled_page_defaults_are_paper_lengths_written_as_drawing_lengths() {
     w.rest();
     assert_eq!(
         boxes(&tab(&w)["spacingDialog"]),
-        words(&[("0.375", "0.375"), ("0.25", "0.25"), ("0.125", "0.125"), ("0.125", "0.125")]),
+        words(&[("0.375", "0.375"), ("0.125", "0.125"), ("0.25", "0.25"), ("0.125", "0.125")]),
         "Defaults are the root's paper values, not the drawing-unit default of an absent cell"
     );
     spacing_ok(&mut w);
@@ -975,10 +1141,7 @@ fn right_click_at(w: &mut Window, x: f64, y: f64) {
 fn two_connectors() -> (Window, u32, u32) {
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_id(&w);
-    let drop = |w: &mut Window, x: f64, y: f64| -> u32 {
-        let answer = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": x, "y": y})).unwrap();
-        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
-    };
+    let drop = |w: &mut Window, x: f64, y: f64| -> u32 { legacy_drop(w, "rectangle", x, y) };
     let (a, b, c, d) = (drop(&mut w, 2.0, 3.0), drop(&mut w, 6.0, 5.0), drop(&mut w, 2.0, 6.5), drop(&mut w, 6.0, 6.5));
     let join = |w: &mut Window, from: u32, to: u32| -> u32 {
         let answer =

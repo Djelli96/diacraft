@@ -8,6 +8,7 @@
 
 use std::collections::HashSet;
 
+use diacraft_engine::draw::actions::{Behaviour, RowBehaviour, testing};
 use diacraft_engine::{EngineError, Session, command_specs, find_command, param_keys};
 use diacraft_testkit::strategies::junk_values;
 use serde_json::{Value, json};
@@ -24,11 +25,15 @@ enum WithEmptyParams {
     NeedsAFile,
     /// Not enabled: it has nothing to work on yet (a paste with nothing on the clipboard).
     NothingYet,
+    /// Refused as a failure: with no shapes named a copy takes the page's, and this session's page has none.
+    NeedsShapes,
 }
 
 const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("app.version", WithEmptyParams::Succeeds),
     ("document.inspect", WithEmptyParams::Succeeds),
+    ("document.next_format", WithEmptyParams::NeedsParams),
+    ("document.next_formatting", WithEmptyParams::Succeeds),
     ("file.new", WithEmptyParams::Succeeds),
     ("file.open", WithEmptyParams::NeedsParams),
     ("file.export", WithEmptyParams::NeedsParams),
@@ -50,10 +55,19 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("page.size", WithEmptyParams::NeedsParams),
     ("page.orientation", WithEmptyParams::NeedsParams),
     ("page.scale", WithEmptyParams::NeedsParams),
+    ("page.units", WithEmptyParams::NeedsParams),
     ("page.paper", WithEmptyParams::NeedsParams),
     ("page.auto_size", WithEmptyParams::NeedsParams),
+    // The first page that is not a background is fitted to its shapes; a page with none is left as it is, and the answer says so.
+    ("page.fit_to_drawing", WithEmptyParams::Succeeds),
     ("page.type", WithEmptyParams::NeedsParams),
     ("page.background", WithEmptyParams::NeedsParams),
+    // The page designs: each change names a design or the words of a title.
+    ("page.designs", WithEmptyParams::Succeeds),
+    ("page.design_background", WithEmptyParams::NeedsParams),
+    ("page.design_background_color", WithEmptyParams::NeedsParams),
+    ("page.design_border", WithEmptyParams::NeedsParams),
+    ("page.design_title", WithEmptyParams::NeedsParams),
     // Not enabled in a drawing of one page: there is nothing to delete or to put in another place.
     ("page.delete", WithEmptyParams::NothingYet),
     ("page.move", WithEmptyParams::NothingYet),
@@ -90,20 +104,31 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("shape.align", WithEmptyParams::NeedsParams),
     ("shape.format", WithEmptyParams::NeedsParams),
     ("text.format", WithEmptyParams::NeedsParams),
+    // The Text dialog's values of the shapes named.
+    ("text.settings", WithEmptyParams::NeedsParams),
+    // The list of DiaCraft's own line ends and dash styles needs nothing and no document.
+    ("shape.line_styles", WithEmptyParams::Succeeds),
     ("shape.formatting", WithEmptyParams::NeedsParams),
     // The gradient, the shadow and the Quick Styles name the shapes they work on.
     ("shape.gradient", WithEmptyParams::NeedsParams),
     ("shape.shadow", WithEmptyParams::NeedsParams),
     ("shape.quick_style", WithEmptyParams::NeedsParams),
     ("shape.quick_styles", WithEmptyParams::NeedsParams),
-    ("edit.copy", WithEmptyParams::NeedsParams),
+    ("edit.copy", WithEmptyParams::NeedsShapes),
+    // With no shapes named it takes the page's, as edit.copy does.
+    ("edit.copy_drawio", WithEmptyParams::NeedsShapes),
     ("edit.find", WithEmptyParams::NeedsParams),
     ("edit.replace", WithEmptyParams::NeedsParams),
     ("edit.cut", WithEmptyParams::NeedsParams),
     ("edit.paste", WithEmptyParams::NothingYet),
+    // Not enabled until a window has received another program's data.
+    ("edit.paste_external", WithEmptyParams::NothingYet),
+    // The link's address is named.
+    ("edit.paste_hyperlink", WithEmptyParams::NeedsParams),
     ("shape.duplicate", WithEmptyParams::NeedsParams),
     ("shape.group", WithEmptyParams::NeedsParams),
     ("shape.ungroup", WithEmptyParams::NeedsParams),
+    ("shape.convert_to_group", WithEmptyParams::NeedsParams),
     ("shape.change", WithEmptyParams::NeedsParams),
     ("shape.union", WithEmptyParams::NeedsParams),
     ("shape.combine", WithEmptyParams::NeedsParams),
@@ -126,7 +151,9 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("text.block_rotate", WithEmptyParams::NeedsParams),
     ("theme.list", WithEmptyParams::Succeeds),
     ("theme.apply", WithEmptyParams::NeedsParams),
-    ("theme.variant", WithEmptyParams::NeedsParams),
+    // A variant is a variant of a theme the page has, and this drawing has none.
+    ("theme.variant", WithEmptyParams::NothingYet),
+    ("theme.color_set", WithEmptyParams::NeedsParams),
     ("theme.colors", WithEmptyParams::Succeeds),
     ("theme.preview", WithEmptyParams::NeedsParams),
     ("shape.place", WithEmptyParams::NeedsParams),
@@ -142,6 +169,8 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     // The Behavior dialog's Placement tab.
     ("shape.behavior", WithEmptyParams::NeedsParams),
     ("shape.set_behavior", WithEmptyParams::NeedsParams),
+    ("shape.protection", WithEmptyParams::NeedsParams),
+    ("shape.protect", WithEmptyParams::NeedsParams),
     ("template.list", WithEmptyParams::Succeeds),
     ("snap.settings", WithEmptyParams::Succeeds),
     // Naming no option changes nothing, which is no step and no error.
@@ -170,6 +199,9 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("container.disband", WithEmptyParams::NeedsParams),
     ("container.select_contents", WithEmptyParams::NeedsParams),
     ("container.add_member", WithEmptyParams::NeedsParams),
+    ("list.info", WithEmptyParams::NeedsParams),
+    ("list.insert", WithEmptyParams::NeedsParams),
+    ("list.reorder", WithEmptyParams::NeedsParams),
     ("container.attach_edge", WithEmptyParams::NeedsParams),
     // The swimlanes: a structure of three lanes is made from nothing and the page is read for its structures; the others name the lane, the phase or the orientation they work on.
     ("swimlane.info", WithEmptyParams::Succeeds),
@@ -180,9 +212,11 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("swimlane.resize", WithEmptyParams::NeedsParams),
     ("swimlane.orientation", WithEmptyParams::NeedsParams),
     ("swimlane.rotate_label", WithEmptyParams::NeedsParams),
+    ("swimlane.style", WithEmptyParams::NeedsParams),
     // A shape is named: the empty call is refused in words. The choices of the Field dialog and the update of every field take nothing.
     ("insert.picture", WithEmptyParams::NeedsParams),
     ("hyperlink.set", WithEmptyParams::NeedsParams),
+    ("hyperlink.add", WithEmptyParams::NeedsParams),
     ("hyperlink.list", WithEmptyParams::NeedsParams),
     ("hyperlink.follow", WithEmptyParams::NeedsParams),
     // The comments: a comment needs its text and a reply, an edit and a delete name the comment; the list, the steps, the markers and the author take nothing.
@@ -211,6 +245,12 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("callout.attach", WithEmptyParams::NeedsParams),
     ("callout.detach", WithEmptyParams::NeedsParams),
     ("callout.list", WithEmptyParams::NeedsParams),
+    ("callout.fields", WithEmptyParams::NeedsParams),
+    // The Schedule stencils' builders name the shape they build.
+    ("calendar.configure", WithEmptyParams::NeedsParams),
+    ("gantt.chart", WithEmptyParams::NeedsParams),
+    ("gantt.task", WithEmptyParams::NeedsParams),
+    ("timeline.configure", WithEmptyParams::NeedsParams),
     ("text.insert_field", WithEmptyParams::NeedsParams),
     ("text.field_choices", WithEmptyParams::Succeeds),
     ("text.field_sample", WithEmptyParams::NeedsParams),
@@ -232,11 +272,15 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     // The page's routing: the settings are read with `{}`, and what a call sets must be named: the empty call is refused in words.
     ("page.routing", WithEmptyParams::Succeeds),
     ("page.set_routing", WithEmptyParams::NeedsParams),
+    // Ruler & Grid: the settings are read with `{}`, and the empty call to set them is refused in words.
+    ("page.ruler_grid_settings", WithEmptyParams::Succeeds),
+    ("page.ruler_grid", WithEmptyParams::NeedsParams),
     ("shape.move_off_page_breaks", WithEmptyParams::NothingYet),
     ("page.breaks", WithEmptyParams::Succeeds),
     ("page_breaks.settings", WithEmptyParams::Succeeds),
     ("page_breaks.set", WithEmptyParams::NeedsParams),
     // The Organization Chart: the chart is read with `{}`; the layouts of a whole chart are not enabled in a drawing with no position; the others name a position.
+    ("orgchart.import", WithEmptyParams::NeedsParams),
     ("orgchart.info", WithEmptyParams::Succeeds),
     ("orgchart.layout", WithEmptyParams::NothingYet),
     ("orgchart.relayout", WithEmptyParams::NothingYet),
@@ -245,6 +289,11 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("orgchart.picture_set", WithEmptyParams::NeedsParams),
     ("orgchart.picture_delete", WithEmptyParams::NeedsParams),
     ("orgchart.picture_hide", WithEmptyParams::NeedsParams),
+    // The style families: the list is read with `{}`; a change of style is not enabled in a drawing with no position.
+    ("orgchart.styles", WithEmptyParams::Succeeds),
+    ("orgchart.change_style", WithEmptyParams::NothingYet),
+    // A choice of family is made on a page with no position too, so the command is enabled with a drawing and asks for its family.
+    ("orgchart.change_family", WithEmptyParams::NeedsParams),
     // The ShapeSheet's queries: each names the sheet it reads, and the empty call is refused in words.
     ("sheet.read", WithEmptyParams::NeedsParams),
     ("sheet.cell", WithEmptyParams::NeedsParams),
@@ -257,11 +306,42 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("sheet.delete_row", WithEmptyParams::NeedsParams),
     ("sheet.add_section", WithEmptyParams::NeedsParams),
     ("sheet.delete_section", WithEmptyParams::NeedsParams),
+    // A shape's own menu: the shape is named, and the item, and the empty call is refused in words.
+    ("shape.actions", WithEmptyParams::NeedsParams),
+    ("shape.run_action", WithEmptyParams::NeedsParams),
+    ("shape.restore_default_size", WithEmptyParams::NeedsParams),
+    ("shape.controls", WithEmptyParams::NeedsParams),
+    ("shape.move_control", WithEmptyParams::NeedsParams),
+    // The data graphics: the lists run with nothing; a design and shapes must be named.
+    ("data_graphic.designs", WithEmptyParams::Succeeds),
+    ("data_graphic.apply", WithEmptyParams::NeedsParams),
+    ("data_graphic.remove", WithEmptyParams::NeedsParams),
+    ("data_graphic.list", WithEmptyParams::Succeeds),
+    // Shape reports: the list runs with nothing; a run must name its report.
+    ("report.list", WithEmptyParams::Succeeds),
+    ("report.run", WithEmptyParams::NeedsParams),
+    // The garden and the panel: Repeat Plants names its plant and its block; the panel query answers for every page with nothing named.
+    ("garden.repeat", WithEmptyParams::NeedsParams),
+    ("panel.inspect", WithEmptyParams::Succeeds),
 ];
 
 /// The commands that are enabled in a session with no document.
-const RUNS_WITHOUT_A_DOCUMENT: &[&str] =
-    &["app.version", "file.new", "stencil.list", "stencil.search", "stencil.quick", "page.presets", "theme.list", "template.list", "comment.author"];
+const RUNS_WITHOUT_A_DOCUMENT: &[&str] = &[
+    "app.version",
+    "file.new",
+    "stencil.list",
+    "stencil.search",
+    "stencil.quick",
+    "page.presets",
+    "page.designs",
+    "theme.list",
+    "template.list",
+    "comment.author",
+    "orgchart.styles",
+    "data_graphic.designs",
+    "report.list",
+    "shape.line_styles",
+];
 
 /// The commands that are enabled in a session with no document and still need params, so `{}` is refused as bad params and not as disabled.
 const NEEDS_PARAMS_WITHOUT_A_DOCUMENT: &[&str] = &["file.open", "stencil.open", "stencil.close", "stencil.search", "stencil.icon"];
@@ -270,16 +350,21 @@ const NEEDS_PARAMS_WITHOUT_A_DOCUMENT: &[&str] = &["file.open", "stencil.open", 
 const QUERIES: &[&str] = &[
     "app.version",
     "document.inspect",
+    "document.next_formatting",
     "file.print_preview",
     "file.status",
     "file.check_compatibility",
     "shape.formatting",
+    "shape.line_styles",
     "shape.quick_styles",
+    "report.list",
+    "text.settings",
     "stencil.list",
     "stencil.search",
     "stencil.quick",
     "stencil.icon",
     "page.presets",
+    "page.designs",
     "page.setup",
     "text.block",
     "theme.list",
@@ -287,7 +372,9 @@ const QUERIES: &[&str] = &[
     "theme.preview",
     "shape.placement",
     "shape.behavior",
+    "shape.protection",
     "shape.connection_edges",
+    "shape.controls",
     "template.list",
     "snap.settings",
     "snap.at",
@@ -297,6 +384,7 @@ const QUERIES: &[&str] = &[
     "container.info",
     "container.select_contents",
     "swimlane.info",
+    "list.info",
     "hyperlink.list",
     "hyperlink.follow",
     "comment.list",
@@ -305,6 +393,7 @@ const QUERIES: &[&str] = &[
     "comment.author",
     "shapedata.list",
     "shapedata.types",
+    "shape.actions",
     "review.check_accessibility",
     "callout.styles",
     "callout.list",
@@ -314,9 +403,11 @@ const QUERIES: &[&str] = &[
     "autoconnect.settings",
     "page.layout",
     "page.routing",
+    "page.ruler_grid_settings",
     "page.breaks",
     "page_breaks.settings",
     "orgchart.info",
+    "orgchart.styles",
     "sheet.read",
     "sheet.cell",
     "sheet.sections",
@@ -327,11 +418,18 @@ const QUERIES: &[&str] = &[
     "select.by_region",
     "select.choices",
     "edit.find",
+    "data_graphic.designs",
+    "data_graphic.list",
+    "panel.inspect",
 ];
 
 /// Commands that change the document without being an undo step, with the reason. A command that is
 /// neither here, in `QUERIES` nor in `undoable_samples` fails `every_command_undoes_exactly`.
 const EXCLUDED: &[(&str, &str)] = &[
+    (
+        "edit.paste_external",
+        "puts on a page what a window read from another program, which no command can give the session (Session::receive_clipboard); tests/it/external_command.rs holds its one undo step",
+    ),
     (
         "file.new",
         "replaces the session's document and starts a fresh history; M0 has no save, so there is no saved state for undo to protect (revisit with file save)",
@@ -365,6 +463,10 @@ const EXCLUDED: &[(&str, &str)] = &[
     ("edit.undo", "moves back along the history; the step it takes back is put again by edit.redo"),
     ("edit.redo", "moves forward along the history; the step it puts again is taken back by edit.undo"),
     ("edit.copy", "puts copies of shapes aside on the session's clipboard; the document is not changed, so there is nothing to take back"),
+    (
+        "edit.copy_drawio",
+        "answers the shapes as a diagram's text for the system clipboard; the document and the session's copy are not changed, so there is nothing to take back",
+    ),
     (
         "window.settings.set",
         "changes the drawing's window settings (grid, rulers, guides, connection points) and marks it unsaved, but is no undo step by the owner's ruling: undo and redo leave the settings alone",
@@ -406,6 +508,13 @@ fn sweep_picture() -> String {
     path.to_str().unwrap().to_owned()
 }
 
+/// An SVG file for the sweep of `shape.convert_to_group`, written once to a name of this process's own.
+fn sweep_svg() -> String {
+    let path = std::env::temp_dir().join(format!("diacraft-engine-sweep-{}.svg", std::process::id()));
+    std::fs::write(&path, diacraft_testkit::picture::SVG_SHAPES).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
 /// Commands that change the document through history, each with params that must succeed and change
 /// something.
 pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
@@ -418,14 +527,30 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("page.duplicate", json!({"id": 2})),
         ("page.type", json!({"type": "background", "page": 2})),
         ("page.background", json!({"background": 3, "page": 1})),
+        ("page.design_background", json!({"design": "brackish-lintel"})),
+        ("page.design_background_color", json!({"color": "#336699"})),
+        ("page.design_border", json!({"design": "harbor-docket"})),
+        ("page.design_title", json!({"text": "Sample"})),
+        ("data_graphic.apply", json!({"design": "reef-beads", "ids": [1]})),
+        // A block of two plants from shape 1, which is made a plant with a spacing (`setup_for`).
+        ("garden.repeat", json!({"id": 1, "rows": 1, "columns": 2})),
+        // A run that places its table on the page: shape 1 is of the instrument class (`report_setup`).
+        ("report.run", json!({"report": "instrument-list", "place": true})),
+        ("data_graphic.remove", json!({"ids": [1]})),
         ("page.size", json!({"preset": "a4"})),
         ("page.orientation", json!({"orientation": "portrait"})),
         ("page.scale", json!({"preset": "arch_1_4"})),
+        ("page.units", json!({"units": "MM"})),
         ("page.paper", json!({"kind": 5})),
         ("page.auto_size", json!({"on": true})),
+        ("page.fit_to_drawing", json!({})),
         (
             "page.set_routing",
             json!({"style": "flowchart", "direction": "left_to_right", "separate": "all", "connector_to_shape": {"x": 0.3, "y": 0.35}}),
+        ),
+        (
+            "page.ruler_grid",
+            json!({"grid_x": "fixed", "min_spacing_x": 0.5, "subdivisions_y": "coarse", "ruler_zero_x": 1.5, "grid_origin_y": -0.25}),
         ),
         ("page.delete", json!({"id": 2})),
         ("page.move", json!({"id": 2, "to": 0})),
@@ -467,6 +592,8 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("container.lock", json!({"ids": [1]})),
         ("container.disband", json!({"ids": [1]})),
         ("container.add_member", json!({"ids": [1]})),
+        ("list.insert", json!({"list": 1, "ids": [9]})),
+        ("list.reorder", json!({"list": 1, "ids": [10], "at": 1})),
         ("container.attach_edge", json!({"id": 2, "container": 1, "edge": "left"})),
         ("swimlane.create", json!({"x": 1, "y": 8, "lanes": 2, "phases": 2})),
         ("swimlane.insert", json!({"lane": 3})),
@@ -475,8 +602,10 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("swimlane.resize", json!({"id": 3, "size": 2.0})),
         ("swimlane.orientation", json!({"orientation": "vertical"})),
         ("swimlane.rotate_label", json!({"ids": [3]})),
+        ("swimlane.style", json!({"style": "fill-1"})),
         ("insert.picture", json!({"path": sweep_picture()})),
         ("hyperlink.set", json!({"id": 1, "links": [{"address": "https://sweep.example/", "description": "Sweep"}]})),
+        ("hyperlink.add", json!({"ids": [1, 2], "links": [{"address": "https://sweep.example/add", "description": "Sweep"}]})),
         ("comment.add", json!({"text": "Sweep"})),
         ("comment.reply", json!({"comment": 1, "text": "Sweep reply"})),
         ("comment.edit", json!({"comment": 1, "text": "Sweep, edited"})),
@@ -492,9 +621,13 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("sheet.delete_row", json!({"id": 1, "section": "Scratch", "row": 1})),
         ("sheet.add_section", json!({"id": 1, "section": "Prop"})),
         ("sheet.delete_section", json!({"id": 1, "section": "Scratch"})),
+        ("shape.run_action", json!({"id": 1, "row": "Flip"})),
+        ("shape.restore_default_size", json!({"id": 1})),
+        ("shape.move_control", json!({"id": 1, "row": 0, "dx": 0.25, "dy": 0.1})),
         ("callout.insert", json!({"ids": [1], "style": "speech_box"})),
         ("callout.attach", json!({"id": 3, "target": 1})),
         ("callout.detach", json!({"id": 3, "x": 7, "y": 7})),
+        ("callout.fields", json!({"id": 2, "separator": " - "})),
         ("text.insert_field", json!({"id": 1, "category": "page", "field": "page_number"})),
         ("text.insert", json!({"id": 1, "text": "x"})),
         ("shape.rotate", json!({"ids": [1], "by": 30})),
@@ -509,11 +642,14 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.shadow", json!({"ids": [1, 3], "preset": "bottom_right"})),
         ("shape.quick_style", json!({"ids": [1, 2], "row": 2, "column": 3})),
         ("text.format", json!({"ids": [1], "bold": true, "size": 11, "color": "#202020", "align": "left"})),
+        ("document.next_format", json!({"bold": true, "fill": "#FF0000", "size": 18})),
         ("edit.cut", json!({"ids": [2]})),
         ("edit.paste", json!({})),
+        ("edit.paste_hyperlink", json!({"address": "https://sweep.example/a"})),
         ("shape.duplicate", json!({"ids": [1, 2, 3]})),
         ("shape.group", json!({"ids": [1, 2]})),
         ("shape.ungroup", json!({"ids": [4]})),
+        ("shape.convert_to_group", json!({"ids": [4]})),
         ("shape.change", json!({"ids": [1], "master": "ellipse"})),
         ("shape.union", json!({"ids": [1, 2]})),
         ("shape.combine", json!({"ids": [1, 2]})),
@@ -534,20 +670,30 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("text.block_rotate", json!({"id": 1, "by": 30})),
         ("theme.apply", json!({"theme": "tidepool", "variant": 1, "scope": "all"})),
         ("theme.variant", json!({"colors": 2})),
+        ("theme.color_set", json!({"set": "brine_ledger", "scope": "all"})),
         ("shape.place", json!({"ids": [1, 2], "x": 6.5})),
         ("shape.pin", json!({"ids": [1, 2], "at": "top-left"})),
         ("shape.size", json!({"ids": [1, 2], "width": 3, "height": 2})),
         ("shape.set_end", json!({"id": 3, "end": "end", "x": 9, "y": 3})),
         ("shape.set_length", json!({"id": 3, "length": 2.5})),
         ("shape.set_behavior", json!({"ids": [1], "placement": "none", "route_through_x": true})),
+        ("shape.protect", json!({"ids": [1, 2], "locks": {"width": true, "move_x": true, "LockDelete": true}})),
         ("page.relayout", json!({"style": "flowchart", "direction": "top_to_bottom", "spacing": 0.9})),
+        ("orgchart.import", {
+            let path = std::env::temp_dir().join(format!("diacraft-engine-employees-{}.csv", std::process::id()));
+            std::fs::write(&path, "ID,Manager,Name\n1,,Mina\n2,1,Lou").unwrap();
+            json!({"path":path,"mapping":{"identifier":0,"reports_to":1,"name":2}})
+        }),
         ("orgchart.layout", json!({"layout": "left_to_right"})),
         ("orgchart.relayout", json!({})),
         ("orgchart.arrange", json!({"id": 1, "arrangement": "vertical_right"})),
-        ("orgchart.link", json!({"id": 4, "manager": 2})),
-        ("orgchart.picture_set", json!({"id": 2, "path": sweep_picture()})),
-        ("orgchart.picture_delete", json!({"id": 2})),
-        ("orgchart.picture_hide", json!({"id": 2})),
+        ("orgchart.link", json!({"id": 10, "manager": 5})),
+        ("orgchart.picture_set", json!({"id": 5, "path": sweep_picture()})),
+        ("orgchart.picture_delete", json!({"id": 5})),
+        ("orgchart.picture_hide", json!({"id": 5})),
+        ("orgchart.change_style", json!({"style": "tide-ledger"})),
+        // The one-step form: with `layout` (the default) the change is two steps, "Apply Style" then "Layout", which `org_families.rs` checks.
+        ("orgchart.change_family", json!({"family": "compact", "layout": false})),
         ("shape.autospace", json!({"horizontal": 7.5, "vertical": 7.5})),
         ("page.spacing", json!({"horizontal": 0.8, "vertical": 0.6})),
         ("page.avoid_page_breaks", json!({"on": true})),
@@ -559,27 +705,33 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("connector.autoconnect", json!({"from": 1, "direction": "up", "to": 2, "to_point": 1})),
         // Both shapes get points in the middle of their portions, and the connector glued to them stays glued.
         ("shape.connection_points", json!({"ids": [1, 2], "action": "double"})),
+        // A month calendar, a Gantt chart and a timeline built again (shape 1, `setup_for`).
+        ("calendar.configure", json!({"id": 1, "month": 2, "year": 2028, "first_weekday": "sunday"})),
+        ("gantt.chart", json!({"id": 1, "tasks": 3, "start": "2028-02-01", "finish": "2028-02-15"})),
+        ("gantt.task", json!({"action": "new", "ids": [1]})),
+        ("timeline.configure", json!({"id": 1, "start": "2027-01-01", "finish": "2027-07-01", "scale": "months"})),
     ]
 }
 
-/// An org chart: an Executive (shape 1), a Manager dropped on it and so linked (shape 2, connector 3), another Manager apart (shape 4), and the first pulled out of line so that a layout has
-/// something to move; the picture commands that take a picture away or hide it start from one on shape 2.
+/// An org chart: an Executive (shape 1), a Manager dropped on it and so linked (shape 5, connector 9), another Manager apart (shape 10), and the first pulled out of line so that a layout
+/// has something to move; the picture commands that take a picture away or hide it start from one on shape 5. Each position is a group of the band, the name member the band holds and
+/// the frame, which take the three `ID`s after its own.
 fn org_chart_setup(id: &str) -> Vec<(&'static str, Value)> {
     let mut setup = vec![
         ("shape.drop", json!({"master": "orgchart.executive", "page": 1, "x": 4, "y": 8})),
         ("shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": 4, "y": 8})),
         ("shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": 9, "y": 3})),
-        ("shape.move", json!({"ids": [2], "dx": 3.0, "dy": -2.0})),
+        ("shape.move", json!({"ids": [5], "dx": 3.0, "dy": -2.0})),
     ];
     if matches!(id, "orgchart.picture_delete" | "orgchart.picture_hide") {
-        setup.push(("orgchart.picture_set", json!({"id": 2, "path": sweep_picture()})));
+        setup.push(("orgchart.picture_set", json!({"id": 5, "path": sweep_picture()})));
     }
     setup
 }
 
 /// The commands that must have run before a sample: the editing commands need shapes. Two shapes (1 and 2) and a connector between them (3).
 /// What the ShapeSheet's commands start from (and 5): a cell to write, a section to add: the shape alone (shape 1); a row to add or delete, a section to delete: the
-/// shape with a Scratch section of one row. `None` for any other command.
+/// shape with a Scratch section of one row. A data graphic's commands start from theirs ([`data_graphic_setup`]); `None` for any other command.
 fn sheet_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     let shape = ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     match id {
@@ -588,26 +740,120 @@ fn sheet_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
         "sheet.add_row" | "sheet.delete_row" | "sheet.delete_section" => {
             Some(vec![shape, ("sheet.add_section", json!({"id": 1, "section": "Scratch"}))])
         }
+        _ => data_graphic_setup(id),
+    }
+}
+
+/// A data graphic to give or to take off: a shape (shape 1), with a graphic for the removal. `None` for any other command.
+fn data_graphic_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
+    let shape = ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4}));
+    match id {
+        "data_graphic.apply" => Some(vec![shape]),
+        "data_graphic.remove" => Some(vec![shape, ("data_graphic.apply", json!({"design": "reef-beads", "ids": [1]}))]),
+        // A report to run: shape 1 given the instrument class.
+        "report.run" => Some(vec![
+            shape,
+            ("sheet.add_section", json!({"id": 1, "section": "User"})),
+            ("sheet.add_row", json!({"id": 1, "section": "User", "name": "ShapeClass"})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "User.ShapeClass", "formula": "\"Instrument\""})),
+        ]),
         _ => None,
     }
 }
 
-pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
-    // A variant is a variant of a theme the page has.
-    if id == "theme.variant" {
-        return vec![("theme.apply", json!({"theme": "tidepool"}))];
+/// The setup of a command that works on a page's design or on the list of pages.
+fn design_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
+    match id {
+        // A variant is a variant of a theme the page has.
+        "theme.variant" => Some(vec![("theme.apply", json!({"theme": "tidepool"}))]),
+        // A title to change: the page has a border design.
+        "page.design_title" => Some(vec![("page.design_border", json!({"design": "harbor-docket"}))]),
+        // A ground to colour: the page has a background design.
+        "page.design_background_color" => Some(vec![("page.design_background", json!({"design": "brackish-lintel"}))]),
+        // A page is given a background page: the drawing has one (the third page).
+        "page.background" => Some(vec![("page.add", json!({"background": true}))]),
+        _ => None,
     }
-    // A page is given a background page: the drawing has one (the third page).
-    if id == "page.background" {
-        return vec![("page.add", json!({"background": true}))];
+}
+
+/// What a container's, a swimlane's and a callout's commands start from. `None` for any other command.
+fn structure_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
+    // A container to work on (the shape 1, empty, in the middle of the page); `container.fit` and `container.attach_edge` need a member of it (the shape 2); `container.add_member`
+    // needs a shape lying over a container that holds nothing (the shapes 1 and 2).
+    if id == "container.add_member" {
+        return Some(vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4})), ("container.add", json!({"x": 4, "y": 4}))]);
+    }
+    if matches!(id, "container.fit" | "container.attach_edge") {
+        let mut setup = vec![("container.add", json!({"x": 4, "y": 4})), ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4}))];
+        if id == "container.fit" {
+            setup.push(("container.auto_resize", json!({"ids": [1], "mode": "none"})));
+            setup.push(("shape.move", json!({"ids": [2], "dx": 0.6, "dy": 0.0})));
+        }
+        return Some(setup);
+    }
+    // A classifier list: the shape 1, a UML Class (its parts are 2 to 5 and its three items 6 to 8), and two Members (9 and 10) away from it; `list.reorder` runs on the two
+    // already put in it.
+    if matches!(id, "list.info" | "list.insert" | "list.reorder") {
+        let mut setup = vec![
+            ("shape.drop", json!({"master": "uml-class.class", "page": 1, "x": 3, "y": 6})),
+            ("shape.drop", json!({"master": "uml-class.member", "page": 1, "x": 7, "y": 3})),
+            ("shape.drop", json!({"master": "uml-class.member", "page": 1, "x": 7, "y": 2})),
+        ];
+        if id == "list.reorder" {
+            setup.push(("list.insert", json!({"list": 1, "ids": [9, 10]})));
+        }
+        return Some(setup);
+    }
+    // A structure of two lanes and two phases to work on: the frame is the shape 1, its list of lanes 2, the lanes 3 and 4, the list of phases 5 and the phases 6 and 7.
+    if id.starts_with("swimlane.") && id != "swimlane.create" && id != "swimlane.info" {
+        return Some(vec![("swimlane.create", json!({"x": 1, "y": 8, "lanes": 2, "phases": 2}))]);
+    }
+    if matches!(id, "container.style" | "container.heading" | "container.margin" | "container.auto_resize" | "container.lock" | "container.disband") {
+        return Some(vec![("container.add", json!({"x": 4, "y": 4}))]);
+    }
+    // A callout to tie and untie: the two shapes and a callout tied to nothing (shape 3).
+    if matches!(id, "callout.attach" | "callout.detach") {
+        return Some(vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("shape.drop", json!({"master": "ellipse", "page": 1, "x": 6, "y": 4})),
+            ("callout.insert", json!({"x": 5, "y": 7})),
+        ]);
+    }
+    None
+}
+
+/// `shape.restore_default_size` runs on a shape whose built-in master declares a default size, and no shipped master does yet: the sweep declares it for the pentagon while it runs its samples.
+pub(crate) fn declared_default_size() -> testing::Declared {
+    static ROWS: [RowBehaviour; 1] = [RowBehaviour { row: "SetDefaultSize", behaviour: Behaviour::RestoreDefaultSize, formula: None }];
+    testing::declare("pentagon", &ROWS, None)
+}
+
+/// A data callout tied to a shape, for `callout.fields`: the rectangle (shape 1) and the callout (shape 2).
+fn callout_fields_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
+    (id == "callout.fields").then(|| {
+        vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("shape.drop", json!({"master": "callouts.custom-callout-1", "page": 1, "x": 6, "y": 6})),
+            ("callout.attach", json!({"id": 2, "target": 1})),
+        ]
+    })
+}
+
+fn early_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
+    if let Some(setup) = design_setup(id).or_else(|| callout_fields_setup(id)) {
+        return Some(setup);
+    }
+    // A shape for the page to be fitted to.
+    if id == "page.fit_to_drawing" {
+        return Some(vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}))]);
     }
     // A guide to move or delete: the first shape of the page.
     if matches!(id, "guide.move" | "guide.delete") {
-        return vec![("guide.add", json!({"page": 1, "orientation": "horizontal", "at": 2}))];
+        return Some(vec![("guide.add", json!({"page": 1, "orientation": "horizontal", "at": 2}))]);
     }
     // A comment to answer, to edit or to take away: one on the page (comment 1).
     if matches!(id, "comment.reply" | "comment.edit" | "comment.delete") {
-        return vec![("comment.add", json!({"text": "Setup"}))];
+        return Some(vec![("comment.add", json!({"text": "Setup"}))]);
     }
     // A layer to change, to put a shape on or to remove, and for the assignment a shape (shape 1).
     if matches!(id, "layer.set" | "layer.assign" | "layer.delete") {
@@ -615,10 +861,52 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
         if id == "layer.assign" {
             setup.push(("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})));
         }
+        return Some(setup);
+    }
+    sheet_setup(id)
+}
+
+pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
+    if let Some(setup) = early_setup(id) {
         return setup;
     }
-    if let Some(setup) = sheet_setup(id) {
-        return setup;
+    // A menu item to choose: a shape (shape 1) with a row of its own that flips it.
+    if id == "shape.run_action" {
+        return vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("sheet.add_section", json!({"id": 1, "section": "Actions"})),
+            ("sheet.add_row", json!({"id": 1, "section": "Actions", "name": "Flip"})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "Actions.Flip.Menu", "formula": "\"Flip\""})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "Actions.Flip.Action", "formula": "DOCMD(1057)"})),
+        ];
+    }
+    // A size to go back to: a shape (shape 1) of the master the sweep declares a default size for ([`declared_default_size`]), with default sizes it does not have.
+    if id == "shape.restore_default_size" {
+        return vec![
+            ("shape.drop", json!({"master": "pentagon", "page": 1, "x": 2, "y": 2})),
+            ("sheet.add_section", json!({"id": 1, "section": "User"})),
+            ("sheet.add_row", json!({"id": 1, "section": "User", "name": "DefaultWidth"})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "User.DefaultWidth.Value", "formula": "3 in"})),
+            ("sheet.add_row", json!({"id": 1, "section": "User", "name": "DefaultHeight"})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "User.DefaultHeight.Value", "formula": "2 in"})),
+        ];
+    }
+    // A control handle to drag: a shape (shape 1) with a Controls section of one row, at its corner, free on both axes.
+    if id == "shape.move_control" {
+        return vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("sheet.add_section", json!({"id": 1, "section": "Controls"})),
+        ];
+    }
+    // A plant to repeat: shape 1 with the marker of a plant and a spacing.
+    if id == "garden.repeat" {
+        return vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("sheet.add_section", json!({"id": 1, "section": "User"})),
+            ("sheet.add_row", json!({"id": 1, "section": "User", "name": "DiaCraftPart"})),
+            ("sheet.set_cell", json!({"id": 1, "cell": "User.DiaCraftPart", "formula": "\"plant\""})),
+            ("shapedata.define", json!({"id": 1, "fields": [{"label": "Spacing", "name": "Spacing", "type": "number", "value": "1 in"}]})),
+        ];
     }
     // A value to enter: a shape with a field (shape 1).
     if id == "shapedata.set" {
@@ -627,33 +915,8 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
             ("shapedata.define", json!({"id": 1, "fields": [{"label": "Setup", "name": "Setup", "type": "number"}]})),
         ];
     }
-    // A container to work on (the shape 1, empty, in the middle of the page); `container.fit` and `container.attach_edge` need a member of it (the shape 2); `container.add_member`
-    // needs a shape lying over a container that holds nothing (the shapes 1 and 2).
-    if id == "container.add_member" {
-        return vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4})), ("container.add", json!({"x": 4, "y": 4}))];
-    }
-    if matches!(id, "container.fit" | "container.attach_edge") {
-        let mut setup = vec![("container.add", json!({"x": 4, "y": 4})), ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4}))];
-        if id == "container.fit" {
-            setup.push(("container.auto_resize", json!({"ids": [1], "mode": "none"})));
-            setup.push(("shape.move", json!({"ids": [2], "dx": 0.6, "dy": 0.0})));
-        }
+    if let Some(setup) = structure_setup(id) {
         return setup;
-    }
-    // A structure of two lanes and two phases to work on: the frame is the shape 1, its list of lanes 2, the lanes 3 and 4, the list of phases 5 and the phases 6 and 7.
-    if id.starts_with("swimlane.") && id != "swimlane.create" && id != "swimlane.info" {
-        return vec![("swimlane.create", json!({"x": 1, "y": 8, "lanes": 2, "phases": 2}))];
-    }
-    if matches!(id, "container.style" | "container.heading" | "container.margin" | "container.auto_resize" | "container.lock" | "container.disband") {
-        return vec![("container.add", json!({"x": 4, "y": 4}))];
-    }
-    // A callout to tie and untie: the two shapes and a callout tied to nothing (shape 3).
-    if matches!(id, "callout.attach" | "callout.detach") {
-        return vec![
-            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
-            ("shape.drop", json!({"master": "ellipse", "page": 1, "x": 6, "y": 4})),
-            ("callout.insert", json!({"x": 5, "y": 7})),
-        ];
     }
     // A page two sheets across with a shape that lies across the break between them (a sheet is 10.5 to 11 inches wide, so 10 to 11.5 is across either): the shape 1.
     if id == "shape.move_off_page_breaks" {
@@ -664,6 +927,13 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
     }
     if id.starts_with("orgchart.") {
         return org_chart_setup(id);
+    }
+    // A shape of the Schedule stencils to build again: a month calendar, a Gantt Chart frame with its chart, a timeline (shape 1).
+    match id {
+        "calendar.configure" => return vec![("shape.drop", json!({"master": "calendar.month", "page": 1, "x": 5, "y": 4}))],
+        "gantt.chart" | "gantt.task" => return vec![("shape.drop", json!({"master": "gantt.gantt-chart-frame", "page": 1, "x": 3, "y": 6}))],
+        "timeline.configure" => return vec![("shape.drop", json!({"master": "timeline.block-timeline", "page": 1, "x": 5, "y": 4}))],
+        _ => {}
     }
     if !(id.starts_with("shape.")
         || id == "page.relayout"
@@ -704,6 +974,10 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
     }
     if id == "shape.ungroup" {
         setup.push(("shape.group", json!({"ids": [1, 2]})));
+    }
+    // Something to convert: an SVG picture (shape 4).
+    if id == "shape.convert_to_group" {
+        setup.push(("insert.picture", json!({"path": sweep_svg()})));
     }
     // A path to go on from and to close: a line (shape 4, after the two shapes and the connector).
     if matches!(id, "shape.close" | "shape.draw") {
@@ -771,8 +1045,10 @@ fn every_command_has_unique_id_and_doc() {
             "app.version",
             "autoconnect.set",
             "autoconnect.settings",
+            "calendar.configure",
             "callout.attach",
             "callout.detach",
+            "callout.fields",
             "callout.insert",
             "callout.list",
             "callout.styles",
@@ -810,11 +1086,20 @@ fn every_command_has_unique_id_and_doc() {
             "container.select_contents",
             "container.style",
             "container.styles",
+            "data_graphic.apply",
+            "data_graphic.designs",
+            "data_graphic.list",
+            "data_graphic.remove",
             "document.inspect",
+            "document.next_format",
+            "document.next_formatting",
             "edit.copy",
+            "edit.copy_drawio",
             "edit.cut",
             "edit.find",
             "edit.paste",
+            "edit.paste_external",
+            "edit.paste_hyperlink",
             "edit.redo",
             "edit.replace",
             "edit.undo",
@@ -827,10 +1112,14 @@ fn every_command_has_unique_id_and_doc() {
             "file.save",
             "file.save_as",
             "file.status",
+            "gantt.chart",
+            "gantt.task",
+            "garden.repeat",
             "guide.add",
             "guide.delete",
             "guide.list",
             "guide.move",
+            "hyperlink.add",
             "hyperlink.follow",
             "hyperlink.list",
             "hyperlink.set",
@@ -840,8 +1129,14 @@ fn every_command_has_unique_id_and_doc() {
             "layer.delete",
             "layer.list",
             "layer.set",
+            "list.info",
+            "list.insert",
+            "list.reorder",
             "master.alt_text",
             "orgchart.arrange",
+            "orgchart.change_family",
+            "orgchart.change_style",
+            "orgchart.import",
             "orgchart.info",
             "orgchart.layout",
             "orgchart.link",
@@ -849,6 +1144,7 @@ fn every_command_has_unique_id_and_doc() {
             "orgchart.picture_hide",
             "orgchart.picture_set",
             "orgchart.relayout",
+            "orgchart.styles",
             "page.add",
             "page.alt_text",
             "page.auto_size",
@@ -856,7 +1152,13 @@ fn every_command_has_unique_id_and_doc() {
             "page.background",
             "page.breaks",
             "page.delete",
+            "page.design_background",
+            "page.design_background_color",
+            "page.design_border",
+            "page.design_title",
+            "page.designs",
             "page.duplicate",
+            "page.fit_to_drawing",
             "page.layout",
             "page.move",
             "page.orientation",
@@ -865,18 +1167,25 @@ fn every_command_has_unique_id_and_doc() {
             "page.relayout",
             "page.rename",
             "page.routing",
+            "page.ruler_grid",
+            "page.ruler_grid_settings",
             "page.scale",
             "page.set_routing",
             "page.setup",
             "page.size",
             "page.spacing",
             "page.type",
+            "page.units",
             "page_breaks.set",
             "page_breaks.settings",
+            "panel.inspect",
+            "report.list",
+            "report.run",
             "review.check_accessibility",
             "select.by_region",
             "select.by_type",
             "select.choices",
+            "shape.actions",
             "shape.align",
             "shape.alt_text",
             "shape.autospace",
@@ -886,6 +1195,8 @@ fn every_command_has_unique_id_and_doc() {
             "shape.combine",
             "shape.connection_edges",
             "shape.connection_points",
+            "shape.controls",
+            "shape.convert_to_group",
             "shape.delete",
             "shape.draw",
             "shape.drop",
@@ -899,17 +1210,23 @@ fn every_command_has_unique_id_and_doc() {
             "shape.group",
             "shape.intersect",
             "shape.join",
+            "shape.line_styles",
             "shape.move",
+            "shape.move_control",
             "shape.move_off_page_breaks",
             "shape.offset",
             "shape.order",
             "shape.pin",
             "shape.place",
             "shape.placement",
+            "shape.protect",
+            "shape.protection",
             "shape.quick_style",
             "shape.quick_styles",
             "shape.resize",
+            "shape.restore_default_size",
             "shape.rotate",
+            "shape.run_action",
             "shape.set_behavior",
             "shape.set_end",
             "shape.set_length",
@@ -954,6 +1271,7 @@ fn every_command_has_unique_id_and_doc() {
             "swimlane.orientation",
             "swimlane.resize",
             "swimlane.rotate_label",
+            "swimlane.style",
             "template.list",
             "text.block",
             "text.block_move",
@@ -965,12 +1283,15 @@ fn every_command_has_unique_id_and_doc() {
             "text.format",
             "text.insert",
             "text.insert_field",
+            "text.settings",
             "text.update_fields",
             "theme.apply",
+            "theme.color_set",
             "theme.colors",
             "theme.list",
             "theme.preview",
             "theme.variant",
+            "timeline.configure",
             "window.settings",
             "window.settings.set"
         ]
@@ -983,6 +1304,27 @@ fn keys(id: &str) -> Vec<&'static str> {
     param_keys(find_command(id).unwrap().params).unwrap()
 }
 
+/// `page.units` takes the units and the page.
+#[test]
+fn the_params_doc_names_the_keys_of_page_units() {
+    assert_eq!(keys("page.units"), ["units", "page"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_page_setup_commands() {
+    // Page setup: a page is `page`, left out the first that is not a background; the page list commands name theirs `id`.
+    assert_eq!(keys("page.size"), ["preset", "width", "height", "page"]);
+    assert_eq!(keys("page.orientation"), ["orientation", "page"]);
+    assert_eq!(keys("page.scale"), ["preset", "paper", "paper_unit", "drawing", "drawing_unit", "page"]);
+    assert_eq!(keys("page.paper"), ["preset", "kind", "orientation", "page"]);
+    assert_eq!(keys("page.auto_size"), ["on", "page"]);
+    assert_eq!(keys("page.fit_to_drawing"), ["page"]);
+    assert_eq!(keys("page.setup"), ["page"]);
+    assert_eq!(keys("page.delete"), ["id"]);
+    assert_eq!(keys("page.move"), ["id", "to", "renumber"]);
+    assert!(keys("page.presets").is_empty());
+}
+
 #[test]
 fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
     assert_eq!(keys("page.add"), ["name", "like", "background"]);
@@ -991,26 +1333,20 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
     assert_eq!(keys("page.type"), ["type", "page"]);
     assert_eq!(keys("page.background"), ["background", "page"]);
     assert_eq!(keys("page.rename"), ["id", "name"]);
-    // Page setup: a page is `page`, left out the first that is not a background; the page list commands name theirs `id`.
-    assert_eq!(keys("page.size"), ["preset", "width", "height", "page"]);
-    assert_eq!(keys("page.orientation"), ["orientation", "page"]);
-    assert_eq!(keys("page.scale"), ["preset", "paper", "paper_unit", "drawing", "drawing_unit", "page"]);
-    assert_eq!(keys("page.paper"), ["preset", "kind", "orientation", "page"]);
-    assert_eq!(keys("page.auto_size"), ["on", "page"]);
-    assert_eq!(keys("page.setup"), ["page"]);
-    assert_eq!(keys("page.delete"), ["id"]);
-    assert_eq!(keys("page.move"), ["id", "to", "renumber"]);
-    assert!(keys("page.presets").is_empty());
     assert_eq!(keys("command.batch"), ["commands", "label"]);
-    assert_eq!(keys("file.open"), ["path", "edit_template"]);
-    assert_eq!(keys("file.save_as"), ["path", "force", "drop_macros", "drop_objects"]);
+    assert_eq!(keys("file.open"), ["path", "edit_template", "as_copy"]);
+    assert_eq!(keys("file.save_as"), ["path", "force", "drop_macros", "drop_objects", "compressed"]);
     assert_eq!(keys("file.save"), ["force"]);
     assert_eq!(keys("file.check_compatibility"), ["path", "drop_macros", "drop_objects", "force"]);
-    assert_eq!(keys("file.export"), ["path", "page", "dpi", "text", "transparent"]);
-    assert_eq!(keys("file.print"), ["path", "page", "text", "color"]);
-    assert_eq!(keys("file.print_preview"), ["page"]);
-    assert_eq!(keys("file.new"), ["template"]);
-    for id in ["app.version", "document.inspect", "file.status", "edit.undo", "edit.redo", "stencil.list"] {
+    assert_eq!(keys("file.export"), ["path", "page", "dpi", "text", "transparent", "compressed"]);
+    assert_eq!(keys("file.print"), ["path", "page", "text", "color", "scope", "view", "shapes", "from", "to"]);
+    assert_eq!(keys("file.print_preview"), ["page", "scope", "view", "shapes", "from", "to"]);
+    assert_eq!(keys("file.new"), ["template", "units", "wizard"]);
+    assert_eq!(keys("stencil.list"), ["page"]);
+    assert_eq!(keys("shape.actions"), ["id", "page"]);
+    assert_eq!(keys("shape.run_action"), ["id", "row", "page"]);
+    assert_eq!(keys("shape.restore_default_size"), ["id", "page"]);
+    for id in ["app.version", "document.inspect", "file.status", "edit.undo", "edit.redo"] {
         assert!(keys(id).is_empty(), "{id}");
     }
 }
@@ -1019,17 +1355,35 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
 fn the_params_docs_name_the_keys_of_the_shape_and_connector_commands() {
     // The editing commands keep the names of the M3 plan's table; `page` is optional on all but `shape.drop`.
     assert_eq!(keys("shape.drop"), ["master", "stencil", "page", "x", "y", "snap"]);
-    assert_eq!(keys("shape.move"), ["ids", "dx", "dy", "page", "snap"]);
+    assert_eq!(keys("shape.move"), ["ids", "dx", "dy", "page", "keys", "snap"]);
     assert_eq!(keys("shape.resize"), ["id", "ids", "x", "y", "width", "height", "page", "snap"]);
     assert_eq!(keys("shape.delete"), ["ids", "connectors", "page"]);
     assert_eq!(keys("shape.set_text"), ["id", "text", "start", "end", "page"]);
-    assert_eq!(keys("connector.add"), ["from", "to", "page", "snap"]);
+    assert_eq!(keys("connector.add"), ["from", "to", "page", "snap", "context"]);
     assert_eq!(keys("connector.reconnect"), ["id", "end", "target", "page", "snap"]);
     assert_eq!(keys("connector.reverse_ends"), ["id", "ids", "page"]);
     // The routing styles with a direction and the route a connector has.
     assert_eq!(keys("connector.style"), ["style", "direction", "ids", "page"]);
     assert_eq!(keys("connector.path"), ["id", "page"]);
     assert_eq!(keys("page.routing"), ["page"]);
+    // Ruler & Grid: the dialog's five fields on each axis, and the page.
+    assert_eq!(keys("page.ruler_grid_settings"), ["page"]);
+    assert_eq!(
+        keys("page.ruler_grid"),
+        [
+            "grid_x",
+            "grid_y",
+            "min_spacing_x",
+            "min_spacing_y",
+            "grid_origin_x",
+            "grid_origin_y",
+            "subdivisions_x",
+            "subdivisions_y",
+            "ruler_zero_x",
+            "ruler_zero_y",
+            "page"
+        ]
+    );
     assert_eq!(
         keys("page.set_routing"),
         [
@@ -1071,11 +1425,16 @@ fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
             "end_arrow",
             "begin_arrow_size",
             "end_arrow_size",
+            "begin_marker",
+            "end_marker",
+            "dash_style",
             "rounding",
             "fill_transparency",
             "line_transparency",
             "fill_pattern",
             "fill_background",
+            "fill_pattern_master",
+            "line_pattern_master",
             "line_cap",
             "compound"
         ]
@@ -1105,13 +1464,38 @@ fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
             "indent",
             "case",
             "direction",
-            "vertical"
+            "vertical",
+            "position",
+            "language",
+            "transparency",
+            "scale",
+            "spacing",
+            "ind_left",
+            "ind_right",
+            "ind_first",
+            "space_before",
+            "space_after",
+            "line_spacing",
+            "line_height",
+            "bullet_chars",
+            "bullet_size",
+            "bullet_points",
+            "text_position",
+            "tabs",
+            "tabs_add",
+            "tabs_slots",
+            "default_tab",
+            "margin_left",
+            "margin_right",
+            "margin_top",
+            "margin_bottom",
+            "label"
         ]
     );
     assert_eq!(keys("shape.formatting"), ["ids", "page", "start", "end"]);
     // The Insert tab's hyperlinks, fields and characters.
     assert_eq!(keys("insert.picture"), ["path", "x", "y", "width", "height", "page"]);
-    assert_eq!(keys("hyperlink.set"), ["id", "links", "page"]);
+    assert_eq!(keys("hyperlink.set"), ["id", "links", "page", "label"]);
     assert_eq!(keys("hyperlink.list"), ["id", "page"]);
     assert_eq!(keys("hyperlink.follow"), ["id", "link", "page"]);
     // The Data tab's Shape Data.
@@ -1133,19 +1517,36 @@ fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
 }
 
 #[test]
+fn the_params_doc_names_the_keys_of_the_data_callout_command() {
+    assert_eq!(keys("callout.fields"), ["id", "page", "rows", "separator", "labels"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_control_handle_commands() {
+    // The control handles.
+    assert_eq!(keys("shape.controls"), ["id", "page"]);
+    assert_eq!(keys("shape.move_control"), ["id", "row", "x", "y", "dx", "dy", "page"]);
+}
+
+#[test]
 fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
     // The clipboard commands and group and ungroup: the shapes are `ids`, and `edit.paste` takes the place of the copies.
+    assert_eq!(keys("list.info"), ["id", "page"]);
+    assert_eq!(keys("list.insert"), ["list", "ids", "at", "page"]);
+    assert_eq!(keys("list.reorder"), ["list", "ids", "at", "page"]);
     assert_eq!(keys("edit.copy"), ["ids", "page"]);
-    assert_eq!(keys("edit.cut"), ["ids", "page"]);
-    assert_eq!(keys("edit.paste"), ["page", "x", "y"]);
+    assert_eq!(keys("edit.copy_drawio"), ["ids", "page"]);
+    // `copy_only` copies what a cut copies, for a window that copies first.
+    assert_eq!(keys("edit.cut"), ["ids", "page", "copy_only", "keep_clipboard"]);
+    assert_eq!(keys("edit.paste"), ["page", "x", "y", "selected"]);
     assert_eq!(keys("shape.duplicate"), ["ids", "dx", "dy", "page"]);
     assert_eq!(keys("shape.group"), ["ids", "page"]);
     assert_eq!(keys("shape.ungroup"), ["ids", "page"]);
     // The stencil commands.
     assert_eq!(keys("stencil.open"), ["path", "id"]);
     assert_eq!(keys("stencil.close"), ["id"]);
-    assert_eq!(keys("stencil.search"), ["text", "mode"]);
-    assert_eq!(keys("stencil.quick"), ["stencil"]);
+    assert_eq!(keys("stencil.search"), ["text", "mode", "page"]);
+    assert_eq!(keys("stencil.quick"), ["stencil", "page"]);
     assert_eq!(keys("stencil.add_quick"), ["stencil", "master", "at"]);
     assert_eq!(keys("stencil.remove_quick"), ["stencil", "master"]);
     assert_eq!(keys("stencil.reset"), ["stencil"]);
@@ -1183,7 +1584,9 @@ fn the_params_docs_name_the_keys_of_the_theme_commands() {
     assert_eq!(keys("theme.variant"), ["variant", "colors", "styles", "scope", "page"]);
     // The palette of a page's theme and the preview of a theme or a variant on a copy.
     assert_eq!(keys("theme.colors"), ["page"]);
-    assert_eq!(keys("theme.preview"), ["theme", "variant", "colors", "styles", "scope", "page", "ids"]);
+    // A colour set goes to pages as a theme does, and the preview takes one too.
+    assert_eq!(keys("theme.color_set"), ["set", "scope", "page"]);
+    assert_eq!(keys("theme.preview"), ["theme", "variant", "colors", "styles", "color_set", "scope", "page", "ids"]);
 }
 
 #[test]
@@ -1202,6 +1605,13 @@ fn the_params_docs_name_the_keys_of_the_behavior_commands() {
     // The Behavior dialog's Placement tab: the shapes are `ids`, each box of the tab a key, `page` last.
     assert_eq!(keys("shape.behavior"), ["ids", "page"]);
     assert_eq!(keys("shape.set_behavior"), ["ids", "placement", "route_through_x", "route_through_y", "do_not_move", "allow_on_top", "plow", "page"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_protection_commands() {
+    // The Protection dialog: the shapes are `ids`, the locks one object, `page` last.
+    assert_eq!(keys("shape.protection"), ["ids", "page"]);
+    assert_eq!(keys("shape.protect"), ["ids", "locks", "page"]);
 }
 
 #[test]
@@ -1232,7 +1642,7 @@ fn every_command_with_empty_params() {
             match (expected, &r) {
                 (WithEmptyParams::Succeeds, Ok(_)) => {}
                 (WithEmptyParams::NeedsParams, Err(EngineError::BadParams { .. }))
-                | (WithEmptyParams::NeedsAFile, Err(EngineError::Failed { .. }))
+                | (WithEmptyParams::NeedsAFile | WithEmptyParams::NeedsShapes, Err(EngineError::Failed { .. }))
                 | (WithEmptyParams::NothingYet, Err(EngineError::Disabled { .. })) => {
                     if snapshot(&s) != before {
                         failures.push(format!("{id} {params}: failed but changed the session"));
@@ -1255,13 +1665,13 @@ fn every_command_with_empty_params() {
 fn every_command_without_a_document() {
     let mut failures = vec![];
     for c in command_specs() {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         let runs = RUNS_WITHOUT_A_DOCUMENT.contains(&c.id);
         let info = s.commands().into_iter().find(|i| i.id == c.id).unwrap();
         let r = s.execute(c.id, &json!({}));
         if NEEDS_PARAMS_WITHOUT_A_DOCUMENT.contains(&c.id) {
             // Enabled, and `{}` is refused for what it lacks: not a refusal for having no document.
-            if !info.enabled || !matches!(r, Err(EngineError::BadParams { .. })) || snapshot(&s) != snapshot(&Session::new()) {
+            if !info.enabled || !matches!(r, Err(EngineError::BadParams { .. })) || snapshot(&s) != snapshot(&Session::isolated()) {
                 failures.push(format!("{}: expected an enabled command that needs params and changes nothing, got {r:?} ({info:?})", c.id));
             }
             continue;
@@ -1276,7 +1686,7 @@ fn every_command_without_a_document() {
                 if cmd != c.id || info.enabled || info.disabled_reason.as_deref() != Some(reason.as_str()) {
                     failures.push(format!("{}: the error ({cmd}, {reason}) and the command list ({info:?}) disagree", c.id));
                 }
-                if snapshot(&s) != snapshot(&Session::new()) {
+                if snapshot(&s) != snapshot(&Session::isolated()) {
                     failures.push(format!("{}: refused but changed the session", c.id));
                 }
             }
@@ -1349,7 +1759,8 @@ fn junk_batches() -> Vec<Value> {
 #[test]
 fn every_command_with_junk_params() {
     type Make = fn() -> Session;
-    let states: [(&str, Make); 3] = [("no document", Session::new), ("a blank document", blank_session), ("history to undo and redo", rich_session)];
+    let states: [(&str, Make); 3] =
+        [("no document", Session::isolated), ("a blank document", blank_session), ("history to undo and redo", rich_session)];
     let mut failures = vec![];
     let mut calls = 0usize;
     for (state, make) in states {
@@ -1401,6 +1812,7 @@ fn every_command_with_junk_params() {
 /// is lost the first time it is saved.
 #[test]
 fn every_commands_result_survives_a_diacraft_save_and_reopen() {
+    let _declared = declared_default_size();
     let dir = crate::native_common::Dir::new();
     let samples = undoable_samples();
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
@@ -1412,7 +1824,7 @@ fn every_commands_result_survives_a_diacraft_save_and_reopen() {
         run(&mut s, id, params.clone());
         let first = dir.path(&format!("c{k}.diacraft"));
         run(&mut s, "file.save_as", json!({ "path": first }));
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         run(&mut again, "file.open", json!({ "path": first }));
         assert!(s.document() == again.document(), "after `{id}` {params}: the model read back is not the model saved");
         check_session(&again).unwrap_or_else(|e| panic!("after `{id}` {params}: {e}"));
@@ -1427,11 +1839,11 @@ fn every_commands_result_survives_a_diacraft_save_and_reopen() {
 }
 
 /// **The design's section 10, "Commands".** The result of every undoable command is saved as **both foreign formats** and read back through the real readers, and then
-/// **across**: the VSDX file is opened and saved as an `.odg`, the `.odg` is opened and saved as a VSDX type. Each save answers the `carried` field, and **none is refused**: the engine's own
-/// drawings hold nothing a model writer refuses **but a background page**, which an `.odg` the model writer makes does not hold (a master page that holds shapes: the design's short list of states the
-/// target cannot represent, refused in words with nothing written). Every refusal is of that class and only of it.
+/// **across**: the VSDX file is opened and saved as an `.odg`, the `.odg` is opened and saved as a VSDX type. Each save answers the `carried` field, and **none is refused** but for one thing the
+/// target cannot represent (the design's short list), refused in words with nothing written: a text on a position's picture. A background page is written as a master page.
 #[test]
 fn every_commands_result_saves_as_both_foreign_formats_and_reads_back() {
+    let _declared = declared_default_size();
     let dir = crate::native_common::Dir::new();
     let samples = undoable_samples();
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
@@ -1482,13 +1894,10 @@ fn every_commands_result_saves_as_both_foreign_formats_and_reads_back() {
         }
         check_session(&t).unwrap_or_else(|e| panic!("{what}: {e}"));
     }
-    // A refusal is for a background page, or for a position that holds a picture: an `.odg` has no place for the text of a picture frame, and the words say so.
+    // A refusal is for a position that holds a picture: an `.odg` has no place for the text of a picture frame, and the words say so.
     assert!(
-        refused.iter().all(|r| {
-            r.contains("Nothing was written")
-                && (r.contains("a background page") || (r.contains("`orgchart.picture_") && r.contains("a text on a picture")))
-        }),
-        "{} saves were refused, and not every one for a background page or a position's picture, in words:\n{}",
+        refused.iter().all(|r| r.contains("Nothing was written") && r.contains("`orgchart.picture_") && r.contains("a text on a picture")),
+        "{} saves were refused, and not every one for a position's picture, in words:\n{}",
         refused.len(),
         refused.join("\n")
     );
@@ -1496,6 +1905,7 @@ fn every_commands_result_saves_as_both_foreign_formats_and_reads_back() {
 
 #[test]
 fn every_command_undoes_exactly() {
+    let _declared = declared_default_size();
     let samples = undoable_samples();
     let undoable: Vec<&str> = samples.iter().map(|(id, _)| *id).collect();
 
@@ -1521,8 +1931,11 @@ fn every_command_undoes_exactly() {
 
     // A query changes nothing. One that asks about shapes is given the shapes the editing commands start from (1 and 2, and the connector 3).
     for id in QUERIES {
-        // A query that needs params, or a file of the drawing's own, is run with them where its own tests are (`stencil_open.rs`, `save_check_before.rs`).
-        if EMPTY_PARAMS.iter().any(|(i, expected)| i == id && matches!(expected, WithEmptyParams::NeedsParams | WithEmptyParams::NeedsAFile)) {
+        // A query that needs params or a file of the drawing's own is normally run where its own tests are (`stencil_open.rs`, `save_check_before.rs`); `list.info` is given its list and id below.
+        let skipped = EMPTY_PARAMS
+            .iter()
+            .any(|(i, expected)| i == id && matches!(expected, WithEmptyParams::NeedsParams | WithEmptyParams::NeedsAFile) && *i != "list.info");
+        if skipped {
             continue;
         }
         let mut s = rich_session();
@@ -1530,7 +1943,11 @@ fn every_command_undoes_exactly() {
             run(&mut s, setup_id, setup_params);
         }
         let before = snapshot(&s);
-        let params = if *id == "shape.formatting" { json!({"ids": [1, 2, 3]}) } else { json!({}) };
+        let params = match *id {
+            "shape.formatting" => json!({"ids": [1, 2, 3]}),
+            "list.info" => json!({"id": 1}),
+            _ => json!({}),
+        };
         run(&mut s, id, params);
         assert_eq!(snapshot(&s), before, "query `{id}` changed the session");
     }
@@ -1644,6 +2061,7 @@ fn history_marks(s: &Session) -> (usize, usize, u64, bool) {
 /// they were, and when it changes the document it is one step and the revision moves. A call that changes nothing counts nothing in its answer (`moved` 0, `changed` false).
 #[test]
 fn a_call_that_leaves_the_drawing_as_it_was_is_no_step_no_revision_and_no_unsaved_mark() {
+    let _declared = declared_default_size();
     let samples = undoable_samples();
     let mut unchanged: Vec<String> = Vec::new();
     let mut failures: Vec<String> = Vec::new();
@@ -1682,4 +2100,10 @@ fn a_call_that_leaves_the_drawing_as_it_was_is_no_step_no_revision_and_no_unsave
     }
     assert!(unchanged.len() >= 60, "the sweep found only {} calls that change nothing: {unchanged:?}", unchanged.len());
     assert!(failures.is_empty(), "{} of {} calls:\n{}", failures.len(), unchanged.len(), failures.join("\n"));
+}
+
+/// The Text dialog's reading.
+#[test]
+fn the_params_doc_of_text_settings_names_its_keys() {
+    assert_eq!(keys("text.settings"), ["ids", "page", "start"]);
 }

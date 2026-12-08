@@ -29,7 +29,7 @@ fn of_size(formula: &str, n: f64) -> Cell {
 }
 
 /// A shape whose box is `(x0, y0, x1, y1)` in inches, drawn as a rectangle from its own size.
-fn shape_at(id: u32, (x0, y0, x1, y1): Box4) -> Shape {
+pub(crate) fn shape_at(id: u32, (x0, y0, x1, y1): Box4) -> Shape {
     let (w, h) = (x1 - x0, y1 - y0);
     let mut shape = Shape::new(id);
     shape.kind = ShapeType::Shape;
@@ -69,12 +69,12 @@ fn user(mut shape: Shape, row: &str, text: &str) -> Shape {
     shape
 }
 
-fn typed(shape: Shape, kind: &str) -> Shape {
+pub(crate) fn typed(shape: Shape, kind: &str) -> Shape {
     user(shape, "msvStructureType", kind)
 }
 
 /// Gives the shape its `Relationships` cell, files write it: a `SUM` of `DEPENDSON` calls, each its code and `Sheet.<id>!SheetRef()` for each shape, `V` 0.
-fn tied(mut shape: Shape, calls: &[(u32, &[u32])]) -> Shape {
+pub(crate) fn tied(mut shape: Shape, calls: &[(u32, &[u32])]) -> Shape {
     let parts: Vec<String> = calls
         .iter()
         .map(|(code, ids)| {
@@ -93,7 +93,7 @@ fn tied(mut shape: Shape, calls: &[(u32, &[u32])]) -> Shape {
 }
 
 /// A master of one shape that is typed `kind`, under the name `name` (none for `None`): what an instance of it inherits its `User.msvStructureType` from.
-fn master(id: u32, name: Option<&str>, kind: &str) -> Master {
+pub(crate) fn master(id: u32, name: Option<&str>, kind: &str) -> Master {
     let shape = typed(shape_at(1, (0.0, 0.0, 1.0, 1.0)), kind);
     Master {
         id,
@@ -106,13 +106,13 @@ fn master(id: u32, name: Option<&str>, kind: &str) -> Master {
 }
 
 /// An instance of the master `id`.
-fn of_master(mut shape: Shape, id: u32) -> Shape {
+pub(crate) fn of_master(mut shape: Shape, id: u32) -> Shape {
     shape.master = Some(id);
     shape
 }
 
 /// A blank drawing whose first page holds `shapes`, back to front, and whose masters are `masters`.
-fn model(shapes: Vec<Shape>, masters: Vec<Master>) -> Document {
+pub(crate) fn model(shapes: Vec<Shape>, masters: Vec<Master>) -> Document {
     let mut d = blank_document();
     for m in masters {
         d.masters.push(Arc::new(m));
@@ -125,11 +125,11 @@ fn model(shapes: Vec<Shape>, masters: Vec<Master>) -> Document {
 }
 
 /// The model written by DiaCraft's VSDX writer and opened as a file. → the session, the folder (kept while the session works on the file) and the file's path.
-fn opened(d: &Document) -> (Session, Dir, String) {
+pub(crate) fn opened(d: &Document) -> (Session, Dir, String) {
     let bytes = diacraft_vsdx::write(d, None).unwrap();
     let dir = Dir::new();
     let path = dir.write("lanes.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (s, dir, path)
 }
@@ -192,7 +192,7 @@ fn a_list_of_three_lanes_in_a_files_own_cells_is_a_structure_and_an_insert_and_a
     // Saved into the file and opened again: the same structure, read from the same cells.
     let want: Vec<Box4> = [1, 2, 3, new, 4, 5].iter().map(|id| boxed(doc(&s), *id)).collect();
     run(&mut s, "file.save", json!({}));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({ "path": path }));
     assert_eq!(ids_of(&structure(&mut back)["lanes"]), [2, 3, new, 4]);
     for (id, b) in [1, 2, 3, new, 4, 5].iter().zip(want) {
@@ -228,7 +228,12 @@ fn a_files_lanes_that_lie_side_by_side_are_vertical_and_a_lane_added_at_the_end_
 /// The structure of the cross-functional samples (B1, C2): frame 1 (`CFF Container`) holds the lane list 2 (`Swimlane List`) and the phase list 3 (`Phase List`);
 /// lanes 4, 5 and 6 (`Swimlane`) are 6 inches long and 1 inch thick from y = 8 down; phases 7 and 8 (`Separator`) stand half an inch above the lanes and reach down across them; the frame
 /// has half an inch more above and to the left. Each part is typed by its master alone. With `named` false, no master is named.
-fn sample(named: bool) -> Document {
+pub(crate) fn sample(named: bool) -> Document {
+    sample_with_margin(named, None)
+}
+
+/// The same structure with the frame holding its own margin, `User.visMargins` of `margin` inches, as a file written by the reference application does.
+fn sample_with_margin(named: bool, margin: Option<f64>) -> Document {
     let name = |n: &'static str| named.then_some(n);
     let masters = vec![
         master(1, name("CFF Container"), "Container"),
@@ -237,9 +242,13 @@ fn sample(named: bool) -> Document {
         master(4, name("Swimlane"), "Container"),
         master(5, name("Separator"), "Container"),
     ];
+    let mut frame = tied(of_master(shape_at(1, (0.5, 5.0, 7.0, 9.0)), 1), &[(1, &[2, 3])]);
+    if let Some(m) = margin {
+        Arc::make_mut(&mut frame.sheet).set_cell(&CellAddr::in_row("User", None, RowKey::name("visMargins"), "Value"), length(m)).unwrap();
+    }
     model(
         vec![
-            tied(of_master(shape_at(1, (0.5, 5.0, 7.0, 9.0)), 1), &[(1, &[2, 3])]),
+            frame,
             tied(of_master(shape_at(3, (1.0, 5.0, 7.0, 8.5)), 3), &[(4, &[1]), (2, &[7, 8])]),
             tied(of_master(shape_at(7, (1.0, 5.0, 4.0, 8.5)), 5), &[(5, &[3])]),
             tied(of_master(shape_at(8, (4.0, 5.0, 7.0, 8.5)), 5), &[(5, &[3])]),
@@ -273,6 +282,34 @@ fn the_samples_frame_with_its_two_lists_is_told_apart_by_the_masters_names_and_k
     assert_box("the next phase", boxed(doc(&s), 8), (3.0, 4.0, 7.0, 8.5));
     assert_box("a lane keeps its length", boxed(doc(&s), 4), (1.0, 7.0, 7.0, 8.0));
     assert_no_rows_of_ours(&s, &[1, 2, 3, 4, 5, 6, 7, 8]);
+}
+
+/// **A frame of a file keeps the room it had round its lists** when a lane of the structure is deleted or cut. The samples' frame stands half an inch
+/// to the left of the lists and half an inch above them and has none at the right and below, so after any one of its lanes goes the lanes close the gap and the frame is the lists'
+/// box with that room: it does not take the 0.25 in margin that a container with no margin of its own has by default, which a new frame of DiaCraft's takes from alone.
+#[test]
+fn a_lane_deleted_or_cut_from_a_files_flowchart_leaves_its_frame_the_room_it_had_round_its_lists() {
+    for lane in [4, 5, 6] {
+        for command in ["shape.delete", "edit.cut"] {
+            let (mut s, _dir, _path) = opened(&sample(true));
+            run(&mut s, command, json!({"ids": [lane], "page": 1}));
+            let at = format!("{command} of lane {lane}");
+            assert_eq!(ids_of(&structure(&mut s)["lanes"]).len(), 2, "{at}: the fixture");
+            assert_box(&format!("{at}: the lane list is the box of the lanes left"), boxed(doc(&s), 2), (1.0, 6.0, 7.0, 8.0));
+            assert_box(&format!("{at}: the phase list reaches down to them"), boxed(doc(&s), 3), (1.0, 6.0, 7.0, 8.5));
+            assert_box(&format!("{at}: the frame keeps its room at each side"), boxed(doc(&s), 1), (0.5, 6.0, 7.0, 9.0));
+        }
+    }
+}
+
+/// A frame of a file that holds its own margin, `User.visMargins`, keeps it: the refit that expands as needed holds the lists with that margin, as it did, so the frame stands
+/// 0.25 in from them at the right and below once a lane has gone. Only a frame with no margin of its own was changed.
+#[test]
+fn a_files_frame_that_holds_its_own_margin_keeps_it_when_a_lane_goes() {
+    let (mut s, _dir, _path) = opened(&sample_with_margin(true, Some(0.25)));
+    run(&mut s, "shape.delete", json!({"ids": [6], "page": 1}));
+    assert_box("the lane list", boxed(doc(&s), 2), (1.0, 6.0, 7.0, 8.0));
+    assert_box("the frame keeps its margin round the lists", boxed(doc(&s), 1), (0.5, 5.75, 7.25, 9.0));
 }
 
 #[test]

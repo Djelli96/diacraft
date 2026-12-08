@@ -9,6 +9,7 @@ use crate::editing::{at, click_at, edit_window, frame_of, key, shape_ids, three_
 use crate::saving::{ctrl, ctrl_shift};
 use crate::support::{Rest, Window, click, drag, press, run_command};
 
+mod connector_drag;
 mod rotated_ink;
 
 fn near(a: f64, b: f64) -> bool {
@@ -126,7 +127,7 @@ fn a_click_on_a_shape_with_the_text_tool_types_into_the_shape() {
     assert_eq!(w.state().tool().name(), "pointer");
 }
 
-/// The Home tab's Text button and the Insert tab's Horizontal Text Box are the same tool.
+/// The Home tab's Text button and the Insert tab's Draw Horizontal Text Box are the same tool.
 #[test]
 fn the_text_buttons_turn_the_tool_on_and_show_it() {
     let mut w = edit_window([1280.0, 900.0]);
@@ -138,8 +139,8 @@ fn the_text_buttons_turn_the_tool_on_and_show_it() {
     key(&mut w, Key::Escape, Modifiers::NONE);
     assert_eq!(w.state().tool().name(), "pointer", "Escape leaves the tool");
     run_command(&mut w, "window.tab", json!({"tab": "Insert"}));
-    press(&mut w, "ribbon.Insert.TextBoxInsertMenu");
-    let item = w.state().element("menu.TextBoxInsertHorizontal").expect("the menu lists Horizontal Text Box").clone();
+    press(&mut w, "ribbon.Insert.TextBoxInsertMenu.menu");
+    let item = w.state().element("menu.TextBoxInsertHorizontal").expect("the menu lists Draw Horizontal Text Box").clone();
     assert!(item.enabled);
     assert!(!w.state().element("menu.TextBoxInsertVertical").unwrap().enabled, "the vertical box has no command yet");
     click(&mut w, item.rect.center());

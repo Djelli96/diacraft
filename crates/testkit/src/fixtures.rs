@@ -9,7 +9,7 @@ use diacraft_doc::{CellName, Document};
 use diacraft_engine::Session;
 use serde_json::json;
 
-/// A blank document: what `file.new` makes.
+/// The primitive US Letter landscape model, before a template supplies its page setup.
 pub fn blank_document() -> Document {
     Document::new_blank()
 }
@@ -48,10 +48,39 @@ pub fn without_root_factor(doc: Document) -> Document {
     doc
 }
 
+/// `doc` as a new drawing made it before a change: the scale cells of every page that hold fractional inches (`IN_F`) are in decimal inches (`IN`), as an earlier
+/// build wrote them, and nothing else is touched. For the pins of a model a new drawing starts with, and for files an earlier build made.
+pub fn with_decimal_inch_scale(mut doc: Document) -> Document {
+    for at in 0..doc.pages.len() {
+        let Some(page) = doc.pages.get_mut(at) else { continue };
+        for name in ["PageScale", "DrawingScale"] {
+            let fractional = page.sheet.cell(name).is_some_and(|c| c.unit.as_deref() == Some("IN_F"));
+            if fractional && let Some(cell) = Arc::make_mut(&mut Arc::make_mut(page).sheet).cells.get_mut(&CellName::new(name)) {
+                cell.unit = Some(Arc::from("IN"));
+            }
+        }
+    }
+    doc
+}
+
 /// A session whose document is blank: `file.new` has run, so it has one page, no undo steps and a
 /// one-entry journal.
 pub fn blank_session() -> Session {
-    let mut session = Session::new();
+    let mut session = Session::isolated();
     session.execute("file.new", &json!({})).expect("file.new works on a new session");
     session
+}
+
+/// A deterministic US Letter landscape fixture with the standard stencils, no file and no undo history.
+/// Its geometry and initial stencil inventory do not depend on the regional blank drawing.
+///
+/// **It is on the memory budget of the process**, as the window's own session is (the window's tests read the figures of the process's budget, `diacraft_engine::memory`). The engine's
+/// tests, which run together in one process, make theirs with [`landscape_session_on`] and a budget of their own.
+pub fn landscape_session() -> Session {
+    landscape_session_on(diacraft_engine::memory::Budget::process())
+}
+
+/// [`landscape_session`] on `budget`.
+pub fn landscape_session_on(budget: diacraft_engine::memory::Budget) -> Session {
+    Session::with_test_document_on(budget, diacraft_engine::snap::blank_drawing()).expect("a fixed landscape test page")
 }

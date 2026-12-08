@@ -33,3 +33,16 @@ fn the_room_of_a_save_is_what_the_process_leaves_less_what_the_codec_holds_besid
     let limits = Limits::for_save(1 << 20).unwrap();
     assert_eq!(write(&doc, &State::default(), None, &WriteOptions { limits, ..WriteOptions::default() }).unwrap().bytes, bytes);
 }
+
+#[test]
+fn the_room_of_a_save_ends_beside_the_most_an_edit_leaves_and_a_large_file_which_is_why_the_edit_asks_for_it() {
+    // An edit holds the model to the figure less what the rest of the process holds, and the process holds the drawing's file beside its model. A model at the figure
+    // beside a file of 200 MiB still has the memory for a package and a tree of a million items; beside the largest file an open takes (576 MiB) it has none (the room ends at
+    // a file of about 415 MiB), and a save is refused for it. The engine's guard of an edit asks this same function of the process's ledger, so that the edit is refused and not the save.
+    let figure = diacraft_sheetxml::model::EDIT_MODEL_BYTES;
+    let limits = Limits::for_save(figure + (200 << 20)).expect("room beside a file of 200 MiB");
+    assert!(limits.container.xml.max_nodes >= 1 << 20, "items for a tree: {}", limits.container.xml.max_nodes);
+    let error = Limits::for_save(figure + diacraft_sheetxml::model::OPEN_FILE_BYTES).unwrap_err();
+    assert_eq!(error.class(), "too_large");
+    assert!(error.to_string().contains("leave no room"), "{error}");
+}

@@ -36,7 +36,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              overlap: text, optional, which nearby connectors may be laid over each other: by_style, all, none or related (LineAdjustTo); \
              appearance: text, optional, straight or curved, the look of new connectors (LineRouteExt: connectors already there take it at their next route); \
              plow: true or false, optional, move other shapes away on drop (PlowCode: written and kept, not acted on yet); \
-             split: true or false, optional, enable connector splitting (PageShapeSplit: written and kept, not acted on yet); \
+             split: true or false, optional, enable connector splitting (PageShapeSplit: a shape dropped or moved onto a connector of the page splits it, see shape.drop); \
              between_shapes: object, optional, the space between shapes as {x, y} in paper inches, each more than 0 and either alone (AvenueSizeX and AvenueSizeY); \
              shape_size: object, optional, the average shape size as {x, y} (BlockSizeX and BlockSizeY); \
              connector_to_connector: object, optional, the least space between connectors as {x, y} (LineToLineX and LineToLineY); \

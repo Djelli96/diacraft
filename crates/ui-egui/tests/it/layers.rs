@@ -2,6 +2,8 @@
 //! Layer dialogs, and OK sends one `command.batch` that is one undo step. The pointer is given to egui as a person's would be, and what is checked is the document the commands
 //! changed.
 
+use egui::accesskit::Toggled;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::editing::{click_at, drag_with, edit_window, frame_of, three_shapes, type_text};
@@ -180,6 +182,45 @@ fn assign_to_layer_ticks_the_layers_of_the_selection_and_sends_what_changed() {
     w.rest();
     assert_eq!(layers(&mut w).len(), 3);
     assert_eq!(members(&w, ids[1]).as_deref(), Some("1;2"));
+}
+
+/// The group of shapes `ids[0]` and `ids[1]`, selected.
+fn selected_group(w: &mut Window, ids: &[u32]) -> u32 {
+    let group = w.state_mut().execute("shape.group", &json!({"ids": &ids[..2]})).unwrap()["id"].as_u64().unwrap() as u32;
+    run_command(w, "edit.select", json!({"ids": [group]}));
+    group
+}
+
+/// Assign to Layer opens with Preserve group member layers clear for a selected group.
+#[test]
+fn assign_to_layer_opens_with_preserve_group_member_layers_clear() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let ids = three_shapes(&mut w);
+    selected_group(&mut w, &ids);
+    run_command(&mut w, "window.assignLayer", json!({}));
+    assert_eq!(
+        w.get_by_label("Preserve group member layers").accesskit_node().toggled(),
+        Some(Toggled::False),
+        "the box opens clear, so a group assigned with it left alone takes its members along"
+    );
+}
+
+/// OK with the box left as it opens puts the group's members on the layer too.
+#[test]
+fn assign_to_layer_left_as_it_opens_takes_the_groups_members_along() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let ids = three_shapes(&mut w);
+    let group = selected_group(&mut w, &ids);
+    run_command(&mut w, "layer.add", json!({"name": "Grouped"}));
+    run_command(&mut w, "window.assignLayer", json!({}));
+    press(&mut w, "assign.layer.0");
+    press(&mut w, "assign.ok");
+    w.rest();
+    assert!(!w.state().assign_layer_open());
+    assert_eq!(members(&w, group).as_deref(), Some("0"), "the group takes the layer");
+    assert_eq!(members(&w, ids[0]).as_deref(), Some("0"), "and its first member is on it");
+    assert_eq!(members(&w, ids[1]).as_deref(), Some("0"), "and its second");
+    assert_eq!(members(&w, ids[2]), None, "a shape outside the group is left alone");
 }
 
 /// The page's `Connect` rows: the connector, the end (9 begin, 12 end) and the shape.

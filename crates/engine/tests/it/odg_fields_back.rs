@@ -59,7 +59,7 @@ fn assert_checked_clean(saved: &serde_json::Value) {
 
 /// The file `name` opened in a session of its own.
 fn open_file(dir: &Dir, name: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path(name) }));
     s
 }
@@ -156,7 +156,7 @@ fn the_time_is_the_element_of_a_time_and_the_date_the_element_of_a_date_after_a_
 #[test]
 fn a_clock_field_with_a_calendar_date_keeps_its_time_element_and_value_on_two_odg_saves() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let id = drop_shape(&mut s, "rectangle", 1.0, 3.0);
     s.pin_clock(Some(1_767_225_600)); // 2026-01-01 at midnight UTC.
@@ -208,7 +208,7 @@ fn the_rows_the_element_cannot_say_ride_in_the_file_and_come_back() {
 
 /// A drawing a person makes: a shape for each field, saved to a `.diacraft` file (whose name `FILENAME()` shows) and then as an `.odg`.
 fn made_drawing(dir: &Dir, fields: &[(&str, &str)]) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "file.save_as", json!({ "path": dir.path("made.diacraft") }));
     for (i, (category, field)) in fields.iter().enumerate() {
@@ -283,11 +283,11 @@ fn write_the_files_for_the_black_box_check() {
     std::fs::write(at("a_original.odg"), odg_bytes(&two_pages())).unwrap();
     let mut s = open_bytes_in(&dir, "fields.odg", &odg_bytes(&two_pages()));
     run(&mut s, "file.save_as", json!({ "path": at("b_across.vsdx") }));
-    let mut vsdx = Session::new();
+    let mut vsdx = Session::isolated();
     run(&mut vsdx, "file.open", json!({ "path": at("b_across.vsdx") }));
     run(&mut vsdx, "file.save_as", json!({ "path": at("c_back.odg") }));
     run(&mut vsdx, "file.save_as", json!({ "path": at("d_from_vsdx.diacraft") }));
-    let mut native = Session::new();
+    let mut native = Session::isolated();
     run(&mut native, "file.open", json!({ "path": at("d_from_vsdx.diacraft") }));
     run(&mut native, "file.save_as", json!({ "path": at("e_through_diacraft.odg") }));
     let mut made = made_drawing(&dir, &[("page", "page_number"), ("page", "page_count"), ("document", "filename"), ("date_time", "current")]);

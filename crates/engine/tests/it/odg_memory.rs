@@ -128,7 +128,7 @@ fn assert_reads_back(what: &str, bytes: &[u8]) {
 fn open(bytes: &[u8]) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.write("a.odg", bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("the file did not open: {e}"));
     (s, dir)
 }
@@ -202,7 +202,9 @@ fn child() {
         "new_150k" | "new_50k" => {
             let count: u32 = if scenario == "new_50k" { 50_000 } else { 150_000 };
             let (mut s, dir) = open(&rects(3));
-            let made = s.execute("shape.drop", &json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 })).unwrap();
+            let params = json!({ "master": "legacy.rectangle", "page": 0, "x": 4.0, "y": 2.0 });
+            let _legacy = crate::legacy_for(&params);
+            let made = s.execute("shape.drop", &params).unwrap();
             let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
             s.edit("Test edit", |doc| {
                 let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());

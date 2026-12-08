@@ -136,6 +136,9 @@ keys! {
     Top = "top" => Ty::Flag(true),
     /// `bottom`: the bottom side of a `partialRectangle` is drawn.
     Bottom = "bottom" => Ty::Flag(true),
+    // ---- Words with no list.
+    /// `aspect`: `fixed` keeps the shape's ratio when it is resized (S-R21), the model's `LockAspect`. Any other word says nothing.
+    Aspect = "aspect" => Ty::Text,
     // ---- Numbers.
     /// `fontSize` in px (S-R22). The built-in value is 11 (the vector V2 of the style spec; S-R7 gives the stylesheet's 12 and 11).
     FontSize = "fontSize" => Ty::Num(Some(11.0)),

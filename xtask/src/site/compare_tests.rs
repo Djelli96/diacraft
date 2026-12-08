@@ -505,12 +505,16 @@ fn the_page_lists_the_three_features_that_only_diacraft_has_and_no_other() {
     }
 }
 
+fn render_site_page(page: &str, settings: &Settings) -> String {
+    let url = format!("{}/feature-comparison", settings.domain);
+    super::settings::render_page(page.to_owned(), settings, PAGE, &url).unwrap()
+}
+
 #[test]
 fn the_page_in_the_repository_is_what_the_data_and_the_checklist_give() {
     let page = read(&format!("site/{PAGE}"));
     let settings = real_settings();
-    let comparison = settings.comparison.clone().unwrap();
-    let made = compare::render(&page, &comparison, &settings).unwrap();
+    let made = render_site_page(&page, &settings);
     assert!(made == page, "site/{PAGE} is not what docs/parity-matrix.toml and docs/parity-checklist.md give: run `cargo xtask site --write`");
 }
 
@@ -524,7 +528,8 @@ fn a_changed_score_of_the_checklist_makes_the_page_stale() {
     let changed = checklist.replacen("| Shapes | Select all | P0 | D |", "| Shapes | Select all | P0 | M |", 1);
     assert_ne!(changed, checklist, "the row `Select all` is a done row of the checklist");
     let data = compare::build(&matrix, &changed, &|path| xtask::root().join(path).is_file()).unwrap();
-    let made = compare::render(&page, &data, &settings).unwrap();
+    let changed_settings = Settings { comparison: Some(std::sync::Arc::new(data)), ..settings.clone() };
+    let made = render_site_page(&page, &changed_settings);
     assert!(made != page, "the page did not move with the checklist");
     // And a cell edited by hand is put back.
     let (before, tables) = page.split_once("<!-- areas:begin -->").unwrap();
@@ -535,8 +540,7 @@ fn a_changed_score_of_the_checklist_makes_the_page_stale() {
         tables.replacen(full, "<span class=\"cmp-mark cmp-no\"><i aria-hidden=\"true\"></i>Not yet</span>", 1)
     );
     assert_ne!(edited, page);
-    let comparison = settings.comparison.clone().unwrap();
-    assert_eq!(compare::render(&edited, &comparison, &settings).unwrap(), page);
+    assert_eq!(render_site_page(&edited, &settings), page);
 }
 
 /// The text of the page that a person reads in its main part, with the tags dropped.

@@ -1,5 +1,7 @@
 //! The web app manifest of the app: what lets Chrome and Edge open the app in a window of its own, where the keys a tab keeps for the browser (Ctrl+N, Ctrl+W) go to the page. The app is
-//! the root of a site of its own, so its start page, scope and id are `/`.
+//! the root of a site of its own, and it is also a folder that anyone may put on a server of their own, at any path (the web download of a release). So its start page
+//! and scope are the folder the manifest is in (`./`, which a browser reads from the manifest's own address), and it has no `id`: an `id` is read from the root of the site whatever it says, and the
+//! browser takes the start page for one without it, which is the same address as before at the root of `https://diacraft.app/`.
 //!
 //! The file is `diacraft.webmanifest`, and not `manifest.json`, which is the module's list of parts. **Chrome installs a page with a manifest and no service worker**
 //! (measured with `Page.getInstallabilityErrors` on Chrome 158: no error, and `beforeinstallprompt` is sent), so the app has none and the check holds it to that: nothing here
@@ -14,11 +16,11 @@ use serde_json::Value;
 /// The manifest's file name in the app's folder.
 pub(super) const FILE: &str = "diacraft.webmanifest";
 
-/// What the app's start page, scope and id are, as the browser reads them: the root of the app's site.
-const APP_PATH: &str = "/";
+/// What the app's start page and scope are: the folder of the manifest, which is the folder of the page (a path from the manifest's own address, so that the app works at any path of a server).
+const APP_PATH: &str = "./";
 
-/// The keys the manifest may have: everything that names the app, where it starts and how it looks, and nothing that asks the browser for more.
-const KEYS: [&str; 10] = ["id", "name", "short_name", "description", "start_url", "scope", "display", "background_color", "theme_color", "icons"];
+/// The keys the manifest may have: everything that names the app, where it starts and how it looks, and nothing that asks the browser for more. There is no `id` (see the top of this file).
+const KEYS: [&str; 9] = ["name", "short_name", "description", "start_url", "scope", "display", "background_color", "theme_color", "icons"];
 
 /// The sizes of icon an installable page needs.
 const NEEDED: [u32; 2] = [192, 512];
@@ -61,17 +63,17 @@ pub(super) fn check(text_of_file: &str, names: &[&str], folder: &Path) -> Result
     let Value::Object(manifest) = &value else { return Err("it is not a JSON object".into()) };
     if let Some(key) = manifest.keys().find(|k| !KEYS.contains(&k.as_str())) {
         return Err(format!(
-            "it has the key `{key}`: the app asks the browser for what makes it installable and nothing more (a service worker, a file handler, a share target or a shortcut are not part of it)"
+            "it has the key `{key}`: the app asks the browser for what makes it installable and nothing more (a service worker, a file handler, a share target or a shortcut are not part of it, and an `id` is read from the root of the site, which a folder of a server is not)"
         ));
     }
     for key in ["name", "short_name", "description"] {
         text(manifest, key)?;
     }
-    for key in ["id", "start_url", "scope"] {
+    for key in ["start_url", "scope"] {
         let value = text(manifest, key)?;
         if value != APP_PATH {
             return Err(format!(
-                "`{key}` is `{value}`, and must be `{APP_PATH}`: the app is served from the root of a site of its own, and takes no page beside it"
+                "`{key}` is `{value}`, and must be `{APP_PATH}`: the app is the folder it is served from, which is the root of its own site or any folder of a server of someone's own, and takes no page beside it"
             ));
         }
     }

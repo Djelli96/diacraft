@@ -93,6 +93,9 @@ pub fn declare_inherited_namespace<'a>(element: &mut RawElement, outer: impl Int
     element.attrs = RawAttrs::from_pairs(all);
 }
 
+/// A child of the DiaCraft data as [`Document::set_diacraft_child_with`] takes it: its attributes, and the nodes it holds.
+pub type DataChild<'a> = (&'a [(&'a str, &'a str)], Vec<RawNode>);
+
 /// The `version` this build reads and writes. Data of another version is kept as it is and not interpreted.
 pub const DIACRAFT_VERSION: &str = "1";
 
@@ -147,15 +150,34 @@ impl Document {
     ///
     /// → `false` when the data is of a version this build does not read: it is kept as it is and nothing is changed.
     pub fn set_diacraft_child(&mut self, local_name: &str, attrs: Option<&[(&str, &str)]>) -> bool {
+        self.set_diacraft_child_with(local_name, attrs.map(|attrs| (attrs, Vec::new())))
+    }
+
+    /// [`Document::set_diacraft_child`] for a child that holds elements too: `children` are put in it as they are given, **each element in them, to any depth, named
+    /// in the prefix of the data element** (the caller names them without one: `Cell`, `Row`), so that they are in DiaCraft's namespace whatever prefix a file gave
+    /// the data. `None` takes the child out. → `false` when the data is of a version this build does not read (nothing is changed).
+    pub fn set_diacraft_child_with(&mut self, local_name: &str, child: Option<DataChild<'_>>) -> bool {
+        let prefix_of_data = match self.diacraft.as_deref() {
+            Some(data) => prefix(&data.name).map(str::to_owned),
+            None => Some(PREFIX.to_owned()),
+        };
+        let child = child.map(|(attrs, mut children)| {
+            if let Some(p) = &prefix_of_data {
+                prefixed(&mut children, p);
+            }
+            (attrs, children)
+        });
         let Some(current) = self.diacraft.as_deref() else {
-            let Some(attrs) = attrs else { return true };
+            let Some((attrs, children)) = child else { return true };
+            let mut element = made(&format!("{PREFIX}:{local_name}"), attrs);
+            element.children = children;
             let data = RawElement {
                 name: Arc::from(format!("{PREFIX}:Data")),
                 attrs: RawAttrs::from_pairs([
                     (format!("xmlns:{PREFIX}"), DIACRAFT_URN.to_owned()),
                     (format!("{PREFIX}:version"), DIACRAFT_VERSION.to_owned()),
                 ]),
-                children: vec![RawNode::Element(made(&format!("{PREFIX}:{local_name}"), attrs))],
+                children: vec![RawNode::Element(element)],
             };
             self.diacraft = Some(Arc::new(data));
             return true;
@@ -166,10 +188,11 @@ impl Document {
         let at = current.children.iter().position(|c| matches!(c, RawNode::Element(el) if local(&el.name) == local_name));
         let mut next = current.clone();
         let mut emptied = false;
-        match (at, attrs) {
-            (Some(at), Some(attrs)) => {
+        match (at, child) {
+            (Some(at), Some((attrs, children))) => {
                 if let Some(RawNode::Element(el)) = next.children.get_mut(at) {
                     *el = made(&el.name, attrs);
+                    el.children = children;
                 }
             }
             (Some(at), None) => {
@@ -177,12 +200,14 @@ impl Document {
                 // Data with nothing left in it is no data: a file with none gets no part. Blanks between children are nothing.
                 emptied = next.children.iter().all(|c| matches!(c, RawNode::Text(t) if t.trim().is_empty()));
             }
-            (None, Some(attrs)) => {
+            (None, Some((attrs, children))) => {
                 let name = match prefix(&next.name) {
                     Some(p) => format!("{p}:{local_name}"),
                     None => local_name.to_owned(),
                 };
-                next.children.push(RawNode::Element(made(&name, attrs)));
+                let mut element = made(&name, attrs);
+                element.children = children;
+                next.children.push(RawNode::Element(element));
             }
             (None, None) => {}
         }
@@ -192,6 +217,27 @@ impl Document {
             self.diacraft = Some(Arc::new(next));
         }
         true
+    }
+}
+
+/// Names each element of `nodes`, to any depth, in `prefix` where it has no prefix of its own. A walk with no recursion, one step for each element.
+fn prefixed(nodes: &mut [RawNode], prefix_given: &str) {
+    let mut open: Vec<&mut RawElement> = nodes
+        .iter_mut()
+        .filter_map(|node| match node {
+            RawNode::Element(el) => Some(el),
+            _ => None,
+        })
+        .collect();
+    while let Some(el) = open.pop() {
+        if prefix(&el.name).is_none() {
+            el.name = Arc::from(format!("{prefix_given}:{}", el.name));
+        }
+        for child in el.children.iter_mut() {
+            if let RawNode::Element(inner) = child {
+                open.push(inner);
+            }
+        }
     }
 }
 

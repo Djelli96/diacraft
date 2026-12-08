@@ -4,7 +4,8 @@
 //! The table in [`table`] is derived from the cell tables of and the "At a glance" table of the
 //! cell batches written so far: transform, geometry, fill and gradient, line and theme, effects and images, text block, text
 //! character, page, page layout, actions and layers, and data and links. A cell no batch lists yet (the shape layout, protection and
-//! review batches are still to come) is [`CellClass::Unlisted`], and resolves like a cell of the class `style-any` (local, master,
+//! review batches are still to come; of the protection batch the 25 cells of the `Protection` section are listed, `style-any` plain numbers, so that a person can set a
+//! lock) is [`CellClass::Unlisted`], and resolves like a cell of the class `style-any` (local, master,
 //! root style, default): a root style that holds such a cell is found, and one that does not costs a lookup. The cells of the data and
 //! links batch (`Property`, `User`, `Hyperlink`, `MasterSelectors` and `ContentLayout`) are `style-any` by project rule:
 //! that is how they resolved while unlisted, and no spec says which sheets MS-VSDX allows these sections on, so listing them changes

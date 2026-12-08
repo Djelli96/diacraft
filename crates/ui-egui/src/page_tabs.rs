@@ -8,6 +8,7 @@
 //! tooltip. The Insert tab's Pages group (`run_pages_control`) works on the page in view.
 
 use diacraft_engine::shown;
+use diacraft_engine::stencil::Units;
 use egui::text::CCursorRange;
 use egui::{Align2, CornerRadius, Frame, Id, Key, Rect, Sense, Stroke, TextEdit, Ui, UiBuilder, pos2, vec2};
 use serde_json::json;
@@ -74,12 +75,11 @@ fn strip_width(widths: &[f32], foreground: usize) -> f32 {
 }
 
 /// The pages in the order of the tabs: the foreground pages in the order of the file, then the background pages in theirs. Foreground
-/// tabs stay left of background tabs. A project rule: no spec says how
-/// a file that lists them mixed is shown.
+/// tabs stay left of background tabs. This is the order the pages are numbered
+/// in everywhere, so the window asks the model's one function for it (`Document::numbered_pages`), as `document.inspect`
+/// and `diacraft-cli export --page N` do.
 pub(crate) fn tab_order(doc: &diacraft_engine::doc::Document) -> Vec<(u32, &str)> {
-    let foreground = doc.pages.iter().filter(|p| !p.background);
-    let background = doc.pages.iter().filter(|p| p.background);
-    foreground.chain(background).map(|p| (p.id, &*p.name)).collect()
+    doc.numbered_pages().map(|p| (p.id, &*p.name)).collect()
 }
 
 impl DiacraftApp {
@@ -214,7 +214,7 @@ impl DiacraftApp {
         }
     }
 
-    /// The menu a right click on a tab opens: Insert, Delete, Rename, Duplicate, Page Setup, a divider, Reorder Pages. Every
+    /// The menu a right click on a tab opens: Insert, Delete, Rename, Duplicate, Page Setup..., a divider, Reorder Pages.... Every
     /// row is wired to what does it; a row that cannot run now is quiet, and its tooltip says why.
     fn page_tab_menu(&mut self, tab: &egui::Response, id: u32) {
         let t = Tokens::get(&tab.ctx);
@@ -227,7 +227,7 @@ impl DiacraftApp {
                 ("Delete", self.delete_page_verdict(id)),
                 ("Rename", self.command_enabled("page.rename")),
                 ("Duplicate", self.command_enabled("page.duplicate")),
-                ("Page Setup", self.command_enabled("window.pageSetup")),
+                ("Page Setup...", self.command_enabled("window.pageSetup")),
             ];
             for (label, verdict) in &rows {
                 if self.tab_menu_row(ui, &t, label, verdict) {
@@ -236,8 +236,8 @@ impl DiacraftApp {
             }
             ui.separator();
             let reorder = self.command_enabled("window.reorderPages");
-            if self.tab_menu_row(ui, &t, "Reorder Pages", &reorder) {
-                chosen = Some("Reorder Pages");
+            if self.tab_menu_row(ui, &t, "Reorder Pages...", &reorder) {
+                chosen = Some("Reorder Pages...");
             }
         });
         let Some(action) = chosen else { return };
@@ -253,7 +253,7 @@ impl DiacraftApp {
                 Ok(())
             }
             "Duplicate" => self.execute("page.duplicate", &json!({ "id": id })).map(|_| ()),
-            "Page Setup" => self.open_page_setup(crate::page_setup::DialogTab::PageSize, Some(id)),
+            "Page Setup..." => self.open_page_setup(crate::page_setup::DialogTab::PageSize, Some(id)),
             _ => {
                 self.open_reorder_pages();
                 Ok(())
@@ -284,15 +284,13 @@ impl DiacraftApp {
         self.set_notice(&format!("{words} Undo puts it back."));
     }
 
-    /// The Insert tab's Pages group: **New Page > Blank Page** adds a page like the page on view, as the plus does; **Background Page** adds a background page
-    /// like it and shows it, so that what is drawn on it is where the person is; **Duplicate This Page** copies the page on view and shows the copy (`app.rs` shows a copy).
+    /// The Insert tab's Pages group: **New Page > Blank Page** adds a page like the page on view, as the plus does; **Duplicate This Page** copies the page on
+    /// view and shows the copy (`app.rs` shows a copy). **Background Page...** is not here: it opens Page Setup on a new background page's draft (`window.pageSetup` with `new`,
+    /// `page_setup.rs`), whose OK adds the page like the page on view and shows it.
     pub(crate) fn run_pages_control(&mut self, ctx: &egui::Context, control: &str) {
         let Some(page) = self.current_page() else { return };
         let result = match control {
-            "BackgroundPageInsert" => self.execute("page.add", &json!({ "background": true, "like": page })).and_then(|made| {
-                let new = made.get("id").cloned().unwrap_or_default();
-                self.execute("page.select", &json!({ "id": new })).map(|_| ())
-            }),
+            "InsertPage" => self.insert_page_copying_lanes(page),
             "DuplicateThisPage" => self.execute("page.duplicate", &json!({ "id": page })).map(|_| ()),
             _ => self.execute("page.add", &json!({ "like": page })).map(|_| ()),
         };
@@ -300,6 +298,29 @@ impl DiacraftApp {
             self.set_notice(&e.to_string());
         }
         ctx.request_repaint();
+    }
+
+    /// The Cross-Functional Flowchart tab's Page: a page like the one on view but the printer paper's size, as
+    /// the paper is held, holding a structure with as many lanes as the page on view's structure, in its orientation, **each lane with its title and thickness, the lanes as
+    /// long, the structure's style and its margin** (R260, "Insert > Page, what it copies" and "A new lane's margin, and the margin Insert > Page gives", observed census), and
+    /// none of its shapes, all in one undo step, "New Page", which is then on view. A page on view with no structure gets an empty page.
+    fn insert_page_copying_lanes(&mut self, page: u32) -> diacraft_engine::Result<()> {
+        let ids: Vec<u32> = self.selection().to_vec();
+        // A page whose structures cannot be read gets the page alone, as it did before (the tab's Page still adds a page).
+        let copy = self.session.execute("swimlane.info", &json!({ "ids": ids, "page": page })).ok().and_then(|answer| structure_to_copy(&answer));
+        // `Document::add_page` gives the new page one more than the highest id in use, so `swimlane.create` can name it in the same batch (`crates/doc/src/document.rs`).
+        let new_page = self.session().document().and_then(|doc| doc.pages.iter().map(|p| p.id).max()).and_then(|highest| highest.checked_add(1));
+        let metric = self.session().document().is_some_and(|doc| Units::of_page(doc, page) == Units::Metric);
+        let on_view = self
+            .session
+            .execute("page.setup", &json!({ "page": page }))
+            .ok()
+            .and_then(|setup| new_page_on_view(&setup, copy.as_ref().map(|c| c.margin), metric));
+        let steps = new_page_steps(page, new_page, copy, on_view);
+        self.execute("command.batch", &json!({ "commands": steps, "label": "New Page" })).and_then(|made| {
+            let new = made["results"][0]["id"].clone();
+            self.execute("page.select", &json!({ "id": new })).map(|_| ())
+        })
     }
 
     /// One row of the tab menu. A row that cannot run is quiet and its tooltip says why. → whether it was pressed.
@@ -417,6 +438,118 @@ impl DiacraftApp {
     }
 }
 
+/// What the tab's Page copies of a structure (R260, "Insert > Page, what it copies" and "A new lane's margin, and the margin Insert > Page
+/// gives"): its orientation, each lane's title and thickness (so the number of lanes), the lanes' length (so, with the thicknesses, the frame's size), its style and the structure's margin, as
+/// `swimlane.info` tells them.
+#[derive(Clone, Debug, PartialEq)]
+struct Copied {
+    orientation: String,
+    /// Each lane's title and thickness in paper inches, the first lane first.
+    lanes: Vec<(String, f64)>,
+    /// How long the lanes are, in paper inches.
+    length: f64,
+    /// The structure's style, `None` for one that names none.
+    style: Option<String>,
+    /// The structure's margin, in paper inches: the new frame and lanes take it (observed census).
+    margin: f64,
+}
+
+/// The structure a `swimlane.info` answer gives the tab's Page to copy: the one holding the first selected part, else the page's first; `None` when the page has no structure.
+fn structure_to_copy(answer: &serde_json::Value) -> Option<Copied> {
+    let structures = answer["structures"].as_array()?;
+    let selected_list = answer["selected"].as_array().and_then(|selected| selected.first()).and_then(|s| s["lane_list"].as_u64());
+    let chosen = selected_list.and_then(|list| structures.iter().find(|st| st["lane_list"].as_u64() == Some(list))).or_else(|| structures.first())?;
+    let lanes = chosen["lanes"]
+        .as_array()?
+        .iter()
+        .map(|lane| (lane["text"].as_str().unwrap_or_default().to_owned(), lane["thickness"].as_f64().unwrap_or(0.0)))
+        .collect();
+    Some(Copied {
+        orientation: chosen["orientation"].as_str()?.to_owned(),
+        lanes,
+        length: chosen["length"].as_f64().unwrap_or(0.0),
+        style: chosen["style"].as_str().map(str::to_owned),
+        margin: chosen["margin"].as_f64().filter(|m| m.is_finite() && *m >= 0.0)?,
+    })
+}
+
+/// What the tab's Page reads of the page on view's `page.setup` (R260, "Insert > Page, the new page's size and the new frame" and "Insert > Page on narrow pages and with portrait paper";  census):
+/// the printer paper's size as the paper is held, which the new page takes, and the widest the copied frame may be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct NewPage {
+    /// The printer paper's width and height in paper inches, as the paper is held: the new page's size, in the paper's own orientation.
+    paper: (f64, f64),
+    /// The widest the copied frame may be, in paper inches: the narrower of the page on view's width and the paper's, less twice a new frame's margin.
+    frame_cap: f64,
+}
+
+/// What `page.setup` gives the tab's Page, or `None` when the answer holds no readable paper or page width. The new page takes the printer paper's width and height as the paper is held
+/// (`page.setup`'s `paper.width` and `paper.height` are the sheet the way round it is held): portrait paper gives a portrait page. The cap uses `margin`, the copied structure's
+/// margin (observed census), or a new frame's when the page on view has no structure.
+fn new_page_on_view(setup: &serde_json::Value, margin: Option<f64>, metric: bool) -> Option<NewPage> {
+    let width = setup["width"].as_f64()?;
+    let paper_width = setup["paper"]["width"].as_f64()?;
+    let paper_height = setup["paper"]["height"].as_f64()?;
+    if ![width, paper_width, paper_height].iter().all(|length| length.is_finite() && *length > 0.0) {
+        return None;
+    }
+    let margin = margin.unwrap_or_else(|| new_frame_margin_inches(metric));
+    Some(NewPage { paper: (paper_width, paper_height), frame_cap: copied_frame_width_cap(width, paper_width, margin) })
+}
+
+/// A new frame's margin at each side, in paper inches: 0.25 in in a US-units drawing and 7.5 mm in a metric one, the engine's one rule (`new_frame_margin_inches`, as
+/// `swimlane.create` makes it). The tab sends the copied structure's own margin, so this is only for a page on view with no structure (observed census).
+fn new_frame_margin_inches(metric: bool) -> f64 {
+    diacraft_engine::draw::container::swimlane::new_frame_margin_inches(if metric { Units::Metric } else { Units::Us })
+}
+
+/// The widest the copied frame may be, in paper inches: the narrower of the page on view's width and the paper's width as held, less twice the copied structure's margin (R260
+/// "A new lane's margin, and the margin Insert > Page gives", observed census: 8.268 - 0.5 = 7.768, 5.827 - 0.5 = 5.327 and 8.5 - 0.5 = 8 in, the margin being 0.25 in there). The old
+/// frame's width caps it too ([`new_page_steps`] takes the smaller, the reading of F518). For the lanes R260 tried, the frame's width is the lanes' length.
+fn copied_frame_width_cap(page_width: f64, paper_width: f64, margin: f64) -> f64 {
+    (page_width.min(paper_width) - 2.0 * margin).max(0.0)
+}
+
+/// The `page.add` the tab's Page sends: a page like the page on view for its scale, units and grid (the size comes from [`NewPage`] in a `page.size` after it).
+fn new_page_params(page: u32) -> serde_json::Value {
+    json!({ "like": page })
+}
+
+/// The commands the tab's Page sends as one undo step, "New Page": `page.add` ([`new_page_params`]), `page.size` making the new page `new_page` the printer paper's size as it is held
+/// ([`NewPage`]), and, when the page on view has a structure, `swimlane.create` on the new page with its orientation, each lane's title and thickness, the lanes' length,
+/// the style and the structure's margin (observed census). The lanes' length is capped at [`NewPage::frame_cap`]. A lane whose thickness or length cannot be told keeps
+/// `swimlane.create`'s. A page with no structure takes the page and its size alone.
+fn new_page_steps(page: u32, new_page: Option<u32>, copy: Option<Copied>, on_view: Option<NewPage>) -> Vec<serde_json::Value> {
+    let mut steps = vec![json!({ "command": "page.add", "params": new_page_params(page) })];
+    if let (Some(new_page), Some(on_view)) = (new_page, on_view) {
+        steps.push(json!({ "command": "page.size", "params": {
+            "page": new_page, "width": on_view.paper.0, "height": on_view.paper.1
+        } }));
+    }
+    if let (Some(new_page), Some(copy)) = (new_page, copy) {
+        let labels: Vec<&str> = copy.lanes.iter().map(|(title, _)| title.as_str()).collect();
+        let mut params = json!({ "page": new_page, "lanes": copy.lanes.len(), "orientation": copy.orientation, "labels": labels });
+        if let Some(map) = params.as_object_mut() {
+            if copy.lanes.iter().all(|(_, thick)| thick.is_finite() && *thick > 0.0) {
+                let thick: Vec<f64> = copy.lanes.iter().map(|(_, thick)| *thick).collect();
+                map.insert("thicknesses".to_owned(), json!(thick));
+            }
+            if copy.length.is_finite() && copy.length > 0.0 {
+                let length = on_view.map_or(copy.length, |on_view| copy.length.min(on_view.frame_cap));
+                map.insert("length".to_owned(), json!(length));
+            }
+            if let Some(style) = copy.style {
+                map.insert("style".to_owned(), json!(style));
+            }
+            if copy.margin.is_finite() && copy.margin >= 0.0 {
+                map.insert("margin".to_owned(), json!(copy.margin));
+            }
+        }
+        steps.push(json!({ "command": "swimlane.create", "params": params }));
+    }
+    steps
+}
+
 /// The place a tab dragged from `dragged` takes if let go with the pointer at `pointer_x`: among the tabs of the pages that are not backgrounds, the
 /// number of the others whose middle is left of the pointer.
 fn drop_place(layout: &[Rect], foreground: usize, dragged: usize, pointer_x: f32) -> usize {
@@ -451,4 +584,69 @@ fn paint_tab(ui: &Ui, t: &Tokens, r: Rect, name: &str, active: bool, lifted: boo
     }
     let clip = painter.with_clip_rect(r.shrink2(vec2(4.0, 0.0)));
     clip.text(pos2(r.left() + 13.0, r.center().y), Align2::LEFT_CENTER, name, font.clone(), if active { t.text } else { t.text_dim });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Copied, NewPage, new_page_steps, structure_to_copy};
+    use serde_json::json;
+
+    #[test]
+    fn the_tab_page_copies_the_structure_holding_the_selection_else_the_first_and_none_for_a_page_with_none() {
+        let none = json!({ "structures": [], "selected": [] });
+        assert_eq!(structure_to_copy(&none), None, "a page with no structure has none to copy");
+        let structures = json!([
+            { "lane_list": 2, "orientation": "horizontal", "length": 6.0, "style": "no-fill-1", "margin": 0.25,
+              "lanes": [{ "id": 3, "text": "A", "thickness": 1.25 }, { "id": 4, "text": "B", "thickness": 2.0 }] },
+            { "lane_list": 5, "orientation": "vertical", "length": 4.0, "style": null, "margin": 0.5,
+              "lanes": [{ "id": 6, "text": "", "thickness": 1.0 }, { "id": 7, "text": "Y", "thickness": 1.0 }, { "id": 8, "text": "Z", "thickness": 1.5 }] }
+        ]);
+        let selected = json!({ "structures": structures.clone(), "selected": [{ "id": 7, "role": "lane", "lane_list": 5 }] });
+        let want = Copied {
+            orientation: "vertical".to_owned(),
+            lanes: vec![(String::new(), 1.0), ("Y".to_owned(), 1.0), ("Z".to_owned(), 1.5)],
+            length: 4.0,
+            style: None,
+            margin: 0.5,
+        };
+        assert_eq!(structure_to_copy(&selected), Some(want), "the structure that holds the selection");
+        let unselected = json!({ "structures": structures, "selected": [] });
+        let first = structure_to_copy(&unselected).expect("the page's first structure");
+        assert_eq!((first.lanes.len(), first.margin, first.style.as_deref()), (2, 0.25, Some("no-fill-1")), "else the page's first structure");
+    }
+
+    #[test]
+    fn the_tab_page_sends_the_titles_the_sizes_the_style_and_the_margin_and_one_step_for_a_page_with_no_structure() {
+        let copy = Copied {
+            orientation: "vertical".to_owned(),
+            lanes: vec![("A".to_owned(), 1.25), ("B".to_owned(), 2.0)],
+            length: 6.0,
+            style: Some("fill-2".to_owned()),
+            margin: 0.5,
+        };
+        let on_view = NewPage { paper: (11.0, 8.5), frame_cap: 10.0 };
+        assert_eq!(
+            new_page_steps(1, Some(2), Some(copy.clone()), Some(on_view)),
+            vec![
+                json!({ "command": "page.add", "params": { "like": 1 } }),
+                json!({ "command": "page.size", "params": { "page": 2, "width": 11.0, "height": 8.5 } }),
+                json!({ "command": "swimlane.create", "params": {
+                    "page": 2, "lanes": 2, "orientation": "vertical", "labels": ["A", "B"], "thicknesses": [1.25, 2.0], "length": 6.0, "style": "fill-2", "margin": 0.5
+                } }),
+            ]
+        );
+        assert_eq!(
+            new_page_steps(1, Some(2), None, Some(on_view)),
+            vec![
+                json!({ "command": "page.add", "params": { "like": 1 } }),
+                json!({ "command": "page.size", "params": { "page": 2, "width": 11.0, "height": 8.5 } }),
+            ],
+            "a page on view with no structure gets an empty page, of the printer paper's size"
+        );
+        // The lanes shrink to the narrower of the page on view's width and the paper's, less twice the copied structure's margin (the A4 trial).
+        let long = Copied { length: 12.0, ..copy.clone() };
+        let narrow = NewPage { paper: (11.693, 8.268), frame_cap: 7.768 };
+        let capped = new_page_steps(1, Some(2), Some(long), Some(narrow));
+        assert_eq!(capped[2]["params"]["length"], json!(7.768), "the frame's width is capped: {capped:?}");
+    }
 }

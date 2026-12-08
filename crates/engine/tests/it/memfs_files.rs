@@ -65,7 +65,7 @@ fn take(path: &Path) -> Vec<u8> {
 #[test]
 fn a_drawing_is_opened_edited_saved_and_opened_again_without_a_disk() {
     let _memory = Memory::on();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, "plan.vsdx", vsdx_drawing());
     assert_eq!(opened["file"]["variant"], "vsdx");
     assert_eq!(page_names(&s), ["First", "Second"]);
@@ -87,7 +87,7 @@ fn a_drawing_is_opened_edited_saved_and_opened_again_without_a_disk() {
     assert!(memfs::contains(&place("plan.vsdx")));
     memfs::remove(&place("plan.vsdx"));
 
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     open(&mut again, "plan-again.vsdx", bytes);
     assert_eq!(page_names(&again), ["Renamed", "Second"], "what was saved is what is read");
 }
@@ -96,7 +96,7 @@ fn a_drawing_is_opened_edited_saved_and_opened_again_without_a_disk() {
 fn a_new_drawing_is_saved_as_each_type_and_read_back_by_its_own_reader() {
     let _memory = Memory::on();
     for extension in ["diacraft", "vsdx", "odg"] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({}));
         run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
         run(&mut s, "page.add", json!({"name": "Second"}));
@@ -108,7 +108,7 @@ fn a_new_drawing_is_saved_as_each_type_and_read_back_by_its_own_reader() {
         // The check after the save has an answer where the engine makes one: a file written from the model is read back.
         assert!(saved.get("checked").is_some(), "{extension}: the save card's answer is there");
 
-        let mut reread = Session::new();
+        let mut reread = Session::isolated();
         let answer = open(&mut reread, &format!("again.{extension}"), bytes);
         let page_count = reread.document().map_or(0, |d| d.pages.len());
         assert_eq!(page_count, 2, "{extension}: both pages come back");
@@ -123,7 +123,7 @@ fn a_save_in_memory_leaves_the_disk_as_it_was() {
     let dir = std::env::temp_dir().join(format!("diacraft-memfs-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let on_disk = dir.join("plan.diacraft");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "file.save_as", json!({ "path": on_disk.to_str().unwrap() }));
     assert!(memfs::contains(&on_disk), "the file is in the store, under the name it was given");
@@ -135,7 +135,7 @@ fn a_save_in_memory_leaves_the_disk_as_it_was() {
 #[test]
 fn a_picture_is_exported_as_png_svg_and_pdf_to_memory() {
     let _memory = Memory::on();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     for (name, magic) in [("page.png", &b"\x89PNG"[..]), ("page.svg", b"<svg"), ("page.pdf", b"%PDF")] {
@@ -154,7 +154,7 @@ fn a_picture_is_exported_as_png_svg_and_pdf_to_memory() {
 #[test]
 fn a_file_that_is_not_there_or_not_a_drawing_is_refused_in_words_and_the_open_drawing_stays() {
     let _memory = Memory::on();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "page.add", json!({"name": "Mine"}));
     let before = page_names(&s);
@@ -188,7 +188,7 @@ fn a_file_the_budget_cannot_hold_is_refused_from_its_size_before_a_byte_is_put()
     assert_eq!(memfs::admit(u64::MAX), Err(OpenProblem::FileTooLarge));
     assert_eq!(memfs::admit(1024), Ok(()));
     // What the engine itself says of a file of that size is what `admit` says: it refuses before a byte is read.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let path = place("huge.vsdx");
     memfs::put(&path, vec![0; 16], Keep::Once).unwrap();
     assert!(s.execute("file.open", &json!({ "path": text(&path) })).is_err());
@@ -203,7 +203,7 @@ fn a_save_the_store_has_no_room_for_is_refused_in_words_and_the_drawing_stays_un
     for n in 0..memfs::MAX_ENTRIES {
         memfs::put(&PathBuf::from(format!("/web/{n}/waiting")), vec![0], Keep::Once).unwrap();
     }
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     run(&mut s, "page.add", json!({"name": "Mine"}));
     let refused = s.execute("file.save_as", &json!({ "path": "/web/99/full.diacraft" })).unwrap_err();
@@ -217,25 +217,25 @@ fn a_save_the_store_has_no_room_for_is_refused_in_words_and_the_drawing_stays_un
 fn a_stencil_that_is_held_opens_again_in_each_session_and_one_read_once_does_not() {
     let _memory = Memory::on();
     // A stencil file is a drawing package of the stencil type: the engine's own save writes one.
-    let mut maker = Session::new();
+    let mut maker = Session::isolated();
     run(&mut maker, "file.new", json!({}));
     let path = place("shapes.diacraft-stencil");
     run(&mut maker, "file.save_as", json!({ "path": text(&path) }));
     let stencil = take(&path);
 
     memfs::put(&path, stencil.clone(), Keep::Held).unwrap();
-    let mut first = Session::new();
+    let mut first = Session::isolated();
     run(&mut first, "file.new", json!({}));
     let opened = run(&mut first, "stencil.open", json!({ "path": text(&path) }));
     assert_eq!(opened["already_open"], false);
     assert!(memfs::contains(&path), "a held file stays");
-    let mut second = Session::new();
+    let mut second = Session::isolated();
     run(&mut second, "file.new", json!({}));
     run(&mut second, "stencil.open", json!({ "path": text(&path) }));
     assert_eq!(second.stencils().iter().count(), first.stencils().iter().count());
 
     memfs::put(&path, stencil, Keep::Once).unwrap();
-    let mut third = Session::new();
+    let mut third = Session::isolated();
     run(&mut third, "file.new", json!({}));
     run(&mut third, "stencil.open", json!({ "path": text(&path) }));
     assert!(!memfs::contains(&path), "a file read once is gone");
@@ -244,7 +244,7 @@ fn a_stencil_that_is_held_opens_again_in_each_session_and_one_read_once_does_not
 #[test]
 fn a_picture_is_inserted_from_memory_and_a_file_that_is_no_picture_is_refused() {
     let _memory = Memory::on();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     // A PNG the engine's own export made.
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
@@ -267,7 +267,7 @@ fn on_the_disk_nothing_changes_for_a_thread_that_did_not_ask() {
     // Memory files are off for a thread that never turned them on: a path is a path on the disk, and the store is not looked at.
     memfs::use_on_this_thread(false);
     memfs::put(&place("a.vsdx"), vsdx_drawing(), Keep::Once).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let refused = s.execute("file.open", &json!({ "path": text(&place("a.vsdx")) })).unwrap_err();
     assert!(matches!(refused, EngineError::CannotOpen { problem: OpenProblem::NotFound, .. }), "{refused:?}");
     memfs::clear();

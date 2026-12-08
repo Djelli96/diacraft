@@ -407,7 +407,7 @@ fn the_font_color_dialog_colours_the_characters_that_were_selected_in_the_open_t
 // ---- the live preview -------------------------------------------------------------------------------------------------------------------------
 
 /// The last picture a drawer made, to read its pixels.
-type Shown = Arc<Mutex<Option<(u32, [f64; 6], Rendered)>>>;
+pub(crate) type Shown = Arc<Mutex<Option<(u32, [f64; 6], Rendered)>>>;
 
 struct Recording {
     renderer: Renderer,
@@ -432,7 +432,7 @@ fn recording() -> (MakeDrawer, Shown, Arc<Mutex<u32>>) {
     (Box::new(move || Box::new(Recording { renderer: Renderer::new(), last: kept, drawn: count })), last, drawn)
 }
 
-fn colour_at(last: &Shown, x: f64, y: f64) -> [u8; 3] {
+pub(crate) fn colour_at(last: &Shown, x: f64, y: f64) -> [u8; 3] {
     let guard = last.lock().unwrap();
     let (_, c, r) = guard.as_ref().expect("a picture was drawn");
     let (px, py) = (c[0] * x + c[2] * y + c[4], c[1] * x + c[3] * y + c[5]);
@@ -442,7 +442,7 @@ fn colour_at(last: &Shown, x: f64, y: f64) -> [u8; 3] {
 }
 
 /// A window on the Design tab, a new drawing with one rectangle at (3, 4) on it, and the recorders of the page's picture and of the preview's.
-fn design_window() -> (Window, Shown, Shown, u32) {
+pub(crate) fn design_window() -> (Window, Shown, Shown, u32) {
     let (page_make, page_last, _) = recording();
     let (preview_make, preview_last, _) = recording();
     let mut session = Session::new();
@@ -459,7 +459,7 @@ fn design_window() -> (Window, Shown, Shown, u32) {
     (w, page_last, preview_last, id)
 }
 
-fn tile_centre(w: &Window, name: &str) -> egui::Pos2 {
+pub(crate) fn tile_centre(w: &Window, name: &str) -> egui::Pos2 {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center()
 }
 

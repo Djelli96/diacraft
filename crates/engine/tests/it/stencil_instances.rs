@@ -209,7 +209,7 @@ fn a_copied_master_and_style_are_saved_under_the_ids_the_drawing_gave_them_and_t
     }
     assert_eq!(seen, 1, "the one shape that has links");
     // Read back, the model says the same.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": out}));
     let e = t.document().unwrap();
     let copy = e.masters.iter().find(|m| m.name.as_deref() == Some("Padded")).unwrap();
@@ -351,7 +351,7 @@ fn a_group_of_a_master_moves_whole_is_resized_with_its_members_and_saves_and_rea
     run(&mut s, "shape.rotate", json!({"ids": [1], "angle": 90}));
     let path = dir.path("pair.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let (d, e) = (s.document().unwrap(), t.document().unwrap());
     let group = e.page(1).unwrap().shapes.get(0).unwrap();
@@ -470,10 +470,10 @@ fn batch_masters_drop_without_a_warning_and_are_saved_to_an_odg_drawing_together
         "decorative.burst",
         "arrows.four-way",
         "arrows.right",
-        "gane-sarson.interface",
-        "gane-sarson.process",
-        "gane-sarson.data-store",
-        "gane-sarson.data-flow",
+        "legacy.gane-sarson.interface",
+        "legacy.gane-sarson.process",
+        "legacy.gane-sarson.data-store",
+        "legacy.gane-sarson.data-flow",
     ];
     for (n, master) in masters.iter().enumerate() {
         let dropped = run(&mut s, "shape.drop", json!({"master":master,"page":0,"x":2.0 + n as f64,"y":3}));
@@ -491,7 +491,7 @@ fn a_group_of_a_copy_of_a_batch_master_and_a_rectangle_is_saved_whatever_the_mas
     use std::sync::Arc;
     let dir = OdgDir::new();
     let mut s = open_drawing(&dir, &Drawing::new().page(""));
-    let made = run(&mut s, "shape.drop", json!({"master":"gane-sarson.interface","page":0,"x":3,"y":3}));
+    let made = run(&mut s, "shape.drop", json!({"master":"legacy.gane-sarson.interface","page":0,"x":3,"y":3}));
     let copy = run(&mut s, "shape.duplicate", json!({"page":0,"ids":[made["id"]]}))["ids"][0].clone();
     run(&mut s, "shape.delete", json!({"page":0,"ids":[made["id"]]}));
     let other = run(&mut s, "shape.drop", json!({"master":"rectangle","page":0,"x":5,"y":3}))["id"].clone();
@@ -506,7 +506,7 @@ fn a_group_of_a_copy_of_a_batch_master_and_a_rectangle_is_saved_whatever_the_mas
     .unwrap();
     let path = dir.path("copy.odg");
     s.execute("file.save_as", &json!({"path":path})).unwrap();
-    let mut again = diacraft_engine::Session::new();
+    let mut again = diacraft_engine::Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
     let page = again.document().unwrap().pages.get(0).unwrap().clone();
     assert_eq!((page.shapes.len(), page.shapes.get(0).unwrap().children.len()), (1, 2), "the group and its two members");
@@ -518,12 +518,12 @@ fn a_labeled_data_flow_is_saved_with_its_direction_and_text_and_an_unused_master
     use crate::odg_build::{Dir as OdgDir, Drawing, open_drawing};
     let dir = OdgDir::new();
     let mut s = open_drawing(&dir, &Drawing::new().page(""));
-    let made = run(&mut s, "shape.drop", json!({"master":"gane-sarson.data-flow","page":0,"x":3,"y":3}));
+    let made = run(&mut s, "shape.drop", json!({"master":"legacy.gane-sarson.data-flow","page":0,"x":3,"y":3}));
     run(&mut s, "shape.set_text", json!({"page":0,"id":made["id"],"text":"Order data"}));
     let saved = run(&mut s, "file.save", json!({}));
     assert_eq!(saved["edited"], true);
     assert_eq!(saved["warning_count"], 0, "{saved}");
-    let mut again = diacraft_engine::Session::new();
+    let mut again = diacraft_engine::Session::isolated();
     run(&mut again, "file.open", json!({"path": dir.path("a.odg")}));
     let doc = again.document().unwrap();
     let flow = doc.pages.get(0).unwrap().shapes.get(0).unwrap();

@@ -274,9 +274,9 @@ fn a_flood_of_line_breaks_is_one_paragraph_and_a_flood_of_items_is_a_paragraph_e
 fn a_flood_of_line_feeds_in_a_plain_label_is_one_paragraph_of_breaks() {
     let got = plain(&"\n".repeat(MIB));
     assert_eq!(got.label.paras.len(), 1);
-    assert_eq!(lines(&got)[0].chars().count(), MIB - 1);
+    assert_eq!(lines(&got)[0].chars().count(), MIB, "a label of line breaks alone is every one of them");
     let got = plain(&"\r\n".repeat(MIB / 2));
-    assert_eq!(lines(&got)[0].chars().count(), MIB / 2 - 1);
+    assert_eq!(lines(&got)[0].chars().count(), MIB / 2);
     assert_eq!(steps(&got), n(MIB) + BUILT);
 }
 

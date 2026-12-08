@@ -3,8 +3,8 @@
 //!
 //! The boxes start from the tab's draft (which starts from `page.routing`). **OK puts them in the tab's draft** (the Page Setup dialog's own OK sends them, as `page.set_routing`'s four
 //! groups, one undo step with the rest); Cancel and Escape drop what was typed; the dialog is a modal over the Page Setup dialog, so Escape and Enter are its own while it is open.
-//! **Defaults** fills both boxes of each group with the root style's values: 7.5, 5, 2.5 and 2.5 mm where the page's scale is given in a metric
-//! unit, 3/8, 1/4, 1/8 and 1/8 inch otherwise, in the order of the groups. They are lengths on paper, which is what the boxes hold, so on a scaled page the command writes them
+//! **Defaults** fills both boxes of each group with the root style's values: 7.5, 2.5, 5 and 2.5 mm where the page's scale is given in a metric
+//! unit, 3/8, 1/8, 1/4 and 1/8 inch otherwise, in the order of the groups. They are lengths on paper, which is what the boxes hold, so on a scaled page the command writes them
 //! as the paper length times the scale. A box takes a number in the unit shown, or a length with a unit (`1 cm`: `measure.rs`). **A box the person changed that is no length more than 0
 //! is told in words and the dialog stays; a box that still says what it said is not looked at** (a file may hold a gap of 0).
 

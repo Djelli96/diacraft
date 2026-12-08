@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{ForeignData, Media, RawAttrs, RowKey};
+use diacraft_doc::{Document, ForeignData, Media, RawAttrs, RowKey};
+use diacraft_fonts::FontDb;
+use diacraft_fonts::synth::SynthFont;
 use diacraft_opc::xml::El;
 use diacraft_render::{Renderer, SkipKind};
 use diacraft_svg::{SvgOptions, TextMode, export_page};
@@ -356,6 +358,103 @@ fn letters_that_are_not_one_glyph_each_are_outlines_and_counted() {
     assert_eq!(out.count(SkipKind::TextAsOutlines), 1, "{:?}", out.skipped);
 }
 
+/// A renderer with, beside the bundled faces, `Plain Sans` in a regular face only and `Duo Sans` in a regular and a bold face.
+fn renderer_with_families() -> Renderer {
+    let mut db = FontDb::bundled();
+    for font in [SynthFont::new("Plain Sans").ascii(500), SynthFont::new("Duo Sans").ascii(500), SynthFont::new("Duo Sans").styled("Bold").ascii(560)]
+    {
+        assert_eq!(db.add_font_data(font.build()).added, 1, "{}", font.family);
+    }
+    Renderer::with_fonts(db)
+}
+
+/// A label 0.3 inch high in green, in `font` with `Char.Style` `style` (1 bold, 2 italic, 3 both), its block paper x 0.5 to 3.5 and y `y` to `y + 1`.
+fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
+    rect(id, 0.5, y, 3.0, 1.0)
+        .cell("FillPattern", "0")
+        .cell("LinePattern", "0")
+        .text(text)
+        .row_cell("Character", None, RowKey::Ix(0), "Size", "0.3")
+        .row_cell("Character", None, RowKey::Ix(0), "Color", "#00AA00")
+        .row_cell("Character", None, RowKey::Ix(0), "Font", font)
+        .row_cell("Character", None, RowKey::Ix(0), "Style", &style.to_string())
+}
+
+/// "Plain words" (`Char.Style` 0) above and "Bold words" (`style`) below, both in `font`.
+fn plain_and_styled(font: &str, style: u32) -> Document {
+    one_page(vec![styled(2, 2.5, "Plain words", font, 0), styled(3, 0.5, "Bold words", font, style)])
+}
+
+#[test]
+fn a_made_up_bold_is_a_text_element_of_weight_700_with_no_stroke_of_its_own() {
+    // `Plain Sans` has no bold face, so the renderer makes the bold up from the regular face. The run stays text: its family and
+    // `font-weight` 700. Wrong (DiaCraft at 7a8988b53): one `<text>`, the bold run's letters as outlines, and the note.
+    let (out, root) = export_with(&mut renderer_with_families(), &plain_and_styled("Plain Sans", 1), &defaults());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    let texts = named(&root, "text");
+    assert_eq!(texts.iter().map(|t| t.text()).collect::<Vec<_>>(), ["Plain words", "Bold words"]);
+    let (plain, bold) = (texts[0], texts[1]);
+    assert!(attr(plain, "font-family").starts_with("Plain Sans") && attr(bold, "font-family").starts_with("Plain Sans"), "the face's family");
+    assert_eq!((plain.attr("font-weight"), plain.attr("stroke"), plain.attr("font-style")), (None, None, None), "the plain run is as before");
+    assert_eq!(attr(bold, "font-weight"), "700");
+    assert_eq!(bold.attr("font-style"), None);
+    assert_eq!((numbers(attr(plain, "x")).len(), numbers(attr(bold, "x")).len()), (11, 10), "an x for each letter");
+    // Nothing of the letters is drawn as outlines: no fill of their colour.
+    assert!(filled(&root, "#00aa00").is_empty());
+}
+
+#[test]
+fn a_made_up_slant_is_a_text_element_in_italic_with_no_lean_of_its_own() {
+    // A slant `Plain Sans` lacks is written as `font-style` italic. The element's matrix and the letters' places are the upright run's, so
+    // that a viewer's italic is not leant a second time.
+    let one = |style: u32| {
+        let (out, root) = export_with(&mut renderer_with_families(), &one_page(vec![styled(3, 0.5, "Lean words", "Plain Sans", style)]), &defaults());
+        assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+        let texts = named(&root, "text");
+        assert_eq!(texts.len(), 1);
+        let t = texts[0];
+        assert_eq!(t.text(), "Lean words");
+        (t.attr("font-style").map(str::to_owned), matrix_of(attr(t, "transform")), numbers(attr(t, "x")), numbers(attr(t, "y")))
+    };
+    let (style, upright, xs, ys) = one(0);
+    assert_eq!(style, None);
+    let (style, italic, ixs, iys) = one(2);
+    assert_eq!(style.as_deref(), Some("italic"));
+    assert_eq!((upright, &xs, &ys), (italic, &ixs, &iys), "the same matrix and places");
+}
+
+#[test]
+fn a_made_up_bold_or_slant_asks_the_viewer_for_the_face_and_draws_none_of_its_own() {
+    // CodeRabbit s3-07 #15: the element asks for weight 700 and italic, so a viewer that has the face draws it. A stroke or a lean
+    // of our own on top of it would double the style. The opacity is the fill's alone.
+    let doc = one_page(vec![styled(3, 0.5, "Bold words", "Plain Sans", 3).row_cell("Character", None, RowKey::Ix(0), "ColorTrans", "0.5")]);
+    let (out, root) = export_with(&mut renderer_with_families(), &doc, &defaults());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    let texts = named(&root, "text");
+    assert_eq!(texts.len(), 1);
+    let styled = texts[0];
+    assert_eq!((styled.attr("font-weight"), styled.attr("font-style")), (Some("700"), Some("italic")));
+    assert_eq!((styled.attr("stroke"), styled.attr("stroke-width"), styled.attr("stroke-opacity"), styled.attr("style")), (None, None, None, None));
+    assert!((attr_f(styled, "fill-opacity") - 0.5).abs() < 0.01);
+    let m = matrix_of(attr(styled, "transform"));
+    assert!(m[1].abs() < 1e-9 && m[2].abs() < 1e-9, "no lean of our own: {m:?}");
+}
+
+#[test]
+fn a_family_with_a_bold_face_of_its_own_writes_that_face_with_no_stroke() {
+    // Control: `Duo Sans` has a bold face, so nothing is made up: the bold run names the bold face's weight and has no stroke and no lean.
+    let (out, root) = export_with(&mut renderer_with_families(), &plain_and_styled("Duo Sans", 1), &defaults());
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
+    let texts = named(&root, "text");
+    assert_eq!(texts.len(), 2);
+    let bold = texts[1];
+    assert_eq!(bold.text(), "Bold words");
+    assert_eq!(attr(bold, "font-weight"), "700");
+    assert_eq!((bold.attr("stroke"), bold.attr("stroke-width"), bold.attr("style")), (None, None, None));
+    let m = matrix_of(attr(bold, "transform"));
+    assert!(m[1].abs() < 1e-9 && m[2].abs() < 1e-9, "no lean: {m:?}");
+}
+
 fn quadrants_png() -> Vec<u8> {
     let mut out = Vec::new();
     {
@@ -511,6 +610,20 @@ fn an_export_that_cannot_be_made_says_why() {
     assert_eq!(err(5, &defaults()), "the document has no page 5");
     assert_eq!(err(1, &SvgOptions { px_per_inch: 0.0, ..defaults() }), "the resolution must be a positive number");
     assert!(err(1, &SvgOptions { px_per_inch: 1.0e9, ..defaults() }).starts_with("too large to export"));
+}
+
+#[test]
+fn the_cap_holds_the_whole_file_with_its_wrapper_defs_and_title() {
+    // CodeRabbit s3-07 #8: the cap counts every byte of the file, not only the body's and the definitions'.
+    let doc = one_page(vec![]);
+    let mut renderer = Renderer::new();
+    let capped = |max_bytes: usize, renderer: &mut Renderer| {
+        export_page(renderer, &doc, 1, &SvgOptions { max_bytes, title: Some("A title".to_owned()), paper: None, ..defaults() })
+    };
+    assert!(matches!(capped(1, &mut renderer), Err(diacraft_svg::ExportError::TooLarge(_))));
+    let whole = capped(usize::MAX, &mut renderer).expect("exports").bytes.len();
+    assert!(capped(whole, &mut renderer).is_ok(), "{whole} bytes fit a cap of {whole}");
+    assert!(matches!(capped(whole - 1, &mut renderer), Err(diacraft_svg::ExportError::TooLarge(_))));
 }
 
 /// An EMF of the shape the metafile spec's V3 describes, in its plain form: a blue brush, the null pen, and a rectangle over the left half

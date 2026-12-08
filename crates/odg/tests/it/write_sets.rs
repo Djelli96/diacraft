@@ -402,10 +402,9 @@ fn an_elliptical_arc_with_c_0_is_written_as_a_or_w_on_the_ellipses_box_and_reads
     }
 }
 
-/// An `EllipticalArcTo` whose three points are on a line is its chord, and one with a `C` that is not 0 or a ratio that is not above 0 is not written (the shape keeps a
-/// rectangle for other programs and carries its rows).
+/// An `EllipticalArcTo` whose three points are on a line is its chord, and so is one whose ratio is not above 0; one with a `C` that is not 0 is cubic curves (the table). The rows are carried.
 #[test]
-fn an_arc_that_is_a_line_is_its_chord_and_an_arc_with_a_turned_axis_stays_a_rectangle_for_other_programs() {
+fn an_arc_that_is_a_line_or_has_no_ratio_is_its_chord_and_an_arc_with_a_turned_axis_is_cubic_curves() {
     let f = frame();
     let chord = save(&|id| {
         let run = section(0, &["NoFill"], vec![f.at("MoveTo", 1, (0.0, 0.0)), f.earc(2, (1.0, 1.0), (0.5, 0.5), 1.0)]);
@@ -419,14 +418,18 @@ fn an_arc_that_is_a_line_is_its_chord_and_an_arc_with_a_turned_axis_stays_a_rect
             row.cells.insert(CellName::new("C"), cell(None, c));
             f.shape(id, vec![section(0, &[], vec![f.at("MoveTo", 1, (0.0, 0.0)), arc])])
         });
-        assert_eq!(saved.path, "M 0 0 L 21600 0 21600 21600 0 21600 Z N", "C {c}, D {d}: the placeholder rectangle: {}", saved.content);
+        if c == 0.0 {
+            assert_eq!(saved.path, "M 0 21600 L 21600 21600 N", "C {c}, D {d}: the chord: {}", saved.content);
+        } else {
+            assert!(saved.path.starts_with("M 0 21600 C ") && saved.path.ends_with(" 21600 21600 N"), "C {c}, D {d}: curves: {}", saved.path);
+        }
         let back = geometry(&saved.read);
         assert_eq!(back[0].rows.get(1).and_then(|r| r.row_type.as_deref()), Some("EllipticalArcTo"), "C {c}, D {d}: the row is carried");
     }
 }
 
 /// An `Ellipse` row with its axes along the frame's is `U` from 0 to 360 degrees whatever its size and place, the point on the right to the left of the centre as well; one with
-/// an axis turned is not written.
+/// an axis turned is written as cubic curves, four a quarter turn.
 #[test]
 fn an_ellipse_row_with_axes_along_x_and_y_is_written_as_u() {
     let f = frame();
@@ -452,9 +455,11 @@ fn an_ellipse_row_with_axes_along_x_and_y_is_written_as_u() {
     // An ellipse of the whole frame that is a stroke only goes in a set with `F`.
     let outline = save(&|id| f.shape(id, vec![section(0, &["NoFill"], vec![f.ellipse(1, (0.5, 0.5), (1.0, 0.5), (0.5, 1.0))])]));
     assert_eq!(outline.path, "U 10800 10800 10800 10800 0 360 F N", "{}", outline.content);
-    // An axis that is turned (the point on the right is above the centre) is not written.
+    // An axis that is turned (the point on the right is above the centre) is written as curves from that point round to it.
     let turned = one((0.5, 0.5), (1.0, 0.75), (0.5, 1.0));
-    assert_eq!(turned.path, "M 0 0 L 21600 0 21600 21600 0 21600 Z N", "{}", turned.content);
+    assert!(turned.path.starts_with("M 21600 5400 C ") && turned.path.ends_with(" 21600 5400 Z N"), "{}", turned.content);
+    assert_eq!(turned.path.matches(" C ").count(), 16, "{}", turned.content);
+    assert_eq!(geometry(&turned.read)[0].rows.first().and_then(|r| r.row_type.as_deref()), Some("Ellipse"), "the row is carried");
 }
 
 /// A coordinate whose formula names another cell or a function is written as its value at the written size, and the rows are carried; one whose formula is the shape's own

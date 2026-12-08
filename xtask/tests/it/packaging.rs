@@ -124,6 +124,14 @@ fn a_linux_download_is_named_for_the_cpu_of_its_programs_and_says_what_it_needs(
         let readme = String::from_utf8(readme.stdout).unwrap();
         assert!(readme.contains(&format!("for Linux ({arch}: 64-bit {cpu})")), "{arch}: {readme}");
         assert!(readme.contains(glibc) && !readme.contains('@'), "{arch}: {readme}");
+        // The owner's ruling (2026-11-29): the Linux tar.gz ships no marker, but its README says how to add one, which keeps the settings and the logs beside the
+        // programs.
+        assert!(readme.contains("portable"), "{arch}: the README does not say how to add a portable marker: {readme}");
+        let listing = Command::new("tar").arg("-tzf").arg(dir.path().join("out").join(&archive)).output().unwrap();
+        assert!(listing.status.success(), "{arch}: {}", say(&listing));
+        let listing = String::from_utf8(listing.stdout).unwrap();
+        let marker = format!("diacraft-dev-test-linux-{in_names}/portable");
+        assert!(!listing.lines().any(|entry| entry == marker), "{arch}: the tar.gz holds a portable marker: {listing}");
     }
 }
 
@@ -143,19 +151,53 @@ fn a_windows_download_is_named_for_the_cpu_of_its_programs() {
         let archive = format!("diacraft-dev-test-windows-{in_names}-portable.zip");
         assert_eq!(names(&dir.path().join("out")), [archive.as_str()]);
         assert!(String::from_utf8_lossy(&out.stdout).trim_end().ends_with(&archive), "the last line is the archive: {}", say(&out));
-        let listing = Command::new("unzip")
+        let listing = match Command::new("unzip")
             .arg("-p")
             .arg(dir.path().join("out").join(&archive))
             .arg(format!("diacraft-dev-test-windows-{in_names}/README.txt"))
-            .output();
-        if let Ok(listing) = listing {
+            .output()
+        {
+            Ok(listing) => listing,
+            Err(e) => {
+                eprintln!("unzip is not here: the Windows archive is not read: {e}");
+                return;
+            }
+        };
+        {
             let readme = String::from_utf8_lossy(&listing.stdout);
             assert!(readme.contains(&format!("for Windows ({arch}: 64-bit {cpu})")), "{arch}: {readme}");
             // The README names the two files of the release as they are named there.
             assert!(readme.contains(&format!("diacraft-dev-test-windows-{in_names}-portable.zip")) && !readme.contains('@'), "{arch}: {readme}");
             assert!(readme.contains(&format!("diacraft-dev-test-windows-{in_names}.msi")), "{arch}: {readme}");
         }
+        // The owner's ruling (2026-11-29): the folder holds an empty `portable` marker, which makes craft-settings keep the settings and logs in
+        // `config\` beside the programs. `unzip -p` succeeds only when the entry is there, and its output is its bytes, which must be none.
+        let marker = Command::new("unzip")
+            .arg("-p")
+            .arg(dir.path().join("out").join(&archive))
+            .arg(format!("diacraft-dev-test-windows-{in_names}/portable"))
+            .output()
+            .expect("unzip could not be run to read the Windows archive's portable marker");
+        assert!(marker.status.success(), "{arch}: the zip has no portable marker: {}", say(&marker));
+        assert!(marker.stdout.is_empty(), "{arch}: the portable marker is not empty: {} bytes", marker.stdout.len());
     }
+}
+
+/// The owner's ruling (2026-11-29): the portable zip ships the marker, and the installer does not. The `.msi` installs only the files its `<File>` elements
+/// name, from the programs' folder and the repository's root, so a `Source` that ends in `portable` would put one in `%LocalAppData%\Programs\DiaCraft`.
+#[test]
+fn the_installer_names_no_portable_marker() {
+    let wxs = std::fs::read_to_string(xtask::root().join("packaging/windows/diacraft.wxs")).unwrap();
+    let mut files = 0;
+    for line in wxs.lines().filter(|line| line.contains("<File ")) {
+        files += 1;
+        let source = line.split("Source=\"").nth(1).and_then(|rest| rest.split('"').next());
+        if let Some(source) = source {
+            let name = source.rsplit(['\\', '/']).next().unwrap_or(source);
+            assert_ne!(name, "portable", "the installer names a portable marker: {line}");
+        }
+    }
+    assert!(files > 0, "no `<File>` element was found in packaging/windows/diacraft.wxs");
 }
 
 /// What the launchers read is `diacraft-<version>-...` with a version that starts with a digit, so the tag's `v` is in no file name and not in what a download says of its own name

@@ -15,8 +15,8 @@ use std::process::ExitCode;
 
 use xtask::ci::{Outcome, Step, run_steps};
 use xtask::{
-    assets, brands, cargo, deny, docs_check, fuzzcheck, has_cargo_tool, help, kani, langdata, layers, licenses, mcp, metadata, parity, root, run,
-    stats, version,
+    assets, brands, cargo, deny, docs_check, fuzzcheck, has_cargo_tool, help, icons, kani, langdata, layers, licenses, mcp, metadata, parity,
+    require_nextest, root, run, stats, version,
 };
 
 const USAGE: &str = "\
@@ -25,7 +25,7 @@ usage: cargo xtask <command>
 commands:
   ci              fmt --check, clippy -D warnings, fuzz check, kani check, test, doctest, assets, brands, docs, help check,
                   site, deny, licenses --check, parity --check, layers, wasm (stops at the first failure; prints a `CI summary:` block)
-  test            the workspace tests (cargo nextest when installed, else cargo test), then the doctests
+  test            the workspace tests under cargo-nextest (needed: `cargo install cargo-nextest --locked --version 0.9.152`), then the doctests
   fuzz-check      type-check every fuzz crate (a folder named fuzz, a `cargo-fuzz = true` line, or a dependency on libfuzzer-sys) with
                   `cargo check --all-targets --all-features` and `--cfg fuzzing` on the stable toolchain: no nightly, no sanitizer, no C++
                   build of libFuzzer (an empty stand-in library is named by CUSTOM_LIBFUZZER_PATH). Each crate's Cargo.lock is made from
@@ -49,6 +49,12 @@ commands:
                   Unicode License V3 at the releases pinned in xtask/src/langdata.rs. It reads folders you made (docs/development.md) and fetches nothing; each
                   source is checked first (CLDR version and licence, ICU licence, locmap.cpp's SHA-256). --i18n-source refuses a CLDR release other than the one
                   craft-i18n's data record names; --check writes nothing and fails naming each committed table that is not what the sources give. Not part of ci
+  icons [--check] [--root DIR]
+                  import the outline icons and the filled icons of the pinned lists (assets/icons/*/manifest.toml) into editable master data: every listed file is read and
+                  checked against its SHA-256, and every icon is parsed within budgets, before anything is written; a file outside the list, a brand mark,
+                  an unsupported element or attribute or a file past a budget stops the import and leaves the last output. Offline: it reads the
+                  repository alone, and the same inputs give the same bytes. --check writes nothing and fails when a committed output is out of date;
+                  --root names another folder that holds the lists (tests)
   layers          enforce the crate dependency layering (design section 6)
   assets          check that every asset file (anything under assets/ or docs/images/, and any file whose extension is an image,
                   icon, font, colour-profile, audio, video, PDF, CAD, metafile or diagram-document format) has a row in ATTRIBUTION.md
@@ -112,6 +118,7 @@ fn main() -> ExitCode {
         Some("fuzz-check") => report("fuzz check", fuzzcheck::run()),
         Some("kani") => kani::parse_jobs(&rest).and_then(|jobs| report("kani", kani::prove(jobs))),
         Some("langdata") => langdata::run(&root(), &rest),
+        Some("icons") => icons::run(&root(), &rest),
         Some("layers") => cmd_layers(),
         Some("assets") => assets::run(&root()),
         Some("brands") => brands::run(&root()),
@@ -226,15 +233,11 @@ fn cmd_wasm() -> Result<Outcome, String> {
 /// nextest runs each test in its own process, in parallel across all test binaries.
 fn cmd_test() -> Result<(), String> {
     const TARGETS: [&str; 3] = ["--lib", "--bins", "--tests"];
-    let mut c = cargo();
-    if has_cargo_tool("nextest") {
+    require_nextest(has_cargo_tool("nextest"), || {
+        let mut c = cargo();
         c.args(["nextest", "run", "--workspace"]).args(TARGETS);
         run(c, "cargo nextest run --workspace --lib --bins --tests")
-    } else {
-        eprintln!("note: cargo-nextest is not installed; running cargo test (cargo install cargo-nextest --locked --version 0.9.152)");
-        c.args(["test", "--workspace"]).args(TARGETS);
-        run(c, "cargo test --workspace --lib --bins --tests")
-    }
+    })
 }
 
 /// The doctests, which nextest doesn't run.

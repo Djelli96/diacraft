@@ -35,6 +35,10 @@ fn id_names_a_shape(params: &str) -> bool {
 /// a shape on a locked layer answers. A command that is not here and is journaled is refused on a locked layer whatever it is given.
 const READ_OR_WRITE: [(&str, &str); 1] = [("shape.alt_text", "title")];
 
+/// The commands that pass over a shape on a locked layer themselves (`cmd/locked.rs`, `PASSES_OVER_LOCKED`), with what else a call needs: given only shapes on a locked layer they
+/// have nothing to change, and are refused in the words of the lock as the others are.
+const PASSES_OVER: [(&str, &str); 1] = [("hyperlink.add", r#"{"links": [{"address": "https://example.org/"}]}"#)];
+
 /// **The registry's walk.** Every registered command that is journaled and names shapes by `ids` or by an `id` that is a shape's is refused, before it runs, when a shape it
 /// names is on a locked layer, in words that name the layer, and changes nothing; a query (not journaled) still answers about it, or refuses for a reason of its own. A command
 /// added later is in the walk without a line here. The one kind of journaled command that answers is a call that only reads, of a command of `READ_OR_WRITE`: its calls that
@@ -53,7 +57,11 @@ fn every_command_that_changes_the_drawing_refuses_a_shape_it_names_on_a_locked_l
         for (shape, params) in [frozen, both].into_iter().flat_map(|id| {
             let mut tries = Vec::new();
             if by_ids {
-                tries.push((id, json!({"ids": [id]})));
+                let mut params = json!({"ids": [id]});
+                if let Some((_, more)) = PASSES_OVER.iter().find(|(command, _)| *command == spec.id) {
+                    params.as_object_mut().unwrap().extend(serde_json::from_str::<serde_json::Map<String, Json>>(more).unwrap());
+                }
+                tries.push((id, params));
             }
             if by_id {
                 tries.push((id, json!({"id": id})));
@@ -103,6 +111,8 @@ fn every_command_that_changes_the_drawing_refuses_a_shape_it_names_on_a_locked_l
         "connector.reroute",
         "layer.assign",
         "hyperlink.set",
+        // It passes over a shape on a locked layer, and with only such shapes named it is refused.
+        "hyperlink.add",
         "shape.union",
         // The command, added after the rule: the walk holds it to it with no line of its own (this one only checks it was met).
         "shape.change",
@@ -300,7 +310,7 @@ fn glue_that_is_there_is_kept_when_the_glue_box_is_turned_off() {
     for ext in ["vsdx", "diacraft"] {
         let path = dir.path(&format!("glue.{ext}"));
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut back = Session::new();
+        let mut back = Session::isolated();
         run(&mut back, "file.open", json!({"path": path}));
         assert_eq!(glued(&back, c), (Some(a), Some(bare)), "{ext}: the glue is kept in the file");
     }
@@ -392,7 +402,7 @@ fn an_odg_saved_in_place_declares_a_layer_added_in_its_layer_set_and_writes_a_ne
     // (The shape of the file is on `Wiring` in the markup, and its list rides on its own style's DiaCraft attributes too, which the reader puts over it.)
     assert_eq!(member_of(&bare, "A").as_deref(), Some("0"), "the list the shape's style carries");
     // DiaCraft's reading: the model.
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("a.odg")}));
     let page = back.document().unwrap().pages.get(0).unwrap().id;
     let lists: Vec<Option<String>> = [a, new].iter().map(|id| member_on(back.document().unwrap(), page, *id)).collect();
@@ -451,7 +461,7 @@ fn an_odg_with_no_layer_set_is_given_one_and_a_pages_own_set_is_not_copied_into_
     run(&mut s, "file.save", json!({}));
     let saved = std::fs::read(dir.path("own.odg")).unwrap();
     assert!(layer_set(&saved).iter().any(|l| l.contains("draw:name=\"Extra\"")), "{:?}", layer_set(&saved));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("own.odg")}));
     assert_eq!(member_on(back.document().unwrap(), page, new), want);
 }
@@ -474,7 +484,7 @@ fn a_layer_added_to_one_page_of_an_odg_is_not_read_on_the_others() {
     run(&mut s, "file.save", json!({}));
     let bytes = std::fs::read(dir.path("a.odg")).unwrap();
     assert!(layer_set(&bytes).iter().any(|l| l.contains("draw:name=\"Second only\"")), "{:?}", layer_set(&bytes));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("a.odg")}));
     let got: Vec<Json> = pages.iter().map(|p| run(&mut back, "layer.list", json!({"page": p}))["layers"].clone()).collect();
     assert_eq!(got, want, "each page has the layers it had");

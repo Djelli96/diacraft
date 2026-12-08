@@ -175,21 +175,11 @@ fn ladder_at_least(x: f64) -> f64 {
     [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * base).find(|c| *c >= x * (1.0 - 1e-9)).unwrap_or(10.0 * base)
 }
 
-/// Whether a unit is counted in halves (an inch and what is made of inches), against tens.
+/// Whether a ruler counts in halves (eighths and their doublings), against tens: the fractional inch and mile (`IN_F`,
+/// `MI_F`), and feet and inches, whose ruler writes inches; every other unit, the decimal inch and mile among them, steps by 1, 2 and 5 times a power of ten, as the reference's
+/// ruler on a decimal-inch page read.
 fn counts_in_halves(unit: Unit) -> bool {
-    matches!(
-        unit,
-        Unit::Inch
-            | Unit::InchFine
-            | Unit::Foot
-            | Unit::Yard
-            | Unit::Mile
-            | Unit::MileFine
-            | Unit::FeetInches
-            | Unit::DrawingDefault
-            | Unit::PageDefault
-            | Unit::TypeDefault
-    )
+    matches!(unit, Unit::InchFine | Unit::MileFine | Unit::FeetInches)
 }
 
 /// The ticks of a ruler between `lo` and `hi` paper inches, at `points_per_inch` screen points to a paper inch and at least `min_points`
@@ -204,8 +194,8 @@ fn counts_in_halves(unit: Unit) -> bool {
 /// are closer than a quarter.
 pub fn ruler_ticks(axis: RulerAxis, points_per_inch: f64, min_points: f64, lo: f64, hi: f64) -> Vec<Tick> {
     let scale = if axis.drawing_scale.is_finite() && axis.drawing_scale > 0.0 { axis.drawing_scale } else { 1.0 };
-    let per_unit = axis.unit.base_per_unit();
-    let per_unit = if per_unit.is_finite() && per_unit > 0.0 { per_unit } else { 1.0 };
+    // The drawing inches in one unit of the ruler: an inch on a page in feet and inches, a day's inch for the units of time.
+    let per_unit = diacraft_engine::lengths::inches_per_unit(diacraft_engine::lengths::ruler_unit(axis.unit));
     let origin = if axis.origin.is_finite() { axis.origin } else { 0.0 };
     let Some((pitch, per_label)) = ruler_pitch(axis, points_per_inch, min_points) else { return Vec::new() };
     // A value in units is `paper / (scale * per_unit) - origin / per_unit`.
@@ -215,6 +205,8 @@ pub fn ruler_ticks(axis: RulerAxis, points_per_inch: f64, min_points: f64, lo: f
         return Vec::new();
     }
     let first = from.min(to).ceil().clamp(-1.0e9, 1.0e9) as i64;
+    // Two numbers are `per_label` pitches apart: the decimals they need to read differently.
+    let decimals = label_decimals(pitch * per_label as f64);
     let mut ticks = Vec::new();
     for i in 0..MAX_MARKS as i64 {
         let Some(k) = first.checked_add(i) else { break };
@@ -222,7 +214,7 @@ pub fn ruler_ticks(axis: RulerAxis, points_per_inch: f64, min_points: f64, lo: f
             break;
         }
         let value = k as f64 * pitch;
-        let label = (k.rem_euclid(per_label) == 0).then(|| ruler_label(value));
+        let label = (k.rem_euclid(per_label) == 0).then(|| label_with(value, decimals));
         ticks.push(Tick { paper: (origin + value * per_unit) * scale, label });
     }
     ticks
@@ -232,8 +224,8 @@ pub fn ruler_ticks(axis: RulerAxis, points_per_inch: f64, min_points: f64, lo: f
 /// `None` for a zoom, a scale or a density that gives none.
 fn ruler_pitch(axis: RulerAxis, points_per_inch: f64, min_points: f64) -> Option<(f64, i64)> {
     let scale = if axis.drawing_scale.is_finite() && axis.drawing_scale > 0.0 { axis.drawing_scale } else { 1.0 };
-    let per_unit = axis.unit.base_per_unit();
-    let per_unit = if per_unit.is_finite() && per_unit > 0.0 { per_unit } else { 1.0 };
+    // The drawing inches in one unit of the ruler: an inch on a page in feet and inches, a day's inch for the units of time.
+    let per_unit = diacraft_engine::lengths::inches_per_unit(diacraft_engine::lengths::ruler_unit(axis.unit));
     // Points to one unit of the ruler, and the least pitch in units.
     let points_per_unit = points_per_inch * scale * per_unit;
     if !(points_per_unit.is_finite() && points_per_unit > 0.0 && min_points.is_finite() && min_points > 0.0) {
@@ -262,21 +254,38 @@ pub fn ruler_tick(s: &PageSettings, points_per_inch: f64, horizontal: bool) -> O
     let axis = RulerAxis { unit: s.ruler_unit, drawing_scale: s.drawing_scale, origin };
     let (pitch, _) = ruler_pitch(axis, points_per_inch, ruler_min_points(density))?;
     let scale = if axis.drawing_scale.is_finite() && axis.drawing_scale > 0.0 { axis.drawing_scale } else { 1.0 };
-    let per_unit = axis.unit.base_per_unit();
-    let per_unit = if per_unit.is_finite() && per_unit > 0.0 { per_unit } else { 1.0 };
+    // The drawing inches in one unit of the ruler: an inch on a page in feet and inches, a day's inch for the units of time.
+    let per_unit = diacraft_engine::lengths::inches_per_unit(diacraft_engine::lengths::ruler_unit(axis.unit));
     let paper = pitch * per_unit * scale;
     (paper.is_finite() && paper > 0.0).then_some(paper)
+}
+
+/// The fewest and the most decimals a ruler's number takes: three tell apart the numbers of every unit at the usual zooms, and a unit as large as a mile or a
+/// kilometre on a page at 1:1 has numbers millionths of a unit apart.
+const LABEL_DECIMALS: (i32, i32) = (3, 12);
+
+/// The decimals two numbers `step` apart need to read differently, between [`LABEL_DECIMALS`].
+fn label_decimals(step: f64) -> usize {
+    let (fewest, most) = LABEL_DECIMALS;
+    let needed = if step > 0.0 && step.is_finite() { (-step.log10()).ceil().clamp(f64::from(fewest), f64::from(most)) as i32 } else { fewest };
+    usize::try_from(needed).unwrap_or(3)
 }
 
 /// A ruler's number: whole when it is, else up to three decimals without trailing zeros. The sign of a value that rounds to
 /// zero is dropped.
 pub fn ruler_label(value: f64) -> String {
-    let rounded = (value * 1000.0).round() / 1000.0;
+    label_with(value, 3)
+}
+
+/// [`ruler_label`] with up to `decimals` decimals.
+fn label_with(value: f64, decimals: usize) -> String {
+    let factor = 10f64.powi(i32::try_from(decimals).unwrap_or(3));
+    let rounded = (value * factor).round() / factor;
     if rounded == 0.0 {
         return "0".to_owned();
     }
-    let mut text = format!("{rounded:.3}");
-    while text.ends_with('0') {
+    let mut text = format!("{rounded:.decimals$}");
+    while text.contains('.') && text.ends_with('0') {
         text.pop();
     }
     if text.ends_with('.') {
@@ -413,24 +422,43 @@ mod tests {
 
     #[test]
     fn a_ruler_tick_is_the_pitch_the_ruler_draws_at_the_zoom_in_paper_inches() {
-        let inches = PageSettings::default();
+        // A new US drawing's page, in fractional inches, whose ruler halves from an eighth.
+        let inches = PageSettings { ruler_unit: Unit::InchFine, ..PageSettings::default() };
         // 32 to the inch (the root's density) wants the ticks 8 points apart: an eighth of an inch at 96 points to an inch, a quarter at half that, a half at a quarter.
         assert_eq!(ruler_tick(&inches, 96.0, true), Some(0.125));
         assert_eq!(ruler_tick(&inches, 48.0, true), Some(0.25));
         assert_eq!(ruler_tick(&inches, 24.0, false), Some(0.5));
         // The ticks the ruler draws are that far apart.
-        let axis = RulerAxis { unit: Unit::Inch, drawing_scale: 1.0, origin: 0.0 };
+        let axis = RulerAxis { unit: Unit::InchFine, drawing_scale: 1.0, origin: 0.0 };
         let ticks = ruler_ticks(axis, 48.0, ruler_min_points(inches.ruler_density.0), 0.0, 2.0);
         assert!(ticks.windows(2).all(|t| (t[1].paper - t[0].paper - 0.25).abs() < 1e-12), "{ticks:?}");
         // A ruler in millimetres steps by 1, 2 and 5: at 96 points to an inch (3.78 points a millimetre) the least pitch of 8 points is 2.1 mm, so 5 mm. A page drawn at 1:2
         // (a drawing inch is half a paper inch) has its ticks a quarter of a drawing inch apart, an eighth of a paper inch.
         let mm = PageSettings { ruler_unit: Unit::Millimetre, ..PageSettings::default() };
         assert!((ruler_tick(&mm, 96.0, true).unwrap() - 5.0 / 25.4).abs() < 1e-12, "{:?}", ruler_tick(&mm, 96.0, true));
-        let scaled = PageSettings { ruler_unit: Unit::Inch, drawing_scale: 0.5, ..PageSettings::default() };
+        let scaled = PageSettings { ruler_unit: Unit::InchFine, drawing_scale: 0.5, ..PageSettings::default() };
         assert_eq!(ruler_tick(&scaled, 96.0, true), Some(0.125));
         // No zoom, no ruler.
         assert_eq!(ruler_tick(&inches, 0.0, true), None);
         assert_eq!(ruler_tick(&inches, f64::NAN, true), None);
+    }
+
+    /// A ruler in fractional inches or miles (`IN_F`, `MI_F`) counts in eighths and their doublings, and feet and inches in halves of
+    /// its inches; one in decimal inches, miles, feet or yards in tenths, 1, 2 and 5 times a power of ten, as the reference's ruler on a decimal-inch page read (0.5, 0.2, 0.1, 0.05 and 0.02 in).
+    #[test]
+    fn fractional_rulers_count_in_eighths_and_decimal_rulers_in_tenths() {
+        let at = |unit: Unit| PageSettings { ruler_unit: unit, ..PageSettings::default() };
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 1e-12);
+        assert!(near(ruler_tick(&at(Unit::InchFine), 96.0, true), 0.125));
+        assert!(near(ruler_tick(&at(Unit::Inch), 96.0, true), 0.1), "{:?}", ruler_tick(&at(Unit::Inch), 96.0, true));
+        assert!(near(ruler_tick(&at(Unit::Inch), 384.0, true), 0.05), "{:?}", ruler_tick(&at(Unit::Inch), 384.0, true));
+        assert!(near(ruler_tick(&at(Unit::Inch), 48.0, true), 0.2), "{:?}", ruler_tick(&at(Unit::Inch), 48.0, true));
+        for unit in [Unit::InchFine, Unit::MileFine, Unit::FeetInches] {
+            assert!(counts_in_halves(unit), "{unit:?}");
+        }
+        for unit in [Unit::Inch, Unit::Mile, Unit::Foot, Unit::Yard, Unit::Millimetre] {
+            assert!(!counts_in_halves(unit), "{unit:?}");
+        }
     }
 
     #[test]
@@ -459,8 +487,9 @@ mod tests {
     #[test]
     fn a_ruler_with_an_origin_reads_whole_numbers_counted_from_it() {
         // The first ruler laid its ticks from the page's edge and printed the origin away from each: with zero 0.37 inch along, 0.63, 1.63.
-        // At 96 points to the inch, an eighth is 12 points, over the 8 of the finest ruler: a tick every eighth, a number every inch.
-        let ticks = ruler_ticks(axis(Unit::Inch, 1.0, 0.37), 96.0, 8.0, 0.0, 4.0);
+        // At 96 points to the inch, an eighth is 12 points, over the 8 of the finest ruler: a tick every eighth, a number every inch (a page in fractional inches, as a new
+        // US drawing is).
+        let ticks = ruler_ticks(axis(Unit::InchFine, 1.0, 0.37), 96.0, 8.0, 0.0, 4.0);
         let labels = labelled(&ticks);
         let words: Vec<&str> = labels.iter().map(|(l, _)| l.as_str()).collect();
         assert_eq!(words, ["0", "1", "2", "3"], "from the ruler's zero, whole inches: {words:?}");
@@ -468,7 +497,7 @@ mod tests {
             assert!((paper - (0.37 + n as f64)).abs() < 1e-9, "the number {n} falls {paper} inches along");
         }
         // Behind zero the numbers are negative whole inches.
-        let behind = ruler_ticks(axis(Unit::Inch, 1.0, 3.2), 96.0, 8.0, 0.0, 4.0);
+        let behind = ruler_ticks(axis(Unit::InchFine, 1.0, 3.2), 96.0, 8.0, 0.0, 4.0);
         assert_eq!(labelled(&behind).iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>(), ["-3", "-2", "-1", "0"]);
     }
 
@@ -518,8 +547,8 @@ mod tests {
                 }
             }
         }
-        // At the usual zoom the numbers are all whole.
-        let usual = labelled(&ruler_ticks(axis(Unit::Inch, 1.0, 0.37), 96.0, 8.0, 0.0, 30.0));
+        // At the usual zoom the numbers of a new drawing's ruler, in fractional inches, are all whole.
+        let usual = labelled(&ruler_ticks(axis(Unit::InchFine, 1.0, 0.37), 96.0, 8.0, 0.0, 30.0));
         assert!(usual.iter().all(|(l, _)| l.parse::<i64>().is_ok()));
     }
 
@@ -544,5 +573,25 @@ mod tests {
         assert_eq!(ruler_label(0.5), "0.5");
         assert_eq!(ruler_label(0.125), "0.125");
         assert_eq!(ruler_label(-1.25), "-1.25");
+    }
+
+    /// CodeRabbit s5-12 #3: on an unscaled page a ruler in decimal miles or kilometres has ticks a few millionths of the unit apart. Each number written must
+    /// differ from the others and stand where the tick it names falls.
+    #[test]
+    fn a_ruler_in_decimal_miles_or_kilometres_writes_numbers_that_differ() {
+        for unit in [Unit::Mile, Unit::Kilometre] {
+            let per_unit = diacraft_engine::lengths::inches_per_unit(diacraft_engine::lengths::ruler_unit(unit));
+            let found = labelled(&ruler_ticks(axis(unit, 1.0, 0.0), 96.0, 8.0, 0.0, 4.0));
+            let words: Vec<&str> = found.iter().map(|(l, _)| l.as_str()).collect();
+            assert!(words.len() >= 3, "{unit:?}: {words:?}");
+            let mut distinct = words.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            assert_eq!(distinct.len(), words.len(), "{unit:?}: {words:?}");
+            for (word, paper) in &found {
+                let read: f64 = word.parse().unwrap();
+                assert!((read - paper / per_unit).abs() * per_unit < 1.0e-3, "{unit:?}: {word} at {paper} inches");
+            }
+        }
     }
 }

@@ -337,3 +337,48 @@ fn the_first_foreground_page_is_the_first_that_is_not_a_background_else_the_firs
     doc.pages = Default::default();
     assert!(doc.first_foreground_page().is_none(), "no pages, no page");
 }
+
+/// Public issue #19: a page's number counts **the foreground pages first, in the order the file lists them, then the background pages, in theirs**, whatever order the
+/// file lists the two kinds in (the ruling "Tab order"). The model keeps the file's order: numbering does not move a page.
+#[test]
+fn pages_are_numbered_foreground_first_then_background_each_in_the_files_order() {
+    let page = |id: u32, background: bool| {
+        let mut page = Page::new(id, &format!("P{id}"));
+        page.background = background;
+        Arc::new(page)
+    };
+    let ids = |doc: &Document| doc.numbered_pages().map(|p| p.id).collect::<Vec<u32>>();
+    let mut doc = Document::new_blank();
+    assert_eq!(ids(&doc), [1], "a blank drawing's one page");
+    // As the issue's file lists them: the background page first, then two pages that show it.
+    doc.pages = vec![page(5, true), page(1, false), page(2, false)].into_iter().collect();
+    assert_eq!(ids(&doc), [1, 2, 5]);
+    assert_eq!(doc.pages.iter().map(|p| p.id).collect::<Vec<u32>>(), [5, 1, 2], "the model keeps the file's order");
+    assert_eq!(doc.page_numbered(1).map(|p| p.id), Some(1), "page 1 is the first foreground page");
+    assert_eq!(doc.page_numbered(2).map(|p| p.id), Some(2));
+    assert_eq!(doc.page_numbered(3).map(|p| p.id), Some(5), "the background page comes after the foreground pages");
+    assert!(doc.page_numbered(0).is_none(), "numbers start at 1");
+    assert!(doc.page_numbered(4).is_none(), "past the last page");
+    assert!(doc.page_numbered(usize::MAX).is_none());
+    assert_eq!(doc.page_number(1), Some(1));
+    assert_eq!(doc.page_number(2), Some(2));
+    assert_eq!(doc.page_number(5), Some(3));
+    assert_eq!(doc.page_number(9), None, "no such page");
+    // Mixed, and two of each kind: each kind keeps the order it has in the file.
+    doc.pages = vec![page(8, true), page(3, false), page(7, true), page(4, false)].into_iter().collect();
+    assert_eq!(ids(&doc), [3, 4, 8, 7]);
+    assert_eq!((1..=4).map(|n| doc.page_numbered(n).map(|p| p.id)).collect::<Vec<_>>(), [Some(3), Some(4), Some(8), Some(7)]);
+    assert_eq!([3, 4, 8, 7].map(|id| doc.page_number(id)), [Some(1), Some(2), Some(3), Some(4)]);
+    // Page 1 is the page a command works on when it is not told which.
+    assert_eq!(doc.page_numbered(1).map(|p| p.id), doc.first_foreground_page().map(|p| p.id));
+    // Every page a background: they are numbered in the file's order.
+    doc.pages = vec![page(7, true), page(8, true)].into_iter().collect();
+    assert_eq!(ids(&doc), [7, 8]);
+    assert_eq!(doc.page_numbered(1).map(|p| p.id), doc.first_foreground_page().map(|p| p.id));
+    // Two pages that share an `ID` (a hostile file): the number of the `ID` is the lower of the two, and nothing fails.
+    doc.pages = vec![page(2, true), page(2, false)].into_iter().collect();
+    assert_eq!(doc.page_number(2), Some(1));
+    doc.pages = Default::default();
+    assert_eq!(ids(&doc), Vec::<u32>::new());
+    assert!(doc.page_numbered(1).is_none(), "no pages, no page");
+}

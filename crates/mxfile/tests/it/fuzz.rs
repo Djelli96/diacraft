@@ -198,3 +198,92 @@ proptest! {
         law::read::check(&input);
     }
 }
+
+// ------------------------------------------------------------------------------------------------------------------------------------ `mxfile_embed`
+
+/// Inputs the target `mxfile_embed` crashed on, each with what it was.
+const EMBED_CRASHES: &[(&str, &[u8])] = &[];
+
+/// The seeds of `mxfile_embed`: an image of each mode that holds a drawing, and what a hostile image does.
+fn embed_seeds() -> Vec<Vec<u8>> {
+    let with = |mode: u8, bytes: &[u8]| -> Vec<u8> {
+        let mut v = vec![mode];
+        v.extend_from_slice(bytes);
+        v
+    };
+    let page = b"<mxfile><diagram name=\"P\"/></mxfile>";
+    let encoded = b"%3Cmxfile%3E%3Cdiagram%20name%3D%22P%22%3E%3C%2Fdiagram%3E%3C%2Fmxfile%3E";
+    vec![
+        with(0, b"<svg content=\"&lt;mxfile/&gt;\"/>"),
+        with(0, &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        with(1, page),
+        with(1, encoded),
+        with(2, b"&lt;mxfile&gt;&#x3c;&amp;&#60;&bad;"),
+        with(2, b"&#99999999999999999999;"),
+        with(2, b"JTNDbXhmaWxlJTNFJXU0MQ=="),
+        with(3, encoded),
+        with(3, b"%u%u1%uD800%uDC00%"),
+        with(4, encoded),
+        with(4, b"%253Cmxfile%253E"),
+        with(4, &[0xE9, b'%', b'3', b'C']),
+        with(5, b"not a stream"),
+        with(6, &[&[0u8][..], encoded].concat()),
+        with(6, &[&[1u8][..], encoded].concat()),
+        with(6, &[&[0u8][..], &[b'+'; 4000]].concat()),
+        with(7, &[0, 255, 1, 2, 3, 5, 7, b'm', b'x', b'f', b'i', b'l', b'e', 0]),
+        with(7, &[3, 0, 4, 0, 5, 0]),
+        with(8, b"<!DOCTYPE svg [<!ENTITY a \"b\">]>"),
+        with(8, b"<!DOCTYPE svg PUBLIC \"a\" \"b\">"),
+        with(8, b"<!-- never closed"),
+        vec![],
+        vec![255; 64],
+        vec![7; 1000],
+    ]
+}
+
+#[test]
+fn the_embed_seeds_hold_the_law() {
+    for seed in embed_seeds() {
+        law::embed::check(&seed);
+    }
+}
+
+#[test]
+fn every_input_that_crashed_mxfile_embed_holds_the_law() {
+    for (what, input) in EMBED_CRASHES {
+        eprintln!("{what}");
+        law::embed::check(input);
+    }
+}
+
+#[test]
+fn every_byte_of_every_embed_mode_and_a_sweep_of_short_inputs_hold_the_law() {
+    for mode in 0..=255u8 {
+        law::embed::check(&[mode]);
+    }
+    for a in (0..=255u8).step_by(11) {
+        for b in (0..=255u8).step_by(13) {
+            for mode in 0..9u8 {
+                law::embed::check(&[mode, a, b, b'<', a, b'&', b'%', b, b'#', b';']);
+            }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 300, ..ProptestConfig::default() })]
+
+    /// Any bytes, in any mode.
+    #[test]
+    fn any_bytes_hold_the_embed_law(data in proptest::collection::vec(any::<u8>(), 0..2048)) {
+        law::embed::check(&data);
+    }
+
+    /// Text of the kind an image holds: references, percent signs, Base64 and tags.
+    #[test]
+    fn text_of_the_kind_an_image_holds_holds_the_embed_law(mode in 0u8..9, text in "[A-Za-z0-9+/=&#%;<>\"' \n+-]{0,600}") {
+        let mut input = vec![mode];
+        input.extend(text.bytes());
+        law::embed::check(&input);
+    }
+}

@@ -27,8 +27,10 @@ use diacraft_container::Work;
 use diacraft_container::inflate::{self, InflateError};
 use diacraft_container::xml::{El, Node, ParseOptions, PullLimits, XmlError, XmlText, parse_with_options};
 
+use crate::cells::warn as cell_warn;
 use crate::error::{DrawioError, ErrorKind, class, size_words};
-use crate::report::{Form, NAME_CHARS, Reading, Unit};
+use crate::file::UNITS_ATTRIBUTE;
+use crate::report::{Form, NAME_CHARS, Reading, Unit, page_case};
 use crate::sniff::Kind;
 
 /// The class words of the warnings of this stage and of the frame.
@@ -475,6 +477,8 @@ pub struct Page {
     pub id: String,
     /// The page's `name` as the file has it; `None` when it has none.
     pub name: Option<String>,
+    /// The code of the `diagram`'s units attribute, one of [`file::PAGE_UNIT_CODES`](crate::file::PAGE_UNIT_CODES); `None` when it has none or its value is no code.
+    pub units: Option<&'static str>,
     /// The page's `mxGraphModel` element, or `None` for an empty page (an empty `diagram`, a page that is unreadable or undecodable).
     pub model: Option<El>,
 }
@@ -517,6 +521,14 @@ fn read_diagram(el: El, position: usize, span: u64, ids: &mut HashSet<String>, r
     let name = el.attr("name").map(str::to_owned);
     let label = page_label(name.as_deref(), position);
     let id = el.attr("id").map_or_else(|| position.saturating_sub(1).to_string(), str::to_owned);
+    let units = el.attr(UNITS_ATTRIBUTE).and_then(|value| {
+        let code = crate::file::page_unit_code(value);
+        if code.is_none() {
+            // The value is not read, and the engine infers the page's units as for a page without it.
+            reading.note_lazy(cell_warn::ATTRIBUTE_UNREADABLE, || page_case(&label, UNITS_ATTRIBUTE));
+        }
+        code
+    });
     if !ids.insert(id.clone()) {
         reading.note(warn::DUPLICATE_PAGE_ID, &label);
     }
@@ -549,7 +561,7 @@ fn read_diagram(el: El, position: usize, span: u64, ids: &mut HashSet<String>, r
             }
         }
     };
-    Ok(Page { position, id, name, model })
+    Ok(Page { position, id, name, units, model })
 }
 
 /// Walks the file in `bytes`, of the kind `kind` ([`Kind::Document`] or [`Kind::Page`]), and hands each page to `page`, one at a time, so that what is held is one page's
@@ -624,7 +636,7 @@ fn walk_page(
             if !reading.spend_file_text(len) {
                 return Err(too_large_pages(reading.limits.max_file_text, ""));
             }
-            Page { position: 1, id: "0".to_owned(), name: None, model: Some(root) }
+            Page { position: 1, id: "0".to_owned(), name: None, units: None, model: Some(root) }
         }
         "diagram" => {
             let mut ids = HashSet::new();

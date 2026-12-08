@@ -1,227 +1,269 @@
-//! The templates DiaCraft ships: Basic Diagram and Basic Flowchart, Cross-Functional Flowchart and Organization Chart, and the fourteen of the second stencil
-//! batch (STENCIL2: UML, BPMN, C4, network, cloud, crow's foot, Chen and Gane-Sarson). Originals: the names are the kinds the Diagram kinds inventory lists,
-//! the descriptions are ours, and a template holds only a page size, an orientation, a theme of our catalogue and the built-in stencils it opens
-//! (see `docs/provenance.md`). Nothing is taken from another application's templates.
-//!
-//! **A template is registered at once and listed when it is shipped**: [`templates`] gives the templates whose stencils are all shipped (`StencilSpec::shipped`), in the order File > New lists
-//! them, and [`find`] finds only those, so a template whose stencils a family task has not filled yet is in no listing and `file.new` says it is no template. [`registered`] is the whole list.
+//! Original drawing templates. Each table contains the observed page and stencil settings
+//! for each category. Both variants must have their stencils before a template is listed.
 
+use crate::stencil::Units;
+use diacraft_units::Unit;
 use std::sync::LazyLock;
 
-use crate::draw::paper::Orientation;
+mod business;
+mod engineering;
+mod flowchart;
+mod general;
+mod maps_floor_plans;
+mod network;
+mod schedule;
+mod software_database;
 
-/// A template, as a description. [`crate::template::build`] makes it a document and the bytes of a `.vstx`.
 #[derive(Clone, Copy, Debug)]
 pub struct TemplateSpec {
-    /// A lowercase word with underscores: what `file.new {template}` takes.
     pub id: &'static str,
     pub name: &'static str,
-    /// What a File > New view files it under.
     pub category: &'static str,
-    /// A sentence or two for the description pane.
     pub description: &'static str,
-    /// The page's size: the id of a size in `page.presets`.
-    pub size: &'static str,
-    pub orientation: Orientation,
-    /// The id of a theme of the catalogue and its variant (0 to 3); `None` is a page with no theme.
-    pub theme: Option<(&'static str, u8)>,
-    /// The built-in stencils the template opens, by id, in the order the Shapes window lists them; the first is the one it shows.
-    pub stencils: &'static [&'static str],
-    /// What the template's page holds when a drawing is started from it (none for an empty page).
+    pub first: Start,
+    pub second: Option<Start>,
     pub seed: Option<Seed>,
 }
 
-/// What a template puts on its page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seed {
-    /// A cross-functional flowchart: horizontal lanes and phases, as the lanes' commands make them (`swimlane.create`).
     Swimlanes { lanes: usize, phases: usize },
-    /// An org chart's first position: an Executive, at the top of the page in the middle (`orgchart.executive`), so that the drawing has a chart, the Org Chart tab, and a manager to drop positions on.
     OrgChart,
 }
 
-/// The category the software notations are filed under in File > New (the word of the stencils' category).
-const SOFTWARE: &str = "Software and Database";
-
-/// A landscape Letter page with no theme, no seed and the stencils named: the second batch's templates are blank pages (STENCIL2 design, section 5).
-const fn blank(
-    id: &'static str,
-    name: &'static str,
-    category: &'static str,
-    description: &'static str,
-    stencils: &'static [&'static str],
-) -> TemplateSpec {
-    TemplateSpec { id, name, category, description, size: "letter", orientation: Orientation::Landscape, theme: None, stencils, seed: None }
+#[derive(Clone, Copy, Debug)]
+pub struct Start {
+    pub units: Units,
+    /// Empty for a template without a reference file. Never used as a path.
+    pub import_key: &'static str,
+    pub stencils: &'static [&'static str],
+    pub page: PageSpec,
+    pub following: &'static [PageSpec],
+    pub grid: bool,
+    pub dynamic_grid: bool,
 }
 
-/// **Every template DiaCraft registers**, in the order File > New lists them. A template is listed when each stencil it names is shipped.
-static TEMPLATES: [TemplateSpec; 18] = [
-    TemplateSpec {
-        id: "basic_diagram",
-        name: "Basic Diagram",
-        category: "General",
-        description: "A plain landscape page to draw on with the basic shapes and the arrows. It has no theme and no scale, so shapes keep the plain look until you choose a theme.",
-        size: "letter",
-        orientation: Orientation::Landscape,
-        theme: None,
-        // The grade of the inventory row: "a blank page with basic geometric shapes and arrows" (Arrow Shapes opens beside Basic Shapes).
-        stencils: &["basic", "arrows"],
-        seed: None,
-    },
-    TemplateSpec {
-        id: "basic_flowchart",
-        name: "Basic Flowchart",
-        category: "Flowchart",
-        description: "A portrait page for a process or a decision flow, with the flowchart shapes open beside the basic shapes, and the quiet green theme Fernwood.",
-        size: "letter",
-        orientation: Orientation::Portrait,
-        theme: Some(("fernwood", 0)),
-        stencils: &["flowchart", "basic"],
-        seed: None,
-    },
-    TemplateSpec {
-        id: "cross_functional_flowchart",
-        name: "Cross-Functional Flowchart",
-        category: "Flowchart",
-        description: "A landscape page that opens with three swimlanes and three phases already in place, to show who does which step. Drop the flowchart shapes into a lane and they move with it; the Cross-Functional Flowchart tab adds lanes and separators, turns the lanes and rotates their labels.",
-        size: "letter",
-        orientation: Orientation::Landscape,
-        theme: None,
-        // The grade of the inventory row: the Cross-Functional Flowchart stencil (the Swimlane and the Separator) beside the Basic Flowchart one.
-        stencils: &["cross-functional", "flowchart", "basic"],
-        seed: Some(Seed::Swimlanes { lanes: 3, phases: 3 }),
-    },
-    TemplateSpec {
-        id: "organization_chart",
-        name: "Organization Chart",
-        category: "Business",
-        description: "A landscape page for who reports to whom, with the Organization Chart Shapes open beside the basic shapes and an Executive already at the top. Drop a position on its manager and the two are connected and the chart is laid out again; the Org Chart tab lays the whole chart out, arranges one manager's reports and puts a picture on a position.",
-        size: "letter",
-        orientation: Orientation::Landscape,
-        theme: None,
-        // The grade of the inventory row: "the template opens a stencil of position shapes" and adds the Org Chart tab.
-        stencils: &["orgchart", "basic"],
-        seed: Some(Seed::OrgChart),
-    },
-    blank(
-        "uml_class",
-        "UML Class",
-        SOFTWARE,
-        "A blank landscape page for class diagrams, based on UML 2.5.1, with the UML Class shapes open beside the basic shapes: classes, interfaces, enumerations, data types, objects, packages and notes, and the associations, aggregations, compositions, generalizations, realizations and dependencies between them. A class holds its name, attributes and operations as text that makes its compartments grow; members as separate rows are not built.",
-        &["uml-class", "basic"],
+impl TemplateSpec {
+    pub fn variants(&self) -> impl Iterator<Item = &Start> {
+        std::iter::once(&self.first).chain(self.second.as_ref())
+    }
+
+    /// A request for the other units on a single-variant template still opens that template.
+    pub fn start(&self, units: Units) -> &Start {
+        self.second.as_ref().filter(|v| v.units == units).unwrap_or(&self.first)
+    }
+
+    pub fn default_start(&self) -> &Start {
+        self.start(system_units())
+    }
+}
+
+impl Start {
+    pub fn pages(&self) -> impl Iterator<Item = &PageSpec> {
+        std::iter::once(&self.page).chain(self.following)
+    }
+}
+
+/// A page length in its observed display unit, or a unitless numeric cell.
+#[derive(Clone, Copy, Debug)]
+pub struct Measure(pub f64, pub Option<Unit>);
+
+impl Measure {
+    pub fn internal(self) -> f64 {
+        self.1.map_or(self.0, |unit| unit.to_internal(self.0))
+    }
+}
+
+const fn mm(n: f64) -> Measure {
+    Measure(n, Some(Unit::Millimetre))
+}
+const fn inch(n: f64) -> Measure {
+    Measure(n, Some(Unit::Inch))
+}
+const fn foot(n: f64) -> Measure {
+    Measure(n, Some(Unit::Foot))
+}
+const fn metre(n: f64) -> Measure {
+    Measure(n, Some(Unit::Metre))
+}
+const fn cm(n: f64) -> Measure {
+    Measure(n, Some(Unit::Centimetre))
+}
+const fn pt(n: f64) -> Measure {
+    Measure(n, Some(Unit::Point))
+}
+const fn scalar(n: f64) -> Measure {
+    Measure(n, None)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LayerSpec {
+    pub name: &'static str,
+    pub visible: bool,
+    pub print: bool,
+    pub snap: bool,
+    pub glue: bool,
+    pub colour: Option<(u8, u8, u8)>,
+}
+
+const fn layer(name: &'static str) -> LayerSpec {
+    LayerSpec { name, visible: true, print: true, snap: true, glue: true, colour: None }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PageSpec {
+    pub name: &'static str,
+    pub size: &'static str,
+    /// Drawing width and height; scale converts them to paper dimensions.
+    pub extent: (Measure, Measure),
+    /// Paper length and corresponding drawing length.
+    pub scale: (Measure, Measure),
+    pub size_type: u8,
+    pub scale_type: u8,
+    pub resize_type: u8,
+    pub print_orientation: u8,
+    pub margin: Measure,
+    pub route: u8,
+    pub avenue: (Measure, Measure),
+    pub overrides: &'static [(&'static str, Measure)],
+    pub layers: &'static [LayerSpec],
+    /// Theme id, colour variation, style variation.
+    pub theme: Option<(&'static str, u8, u8)>,
+}
+
+impl PageSpec {
+    /// A scale cell as a start in `units` writes it (owner ruling 2026-11-30): on a US page a length in inches is in fractional inches
+    /// (`IN_F`), as the reference's US templates hold their scale, so the page measures in Inches; a length in feet, and every metric page, are as
+    /// the template gives them.
+    pub fn scale_cell(&self, cell: Measure, units: Units) -> Measure {
+        match cell.1 {
+            Some(Unit::Inch) if units == Units::Us => Measure(cell.0, Some(Unit::InchFine)),
+            _ => cell,
+        }
+    }
+
+    pub fn paper_inches(&self) -> (f64, f64) {
+        let ratio = self.scale.0.internal() / self.scale.1.internal();
+        (self.extent.0.internal() * ratio, self.extent.1.internal() * ratio)
+    }
+}
+
+const US_PAGE: PageSpec = PageSpec {
+    name: "Page-1",
+    size: "letter",
+    extent: (inch(11.0), inch(8.5)),
+    scale: (inch(1.0), inch(1.0)),
+    size_type: 0,
+    scale_type: 0,
+    resize_type: 1,
+    print_orientation: 2,
+    margin: inch(0.25),
+    route: 0,
+    avenue: (inch(0.375), inch(0.375)),
+    overrides: &[],
+    layers: &[],
+    theme: None,
+};
+const METRIC_PAGE: PageSpec =
+    PageSpec { size: "a4", extent: (mm(297.0), mm(210.0)), scale: (mm(1.0), mm(1.0)), margin: mm(6.35), avenue: (mm(7.5), mm(7.5)), ..US_PAGE };
+
+const fn us(import_key: &'static str, stencils: &'static [&'static str], page: PageSpec) -> Start {
+    Start { units: Units::Us, import_key, stencils, page, following: &[], grid: false, dynamic_grid: true }
+}
+
+const fn metric(import_key: &'static str, stencils: &'static [&'static str], page: PageSpec) -> Start {
+    Start { units: Units::Metric, ..us(import_key, stencils, page) }
+}
+
+/// The built-in stencils a blank drawing opens, in the Shapes window's order: Basic Shapes, by the owner's ruling of 2026-12-03, where the reference application opens none.
+/// It is the drawing's own list, as a template's is: it makes `basic` the default of nothing else.
+const BLANK_STENCILS: &[&str] = &["basic"];
+
+pub const BLANK: TemplateSpec = TemplateSpec {
+    id: "blank_drawing",
+    name: "Blank Drawing",
+    category: "General",
+    description: "Start with an empty portrait page.",
+    first: metric(
+        "",
+        BLANK_STENCILS,
+        PageSpec { extent: (mm(210.0), mm(297.0)), print_orientation: 1, overrides: &[("PageShapeSplit", scalar(1.0))], ..METRIC_PAGE },
     ),
-    blank(
-        "uml_use_case",
-        "UML Use Case",
-        SOFTWARE,
-        "A blank landscape page for use case diagrams, based on UML 2.5.1, with the UML Use Case shapes open beside the basic shapes: actors, use cases, a subject that holds them, and the association, include, extend and generalization lines.",
-        &["uml-usecase", "basic"],
-    ),
-    blank(
-        "uml_sequence",
-        "UML Sequence",
-        SOFTWARE,
-        "A blank landscape page for sequence diagrams, based on UML 2.5.1, with the UML Sequence shapes open beside the basic shapes: lifelines, activations, destruction, combined fragments, interaction uses and the synchronous, asynchronous, reply, create and self messages. A lifeline's foot has no handle to drag: resize the shape.",
-        &["uml-sequence", "basic"],
-    ),
-    blank(
-        "uml_activity",
-        "UML Activity",
-        SOFTWARE,
-        "A blank landscape page for activity diagrams, based on UML 2.5.1, with the UML Activity shapes open beside the cross-functional flowchart shapes (for partitions) and the basic shapes: actions, decisions, initial and final nodes, forks and joins, object nodes, signals and the control and object flows.",
-        &["uml-activity", "cross-functional", "basic"],
-    ),
-    blank(
-        "uml_state_machine",
-        "UML State Machine",
-        SOFTWARE,
-        "A blank landscape page for state machine diagrams, based on UML 2.5.1, with the UML State Machine shapes open beside the basic shapes: states, composite states, pseudostates, history, entry and exit points, and transitions.",
-        &["uml-state", "basic"],
-    ),
-    blank(
-        "uml_component",
-        "UML Component",
-        SOFTWARE,
-        "A blank landscape page for component diagrams, based on UML 2.5.1, with the UML Component and Deployment shapes open beside the UML Class shapes and the basic shapes: components that hold other components, ports, provided and required interfaces, artifacts and dependencies. A required interface has no socket handle to drag.",
-        &["uml-component", "uml-class", "basic"],
-    ),
-    blank(
-        "uml_deployment",
-        "UML Deployment",
-        SOFTWARE,
-        "A blank landscape page for deployment diagrams, based on UML 2.5.1, with the UML Component and Deployment shapes open beside the basic shapes: nodes, execution environments, devices, artifacts, and the deployment, manifestation and communication path lines.",
-        &["uml-component", "basic"],
-    ),
-    blank(
-        "bpmn_diagram",
-        "BPMN Diagram",
-        "Flowchart",
-        "A blank landscape page for business process diagrams, based on BPMN 2.0.2, with the BPMN shapes open beside the basic shapes: tasks, sub-processes, events, gateways, data objects and stores, messages, groups, annotations, pools and lanes, and the sequence, message and data flows. A shape's variant (a task's type, an event's trigger) is chosen in its Shape Data, and the diagram is not checked against the standard's rules.",
-        &["bpmn", "basic"],
-    ),
-    blank(
-        "c4_diagram",
-        "C4 Model Diagram",
-        SOFTWARE,
-        "A blank landscape page for software architecture diagrams, based on the C4 model: people, software systems, containers and components with their technology and description, boundaries, deployment nodes, relationships, a diagram title and a key. One template serves the context, container, component and deployment diagrams, and the C4 model's notation leaves the shapes and colours to the author, so these are DiaCraft's own.",
-        &["c4", "basic"],
-    ),
-    blank(
-        "basic_network",
-        "Basic Network Diagram",
-        "Network",
-        "A blank landscape page for network diagrams, based on the usual network diagram symbols, with the network devices and the computers and devices open beside the basic shapes: routers, switches, firewalls, servers, desktops, laptops, printers and the links between them. Each device holds its equipment, network and computer details (its network name, IP address, location and the like) as Shape Data, and its label shows the network name over the address. A backbone with draggable arms and a legend that counts shapes are not built.",
-        &["network", "computers", "basic"],
-    ),
-    blank(
-        "cloud_architecture",
-        "Cloud Architecture Diagram",
-        "Network",
-        "A blank landscape page for cloud architecture diagrams, based on the usual cloud architecture symbols, with generic cloud services (virtual machines, containers, functions, storage, queues, databases, gateways) open beside the network devices and the computers and devices. The services are DiaCraft's own neutral figures and carry no vendor's marks.",
-        &["cloud", "network", "computers"],
-    ),
-    blank(
-        "crows_foot",
-        "Crow's Foot Database Notation",
-        SOFTWARE,
-        "A blank landscape page for entity-relationship diagrams, based on crow's foot notation, with the crow's foot shapes open beside the basic shapes: entities with their attributes and keys, and relationships whose line ends show the minimum and maximum of each side (exactly one, zero or one, one or many, zero or many). The cardinality of an end is chosen in the relationship's Shape Data.",
-        &["crows-foot", "basic"],
-    ),
-    blank(
-        "chen_notation",
-        "Chen's Database Notation",
-        SOFTWARE,
-        "A blank landscape page for entity-relationship diagrams, based on Chen's notation, with the Chen shapes open beside the basic shapes: entities, weak entities and associative entities, relationships and identifying relationships, attributes (key, multivalued and derived) and the links between them, and a double line for total participation.",
-        &["chen", "basic"],
-    ),
-    blank(
-        "gane_sarson",
-        "Data Flow Model (Gane-Sarson)",
-        SOFTWARE,
-        "A blank landscape page for data flow diagrams, based on the Gane-Sarson notation, with the Gane-Sarson shapes open beside the basic shapes: external entities, processes with rounded corners, data stores with an open side, and data flows with an arrowhead.",
-        &["gane-sarson", "basic"],
-    ),
+    second: Some(us(
+        "",
+        BLANK_STENCILS,
+        PageSpec { extent: (inch(8.5), inch(11.0)), print_orientation: 1, overrides: &[("PageShapeSplit", scalar(1.0))], ..US_PAGE },
+    )),
+    seed: None,
+};
+
+// C4 is DiaCraft's own, retaining its original US Letter setup, grid and stencils.
+const C4: TemplateSpec = TemplateSpec {
+    id: "c4_diagram",
+    name: "C4 Model Diagram",
+    category: "Software and Database",
+    description: "A blank landscape page for software architecture diagrams, based on the C4 model: people, software systems, containers and components with their technology and description, boundaries, deployment nodes, relationships, a diagram title and a key. One template serves the context, container, component and deployment diagrams, and the C4 model's notation leaves the shapes and colours to the author, so these are DiaCraft's own.",
+    first: Start { grid: true, ..us("", &["c4", "basic"], PageSpec { resize_type: 2, size_type: 2, margin: inch(0.0), ..US_PAGE }) },
+    second: None,
+    seed: None,
+};
+
+/// Featured is a sequence of links to catalogue entries, including Blank Drawing exactly once.
+pub const FEATURED: &[&str] = &[
+    "basic_diagram",
+    "blank_drawing",
+    "basic_flowchart",
+    "organization_chart",
+    "detailed_network",
+    "timeline",
+    "cross_functional_flowchart",
+    "work_flow_diagram",
+    "office_layout",
+    "basic_network",
+    "uml_class",
+    "crows_foot",
+    "workflow_stages",
+    "home_plan",
+    "brainstorming_diagram",
+    "floor_plan",
+    "basic_electrical",
+    "block_diagram",
+    "data_flow_diagram",
+    "gantt_chart",
+    "bpmn_diagram",
+    "audit_diagram",
+    "wireframe_diagram",
+    "rack_diagram",
+    "calendar",
 ];
 
-/// Every template registered, listed or not, in the order File > New lists them. The catalogue's own tests hold the registration to its rules before a family fills a stencil.
 pub fn registered() -> &'static [TemplateSpec] {
-    &TEMPLATES
+    static ALL: LazyLock<Vec<TemplateSpec>> = LazyLock::new(|| {
+        [
+            business::TEMPLATES,
+            engineering::TEMPLATES,
+            flowchart::TEMPLATES,
+            general::TEMPLATES,
+            &[BLANK],
+            maps_floor_plans::TEMPLATES,
+            network::TEMPLATES,
+            schedule::TEMPLATES,
+            software_database::TEMPLATES,
+            &[C4],
+        ]
+        .concat()
+    });
+    &ALL
 }
 
-/// The templates whose stencils are all shipped, in the order File > New lists them (made once).
 pub fn templates() -> &'static [TemplateSpec] {
-    static LISTED: LazyLock<Vec<TemplateSpec>> = LazyLock::new(|| TEMPLATES.iter().filter(|t| listed(t)).copied().collect());
-    LISTED.as_slice()
+    static LISTED: LazyLock<Vec<TemplateSpec>> = LazyLock::new(|| {
+        registered().iter().filter(|t| t.variants().all(|v| v.stencils.iter().all(|id| crate::stencil::listed_id(id).is_some()))).copied().collect()
+    });
+    &LISTED
 }
 
-/// Whether a template is listed: every stencil it names is shipped.
-fn listed(template: &TemplateSpec) -> bool {
-    template.stencils.iter().all(|id| crate::stencil::builtin_stencil(id).is_some())
-}
-
-/// The template a person or a program means by `key`: its id, in any case, with spaces and hyphens as underscores, or its name.
 pub fn find(key: &str) -> Option<&'static TemplateSpec> {
-    // No key is longer than a name: a long text is not looked at.
     if key.len() > 64 {
         return None;
     }
@@ -230,9 +272,63 @@ pub fn find(key: &str) -> Option<&'static TemplateSpec> {
     templates().iter().find(|t| t.id == wanted || simple(t.name) == wanted)
 }
 
-/// Whether `key` is written as the path of a file and not as the name of a template: it holds a `/`, a `\` or a `.`, which no template's id or name does.
-/// **The one rule** for what `file.new {template}` reads as a file (a word that is neither a template nor a path is told it is no template) and for what
-/// the window reads on a thread (a word that is a typo of a template is answered at once, as a refusal in words, and not taken for a file).
 pub fn is_path(key: &str) -> bool {
     key.contains(['/', '\\', '.'])
+}
+
+/// Looks up an extended-properties template filename without accessing a filesystem.
+pub fn from_import_name(key: &str) -> Option<(&'static TemplateSpec, Units)> {
+    if key.is_empty() || key.len() > 128 {
+        return None;
+    }
+    let stem = match key.rsplit_once('.') {
+        None => key,
+        Some((stem, suffix)) if ["vst", "vstx", "vstm"].iter().any(|s| suffix.eq_ignore_ascii_case(s)) => stem,
+        _ => return None,
+    };
+    registered().iter().find_map(|t| t.variants().find(|v| !v.import_key.is_empty() && v.import_key.eq_ignore_ascii_case(stem)).map(|v| (t, v.units)))
+}
+
+/// The optional extended property held by the format reader. Only direct text in a
+/// Template element of the app properties can identify an origin. No path is resolved.
+pub fn origin(doc: &diacraft_doc::Document) -> Option<(&'static TemplateSpec, Units)> {
+    use diacraft_doc::RawNode;
+    let held = doc.vsdx.as_deref()?;
+    let (_, properties) = held.props_rest.iter().take(256).find(|(key, _)| key.as_ref() == "Properties")?;
+    properties.kept.iter().take(256).find_map(|placed| {
+        let RawNode::Element(el) = &placed.node else { return None };
+        if el.name.len() > 128 || el.name.rsplit(':').next() != Some("Template") {
+            return None;
+        }
+        // Standard default declarations are regenerated by the writer. A prefixed property
+        // or an element with a different default namespace keeps its declaration in the model.
+        const APP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+        let prefix = el.name.split_once(':').map(|(prefix, _)| prefix);
+        let declaration = prefix.map_or_else(|| "xmlns".to_owned(), |p| format!("xmlns:{p}"));
+        let ns = el.attrs.get(&declaration).or_else(|| properties.raw.get(&declaration));
+        if !matches!((prefix, ns), (None, None) | (_, Some(APP))) {
+            return None;
+        }
+        let [RawNode::Text(name)] = el.children.as_slice() else { return None };
+        from_import_name(name)
+    })
+}
+
+/// The measurement locale has priority over the language on Unix. A locale without a
+/// US-system region uses metric units, including the C locale and unavailable locales.
+pub fn system_units() -> Units {
+    let locale = ["LC_ALL", "LC_MEASUREMENT"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+        .or_else(|| diacraft_prefs::LocaleSource::System.read());
+    measurement_units(locale.as_deref().unwrap_or_default())
+}
+
+pub(super) fn measurement_units(locale: &str) -> Units {
+    let Some(tag) = diacraft_prefs::tag_of_locale(locale) else { return Units::Metric };
+    let region = tag.split('-').skip(1).take_while(|s| s.len() > 1).find(|s| s.len() == 2);
+    match region {
+        Some("US" | "LR" | "MM") => Units::Us,
+        _ => Units::Metric,
+    }
 }

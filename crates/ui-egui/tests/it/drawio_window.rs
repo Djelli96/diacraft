@@ -112,9 +112,9 @@ fn window_with_dialogs(files: Vec<PathBuf>, answer: Option<PathBuf>, asked: &Ask
     edit_window_with(size, |app| app.with_file_picker(open).with_save_picker(save))
 }
 
-/// Ctrl+O: the dialog answers, and the file it names is read and shown.
+/// Ctrl+F12: the dialog answers, and the file it names is read and shown.
 fn open_with_the_dialog(w: &mut Window) {
-    key_without_waiting(w, Key::O, ctrl());
+    key_without_waiting(w, Key::F12, ctrl());
     w.rest();
 }
 
@@ -177,7 +177,7 @@ fn a_drawio_file_chosen_in_the_dialog_opens_as_a_new_drawing_with_a_card_of_the_
 }
 
 /// A `.dio` file is the same format and opens the same way, and a diagram with nothing to say has a card of its first sentence only: the file was opened as a new drawing and a Save
-/// writes a DiaCraft file.
+/// asks before it replaces it.
 #[test]
 fn a_dio_file_opens_the_same_way_and_a_plain_diagram_has_one_sentence() {
     let dir = TempDir::new("drawio-dio");
@@ -189,7 +189,7 @@ fn a_dio_file_opens_the_same_way_and_a_plain_diagram_has_one_sentence() {
     let parts = card(&w);
     assert_eq!(parts.len(), 1, "{parts:?}");
     assert_eq!(
-        parts[0], "plan.dio was opened as a new drawing. Saving it writes a DiaCraft file; plan.dio is not changed.",
+        parts[0], "plan.dio was opened as a new drawing. Save asks before it replaces plan.dio.",
         "the engine's first sentence names the file as the person knows it"
     );
     assert_eq!(parts, engine_words(&path));
@@ -412,8 +412,8 @@ fn the_card_fits_the_window_wide_and_narrow_and_scrolls_when_the_window_is_short
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ saving
 
-/// Ctrl+S on an import opens Save As (the drawing has no file), starting with `<stem>.diacraft`, DiaCraft's own type first, **in the folder the diagram came from**; the file the
-/// dialog names is written, the drawing then has it, the title shows it, and the diagram's own file is never written or changed.
+/// Ctrl+S on an import opens Save As (the drawing has no file), starting with `<stem>.drawio`, the diagram type first, **in the folder the diagram came from**;
+/// the file the dialog names (here another type, which the person may pick) is written, the drawing then has it, the title shows it, and the diagram's own file is not written.
 #[test]
 fn ctrl_s_on_an_import_asks_for_a_name_and_a_place_and_the_diagram_is_never_written() {
     let dir = TempDir::new("drawio-save");
@@ -427,8 +427,8 @@ fn ctrl_s_on_an_import_asks_for_a_name_and_a_place_and_the_diagram_is_never_writ
     key(&mut w, Key::S, ctrl());
     let requests = asked.lock().unwrap().clone();
     assert_eq!(requests.len(), 1, "Ctrl+S asked for a name: the drawing has no file");
-    assert_eq!(requests[0].name, "flow.diacraft", "the stem with DiaCraft's own type");
-    assert_eq!(requests[0].kinds.first().map(|k| k.extension), Some("diacraft"), "DiaCraft's own type first: {:?}", requests[0].kinds);
+    assert_eq!(requests[0].name, "flow.drawio", "the stem with the diagram's own type");
+    assert_eq!(requests[0].kinds.first().map(|k| k.extension), Some("drawio"), "the diagram type first: {:?}", requests[0].kinds);
     assert_eq!(requests[0].directory.as_deref(), Some(dir.path()), "in the folder the diagram came from");
     assert!(target.exists(), "the file the dialog named was written");
     assert_eq!(w.state().window_title(), "flow.diacraft - DiaCraft");

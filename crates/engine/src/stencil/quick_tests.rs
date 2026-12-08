@@ -24,7 +24,9 @@ fn the_data_reads_back_as_written_and_nothing_held_is_no_text() {
     let mut held = Held::default();
     add(&mut held, &basic(), "hexagon", Some(0)).unwrap();
     let text = held.text().unwrap();
-    assert_eq!(text, data(&[("b", "basic", &["hexagon", "rectangle", "square", "ellipse", "circle"])]));
+    // Basic Shapes' own default with the master added first.
+    let expected = ["hexagon", "rectangle", "square", "circle", "ellipse", "right_triangle", "triangle", "rotated_triangle", "pentagon"];
+    assert_eq!(text, data(&[("b", "basic", &expected)]));
     assert_eq!(Held::read(&text).unwrap(), held);
     // A drawing with no child holds nothing, and the document is untouched by reading it.
     assert_eq!(Held::of(None).unwrap(), Held::default());
@@ -99,12 +101,15 @@ fn adding_moving_and_removing_keep_the_order_and_the_limit() {
     let view = basic();
     // The default group is copied in when the first change is made, so that a change is a change of what is shown.
     add(&mut held, &view, "hexagon", None).unwrap();
-    assert_eq!(held.entries[0].masters, ["rectangle", "square", "ellipse", "circle", "hexagon"]);
+    let with = |masters: &[&'static str]| -> Vec<&'static str> {
+        masters.iter().copied().chain(["right_triangle", "triangle", "rotated_triangle", "pentagon", "hexagon"]).collect()
+    };
+    assert_eq!(held.entries[0].masters, with(&["rectangle", "square", "circle", "ellipse"]));
     add(&mut held, &view, "circle", Some(1)).unwrap();
-    assert_eq!(held.entries[0].masters, ["rectangle", "circle", "square", "ellipse", "hexagon"]);
+    assert_eq!(held.entries[0].masters, with(&["rectangle", "circle", "square", "ellipse"]));
     assert!(!remove(&mut held, &view, "no-such").unwrap());
     assert!(remove(&mut held, &view, "circle").unwrap());
-    assert_eq!(held.entries[0].masters, ["rectangle", "square", "ellipse", "hexagon"]);
+    assert_eq!(held.entries[0].masters, with(&["rectangle", "square", "ellipse"]));
     assert!(reset(&mut held, &view));
     assert!(!reset(&mut held, &view));
     // The group holds 24 at the most: the 25th is refused and the group is as it was.

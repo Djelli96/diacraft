@@ -116,7 +116,9 @@ fn a_connector_master_dropped_is_routable_and_a_fixed_one_dimensional_figure_is_
     // A fixed figure keeps the geometry of its master and is never routed: the application must not route it either.
     assert_no_routable_cells(&xml, zigzag);
     let d = doc(&s);
-    assert_eq!(effective(d, 1, zigzag, "ObjType").unwrap_or(0.0), 0.0, "the figure reads no routable flag");
+    // Its spec makes it placeable (`ObjType` 1, M12), never routable (the flag 2).
+    let kind = effective(d, 1, zigzag, "ObjType").unwrap_or(0.0);
+    assert!(kind == 0.0 || kind == 1.0, "the figure reads no routable flag: {kind}");
     assert_eq!(check_session(&s), Ok(()));
 }
 

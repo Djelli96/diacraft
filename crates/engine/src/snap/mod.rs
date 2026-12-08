@@ -38,7 +38,7 @@ mod adapter;
 pub mod dropped;
 #[cfg(test)]
 mod equal;
-mod geometry;
+pub(crate) mod geometry;
 mod grid;
 pub mod guides;
 pub mod hold;
@@ -58,7 +58,7 @@ pub mod subject;
 
 use diacraft_doc::Document;
 
-pub use dropped::{DropMaster, DropPreview, drop_preview, dropped_points, dropped_points_of_file, size_on_paper};
+pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, dropped_points, dropped_points_of_file, size_on_paper};
 pub(crate) use geometry::{Budget, Purpose, outline_for};
 pub use geometry::{
     MAX_BOX_MEMBERS, MAX_BUILD_ELEMENTS, MAX_BUILD_POINTS, MAX_BUILD_WORK, MAX_CONSTRUCTOR_BYTES, OutlineWork, PAGE_BUILD_BYTES, PAGE_BUILD_ELEMENTS,

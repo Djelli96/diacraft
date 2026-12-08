@@ -17,7 +17,7 @@ use diacraft_doc::{
 };
 
 use super::escape::{ATTR_MAX_BYTES, base64_encode, needs_base64};
-use super::stamp::stamp_of_bytes;
+use super::stamp::{Stamp, stamp_of_bytes};
 use super::stream::TreeSink;
 use super::vocab::{at, el};
 use super::{BlobId, BlobRecord, BlobSink, CodecError, Encoded, OPEN_PART_BYTES, OPEN_TREE_ITEMS, PREFIX, URN, blob_path};
@@ -56,6 +56,8 @@ pub(crate) struct Encoder<'b> {
     pub(super) units: Units,
     /// Whether equal units are written once and said again (`def` and `same`): on, unless [`Encoder::without_sharing`] says otherwise.
     pub(super) shares: bool,
+    /// Whether the record of a blob takes the stamp of its bytes ([`Encoder::without_stamps`]).
+    stamps: bool,
 }
 
 /// The units of a part that the model shares, **by value**: how many places hold each class of equal units, and the name each class was given when it was first
@@ -154,7 +156,15 @@ impl<'b> Encoder<'b> {
             shapes: 0,
             units: Units::default(),
             shares: true,
+            stamps: true,
         }
+    }
+
+    /// This encoder, with the records of its blobs left without the stamp of their bytes: for a walk that measures a part and keeps none of it ([`super::gauge`]), which does not
+    /// read every byte of a picture or a part for it.
+    pub(super) fn without_stamps(mut self) -> Encoder<'b> {
+        self.stamps = false;
+        self
     }
 
     /// This encoder, writing every unit in full where it stands (the part of version 1.0 of the vocabulary): what the content stamp walks, which is over the content and not
@@ -366,7 +376,7 @@ impl<'b> Encoder<'b> {
                 path: blob_path(id, media_type),
                 media_type: media_type.to_owned(),
                 size: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-                stamp: stamp_of_bytes(bytes),
+                stamp: if self.stamps { stamp_of_bytes(bytes) } else { Stamp(0) },
             };
             // A sink numbers blobs in order of first use, so this is the end of the list; one that does not still gets a list in order of number.
             let at = self.records.partition_point(|r| r.id < id);
@@ -427,6 +437,8 @@ impl<'b> Encoder<'b> {
             parts,
             vsdx,
             comments,
+            // A cache of PNGs drawn from the pictures' own bytes, which the engine draws again (`diacraft_doc::standin`).
+            stand_ins: _,
         } = doc;
         self.begin_part();
         self.units = self.units_of(std::iter::once(sheet).chain(styles.iter().map(|s| &s.sheet)), &[]);
@@ -637,7 +649,8 @@ impl<'b> Encoder<'b> {
     }
 
     pub(super) fn connect(&mut self, c: &Connect) -> Result<El, CodecError> {
-        let Connect { from_sheet, from_cell, from_part, to_sheet, to_cell, to_part, raw, ext } = c;
+        // `derived` is never written: the stream leaves such a record out.
+        let Connect { from_sheet, from_cell, from_part, to_sheet, to_cell, to_part, raw, ext, derived: _ } = c;
         let mut e = self.elem(el::CONNECT);
         Self::put_u32(&mut e, at::FROM_SHEET, *from_sheet, 0);
         self.put_opt(&mut e, at::FROM_CELL, from_cell.as_ref())?;

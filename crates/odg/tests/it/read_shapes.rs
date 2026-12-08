@@ -788,7 +788,9 @@ fn odg_shapes_pictures_by_their_signature_href_spelling_inline_data_and_budget()
         ("a.gif", b"GIF89a".to_vec(), Some("Bitmap"), "image/gif"),
         ("a.bmp", b"BMxx".to_vec(), Some("Bitmap"), "image/bmp"),
         ("a.emf", emf, Some("EnhMetaFile"), "image/emf"),
-        ("a.svg", b"<svg/>".to_vec(), None, "application/octet-stream"),
+        ("a.svg", b"<svg/>".to_vec(), Some("Bitmap"), "image/svg+xml"),
+        ("a.webp", b"RIFF\x04\0\0\0WEBP".to_vec(), Some("Bitmap"), "image/webp"),
+        ("b.svg", b"<html/>".to_vec(), None, "application/octet-stream"),
     ];
     for (name, bytes, kind, content_type) in cases {
         let mut d =
@@ -951,19 +953,20 @@ fn odg_shapes_kept_children_of_a_modelled_shape_by_kind() {
 
 #[test]
 fn odg_shapes_a_frame_shows_the_first_child_diacraft_supports_and_keeps_the_rest() {
-    // An SVG then a PNG drew a placeholder, and the PNG was neither shown nor kept.
+    // A picture DiaCraft does not hold, then a PNG, drew a placeholder, and the PNG was neither shown nor kept.
     let frame = |children: &str| format!(r#"<draw:frame svg:width="1cm" svg:height="1cm">{children}</draw:frame>"#);
     let image = |name: &str| format!(r#"<draw:image xlink:href="Pictures/{name}"/>"#);
     let read_frame = |children: &str| {
         let mut d = Drawing::a4().page(&frame(children));
         d.files.push(("Pictures/a.svg".to_owned(), br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.to_vec()));
+        d.files.push(("Pictures/a.pdf".to_owned(), b"%PDF-1.4\n%%EOF\n".to_vec()));
         d.files.push(("Pictures/b.png".to_owned(), vec![0x89, b'P', b'N', b'G', 0]));
         d.files.push(("Pictures/c.png".to_owned(), vec![0x89, b'P', b'N', b'G', 1]));
         d.read()
     };
     let shown = |doc: &diacraft_doc::Document| only(doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).map(|p| p.part.to_string());
-    // An SVG, then a PNG: the PNG; the SVG kept and counted.
-    let (doc, report) = read_frame(&format!("{}{}", image("a.svg"), image("b.png")));
+    // A PDF, then a PNG: the PNG; the PDF kept and counted.
+    let (doc, report) = read_frame(&format!("{}{}", image("a.pdf"), image("b.png")));
     assert_eq!(shown(&doc).as_deref(), Some("Pictures/b.png"));
     assert_eq!(report.kept("frame_image"), 1);
     assert_eq!(odf(only(&doc)).kept.len(), 1);
@@ -971,17 +974,25 @@ fn odg_shapes_a_frame_shows_the_first_child_diacraft_supports_and_keeps_the_rest
     let (doc, report) = read_frame(&format!("{}{}", image("b.png"), image("c.png")));
     assert_eq!(shown(&doc).as_deref(), Some("Pictures/b.png"));
     assert_eq!(report.kept("frame_image"), 1);
-    // An SVG and then a text box: the text box, and the SVG kept.
-    let (doc, report) = read_frame(&format!(r#"{}<draw:text-box><text:p>t</text:p></draw:text-box>"#, image("a.svg")));
+    // A PDF and then a text box: the text box, and the PDF kept.
+    let (doc, report) = read_frame(&format!(r#"{}<draw:text-box><text:p>t</text:p></draw:text-box>"#, image("a.pdf")));
     assert!(only(&doc).foreign.is_none());
     assert!(only(&doc).text.is_some());
     assert_eq!(report.kept("frame_image"), 1);
-    // Only an SVG: it is what the frame shows, as a placeholder, and its format is counted.
-    let (doc, report) = read_frame(&image("a.svg"));
-    assert_eq!(shown(&doc).as_deref(), Some("Pictures/a.svg"));
+    // Only a PDF: it is what the frame shows, as a placeholder, and its format is counted.
+    let (doc, report) = read_frame(&image("a.pdf"));
+    assert_eq!(shown(&doc).as_deref(), Some("Pictures/a.pdf"));
     assert_eq!((report.kept("picture_format"), report.kept("frame_image")), (1, 0));
+    // E5 as amended: an SVG is a picture DiaCraft holds, so one that stands first is shown, with the PNG after it as its stand-in.
+    for second in ["b.png", "c.png"] {
+        let (doc, report) = read_frame(&format!("{}{}", image("a.svg"), image(second)));
+        assert_eq!(shown(&doc).as_deref(), Some("Pictures/a.svg"), "{second}");
+        assert_eq!((report.kept("picture_format"), report.kept("frame_image")), (0, 1), "{second}");
+        let svg = only(&doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+        assert_eq!(doc.stand_ins.png(svg).map(|m| m.part.to_string()), Some(format!("Pictures/{second}")), "{second}");
+    }
     // Inline data is judged by its own first bytes.
-    let inline = r#"<draw:image><office:binary-data>PHN2Zy8+</office:binary-data></draw:image><draw:image><office:binary-data>iVBORw==</office:binary-data></draw:image>"#;
+    let inline = r#"<draw:image><office:binary-data>JVBERi0=</office:binary-data></draw:image><draw:image><office:binary-data>iVBORw==</office:binary-data></draw:image>"#;
     let (doc, report) = read_frame(inline);
     assert_eq!(shown(&doc).as_deref(), Some("office:binary-data"));
     assert_eq!(only(&doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).map(|p| p.bytes.len()), Some(4), "the PNG's four bytes");

@@ -114,7 +114,7 @@ fn open_page(shapes: &str) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.path("in.vsdx");
     std::fs::write(&path, VsdxBuilder::new().page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(shapes)).build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     (s, dir)
 }
@@ -643,6 +643,112 @@ fn joined() -> (Session, u32) {
     (s, c)
 }
 
+/// Change only the connector frame, as the independent reader did when it retained the bend and moved its target.
+/// Evaluating the exported formulas here keeps the reader's edit separate from DiaCraft's own rerouting command.
+fn exported_bend_in_new_frame(via_native: bool) -> (Document, u32, Place) {
+    use diacraft_doc::{CellEdit, SheetRef, Value, WriteOrigin};
+
+    let (mut session, id) = joined();
+    run(&mut session, "text.block_move", json!({"id": id, "dx": -0.3, "dy": 0.2}));
+    run(&mut session, "text.block_rotate", json!({"id": id, "angle": 0}));
+    let before = place(&mut session, id);
+    assert!(before.direction.abs() > 5.0);
+    let dir = Dir::new();
+    if via_native {
+        let native = dir.path("bend.diacraft");
+        run(&mut session, "file.save_as", json!({"path": native}));
+        run(&mut session, "file.open", json!({"path": native}));
+    }
+    let path = dir.path("bend.vsdx");
+    run(&mut session, "file.save_as", json!({"path": path}));
+    run(&mut session, "file.open", json!({"path": path}));
+    let open = place(&mut session, id);
+    assert!(same_direction(open.direction, before.direction));
+    assert!(near_p(open.pin, before.pin));
+
+    let mut exported = doc(&session).clone();
+    let sheet = SheetRef::Shape(exported.find_shape(Owner::Page(1), id).unwrap());
+    let ends: Vec<_> = exported
+        .page(1)
+        .unwrap()
+        .connects
+        .iter()
+        .filter(|link| link.from_sheet == id)
+        .map(|link| (link.from_cell.as_deref(), link.to_sheet))
+        .collect();
+    assert_eq!(ends, [(Some("BeginX"), 1), (Some("EndX"), 2)]);
+    assert!(value(&exported, id, "EndArrow") > 0.0);
+    run(&mut session, "shape.set_text", json!({"id": id, "text": "edited"}));
+    for (name, number) in [("Angle", 0.0), ("Width", open.width * 0.8), ("Height", -0.7)] {
+        exported.write_cell(&sheet, &CellAddr::direct(name), CellEdit::Value(Value::from_number(number).unwrap()), WriteOrigin::Automation).unwrap();
+    }
+    (exported, id, open)
+}
+
+fn evaluated_bend_cell(d: &Document, id: u32, name: &str) -> f64 {
+    use diacraft_calc::{CellAddress, EvalCtx, evaluate};
+    let sheet = diacraft_doc::SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
+    match evaluate(d, &CellAddress::new(sheet, CellAddr::direct(name)), &mut EvalCtx::default()) {
+        diacraft_calc::Value::Number(n) => n.stored,
+        other => panic!("{name} evaluated to {other:?}"),
+    }
+}
+
+#[test]
+fn vsdx_displaced_bend_label_retains_its_directed_baseline_when_the_frame_turns() {
+    let (d, id, open) = exported_bend_in_new_frame(false);
+    let direction = evaluated_bend_cell(&d, id, "Angle") + evaluated_bend_cell(&d, id, "TxtAngle");
+    assert!(same_direction(direction.to_degrees(), open.direction));
+}
+
+#[test]
+fn vsdx_displaced_bend_label_retains_its_block_offsets_when_the_frame_resizes() {
+    let (d, id, open) = exported_bend_in_new_frame(true);
+    let worked = |name| evaluated_bend_cell(&d, id, name);
+    assert!(near_p((worked("TxtWidth"), worked("TxtHeight")), (open.width, open.height)));
+    assert!(near_p((worked("TxtLocPinX"), worked("TxtLocPinY")), (open.width * 0.5, open.height * 0.5)));
+}
+
+#[test]
+fn vsdx_displaced_bend_keeps_an_authored_size_or_rotation() {
+    let dir = Dir::new();
+    for (name, expression) in [("TxtWidth", "GUARD(Width*0.75)"), ("TxtHeight", "GUARD(0.35 in)"), ("TxtAngle", "GUARD(-Angle/2)")] {
+        let (mut session, id) = joined();
+        run(&mut session, "sheet.set_cell", json!({"id": id, "cell": name, "formula": expression}));
+        run(&mut session, "text.block_move", json!({"id": id, "dx": -0.3, "dy": 0.2}));
+        if name != "TxtAngle" {
+            run(&mut session, "text.block_rotate", json!({"id": id, "angle": 0}));
+        }
+        assert_eq!(formula(doc(&session), id, name).as_deref(), Some(expression));
+        let text_frame = |s: &Session| ["TxtAngle", "TxtWidth", "TxtHeight"].map(|cell| local(doc(s), id, cell));
+        let authored = text_frame(&session);
+        let path = dir.path(&format!("{name}.vsdx"));
+        run(&mut session, "file.save_as", json!({"path": path}));
+        run(&mut session, "file.open", json!({"path": path}));
+        assert_eq!(text_frame(&session), authored, "{name}");
+    }
+}
+
+#[test]
+fn vsdx_displaced_bend_keeps_an_explicit_local_turn_and_an_unmarked_producers_cells() {
+    let dir = Dir::new();
+    for (ours, degrees, name) in [(true, 37, "local"), (false, 0, "unmarked")] {
+        let (mut session, id) = joined();
+        if !ours {
+            run(&mut session, "sheet.delete_row", json!({"id": id, "section": "User", "row": "DiaCraftRoute"}));
+        }
+        run(&mut session, "text.block_move", json!({"id": id, "dx": -0.3, "dy": 0.2}));
+        run(&mut session, "text.block_rotate", json!({"id": id, "angle": degrees}));
+        let text_frame = |s: &Session| ["TxtAngle", "TxtWidth", "TxtHeight"].map(|cell| local(doc(s), id, cell));
+        let authored = text_frame(&session);
+        assert_eq!(formula(doc(&session), id, "TxtWidth").as_deref(), Some("Width*1"));
+        let path = dir.path(&format!("{name}.vsdx"));
+        run(&mut session, "file.save_as", json!({"path": path}));
+        run(&mut session, "file.open", json!({"path": path}));
+        assert_eq!(text_frame(&session), authored, "{name}");
+    }
+}
+
 #[test]
 fn the_label_of_a_connector_is_moved_and_turned_and_the_route_is_left_alone() {
     let (mut s, c) = joined();
@@ -661,19 +767,102 @@ fn the_label_of_a_connector_is_moved_and_turned_and_the_route_is_left_alone() {
 }
 
 #[test]
-fn a_connector_that_is_routed_again_places_its_label_again() {
-    // Keeps working: the label is placed on the middle leg whenever the connector is routed, whatever the Text Block tool did to it.
-    let (mut moved, c) = joined();
-    let (mut control, c2) = joined();
-    assert_eq!(c, c2);
-    run(&mut moved, "text.block_move", json!({"id": c, "dx": 0, "dy": 0.5}));
-    run(&mut moved, "text.block_rotate", json!({"id": c, "by": 45}));
-    for s in [&mut moved, &mut control] {
-        run(s, "shape.move", json!({"ids": [2], "dx": 1, "dy": 1.5}));
+fn native_text_block_gestures_survive_target_moves_undo_and_reopen() {
+    let dir = Dir::new();
+    let path = dir.path("label.diacraft");
+    let gestures = [(false, 0), (true, 0), (false, -30), (true, 30)];
+    for (straight, (moved, turn)) in [true, false].into_iter().flat_map(|straight| gestures.map(|case| (straight, case))) {
+        let (mut s, _, target, c) = crate::connect_style::z_pair();
+        if straight {
+            run(&mut s, "connector.style", json!({"style": "straight", "ids": [c]}));
+        }
+        run(&mut s, "shape.set_text", json!({"id": c, "text": "Source to target"}));
+        // The middle leg goes up from (6,4) to (6,6), between two 2.25-inch horizontal legs.
+        // This drag sets fraction 0.6 and a left offset of 0.2 inches.
+        let on_chord = |end_y: f64| {
+            let rise = end_y - 4.0;
+            let length = 4.5_f64.hypot(rise);
+            let (fraction, left) = if moved { (0.6, 0.2) } else { (0.5, 0.0) };
+            (3.75 + 4.5 * fraction - left * rise / length, 4.0 + rise * fraction + left * 4.5 / length)
+        };
+        let bent_pin = if moved { (5.8, 5.65) } else { (6.0, 5.0) };
+        let original = if straight { on_chord(6.0) } else { bent_pin };
+        if moved {
+            let pin = place(&mut s, c).pin;
+            run(&mut s, "text.block_move", json!({"id": c, "dx": original.0 - pin.0, "dy": original.1 - pin.1}));
+        }
+        if turn != 0 {
+            run(&mut s, "text.block_rotate", json!({"id": c, "by": turn}));
+        }
+        let links = doc(&s).page(1).unwrap().connects.clone();
+        assert_eq!(links.len(), 2);
+        let check = |s: &mut Session, expected: P| {
+            let label = place(s, c);
+            assert!(near_p(label.pin, expected), "{moved} {turn}: pin {:?}, expected {expected:?}", label.pin);
+            assert!(same_direction(label.direction, f64::from(turn)), "{moved} {turn}: heading {}", label.direction);
+            let block = Renderer::new().shape_text(doc(s), 1, c).expect("connector label lays out");
+            assert!(block.chars.len() > 1);
+            let centre = block.to_paper * kurbo::Point::new(block.size.0 / 2.0, block.size.1 / 2.0);
+            assert!(near_p((centre.x, centre.y), expected), "{moved} {turn}: rendered centre {centre:?}, expected {expected:?}");
+            let [x, y, ..] = block.to_paper.as_coeffs();
+            assert!(same_direction(y.atan2(x).to_degrees(), f64::from(turn)), "{moved} {turn}: rendered baseline ({x}, {y})");
+            assert_eq!(doc(s).page(1).unwrap().connects, links);
+            assert_eq!(value(doc(s), c, "EndArrow"), 4.0);
+        };
+        check(&mut s, original);
+        run(&mut s, "file.save_as", json!({"path": path}));
+        run(&mut s, "file.open", json!({"path": path}));
+        check(&mut s, original);
+        let bent = if moved { (5.8, 6.25) } else { (6.0, 5.5) };
+        for (dy, end_y, expected) in [(1.0, 7.0, if straight { on_chord(7.0) } else { bent }), (-2.0, 4.0, on_chord(4.0))] {
+            run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": dy}));
+            let points = route(doc(&s), c);
+            assert!(near_p(points[0], (3.75, 4.0)) && near_p(*points.last().unwrap(), (8.25, end_y)), "{points:?}");
+            check(&mut s, expected);
+            run(&mut s, "edit.undo", json!({}));
+            check(&mut s, original);
+            run(&mut s, "edit.redo", json!({}));
+            check(&mut s, expected);
+            run(&mut s, "file.save", json!({}));
+            run(&mut s, "file.open", json!({"path": path}));
+            check(&mut s, expected);
+            run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": -dy}));
+            check(&mut s, original);
+        }
+        assert_eq!(check_session(&s), Ok(()));
     }
-    let (a, b) = (place(&mut moved, c), place(&mut control, c));
-    assert!(near_p(a.pin, b.pin) && same_direction(a.direction, b.direction), "{a:?} {b:?}");
-    assert_eq!(check_session(&moved), Ok(()));
+}
+
+#[test]
+fn an_older_native_drawing_recovers_a_displaced_pin_and_a_local_turn() {
+    let dir = Dir::new();
+    let path = dir.path("old.diacraft");
+    let (mut s, _, target, c) = crate::connect_style::z_pair();
+    run(&mut s, "shape.set_text", json!({"id": c, "text": "Old label"}));
+    run(&mut s, "text.block_move", json!({"id": c, "dx": -0.2, "dy": 0.65}));
+    run(&mut s, "text.block_rotate", json!({"id": c, "angle": 40}));
+    for row in ["DiaCraftTextFraction", "DiaCraftTextLeft", "DiaCraftTextLocalAngle"] {
+        run(&mut s, "sheet.delete_row", json!({"id": c, "section": "User", "row": row}));
+    }
+    run(&mut s, "file.save_as", json!({"path": path}));
+    run(&mut s, "file.open", json!({"path": path}));
+    run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": -2}));
+    let aligned = place(&mut s, c);
+    assert!(near_p(aligned.pin, (6.45, 4.2)) && same_direction(aligned.angle, 40.0), "{aligned:?}");
+    run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": 2}));
+    assert!(near_p(place(&mut s, c).pin, (5.8, 5.65)));
+}
+
+#[test]
+fn native_explicit_local_turn_stays_in_the_rerouted_frame() {
+    let (mut s, c) = joined();
+    run(&mut s, "text.block_rotate", json!({"id": c, "angle": 40}));
+    let before = place(&mut s, c);
+    run(&mut s, "shape.move", json!({"ids": [2], "dx": 0, "dy": 1.5}));
+    let after = place(&mut s, c);
+    assert!(same_direction(after.angle, 40.0));
+    assert!(same_direction(after.direction, value(doc(&s), c, "Angle").to_degrees() + 40.0));
+    assert!(!same_direction(after.direction, before.direction));
 }
 
 // ---- what it costs -----------------------------------------------------------------------------------------------------------------------

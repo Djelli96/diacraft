@@ -22,7 +22,7 @@ fn pump(window: &mut crate::support::Window) {
 
 fn drawing_controlled() -> (crate::support::Window, std::sync::mpsc::Sender<diacraft_ui_egui::ControlRequest>) {
     controlled_with(|mut app| {
-        app.execute("file.new", &json!({})).unwrap();
+        app.execute("file.new", &json!({"template":"c4_diagram"})).unwrap();
         app
     })
 }

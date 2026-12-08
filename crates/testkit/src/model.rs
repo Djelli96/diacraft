@@ -457,6 +457,7 @@ fn connect() -> BoxedStrategy<Connect> {
             to_part,
             raw,
             ext,
+            derived: false,
         })
         .boxed()
 }
@@ -1256,17 +1257,24 @@ pub fn rich_vsdx_pkg(partless_page: bool) -> VsdxBuilder {
         .with(Pkg::new().part_without_override(PICTURE_PART, [1u8, 2, 3]).default_type("png", "image/png"))
 }
 
-/// Documents that the repository's own code makes, which no generator would make: the blank drawing, every built-in master in one drawing, each template as
+/// Documents that the repository's own code makes, which no generator would make: the blank drawing, every built-in master in drawings of 200 at the most, each template as
 /// the engine builds it (a theme applied, stencil names), the rich VSDX package as the reader gives it, and a drawing a session made with commands. Each
 /// comes with a name for a failure message. Their themes hold the derived data a reader fills; compare them through [`without_derived_theme_data`].
 #[allow(clippy::expect_used)]
 pub fn fixture_documents() -> Vec<(String, Document)> {
     let mut out: Vec<(String, Document)> = vec![("the blank drawing".to_owned(), Document::new_blank())];
-    let mut all = Document::new_blank();
-    for spec in diacraft_engine::stencil::all_masters() {
-        diacraft_engine::stencil::ensure_master(&mut all, spec).expect("a built-in master is added to a document");
+    // Every built-in master, in documents of at most `MASTERS_A_DOCUMENT` masters each: one document of the whole catalogue (about 2,000 masters at the 0.2.6
+    // integration) passes the reader's cap on XML items held at once (2,000,000), a hostile-input limit that is not raised for it (release lead, 2026-11-30;
+    // docs/gaps.md, the writer that does not warn before a save over that cap).
+    const MASTERS_A_DOCUMENT: usize = 200;
+    let masters: Vec<_> = diacraft_engine::stencil::all_masters().collect();
+    for (part, chunk) in masters.chunks(MASTERS_A_DOCUMENT).enumerate() {
+        let mut some = Document::new_blank();
+        for spec in chunk {
+            diacraft_engine::stencil::ensure_master(&mut some, spec).expect("a built-in master is added to a document");
+        }
+        out.push((format!("every built-in master, part {}", part + 1), some));
     }
-    out.push(("every built-in master".to_owned(), all));
     for spec in diacraft_engine::template::templates() {
         let built = diacraft_engine::template::build("fixture", spec).expect("a template builds");
         out.push((format!("template {}", spec.id), built.document));

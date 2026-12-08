@@ -1,19 +1,19 @@
-//! Theme commands: the Design tab's Themes and Variants galleries. The rules are in `theme/apply.rs` and `docs/editing-commands.md`,
-//! "Themes".
+//! Theme commands: the Design tab's Themes and Variants galleries, and the theme colour sets of the Colors menu. The rules are in `theme/apply.rs` and
+//! `docs/editing-commands.md`, "Themes" and "Theme colour sets".
 //!
 //! A page is named by `page`; left out, it is the first page that is not a background. `scope` is `page` (the one
 //! page, the default) or `all` (every page of the drawing, backgrounds too: "a theme's menu chooses the current page or all pages, and pages in one
 //! file can differ").
 
 use diacraft_color::Rgba;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::params::{optional_whole, page_for};
 use super::{CommandSpec, always, has_document, optional_text, required_text};
 use crate::Session;
 use crate::error::{Result, bad, failed, shown};
 use crate::formatting::{Rgb, look_of};
-use crate::theme::{self, Applied, CatalogueTheme, Choice, PreviewChoice, Selection, VARIANT_NAMES};
+use crate::theme::{self, Applied, CatalogueTheme, Choice, ColorSet, PreviewChoice, Selection, VARIANT_NAMES};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -34,7 +34,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "theme: text, the id of a theme in theme.list (tidepool, fernwood, ...), or none for no theme; \
              variant: whole number, optional, 0 to 3, the variant of the theme's colours and styles (default 0); \
              scope: text, optional, page (the default) or all; \
-             page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all",
+             page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all. A call that changes nothing at all because a locked layer or a theme lock passed shapes over fails",
             has_document,
             apply
         ),
@@ -47,9 +47,20 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              colors: whole number, optional, 0 to 3, a variant of the colours alone; \
              styles: whole number, optional, 0 to 3, a variant of the styles alone (give variant, colors or styles, and variant not with the others); \
              scope: text, optional, page (the default) or all; \
-             page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all",
-            has_document,
+             page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all. A call that changes nothing at all because a locked layer or a theme lock passed shapes over fails",
+            has_theme,
             variant
+        ),
+        cmd!(
+            "theme.color_set",
+            "Theme Color Set",
+            ["Design", "Variants"],
+            None,
+            "set: text, the id of a colour set in theme.list's color_sets (brine_ledger, fennel_bank, ...); \
+             scope: text, optional, page (the default) or all; \
+             page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all. A call that changes nothing at all because a locked layer or a theme lock passed shapes over fails",
+            has_document,
+            color_set
         ),
         cmd!(
             query "theme.colors",
@@ -69,6 +80,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              variant: whole number, optional, 0 to 3, with theme the variant of the theme's colours and styles, and without it a variant of the theme the page has; \
              colors: whole number, optional, 0 to 3, a variant of the colours alone (without theme); \
              styles: whole number, optional, 0 to 3, a variant of the styles alone (without theme); \
+             color_set: text, optional, the id of a colour set in theme.list's color_sets, alone (without theme, variant, colors or styles); \
              scope: text, optional, page (the default) or all; \
              page: whole number, optional, the id of the page (default: the first page that is not a background), and not given with scope all; \
              ids: array of whole numbers, optional, shapes of the page whose fill, line and text colour are told as the preview shows them",
@@ -82,11 +94,21 @@ fn hex(c: Rgba) -> String {
     format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
 }
 
-/// The theme as a gallery shows it: its palette, its typefaces and its four variants.
-fn theme_json(t: &CatalogueTheme, in_drawing: bool) -> Value {
-    let c = t.colours();
-    let e = &t.def.entries;
-    let variants: Vec<Value> = e
+/// A document is open and a page of it has a theme: a variant is a variant of a theme, so the command waits for one.
+/// A drawing of several pages may hold a theme on one page and none on another; the pages that have none are then left out or refused in words.
+fn has_theme(s: &Session) -> std::result::Result<(), String> {
+    let doc = s.document().ok_or_else(|| "no document open".to_owned())?;
+    if doc.pages.iter().any(|page| theme::selection_of(doc, page.id).is_some_and(|sel| sel.is_themed())) {
+        Ok(())
+    } else {
+        Err("the page has no theme: apply one first".to_owned())
+    }
+}
+
+/// The four colour variants of a part as a list shows them: each with its place, its name, whether it is of one hue, and its seven colours.
+fn variants_json(t: &CatalogueTheme) -> Vec<Value> {
+    t.def
+        .entries
         .colour_variants
         .iter()
         .flatten()
@@ -95,7 +117,13 @@ fn theme_json(t: &CatalogueTheme, in_drawing: bool) -> Value {
             let colours: Vec<String> = v.colours.iter().flatten().map(|c| hex(*c)).collect();
             json!({ "index": i, "name": VARIANT_NAMES.get(i).copied().unwrap_or(""), "monotone": v.monotone, "colours": colours })
         })
-        .collect();
+        .collect()
+}
+
+/// The theme as a gallery shows it: its palette, its typefaces and its four variants.
+fn theme_json(t: &CatalogueTheme, in_drawing: bool) -> Value {
+    let c = t.colours();
+    let e = &t.def.entries;
     json!({
         "id": t.id,
         "name": t.name,
@@ -108,12 +136,32 @@ fn theme_json(t: &CatalogueTheme, in_drawing: bool) -> Value {
             "background": e.background.map(hex),
         },
         "fonts": { "heading": t.def.major_font, "body": t.def.minor_font },
-        "variants": variants,
+        "variants": variants_json(t),
+    })
+}
+
+/// A colour set as the Colors menu shows it: its six accents, its two backgrounds with the text of each, what its landscape shows, and its four colour variants.
+fn set_json(set: &ColorSet, in_drawing: bool) -> Value {
+    let (link, followed) = set.link_colours();
+    json!({
+        "id": set.id(),
+        "name": set.name(),
+        "scheme": set.scheme(),
+        "in_drawing": in_drawing,
+        "motif": set.motif,
+        "colours": {
+            "accents": set.accents().map(hex_of),
+            "light_background": hex_of(set.light_background()), "dark_background": hex_of(set.dark_background()),
+            "text_on_light": hex_of(set.text_on_light()), "text_on_dark": hex_of(set.text_on_dark()),
+            "hyperlink": hex_of(link), "followed_hyperlink": hex_of(followed),
+        },
+        "variants": variants_json(&set.theme),
     })
 }
 
 /// What a page selects, as a command tells it: the theme by its id (`none`, or `custom` for a number the catalogue does not hold, as a drawing
-/// from a file may), the variants, and the seven numbers.
+/// from a file may, or a mix of numbers, as a colour set makes of a theme), the colour set its colour scheme is (`color_set`) and the theme that gives it its formats and fonts
+/// (`layout_theme`), both null where there is none, the variants, and the seven numbers.
 fn selection_json(page: u32, sel: Selection) -> Value {
     let theme = if !sel.is_themed() {
         Value::String("none".to_owned())
@@ -124,9 +172,14 @@ fn selection_json(page: u32, sel: Selection) -> Value {
         }
     };
     let numbers: Vec<Value> = theme::SELECTORS.iter().zip(sel.numbers()).map(|(name, n)| json!({ "cell": name, "value": n })).collect();
+    // A page with no theme draws no colours of a set and takes the formats of no theme.
+    let set = theme::color_set_by_scheme(sel.colours).filter(|_| sel.is_themed()).map(ColorSet::id);
+    let layout = theme::by_scheme(sel.theme).filter(|_| sel.is_themed() && [sel.effects, sel.connectors, sel.fonts] == [sel.theme; 3]).map(|t| t.id);
     json!({
         "page": page,
         "theme": theme,
+        "color_set": set,
+        "layout_theme": layout,
         "colors": sel.variation_colours,
         "styles": sel.variation_styles,
         "selection": numbers,
@@ -172,13 +225,21 @@ fn variant_of(p: &Value, key: &str, cmd: &str) -> Result<Option<u8>> {
     }
 }
 
-/// → `{themes, variants, page}`: the themes (`id`, `name`, `scheme`, `in_drawing`, `colours`, `fonts`, `variants`), the four variants' names, and the
-/// theme the page has. `colours` holds the palette as `#rrggbb` (`dark1`, `light1`, `dark2`, `light2`, six `accents`, `hyperlink`,
-/// `followed_hyperlink`, `background`), and each variant its seven `colours` and whether it is `monotone`. With no document open `page` is null.
+/// → `{themes, color_sets, variants, page}`: the themes (`id`, `name`, `scheme`, `in_drawing`, `colours`, `fonts`, `variants`), the colour sets (`id`, `name`, `scheme`,
+/// `in_drawing`, `motif`, `colours`, `variants`), the four variants' names, and the theme and colour set the page has. `colours` of a theme holds the palette as `#rrggbb`
+/// (`dark1`, `light1`, `dark2`, `light2`, six `accents`, `hyperlink`, `followed_hyperlink`, `background`), of a set its six `accents`, `light_background`, `dark_background`,
+/// `text_on_light`, `text_on_dark`, `hyperlink` and `followed_hyperlink`, and each variant its seven `colours` and whether it is `monotone`. With no document open `page` is null.
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "theme.list";
     let doc = s.document();
     let themes: Vec<Value> = theme::catalogue().iter().map(|t| theme_json(t, doc.is_some_and(|d| d.theme_by_index(t.scheme()).is_some()))).collect();
+    let sets: Vec<Value> = theme::color_sets()
+        .iter()
+        .map(|set| {
+            let held = doc.is_some_and(|d| d.themes.iter().any(|t| t.color_scheme_id.as_ref().is_some_and(|id| id.scheme_enum == set.scheme())));
+            set_json(set, held)
+        })
+        .collect();
     let page = match doc {
         None => Value::Null,
         Some(_) => {
@@ -188,22 +249,67 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
             selection_json(id, sel)
         }
     };
-    Ok(json!({ "themes": themes, "variants": VARIANT_NAMES, "page": page }))
+    Ok(json!({ "themes": themes, "color_sets": sets, "variants": VARIANT_NAMES, "page": page }))
+}
+
+/// What an application did: the pages and what was written in them.
+fn outcome_json(scope: &str, applied: &Applied) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (key, value) in [
+        ("scope", json!(scope)),
+        ("pages", json!(applied.pages)),
+        ("changed_pages", json!(applied.changed_pages)),
+        ("shapes_linked", json!(applied.links_made)),
+        ("cells_rewritten", json!(applied.cells_rewritten)),
+        ("theme_added", json!(applied.part_added)),
+        ("style_added", json!(applied.style_added)),
+        // The shapes passed over for a lock: a locked layer's and a theme lock's (the one place of the list part of the answer).
+        ("locked", json!(applied.locked.saturating_add(applied.theme_locked))),
+    ] {
+        out.insert(key.to_owned(), value);
+    }
+    out
+}
+
+/// A theme command that a lock refused whole, so that nothing at all changed, fails: the locked layer's words and the theme locks'.
+fn refuse_if_all_locked(cmd: &str, applied: &Applied) -> Result<()> {
+    let (layer, theme) = (applied.locked, applied.theme_locked);
+    if applied.changed() || (layer == 0 && theme == 0) {
+        return Ok(());
+    }
+    let shapes = |n: usize| if n == 1 { "1 shape".to_owned() } else { format!("{n} shapes") };
+    let verb = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
+    let kept = |n: usize| format!("{} {} own look, as {} theme locks say", shapes(n), verb(n, "keeps its", "keep their"), verb(n, "its", "their"));
+    let words = match (layer, theme) {
+        (_, 0) => super::protect::on_locked_layer(&format!("{} {}", shapes(layer), verb(layer, "is", "are")), "changed"),
+        (0, _) => format!("{}, so nothing was changed{}", kept(theme), crate::draw::protect::CLEAR_LOCK),
+        _ => format!(
+            "{} {} on a locked layer and {}, so nothing was changed: unlock the layer first{}",
+            shapes(layer),
+            verb(layer, "is", "are"),
+            kept(theme),
+            crate::draw::protect::CLEAR_LOCK
+        ),
+    };
+    Err(failed(cmd, words))
 }
 
 fn applied_json(theme: &str, variant: u8, scope: &str, applied: &Applied) -> Value {
-    json!({
-        "theme": theme,
-        "variant": variant,
-        "scope": scope,
-        "pages": applied.pages,
-        "changed_pages": applied.changed_pages,
-        "shapes_linked": applied.links_made,
-        "cells_rewritten": applied.cells_rewritten,
-        "theme_added": applied.part_added,
-        "style_added": applied.style_added,
-        "locked": applied.locked,
-    })
+    let mut out = outcome_json(scope, applied);
+    out.insert("theme".to_owned(), json!(theme));
+    out.insert("variant".to_owned(), json!(variant));
+    Value::Object(out)
+}
+
+fn color_set_json(set: &ColorSet, scope: &str, applied: &Applied) -> Value {
+    let mut out = outcome_json(scope, applied);
+    out.insert("color_set".to_owned(), json!(set.id()));
+    Value::Object(out)
+}
+
+/// The set a parameter names, or the refusal in words.
+fn set_named(word: &str, cmd: &str) -> Result<&'static ColorSet> {
+    theme::find_color_set(word).ok_or_else(|| bad(cmd, format!("no colour set `{}` (see theme.list)", shown(word))))
 }
 
 /// Gives pages a theme, or none → `{theme, variant, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`:
@@ -228,7 +334,23 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
     s.edit_if(if matches!(choice, Choice::None) { "No theme" } else { "Apply theme" }, |doc| {
         let applied = theme::apply(doc, &pages, choice, base).map_err(|e| e.into_engine(ID))?;
+        refuse_if_all_locked(ID, &applied)?;
         Ok((applied_json(&name, variant.unwrap_or(0), scope, &applied), applied.changed()))
+    })
+}
+
+/// Gives pages a colour set → `{color_set, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`, as `theme.apply` answers. A themed
+/// page keeps its theme's formats, fonts and style variant and takes the set's colours; a page with no theme takes the set whole. A set the pages have, with every
+/// shape following it, is no undo step.
+fn color_set(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "theme.color_set";
+    let found = set_named(required_text(p, "set", ID)?, ID)?;
+    let (pages, scope) = target_pages(s, p, ID)?;
+    let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
+    s.edit_if("Theme color set", |doc| {
+        let applied = theme::apply(doc, &pages, Choice::Colors(found), base).map_err(|e| e.into_engine(ID))?;
+        refuse_if_all_locked(ID, &applied)?;
+        Ok((color_set_json(found, scope, &applied), applied.changed()))
     })
 }
 
@@ -254,6 +376,7 @@ fn variant(s: &mut Session, p: &Value) -> Result<Value> {
     }
     s.edit_if("Theme variant", |doc| {
         let applied = theme::set_variants(doc, &pages, colours, styles).map_err(|e| e.into_engine(ID))?;
+        refuse_if_all_locked(ID, &applied)?;
         let first = lead_page(doc, &pages).unwrap_or(0);
         let sel = theme::selection_of(doc, first).unwrap_or_default();
         let theme = selection_json(first, sel)["theme"].as_str().unwrap_or("custom").to_owned();
@@ -329,29 +452,41 @@ fn looks_json(doc: &diacraft_doc::Document, page: u32, ids: &[u32]) -> Result<Va
     Ok(Value::Array(looks.iter().map(|l| json!({ "id": l.id, "fill": paint(l.fill), "line": paint(l.line), "color": hex_of(l.color) })).collect()))
 }
 
-/// Works out what a theme or a variant would make of the page, **on a copy, and changes nothing** → as `theme.apply` answers, with `preview` true and, for `ids`, `shapes`: their
+/// Works out what a theme, a variant or a colour set would make of the page, **on a copy, and changes nothing** → as `theme.apply` (for a set `theme.color_set`) answers, with `preview` true and, for `ids`, `shapes`: their
 /// colours in the copy. No undo step, no new revision, no unsaved mark: the window draws the copy while a tile is under the pointer (`theme/preview.rs`). A page
 /// of more than `MAX_PREVIEW_SHAPES` shapes is refused in words.
 fn preview(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "theme.preview";
     let (both, colours, styles) = (variant_of(p, "variant", ID)?, variant_of(p, "colors", ID)?, variant_of(p, "styles", ID)?);
     let theme_word = optional_text(p, "theme", ID)?;
+    let set_word = optional_text(p, "color_set", ID)?;
     let (pages, scope) = target_pages(s, p, ID)?;
-    let (choice, name, shown_variant) = match theme_word {
-        Some(word) if word.eq_ignore_ascii_case("none") => {
+    let set = match set_word {
+        Some(word) => {
+            if theme_word.is_some() || both.is_some() || colours.is_some() || styles.is_some() {
+                return Err(bad(ID, "`color_set` goes alone: give it without `theme`, `variant`, `colors` and `styles`"));
+            }
+            Some(set_named(word, ID)?)
+        }
+        None => None,
+    };
+    // `name` and `shown_variant` are what the answer of a theme or a variant says; a colour set answers as `theme.color_set` does.
+    let (choice, name, shown_variant) = match (set, theme_word) {
+        (Some(set), _) => (PreviewChoice::Apply(Choice::Colors(set)), String::new(), 0),
+        (None, Some(word)) if word.eq_ignore_ascii_case("none") => {
             if both.is_some() || colours.is_some() || styles.is_some() {
                 return Err(bad(ID, "`none` takes no variant"));
             }
             (PreviewChoice::Apply(Choice::None), "none".to_owned(), 0)
         }
-        Some(word) => {
+        (None, Some(word)) => {
             if colours.is_some() || styles.is_some() {
                 return Err(bad(ID, "with `theme`, give the variant as `variant`"));
             }
             let found = theme::find(word).ok_or_else(|| bad(ID, format!("no theme `{}` (see theme.list)", shown(word))))?;
             (PreviewChoice::Apply(Choice::Theme(found, both.unwrap_or(0))), found.id.to_owned(), both.unwrap_or(0))
         }
-        None => {
+        (None, None) => {
             let (c, st) = match (both, colours, styles) {
                 (Some(v), None, None) => (Some(v), Some(v)),
                 (None, None, None) => return Err(bad(ID, "give `theme`, `variant`, `colors` or `styles`")),
@@ -368,7 +503,10 @@ fn preview(s: &mut Session, p: &Value) -> Result<Value> {
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
     let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
     let made = theme::preview(doc, &pages, choice, base).map_err(|e| e.into_engine(ID))?;
-    let mut out = applied_json(&name, shown_variant, scope, &made.applied);
+    let mut out = match set {
+        Some(set) => color_set_json(set, scope, &made.applied),
+        None => applied_json(&name, shown_variant, scope, &made.applied),
+    };
     if let Some(map) = out.as_object_mut() {
         map.insert("preview".to_owned(), Value::Bool(true));
         if !ids.is_empty() {

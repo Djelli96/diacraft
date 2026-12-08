@@ -317,7 +317,7 @@ fn new_and_open_with_a_label_being_typed_ask_first() {
     assert!(!w.state().is_dirty());
     open_box(&mut w);
     type_text(&mut w, "Ho");
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().prompt_open(), "Open asks once the file is chosen");
     assert_eq!(view(&w, 1).chars, "Ho");

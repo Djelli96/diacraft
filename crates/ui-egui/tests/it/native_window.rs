@@ -37,11 +37,11 @@ fn open_picker(path: PathBuf) -> FilePicker {
     Arc::new(move || Some(path.clone()))
 }
 
-/// A window whose Open dialog answers `file` and whose Save dialog answers `answer`, with `file` opened by Ctrl+O.
+/// A window whose Open dialog answers `file` and whose Save dialog answers `answer`, with `file` opened by Ctrl+F12, the Open dialog.
 fn window_on(file: &Path, answer: Option<PathBuf>, asked: &Asked) -> Window {
     let (open, save) = (open_picker(file.to_path_buf()), save_picker(answer, asked));
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().open_error().is_none(), "{} did not open: {:?}", file.display(), w.state().open_error());
     w
@@ -70,8 +70,7 @@ fn save_as(w: &mut Window) {
 /// A `.diacraft` drawing of nothing, made by the engine as a new drawing saved to `name`.
 fn diacraft_file(dir: &TempDir, name: &str) -> PathBuf {
     let path = dir.file(name);
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let mut session = diacraft_testkit::fixtures::landscape_session();
     session.execute("file.save_as", &json!({"path": path.to_str().unwrap()})).unwrap();
     path
 }
@@ -138,7 +137,10 @@ fn save_as_for_an_opened_vsdx_lists_its_own_type_first_then_diacraft() {
     let mut w = window_on(&vsdx_file(&dir, "plans.vsdx"), None, &asked);
     save_as(&mut w);
     assert_eq!(started_with(&asked), "plans.vsdx");
-    assert_eq!(offered(&asked), ["vsdx", "diacraft", "diacraft-template", "odg", "otg", "vsdm", "vssx", "vstx"]);
+    assert_eq!(
+        offered(&asked),
+        ["vsdx", "diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+    );
     let kinds = asked.lock().unwrap().last().unwrap().kinds.clone();
     assert_eq!(kinds[1].label, "DiaCraft drawing (.diacraft)", "the dialog shows what each kind is");
     assert_eq!(w.state().ui_panics(), 0);
@@ -155,8 +157,8 @@ fn save_as_for_a_new_drawing_preselects_diacraft() {
     assert_eq!(started_with(&asked), "Drawing1.diacraft");
     assert_eq!(
         offered(&asked),
-        ["diacraft", "diacraft-template", "odg", "otg", "vsdx", "vsdm", "vssx", "vstx"],
-        "DiaCraft's own first, then the OpenDocument drawing and its template that the engine writes from the model, then the VSDX types"
+        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
+        "DiaCraft's own first, then the OpenDocument drawing and its template that the engine writes from the model, the diagram type, then the VSDX types"
     );
     assert!(dir.file("plan.diacraft").exists() && !dir.file("plan").exists(), "a name with no type is a .diacraft drawing");
     assert_eq!(w.state().window_title(), "plan.diacraft - DiaCraft");
@@ -228,7 +230,10 @@ fn save_as_for_a_diacraft_drawing_lists_diacraft_first() {
     let mut w = window_on(&diacraft_file(&dir, "plans.diacraft"), None, &asked);
     save_as(&mut w);
     assert_eq!(started_with(&asked), "plans.diacraft");
-    assert_eq!(offered(&asked), ["diacraft", "diacraft-template", "odg", "otg", "vsdx", "vsdm", "vssx", "vstx"]);
+    assert_eq!(
+        offered(&asked),
+        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+    );
 }
 
 /// An opened `.odg` is offered `.odg` first, then `.diacraft` and its template: a VSDX type is not offered, since the engine does not write one for it.
@@ -239,7 +244,10 @@ fn save_as_for_an_opened_odg_lists_odg_first_then_diacraft() {
     let mut w = window_on(&odg_file(&dir, "plan.odg"), None, &asked);
     save_as(&mut w);
     assert_eq!(started_with(&asked), "plan.odg");
-    assert_eq!(offered(&asked), ["odg", "diacraft", "diacraft-template", "otg", "vsdx", "vsdm", "vssx", "vstx"]);
+    assert_eq!(
+        offered(&asked),
+        ["odg", "diacraft", "diacraft-template", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+    );
 }
 
 /// **`.otg` is a kind**: the OpenDocument drawing template is offered after the `.odg`, because the engine writes it (`Session::save_as_allows`), a name chosen with that type is
@@ -416,7 +424,7 @@ fn a_diacraft_file_of_a_newer_major_version_is_told_as_one() {
     let asked = Asked::default();
     let open = open_picker(newer);
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save_picker(None, &asked)));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     let said = w.state().open_error().expect("the refusal is shown").to_owned();
     assert!(said.contains("newer.diacraft") && said.contains("made by a newer DiaCraft (format 2.0)"), "{said}");
@@ -436,7 +444,7 @@ fn a_diacraft_file_opens_and_the_words_for_a_file_that_is_no_drawing_name_the_ne
     let text = dir.file("notes.diacraft");
     std::fs::write(&text, b"nothing of a drawing").unwrap();
     let mut other = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(text)));
-    key_without_waiting(&mut other, Key::O, ctrl());
+    key_without_waiting(&mut other, Key::F12, ctrl());
     other.rest();
     let said = other.state().open_error().expect("the refusal is shown").to_owned();
     assert!(

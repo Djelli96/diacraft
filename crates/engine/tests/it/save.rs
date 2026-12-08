@@ -82,9 +82,9 @@ fn a_new_drawing_is_clean_until_it_is_edited_and_saves_as_a_file_that_opens() {
     assert_eq!(status(&mut s), json!({"dirty": false, "has_file": true, "format": "vsdx", "variant": "vsdx", "kind": "drawing"}));
     assert_eq!(dir.files(), ["new.vsdx"], "no temporary file is left");
     // It opens, with the same pages.
-    let mut other = Session::new();
+    let mut other = Session::isolated();
     let opened = run(&mut other, "file.open", json!({"path": path}));
-    assert_eq!(opened["pages"], json!([{"id": 1, "name": "Page-1"}, {"id": 2, "name": "Second"}]));
+    assert_eq!(opened["pages"], json!([{"id": 1, "name": "Page-1", "background": false}, {"id": 2, "name": "Second", "background": false}]));
     assert_eq!(opened["file"]["warning_count"], 0, "{opened}");
     assert!(!other.is_dirty());
 }
@@ -123,7 +123,7 @@ fn save_needs_a_file_and_names_save_as_when_there_is_none() {
     assert!(matches!(error, EngineError::Failed { .. }), "{error:?}");
     assert!(error.to_string().contains("file.save_as"), "{error}");
     assert_eq!(snapshot(&s), before);
-    assert!(Session::new().execute("file.save", &json!({})).is_err(), "no document, no save");
+    assert!(Session::isolated().execute("file.save", &json!({})).is_err(), "no document, no save");
     // Nothing was written anywhere.
     assert!(dir.files().is_empty());
 }
@@ -154,7 +154,7 @@ fn saving_an_opened_file_keeps_every_part_the_edits_did_not_touch_and_save_as_le
     let original = drawing();
     let a = dir.path("a.vsdx");
     std::fs::write(&a, &original).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": a}));
     assert!(!s.is_dirty());
     run(&mut s, "page.rename", json!({"id": 2, "name": "Renamed"}));
@@ -174,7 +174,7 @@ fn saving_an_opened_file_keeps_every_part_the_edits_did_not_touch_and_save_as_le
     let again = parts(&std::fs::read(&b).unwrap());
     assert_eq!(again.get("/foo/bar.dat"), before.get("/foo/bar.dat"));
     assert!(again.contains_key("/visio/pages/page3.xml"));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     let opened = run(&mut reopened, "file.open", json!({"path": b}));
     assert_eq!(opened["pages"].as_array().unwrap().len(), 3);
     assert_eq!(opened["pages"][1]["name"], "Renamed");
@@ -191,7 +191,7 @@ fn a_save_over_the_file_it_was_opened_from_keeps_its_permissions_and_a_link() {
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
         let link = dir.path("link.vsdx");
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": link}));
         run(&mut s, "page.add", json!({}));
         run(&mut s, "file.save", json!({}));
@@ -208,7 +208,7 @@ fn a_save_that_cannot_be_written_leaves_the_old_file_and_the_drawing_unsaved() {
     let original = drawing();
     let a = dir.path("a.vsdx");
     std::fs::write(&a, &original).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": a}));
     run(&mut s, "page.add", json!({}));
     let before = snapshot(&s);
@@ -249,7 +249,7 @@ fn an_edit_the_writer_cannot_write_is_an_error_and_the_disk_is_untouched() {
     let dir = Dir::new();
     let a = dir.path("a.vsdx");
     std::fs::write(&a, drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": a}));
     // A page name the writer cannot put in XML: a control character cannot get past the page name rule, so the document is changed
     // through the model directly.
@@ -313,7 +313,7 @@ fn as_file_holds(doc: &diacraft_doc::Document) -> diacraft_doc::Document {
 }
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -455,7 +455,7 @@ mod links {
         let dir = Dir::new();
         let real = dir.path("real.vsdx");
         std::fs::write(&real, drawing()).unwrap();
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": real}));
         run(&mut s, "page.add", json!({"name": "Third"}));
         // A link whose own name has no drawing extension: the extension that counts is the file it leads to.
@@ -484,7 +484,7 @@ mod links {
         let second = dir.path("second.vsdx");
         symlink(&real, &first).unwrap();
         symlink(&first, &second).unwrap();
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": first}));
         run(&mut s, "page.add", json!({}));
         run(&mut s, "file.save_as", json!({"path": second}));
@@ -555,7 +555,7 @@ fn rounds_keep_the_document_part(s: &mut Session, path: &str, rounds: usize, wha
         drop_and_save(s, round);
         assert_eq!(document_part(path), first, "{what}: round {round} rewrote the document part");
     }
-    let mut other = Session::new();
+    let mut other = Session::isolated();
     run(&mut other, "file.open", json!({"path": path}));
     assert_eq!(shapes_on_first_page(&other), before + rounds, "{what}");
 }
@@ -599,7 +599,7 @@ fn a_file_that_was_opened_can_be_saved_in_place_again_and_again_and_so_can_one_s
     let dir = Dir::new();
     let path = dir.path("real.vsdx");
     std::fs::write(&path, &bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // The first save of an opened file may write the document part (the writer's name is not in it, so it does not); the later ones must not.
     drop_and_save(&mut s, 1);
@@ -612,7 +612,7 @@ fn a_file_that_was_opened_can_be_saved_in_place_again_and_again_and_so_can_one_s
     assert_eq!(document_part(&path), parts(&bytes).get("/visio/document.xml").cloned().unwrap(), "and so is the document part, byte for byte");
     // The same file saved as each type, and then edited and saved in place there.
     for ext in ["vsdm", "vssx", "vssm", "vstx", "vstm"] {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": path}));
         let there = dir.path(&format!("real.{ext}"));
         run(&mut s, "file.save_as", json!({"path": there}));
@@ -647,7 +647,7 @@ fn applying_a_theme_to_a_single_quoted_crlf_file_adds_its_row_and_keeps_every_ot
     let path = dir.path("themed.vsdx");
     std::fs::write(&path, zip(&items)).unwrap();
 
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
     s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("file.save: {e}"));
@@ -677,7 +677,7 @@ fn an_unedited_save_of_a_file_whose_styles_share_a_name_says_nothing_as_its_open
         .build();
     let path = dir.path("twins.vsdx");
     std::fs::write(&path, &bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["warning_count"], 0, "{opened}");
     let saved = run(&mut s, "file.save", json!({}));

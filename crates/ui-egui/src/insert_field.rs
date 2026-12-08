@@ -282,7 +282,9 @@ impl DiacraftApp {
         let screen = ctx.content_rect();
         let width = (screen.width() - 60.0).clamp(320.0, 580.0);
         let (mut ok, mut cancel) = (false, false);
-        if !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        // A list that is open closes on Escape in the frame it is pressed, before the dialog could see it: whether one is open is asked before the dialog is drawn.
+        let list_open = egui::Popup::is_any_open(ctx);
+        if !list_open && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             ok = dialog.sample.is_ok();
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
@@ -403,7 +405,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             cancel = true;
         }
         if changed {

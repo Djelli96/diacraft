@@ -47,7 +47,7 @@ fn point(d: &Document, id: u32, ix: u32) -> (P, P) {
 #[test]
 fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_from_the_point_that_faces_it() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}));
     let (shape, connector) = (r["id"].as_u64().unwrap() as u32, r["connector"].as_u64().unwrap() as u32);
     assert_eq!((shape, connector), (2, 3));
@@ -75,7 +75,7 @@ fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_from_the_point_that_fa
 fn each_of_the_four_arrows_goes_its_own_way_and_glues_the_points_that_face_each_other() {
     for (direction, want) in [("right", (5.25, 4.0)), ("left", (0.75, 4.0)), ("up", (3.0, 5.75)), ("down", (3.0, 2.25))] {
         let mut s = blank_session();
-        let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+        let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
         let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": direction}));
         let d = doc(&s);
         let shape = r["id"].as_u64().unwrap() as u32;
@@ -100,7 +100,7 @@ fn each_of_the_four_arrows_goes_its_own_way_and_glues_the_points_that_face_each_
 #[test]
 fn a_chosen_master_is_dropped_beside_the_shape_as_shape_drop_would_and_the_page_gap_is_used() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     // The page's AvenueSizeX is 2: the gap there.
     s.edit("avenue", |d| {
         d.write_cell(&diacraft_doc::SheetRef::Page(1), &CellAddr::direct("AvenueSizeX"), CellEdit::Value(Value::from_text("2")), WriteOrigin::Drawing)
@@ -108,24 +108,24 @@ fn a_chosen_master_is_dropped_beside_the_shape_as_shape_drop_would_and_the_page_
             .map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
     })
     .unwrap();
-    let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "master": "ellipse"}));
-    assert_eq!(r["name"], "Ellipse.2");
+    let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "master": "legacy.ellipse"}));
+    assert_eq!(r["name"], "Legacy Ellipse");
     assert_eq!((r["width"].as_f64(), r["height"].as_f64()), (Some(1.5), Some(1.0)));
     let shape = r["id"].as_u64().unwrap() as u32;
     let d = doc(&s);
     assert!(near_point(centre(d, shape), (3.75 + 2.0 + 0.75, 4.0)), "{:?}", centre(d, shape));
     // The master is the document's now, and the shape an instance of it, as a drop leaves it.
-    assert!(d.masters.iter().any(|m| m.name.as_deref() == Some("Ellipse")));
+    assert!(d.masters.iter().any(|m| m.name.as_deref() == Some("Legacy Ellipse")));
     // A master of the flowchart stencil, named with its stencil.
     let r = run(&mut s, "connector.autoconnect", json!({"from": shape, "direction": "down", "master": "Decision", "stencil": "flowchart"}));
-    assert_eq!(r["name"], "Decision.4");
+    assert_eq!(r["name"], "Decision");
     assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
 fn a_master_of_an_opened_stencil_is_dropped_the_way_shape_drop_drops_it() {
     let (mut s, _dir) = with_stencil();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "master": "Process", "stencil": "file-1"}));
     assert!(near(r["width"].as_f64().unwrap(), 1.5) && near(r["height"].as_f64().unwrap(), 0.8), "{r}");
     let shape = r["id"].as_u64().unwrap() as u32;
@@ -141,7 +141,7 @@ fn a_master_of_an_opened_stencil_is_dropped_the_way_shape_drop_drops_it() {
 #[test]
 fn a_second_arrow_on_the_same_side_makes_the_next_shape_beside_the_first_and_not_on_top_of_it() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let first = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}))["id"].as_u64().unwrap() as u32;
     let second = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}))["id"].as_u64().unwrap() as u32;
     let third = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}))["id"].as_u64().unwrap() as u32;
@@ -167,7 +167,7 @@ fn the_arrow_of_a_turned_or_flipped_shape_uses_the_point_that_faces_that_way_on_
         ("flipped", json!({"ids": [1], "axis": "horizontal"})),
     ] {
         let mut s = blank_session();
-        let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+        let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
         if what == "flipped" {
             run(&mut s, "shape.flip", command);
         } else {
@@ -188,7 +188,7 @@ fn the_arrow_of_a_turned_or_flipped_shape_uses_the_point_that_faces_that_way_on_
 #[test]
 fn a_copy_has_the_look_and_the_size_of_the_shape_and_not_its_words() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "ellipse", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.ellipse", 3.0, 4.0);
     run(&mut s, "shape.set_text", json!({"id": a, "text": "Start"}));
     run(&mut s, "shape.format", json!({"ids": [a], "fill": "#336699", "weight": 2}));
     run(&mut s, "shape.resize", json!({"id": a, "x": 2.0, "y": 3.5, "width": 2.0, "height": 1.0}));
@@ -206,8 +206,8 @@ fn a_copy_has_the_look_and_the_size_of_the_shape_and_not_its_words() {
 #[test]
 fn a_shape_with_no_connection_point_is_glued_to_as_a_whole_like_connector_add_glues_it() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 4.0);
-    let b = drop_shape(&mut s, "ellipse", 3.5, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.ellipse", 3.5, 4.0);
     // A group has no connection point of its own: the connector is glued to the whole of it, as connector.add glues it.
     let group = run(&mut s, "shape.group", json!({"ids": [a, b]}))["id"].as_u64().unwrap() as u32;
     assert!(connection_points(doc(&s), 1, group).is_empty());
@@ -230,8 +230,8 @@ fn a_shape_with_no_connection_point_is_glued_to_as_a_whole_like_connector_add_gl
 #[test]
 fn a_refused_arrow_changes_nothing_and_says_why() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "ellipse", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.ellipse", 6.0, 4.0);
     let c = crate::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     let was = snapshot(&s);
     for (what, params, words) in [
@@ -253,7 +253,7 @@ fn a_refused_arrow_changes_nothing_and_says_why() {
 #[test]
 fn it_is_one_undo_step_and_the_ids_are_never_given_twice() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let before = snapshot(&s);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}));
     assert_eq!(snapshot(&s).undo_steps, before.undo_steps + 1);
@@ -267,7 +267,7 @@ fn it_is_one_undo_step_and_the_ids_are_never_given_twice() {
 #[test]
 fn a_window_asks_where_a_shape_of_a_size_would_go_for_its_preview() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let c = autoconnect_centre(doc(&s), 1, a, Dir::Up, (1.0, 0.5)).unwrap();
     assert!(near_point(c, (3.0, 4.5 + 0.75 + 0.25)), "{c:?}");
     let r = run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"x": 9, "y": 9}}));
@@ -280,7 +280,7 @@ fn a_shape_made_past_the_edge_of_a_page_with_auto_size_grows_the_page_in_the_sam
     use crate::connect_style::page_cell;
     // To the right: the new shape's box reaches 12.5 past the edge at 11, and the page takes a sheet (11 inches) more; nothing is moved.
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 9.5, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 9.5, 4.0);
     run(&mut s, "page.auto_size", json!({"on": true}));
     let before = snapshot(&s);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}));
@@ -295,7 +295,7 @@ fn a_shape_made_past_the_edge_of_a_page_with_auto_size_grows_the_page_in_the_sam
     // To the left: the box reaches -2 and the page grows on its left, which moves everything on it a sheet to the right, the new shape and
     // its connector with it; the answer says where the shape is now.
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 1.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 1.0, 4.0);
     run(&mut s, "page.auto_size", json!({"on": true}));
     let before = snapshot(&s);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "left"}));
@@ -313,7 +313,7 @@ fn a_shape_made_past_the_edge_of_a_page_with_auto_size_grows_the_page_in_the_sam
     assert_eq!(snapshot(&s).document, before.document);
     // With Auto Size off the page stays and the shape is off it.
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 1.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 1.0, 4.0);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "left"}));
     assert_eq!(page_cell(doc(&s), "PageWidth"), Some(11.0));
     assert!(near(r["x"].as_f64().unwrap(), -1.25), "{r}");

@@ -4,7 +4,8 @@
 //! attributes were cleared still drew `+ attribute : Type`.
 //!
 //! * A compartment cleared of its text draws no text, keeps its least height and goes back to it after more lines were typed.
-//! * Every master of every shipped stencil: each shape of its drop that shows text shows none after `shape.set_text ""`.
+//! * Every master of every shipped stencil: each shape of its drop that shows text shows none after `shape.set_text ""`. The one exception is a text that a rule of the engine
+//!   writes and that is locked against typing (the Panel Directory): there the rule's own words come back, never the master's placeholder.
 //! * A range that takes away every character of a text typed over a placeholder leaves the shape empty (the window's text box sends a range).
 //! * `.diacraft`, `.vsdx` and `.odg` keep the empty text, and so does an undo and redo of it.
 //! * A shape that inherits nothing keeps no `Text` for an empty text, as it always did.
@@ -137,7 +138,7 @@ const OPERATIONS: &str = "+ operation()";
 #[test]
 fn a_compartment_cleared_of_its_text_draws_no_text_and_keeps_its_least_height() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.interface");
+    let class = drop_master(&mut s, "legacy.uml-class.interface");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     let operations = member_showing(doc(&s), class, OPERATIONS);
     let (height, class_height) = (num(doc(&s), attributes, "Height"), num(doc(&s), class, "Height"));
@@ -163,7 +164,7 @@ fn a_compartment_cleared_of_its_text_draws_no_text_and_keeps_its_least_height() 
 #[test]
 fn a_compartment_that_grew_is_as_tall_as_its_least_height_again_once_it_is_cleared() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     let (height, class_height) = (num(doc(&s), attributes, "Height"), num(doc(&s), class, "Height"));
     set_text(&mut s, attributes, "one\ntwo\nthree\nfour\nfive");
@@ -180,7 +181,7 @@ fn a_range_that_takes_away_all_the_text_typed_over_a_placeholder_leaves_the_comp
     // The window's text box opens on the characters the shape shows (the placeholder's eighteen) and sends the range that changed: typing over all of them and then deleting everything is `0..18` then `0..4`
     // (a range counts the characters the shape shows).
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     run(&mut s, "shape.set_text", json!({"id": attributes, "text": "name", "start": 0, "end": 18}));
     assert_eq!(shown(doc(&s), attributes), "name");
@@ -193,7 +194,7 @@ fn a_range_that_takes_away_all_the_text_typed_over_a_placeholder_leaves_the_comp
 #[test]
 fn text_set_again_to_empty_changes_nothing_and_is_no_undo_step() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     set_text(&mut s, attributes, "");
     let (steps, held) = (s.history().unwrap().undo_len(), doc(&s).clone());
@@ -205,7 +206,7 @@ fn text_set_again_to_empty_changes_nothing_and_is_no_undo_step() {
 #[test]
 fn typed_text_goes_to_a_cleared_compartment_and_the_markers_of_the_text_are_its_own() {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     set_text(&mut s, attributes, "");
     set_text(&mut s, attributes, "id : int");
@@ -218,7 +219,7 @@ fn typed_text_goes_to_a_cleared_compartment_and_the_markers_of_the_text_are_its_
 fn a_replace_with_nothing_that_takes_all_the_text_typed_over_a_placeholder_leaves_the_compartment_empty() {
     // Find and Replace rewrites the parts of a text and sets them again: with nothing left, the shape holds no text of its own and shows its master's, as `shape.set_text` did.
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.class");
+    let class = drop_master(&mut s, "legacy.uml-class.class");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     set_text(&mut s, attributes, "secret");
     let r = run(&mut s, "edit.replace", json!({"what": "secret", "with": ""}));
@@ -231,13 +232,19 @@ fn a_replace_with_nothing_that_takes_all_the_text_typed_over_a_placeholder_leave
 
 // ---- every master -------------------------------------------------------------------------------------------------------------------------
 
+/// The masters whose text is the engine's own, with what its rule writes on one dropped in a new drawing. An empty text on such a shape is followed, in the same edit, by the rule's
+/// words, and the master locks the text against typing. The Panel Directory writes its text again after an edit.
+const WRITTEN_BY_A_RULE: [(&str, &str); 1] = [("residential-equipment.panel-directory", "No enclosure in the drawing")];
+
 /// A shape of a master shows text it does not hold: the master's placeholder. After `shape.set_text ""` it shows none, in every stencil: UML Class and its kin, crow's foot and Chen's
 /// entities, C4, BPMN, the use case and the rest, a group's members and a plain shape alike.
 #[test]
 fn every_shape_of_every_master_that_shows_a_placeholder_shows_nothing_once_its_text_is_set_to_empty() {
     let mut cleared = 0_usize;
+    let mut rewritten = 0_usize;
     let mut failed: Vec<String> = Vec::new();
-    for spec in all_masters() {
+    // A report master places no shape of its own but a report's table, and a master of a built group none but that group.
+    for spec in all_masters().filter(|spec| spec.report().is_none() && spec.built().is_none()) {
         let mut s = blank_session();
         let top = match s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 5.0, "y": 5.0})) {
             Ok(r) => id_of(&r),
@@ -253,12 +260,21 @@ fn every_shape_of_every_master_that_shows_a_placeholder_shows_nothing_once_its_t
                 continue;
             }
             let left = shown(doc(&s), id);
-            if !left.is_empty() {
+            let wanted = match WRITTEN_BY_A_RULE.iter().find(|(master, _)| *master == spec.id) {
+                Some((_, words)) => {
+                    rewritten += 1;
+                    assert_eq!(num(doc(&s), id, "LockTextEdit"), 1.0, "{}: a rule's text is locked against typing", spec.id);
+                    *words
+                }
+                None => "",
+            };
+            if left != wanted {
                 failed.push(format!("{} shape {id} still shows {left:?}", spec.id));
             }
         }
     }
     assert!(cleared > 60, "the sweep looked at {cleared} shapes with text");
+    assert_eq!(rewritten, WRITTEN_BY_A_RULE.len(), "each master named as written by a rule was swept, and no other of its shapes shows text");
     assert!(failed.is_empty(), "{} of {cleared} shapes did not clear: {failed:#?}", failed.len());
 }
 
@@ -266,7 +282,7 @@ fn every_shape_of_every_master_that_shows_a_placeholder_shows_nothing_once_its_t
 fn a_plain_shape_of_a_master_with_text_shows_nothing_after_an_empty_text() {
     // A shape that is no member of a group: a use case, whose master gives it the words `Use Case`.
     let mut s = blank_session();
-    let case = drop_master(&mut s, "uml-usecase.use-case");
+    let case = drop_master(&mut s, "legacy.uml-usecase.use-case");
     assert_eq!(shown(doc(&s), case), "Use Case", "the master has a label");
     let (x, y) = (num(doc(&s), case, "PinX"), num(doc(&s), case, "PinY"));
     let middle = (x - 0.3, y - 0.1, x + 0.3, y + 0.1);
@@ -293,13 +309,13 @@ fn a_shape_that_inherits_no_text_keeps_no_text_for_an_empty_text() {
 /// A drawing with an Interface whose attributes are cleared, saved as `name` and opened in a new session: its id and the session.
 fn saved_and_reopened(name: &str) -> (Session, u32, Dir) {
     let mut s = blank_session();
-    let class = drop_master(&mut s, "uml-class.interface");
+    let class = drop_master(&mut s, "legacy.uml-class.interface");
     let attributes = member_showing(doc(&s), class, ATTRIBUTES);
     set_text(&mut s, attributes, "");
     let dir = Dir::new();
     let path = dir.path(name);
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     (t, class, dir)
 }
@@ -346,12 +362,12 @@ fn a_cleared_compartment_saved_in_place_stays_cleared() {
         let dir = Dir::new();
         let path = dir.path(name);
         let mut s = blank_session();
-        let class = drop_master(&mut s, "uml-class.interface");
+        let class = drop_master(&mut s, "legacy.uml-class.interface");
         run(&mut s, "file.save_as", json!({"path": path}));
         let attributes = member_showing(doc(&s), class, ATTRIBUTES);
         set_text(&mut s, attributes, "");
         run(&mut s, "file.save", json!({}));
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({"path": path}));
         assert_cleared(doc(&t), &format!("{name}, saved in place"));
     }
@@ -366,7 +382,7 @@ fn a_cleared_compartment_survives_a_second_round_in_each_format() {
         assert_cleared(doc(&t), &format!("{name}: first reopen"));
         let again = dir.path(&format!("again-{name}"));
         run(&mut t, "file.save_as", json!({"path": again}));
-        let mut u = Session::new();
+        let mut u = Session::isolated();
         run(&mut u, "file.open", json!({"path": again}));
         assert_cleared(doc(&u), &format!("{name}: second reopen"));
         // The file opened is edited elsewhere in the drawing and saved in place: the empty text is not lost on the way.
@@ -374,7 +390,7 @@ fn a_cleared_compartment_survives_a_second_round_in_each_format() {
         let operations = member_showing(doc(&u), group, OPERATIONS);
         run(&mut u, "shape.set_text", json!({"id": operations, "text": "+ run()"}));
         run(&mut u, "file.save", json!({}));
-        let mut v = Session::new();
+        let mut v = Session::isolated();
         run(&mut v, "file.open", json!({"path": again}));
         let texts = page_texts(doc(&v));
         assert!(!texts.iter().any(|t| t == ATTRIBUTES) && texts.iter().any(|t| t == "+ run()"), "{name}: saved in place: {texts:?}");

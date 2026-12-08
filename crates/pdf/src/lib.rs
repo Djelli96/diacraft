@@ -9,8 +9,8 @@
 //!
 //! **Text is text where the font allows it** (`text.rs`): each run whose face may be embedded (its `OS/2` `fsType` allows it) is written with
 //! a subset of the face embedded, one glyph at a time at the place the layout gave it, with the characters each glyph stands for, so the text can
-//! be selected, searched and copied and looks as laid out on any machine. A run in a face that may not be embedded, a made-up bold or slant, or
-//! raised marks are outlines, counted as `TextAsOutlines`. [`TextMode::AsOutlines`] writes every letter as outlines.
+//! be selected, searched and copied and looks as laid out on any machine. A run in a face that may not be embedded, or raised marks, are
+//! outlines, counted as `TextAsOutlines`. A made-up bold or slant stays text, with the renderer's stroke and lean. [`TextMode::AsOutlines`] writes every letter as outlines.
 //!
 //! **Not in the file:** the grid, rulers, guides and selection, and shapes of a layer that is hidden. **Approximated, and
 //! said:** a blurred shadow is drawn hard-edged (PDF has no blur; `ShadowApproximate`).
@@ -29,8 +29,8 @@ mod text;
 use craft_pdf::write::{self, Metadata, Writer, backend as krilla};
 use diacraft_color::Rgba;
 use diacraft_doc::Document;
-use diacraft_render::Renderer;
-use diacraft_render::export::{PageLayout, draw_page};
+use diacraft_render::export::{PageLayout, draw_page_within, export_limits};
+use diacraft_render::{Limits, Renderer};
 use krilla::geom::Size;
 use krilla::page::PageSettings;
 
@@ -81,7 +81,28 @@ impl From<ExportError> for Failure {
 /// are put back as they were. Never panics: a bug in drawing is an [`ExportError::Bug`], a panic in the PDF writer is an
 /// [`ExportError::Encode`], and nothing is written.
 pub fn export_page(renderer: &mut Renderer, doc: &Document, page: u32, options: &PdfOptions) -> Result<Exported, ExportError> {
+    export_page_within(renderer, doc, page, options, export_limits())
+}
+
+/// [`export_page`] drawn within `limits`.
+pub fn export_page_within(renderer: &mut Renderer, doc: &Document, page: u32, options: &PdfOptions, limits: Limits) -> Result<Exported, ExportError> {
     let layout = PageLayout::of(doc, page, POINTS_PER_INCH)?;
+    export_area(renderer, doc, page, layout, options, limits)
+}
+
+/// Writes the part of `page` that `layout` maps to the PDF's one page (its `to_px` takes paper inches to points and its size is the page's), drawn within
+/// `limits`.
+pub fn export_area(
+    renderer: &mut Renderer,
+    doc: &Document,
+    page: u32,
+    layout: PageLayout,
+    options: &PdfOptions,
+    limits: Limits,
+) -> Result<Exported, ExportError> {
+    if doc.page(page).is_none() {
+        return Err(ExportError::NoSuchPage(page));
+    }
     let (width, height) = layout.whole();
     let size = Size::from_wh(layout.width as f32, layout.height as f32)
         .ok_or_else(|| ExportError::TooLarge(format!("a page of {} by {} points", layout.width, layout.height)))?;
@@ -97,7 +118,7 @@ pub fn export_page(renderer: &mut Renderer, doc: &Document, page: u32, options: 
         let mut pdf_page = writer.document_mut().start_page_with(PageSettings::new(size));
         let skipped = {
             let mut target = PdfTarget::new(pdf_page.surface(), layout.to_px, (layout.width, layout.height), options.text);
-            let skipped = draw_page(renderer, doc, page, options.paper, &mut target)?;
+            let skipped = draw_page_within(renderer, doc, page, options.paper, &mut target, limits)?;
             target.finish()?;
             skipped
         };

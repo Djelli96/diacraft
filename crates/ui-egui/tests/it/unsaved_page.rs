@@ -129,8 +129,9 @@ fn the_settings_follow_an_edit_and_its_undo_and_another_drawing() {
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(w.state().canvas_report().grid_lines, first, "and the undo puts them back");
     assert_eq!(w.state().shown_page_rect(), rect);
-    run_command(&mut w, "file.new", json!({}));
-    assert_eq!(w.state_mut().current_page_size(), (11.0, 8.5));
+    // A new drawing starts its revision again: its page is not read from what was kept for the old one.
+    run_command(&mut w, "file.new", json!({"units":"us"}));
+    assert_eq!(w.state_mut().current_page_size(), (8.5, 11.0));
 }
 
 #[test]
@@ -139,10 +140,11 @@ fn opening_a_drawing_at_the_same_page_id_and_revision_reads_its_own_settings() {
     let path = dir.file("scaled.diacraft");
     session_with(page(false)).execute("file.save_as", &json!({"path": path})).unwrap();
     let mut w = window_on(Session::new());
-    run_command(&mut w, "file.new", json!({}));
+    // A blank drawing in inches (`file.new {}` takes the system's measurement region): US Letter, portrait.
+    run_command(&mut w, "file.new", json!({"units": "us"}));
     let revision = w.state().session().revision();
     assert_eq!(w.state_mut().current_page(), Some(1));
-    assert_eq!(w.state_mut().current_page_size(), (11.0, 8.5));
+    assert_eq!(w.state_mut().current_page_size(), (8.5, 11.0));
 
     let ctx = w.ctx.clone();
     w.state_mut().open_path(&ctx, path.clone());

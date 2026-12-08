@@ -15,16 +15,31 @@
 //! ([`WriteWork::attributes_written`]) and charged before it is made.
 
 use super::attrs::TagEdit;
+use super::compare::{Flip, FrameChange};
 use super::lengths::{length_text, same};
 use super::own::Pose;
 use super::route;
 use super::scan::{Kind, ScanShape, Scopes};
+use super::scene_turn::{Now, SceneIn, Was, turned_scene};
 use super::splice::Splicer;
-use super::transform::{flips_the_frame, has_more_than_a_turn, parse_terms, translated, turned};
+use super::transform::{flips_the_frame, has_more_than_a_turn, has_more_than_a_turn_and_mirrors, parse_terms, placing, translated};
 use super::{SaveNote, WriteError, WriteWork};
 use crate::limits::Limits;
 use crate::read::names::Ns;
 use crate::read::units::{LenUnit, length};
+
+/// What a frame written whole does with a term of the element's `draw:transform` that flips it (the reader's `FlipY`; the bullet on flips).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TransformFlip {
+    /// A shape the save says nothing of the flips of: refused.
+    Refused,
+    /// The shape's flips are said elsewhere (the mirrors of its geometry, a picture's `style:mirror`): the term goes.
+    SaidElsewhere,
+    /// The element says no flips of its own: the list is written flipped as the page shows the shape now (`flips`, x and y), `turn` being the turn of its frame without them.
+    Held { flips: (bool, bool), turn: f64 },
+    /// The shape's flips are DiaCraft's data (item 6): the term is the file's own and stays, beside the turn of the frame without the data's flips.
+    Stays,
+}
 
 /// The words of the refusal of an outline that is not of the kind of element the file holds a segment as.
 pub(crate) const WORDS_POLY_KIND: &str = "a one-dimensional shape the file holds as a polyline or a path whose outline now needs the other (a curve where the file has a polyline, none where it has a path): a save does not change the element";
@@ -200,30 +215,47 @@ impl<'a> Editor<'a, '_> {
         Ok(())
     }
 
-    /// Writes the frame whole, `pose` being the pose now and `angle` its turn.
-    pub(crate) fn reshape(&mut self, shape: &ScanShape, pose: &Pose, angle: f64, who: (usize, u32)) -> Result<(), WriteError> {
+    /// Writes the frame whole, `pose` being the pose now and `angle` its turn; `flips` says what becomes of a term of its `draw:transform` that flips it.
+    pub(crate) fn reshape(&mut self, shape: &ScanShape, pose: &Pose, angle: f64, who: (usize, u32), flips: TransformFlip) -> Result<(), WriteError> {
         let mut tag = self.tag(shape)?;
         let (w, h) = pose.size;
         let centre = (pose.centre.0, self.height - pose.centre.1);
         let transform = tag.find(&mut self.scopes, Ns::Draw, "transform", self.work);
+        let refused = WriteError::Unsupported("a flip, a scale or a shear of a shape's frame (the flip is in the shape's transform)");
+        let (mut angle, mut flipped) = (angle, false);
         if let Some(at) = transform {
             let text = tag.text(at);
             if let Some(terms) = parse_terms(&text) {
-                // A flip the transform holds is the reader's `FlipY`, and the frame written whole would lose it (the flips the file holds as mirrors of the
+                // A flip the transform holds is the reader's `FlipY`, and a frame written without it would lose it (the flips the file holds as mirrors of the
                 // geometry stay, and the turn written is the turn of the frame without them: `compare::frame_change`).
                 if flips_the_frame(&text, &terms) {
-                    return Err(WriteError::Unsupported("a flip, a scale or a shear of a shape's frame (the flip is in the shape's transform)"));
+                    match flips {
+                        TransformFlip::Refused => return Err(refused),
+                        TransformFlip::SaidElsewhere => {}
+                        // The flips of the shape now, said as a flip across the frame's own x axis and half a turn.
+                        TransformFlip::Held { flips: (x, y), turn } => {
+                            (angle, flipped) = (if x { turn + std::f64::consts::PI } else { turn }, x != y)
+                        }
+                        TransformFlip::Stays => flipped = true,
+                    }
                 }
-                if has_more_than_a_turn(&terms) {
+                let dropped = match flips {
+                    TransformFlip::Held { .. } | TransformFlip::Stays => has_more_than_a_turn_and_mirrors(&text, &terms),
+                    TransformFlip::Refused | TransformFlip::SaidElsewhere => has_more_than_a_turn(&terms),
+                };
+                if dropped {
                     self.notes.push(SaveNote::ShearDropped { page: who.0, shape: who.1 });
                 }
             }
         }
         if self.by_centre(&tag, shape.kind) {
+            if flipped {
+                return Err(refused);
+            }
             return self.reshape_by_centre(&mut tag, shape.kind, pose, angle);
         }
         let unit = self.frame_unit(&tag);
-        let unturned = angle == 0.0;
+        let unturned = angle == 0.0 && !flipped;
         self.put(&mut tag, "width", w, unit, false)?;
         self.put(&mut tag, "height", h, unit, false)?;
         if unturned {
@@ -235,10 +267,7 @@ impl<'a> Editor<'a, '_> {
             }
             return Ok(());
         }
-        // The frame's top-left corner after the turn, as the reader's map takes (0, 0) of the frame: the centre less the turned half diagonal.
-        let (s, c) = angle.sin_cos();
-        let (hx, hy) = (w / 2.0 * c + h / 2.0 * s, -w / 2.0 * s + h / 2.0 * c);
-        let text = turned(angle, centre.0 - hx, centre.1 - hy, unit).ok_or(WriteError::Unsupported("a length too large to write"))?;
+        let text = placing(angle, centre, (w, h), flipped, unit).ok_or(WriteError::Unsupported("a length too large to write"))?;
         self.charge()?;
         match transform {
             Some(at) => tag.set(&mut self.splicer, at, &text)?,
@@ -249,6 +278,70 @@ impl<'a> Editor<'a, '_> {
                 self.charge()?;
                 tag.remove(&mut self.splicer, held.at)?;
             }
+        }
+        Ok(())
+    }
+
+    /// **A caption's own point, mirrored across its frame** along each axis of `toggled` (x, y) whose flip changed (the bullet on flips, item 6): `draw:caption-point-x` and
+    /// `draw:caption-point-y` are from the frame's corner, 0 where there is none, and `size` is the frame's.
+    pub(crate) fn mirror_caption(&mut self, shape: &ScanShape, toggled: (bool, bool), size: (f64, f64)) -> Result<(), WriteError> {
+        let mut tag = self.tag(shape)?;
+        let fallback = self.frame_unit(&tag);
+        for (on, local, extent) in [(toggled.0, "caption-point-x", size.0), (toggled.1, "caption-point-y", size.1)] {
+            if !on {
+                continue;
+            }
+            let words = WriteError::Unsupported("a length too large to write");
+            let held = self.held(&tag, Ns::Draw, local);
+            self.charge()?;
+            let text = length_text(extent - held.as_ref().map_or(0.0, |h| h.inches), held.as_ref().map_or(fallback, |h| h.unit)).ok_or(words)?;
+            match tag.find(&mut self.scopes, Ns::Draw, local, self.work) {
+                Some(at) => tag.set(&mut self.splicer, at, &text)?,
+                None => tag.add(&mut self.splicer, &mut self.scopes, self.work, Ns::Draw, local, &text)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// **A 3-D scene written for the flips and the turn it has now** (the bullet on objects written again, items 5 and 6; Q38 (b)): `dr3d:transform` without the terms DiaCraft
+    /// added for the turn the file had, with the mirrors of the flips that changed and the terms of the fit for the turn it has now, and the box ([`super::scene_turn::turned_scene`]). ODF gives
+    /// `dr3d:scene` no `draw:transform`; any the element has goes with the frame written whole. `now` is the frame the scene has on the page (its flips undone).
+    pub(crate) fn turn_scene(&mut self, shape: &ScanShape, flip: &Flip, now: &Pose, who: (usize, u32)) -> Result<(), WriteError> {
+        let mut tag = self.tag(shape)?;
+        let [projection, vrp, vpn, vup, held] = ["projection", "vrp", "vpn", "vup", "transform"]
+            .map(|local| tag.find(&mut self.scopes, Ns::Dr3d, local, self.work).map(|at| (at, tag.text(at))));
+        let said = |slot: &Option<(usize, String)>| slot.as_ref().map(|(_, text)| text.clone());
+        let attr = |name: &str| match name {
+            "dr3d:projection" => said(&projection),
+            "dr3d:vrp" => said(&vrp),
+            "dr3d:vpn" => said(&vpn),
+            "dr3d:vup" => said(&vup),
+            _ => None,
+        };
+        let doc = self.doc;
+        let styles = doc.ext.get().map(|data| data.odf.styles.as_slice()).unwrap_or_default();
+        let words = WriteError::Unsupported("a flip or a turn of a 3-D scene whose camera gives no axis to mirror it or turn it across");
+        let scene = SceneIn::of(&attr, &flip.scene_children, styles).ok_or(words.clone())?;
+        let was = held.as_ref().map_or("", |(_, text)| text.as_str());
+        self.work.charge_copy(was.len(), self.limits)?;
+        let (before, after) = (Was { turn: flip.was_turn, size: flip.was_size }, Now { centre: now.centre, size: now.size, turn: flip.turn });
+        let turned = turned_scene(was, &scene, flip.toggled(), &before, &after).ok_or(words)?;
+        self.work.charge_steps(turned.work)?;
+        if turned.list != was {
+            self.charge()?;
+            match held {
+                Some((at, _)) if turned.list.is_empty() => tag.remove(&mut self.splicer, at)?,
+                Some((at, _)) => tag.set(&mut self.splicer, at, &turned.list)?,
+                None => tag.add(&mut self.splicer, &mut self.scopes, self.work, Ns::Dr3d, "transform", &turned.list)?,
+            }
+        }
+        if turned.unfit.is_some() {
+            self.notes.push(SaveNote::SceneTurnApproximate { page: who.0, shape: who.1 });
+        }
+        // The box is written when the frame is: a turn (now or before) or a change of the frame. A flip alone leaves the file's own box as it is.
+        if flip.turned() || !matches!(flip.bare, FrameChange::None) {
+            let boxed = Pose { centre: turned.centre, lin: [1.0, 0.0, 0.0, 1.0], size: turned.size };
+            self.reshape(shape, &boxed, 0.0, who, TransformFlip::SaidElsewhere)?;
         }
         Ok(())
     }
@@ -443,6 +536,18 @@ impl<'a> Editor<'a, '_> {
                 }
                 (None, None) => {}
             }
+        }
+        Ok(())
+    }
+
+    /// Writes the glue point of the end of a connector of the file again, the end glued where it was (the ids beside exactly one flip). An end with no glue point
+    /// is glued to the whole shape and is left alone.
+    pub(crate) fn number_glue_end(&mut self, shape: &ScanShape, start: bool, point: u32) -> Result<(), WriteError> {
+        let tag = self.tag(shape)?;
+        let local = if start { "start-glue-point" } else { "end-glue-point" };
+        if let Some(at) = tag.find(&mut self.scopes, Ns::Draw, local, self.work) {
+            self.charge()?;
+            tag.set(&mut self.splicer, at, &point.to_string())?;
         }
         Ok(())
     }

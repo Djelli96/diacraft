@@ -962,13 +962,17 @@ fn parse_pen(b: Bytes, limit: u64) -> Option<Pen> {
         }
     }
     let (brush, _) = parse_brush(b, cur.at, limit)?;
-    let dashes = match style {
-        Some(1) => vec![3.0, 1.0],
-        Some(2) => vec![1.0, 1.0],
-        Some(3) => vec![3.0, 1.0, 1.0, 1.0],
-        Some(4) => vec![3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-        Some(5) => custom,
-        _ => Vec::new(),
+    // The dash data is read whenever the pen carries it, whatever its `LineStyle`: the reference app's dashed pen has no style.
+    let dashes = if flags & 0x100 != 0 {
+        custom
+    } else {
+        match style {
+            Some(1) => vec![3.0, 1.0],
+            Some(2) => vec![1.0, 1.0],
+            Some(3) => vec![3.0, 1.0, 1.0, 1.0],
+            Some(4) => vec![3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            _ => Vec::new(),
+        }
     };
     let cap = match start_cap {
         Some(1) => Cap::Square,
@@ -1030,9 +1034,11 @@ fn parse_path(b: Bytes, limit: u64) -> Option<Vec<Op>> {
 }
 
 fn parse_region(b: Bytes, limit: u64) -> Option<(Node, u64)> {
-    let count = b.count(4)?;
+    // `RegionNodeCount` counts the child nodes (MS-EMFPLUS §2.2.1.8): the region holds that many and its root, so a region of one node has
+    // count 0. A file that counts the root as well reads too: the count is only the most nodes the tree may have.
+    let count = b.count(4)?.checked_add(1)?;
     // Each node is at least four bytes: the count is checked against the object before the tree is read.
-    if count == 0 || count.checked_mul(4)? > b.len() {
+    if count.checked_mul(4)? > b.len() {
         return None;
     }
     let mut walk = RegionWalk { at: 8, seen: 0, count, cost: 0, limit };

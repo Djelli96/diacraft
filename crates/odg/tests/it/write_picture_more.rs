@@ -65,8 +65,8 @@ fn a_picture_is_typed_by_its_own_bytes_and_not_by_the_name_or_type_the_model_giv
     }
 }
 
-/// A picture whose bytes are in none of the formats the reader draws is refused in words, and nothing is written (the model keeps it). Near misses of each
-/// signature, a Windows metafile, an SVG and nothing at all are such; one of them among drawable pictures refuses the whole save.
+/// A picture whose bytes are in none of the formats the reader holds is refused in words, and nothing is written (the model keeps it). Near misses of each
+/// signature, a Windows metafile and nothing at all are such; one of them among drawable pictures refuses the whole save.
 #[test]
 fn a_picture_whose_type_cannot_be_told_is_refused_in_words_and_nothing_is_written() {
     let wmf = [0xD7, 0xCD, 0xC6, 0x9A, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -79,7 +79,7 @@ fn a_picture_whose_type_cannot_be_told_is_refused_in_words_and_nothing_is_writte
         ("an EMF signature a byte late", of_type(b" EMF", 41, 60)),
         ("an EMF signature misspelt", of_type(b" EME", 40, 60)),
         ("a Windows metafile", wmf.to_vec()),
-        ("an SVG", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()),
+        ("a root that is not SVG's", b"<picture/>".to_vec()),
         ("a TIFF", vec![b'I', b'I', 42, 0, 8, 0, 0, 0]),
     ];
     for (what, bytes) in &near {
@@ -102,6 +102,20 @@ fn a_picture_whose_type_cannot_be_told_is_refused_in_words_and_nothing_is_writte
     page.shapes = diacraft_doc::SharedVec::from_vec(kept);
     let saved = save(&o.doc, &o.bytes, &o.index).unwrap();
     assert_eq!(pictures_of(&saved.bytes), ["Pictures/image1.png"]);
+}
+
+/// An SVG or a WebP picture is written beside the PNG that stands for it; a model that holds no stand-in (the engine makes one
+/// before a save) is refused in words, so that no frame is written with an image a consumer without SVG or WebP cannot draw and none besides.
+#[test]
+fn an_svg_or_a_webp_picture_with_no_stand_in_is_refused_in_words() {
+    for (what, bytes) in [("an SVG", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()), ("a WebP", b"RIFF\x04\0\0\0WEBP".to_vec())] {
+        let mut o = three();
+        let id = o.index.next_id(0).unwrap();
+        push_shape(&mut o.doc, picture(id, "Picture.1", (2.0, 8.0, 3.0, 2.0), &bytes));
+        let (class, words) = refusal(save(&o.doc, &o.bytes, &o.index));
+        assert_eq!(class, "write_unsupported", "{what}");
+        assert!(words.contains("no PNG replacement"), "{what}: {words}");
+    }
 }
 
 /// The same bytes are one entry however many frames show them and however the model holds them (once, shared, or twice, in two `Arc`s); other bytes are another entry, and
@@ -740,10 +754,10 @@ fn a_turned_new_picture_is_written_with_a_transform_and_reads_back_in_the_same_p
     }
 }
 
-/// A flip has no mirror on a frame that the reader knows (the mirrors are on a custom shape's geometry), so a flipped new picture is refused in words, alone or with a turn,
-/// and nothing is written; the same picture unflipped is.
+/// A flipped new picture is written with `style:mirror="horizontal"` on its own style, a vertical flip as that mirror and a half turn more (it was refused before),
+/// alone or with a turn, and reads back with the flips the model has.
 #[test]
-fn a_flipped_new_picture_is_refused_in_words_and_a_turned_one_is_not() {
+fn a_flipped_new_picture_is_written_mirrored_and_reads_back_flipped() {
     let png = small_png();
     for (flips, turn) in [(("FlipX", "1"), 0.0), (("FlipY", "1"), 0.0), (("FlipX", "1"), 0.7)] {
         let mut o = three();
@@ -751,14 +765,21 @@ fn a_flipped_new_picture_is_refused_in_words_and_a_turned_one_is_not() {
         let mut shape = turned(id, "Picture.1", (2.0, 8.0, 4.0, 2.0), &png, turn);
         Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(flips.0), Cell::read(None, Some(flips.1), None, None, &mut 1_000));
         push_shape(&mut o.doc, shape);
-        let (class, words) = refusal(save(&o.doc, &o.bytes, &o.index));
-        assert_eq!(class, "write_unsupported", "{flips:?} {turn}");
-        assert!(words.contains("flipped"), "{words}");
+        let written = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{flips:?} {turn}: {e}"));
+        let content = part(&written.bytes, "content.xml");
+        assert!(content.contains("style:mirror=\"horizontal\""), "{flips:?} {turn}: {content}");
+        let back = open_bytes(written.bytes.clone());
+        let read = back.doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id || s.name_u.as_deref() == Some("Picture.1")).unwrap().clone();
+        let flag = |name: &str| read.sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap_or(0.0);
+        assert_eq!(
+            (flag("FlipX"), flag("FlipY")),
+            (if flips.0 == "FlipX" { 1.0 } else { 0.0 }, if flips.0 == "FlipY" { 1.0 } else { 0.0 }),
+            "{flips:?} {turn}"
+        );
+        assert!((flag("Angle") - turn).abs() < 1e-9, "{flips:?} {turn}: {}", flag("Angle"));
+        let again = save(&o.doc, &written.bytes, &written.index).unwrap();
+        assert!(!again.edited, "{flips:?} {turn}: a second save is no edit");
     }
-    let mut o = three();
-    let id = o.index.next_id(0).unwrap();
-    push_shape(&mut o.doc, turned(id, "Picture.1", (2.0, 8.0, 4.0, 2.0), &png, 0.7));
-    save(&o.doc, &o.bytes, &o.index).expect("the turned picture is written");
 }
 
 /// Adds a page to a drawing: the shapes of the new page go through the same writer as a page's own, so a picture on an added page names a new entry beside the one a picture
@@ -860,4 +881,27 @@ fn write_picture_files_for_libreoffice() {
     let id = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, vsdx_picture(id, "Picture.1", (3.0, 6.0, 5.0, 4.0), &small_png()));
     write("flat.fodg", &save(&o.doc, &o.bytes, &o.index).unwrap().bytes);
+}
+
+/// A frame of another program that holds the PNG first and an SVG second reads as the PNG, the author's order, with the SVG
+/// kept, and a save with no edit splices the frame as it was.
+#[test]
+fn a_frame_that_holds_a_png_before_an_svg_reads_as_the_png_and_stays_as_it_was() {
+    let link = |href: &str, mime: &str| {
+        format!(r#"<draw:image xlink:href="{href}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{mime}"/>"#)
+    };
+    let images = format!("{}{}", link("Pictures/a.png", "image/png"), link("Pictures/b.svg", "image/svg+xml"));
+    let mut drawing = Drawing::a4()
+        .page(&format!(r#"<draw:frame draw:name="Other" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm">{images}</draw:frame>"#));
+    drawing.files.push(("Pictures/a.png".to_owned(), small_png()));
+    drawing.files.push(("Pictures/b.svg".to_owned(), b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"3\" height=\"2\"/>".to_vec()));
+    let o = open_bytes(drawing.bytes());
+    let shape = named(&o.doc, "Other");
+    assert_eq!(shown(shape), Some((small_png(), Some("Bitmap".to_owned()))), "the PNG is the picture");
+    assert!(o.doc.stand_ins.is_empty(), "a PNG needs no stand-in");
+    let saved = save(&o.doc, &o.bytes, &o.index).unwrap();
+    assert_eq!(part(&saved.bytes, "content.xml"), part(&o.bytes, "content.xml"));
+    for entry in ["Pictures/a.png", "Pictures/b.svg"] {
+        assert_eq!(part_bytes(&saved.bytes, entry), part_bytes(&o.bytes, entry), "{entry}");
+    }
 }

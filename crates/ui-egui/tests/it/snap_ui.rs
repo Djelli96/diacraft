@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use diacraft_engine::Session;
-use diacraft_engine::draw::{shape_corners, shape_frame};
+use diacraft_engine::draw::{read_setup, shape_corners, shape_frame};
 use diacraft_engine::snap::Axis;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::edit::snapping::Mark;
@@ -565,11 +565,14 @@ fn the_ghost_of_a_class_is_the_box_its_drop_makes(k: f64) {
     // What the box is, so that the test says what it holds: the master's width over the ratio, or beyond the range its own, and beyond it the master's height too.
     let placed = dragged.placed;
     let width = placed.2 - placed.0;
-    assert!(near(width, if k > 8.0 { 1.6 } else { 1.6 / k }, 1e-9), "scale {k}: the width of the drop: {width}");
+    // The Class is 65 mm wide (M5).
+    let class = 65.0 / 25.4;
+    assert!(near(width, if k > 8.0 { class } else { class / k }, 1e-9), "scale {k}: the width of the drop: {width}");
     if k > 8.0 {
+        // 26.7785 mm: the header, the margins and the items, which the reference reads as 26.78 (M5).
         assert!(
-            near(placed.3 - placed.1, 1.2, 1e-6),
-            "scale {k}: the compartments' least heights follow the scale, so the drop is the master's height: {placed:?}"
+            near(placed.3 - placed.1, 26.7785 / 25.4, 1e-6),
+            "scale {k}: the least heights follow the scale, so the drop is the master's height: {placed:?}"
         );
     }
 }
@@ -1150,4 +1153,60 @@ fn a_stencil_file_master_dropped_by_a_point_off_its_places_lands_where_its_ghost
     let placed = bounds(&w, made);
     let middle = ((placed.0 + placed.2) / 2.0, (placed.1 + placed.3) / 2.0);
     assert!(near(middle.0, ghost.0, 1e-9) && near(middle.1, ghost.1, 1e-9), "the release is the ghost: {ghost:?} {placed:?}");
+}
+
+/// V21 (census): while a title block's page-sized Frame is held over a blank metric page, its ghost is a square 4 in (101.6 mm) on paper at the page's
+/// zoom, centred on the pointer and not snapped, also while it is over the Shapes window. Let go, one Frame of 210 by 297 mm stands on the page's middle wherever the pointer was
+/// Selected.
+#[test]
+fn the_ghost_of_a_page_sized_frame_is_a_four_inch_square_and_its_drop_fills_the_page() {
+    let mut w = edit_window([1400.0, 900.0]);
+    run_command(&mut w, "file.new", json!({"units": "metric"}));
+    w.rest();
+    run_command(&mut w, "view.zoom", json!({"percent": 50}));
+    show_stencil(&mut w, "title-blocks");
+    let before = crate::editing::shape_ids(&w);
+    // Off the grid: a ghost the grid pulled would not be under the pointer.
+    let pointer = (3.07, 4.13);
+    let to = drag_tile(&mut w, "shapes.tile.Frame", pointer);
+    let side = 4.0 * (at(&w, 1.0, 0.0).x - at(&w, 0.0, 0.0).x);
+    let ghost = w.state().tile_ghost_rect().expect("the ghost is drawn");
+    assert!((ghost.size() - egui::Vec2::splat(side)).abs().max_elem() < 0.1, "a 4 in square, {side} points: {:?}", ghost.size());
+    assert!((ghost.center() - to).length() < 0.5, "centred on the pointer: {:?} against {to:?}", ghost.center());
+    // What is drawn is that square itself, in the ghost's tint, and inside it the master's own figure (`autoconnect_page_sized.rs`).
+    let tint = diacraft_ui_egui::theme::Tokens::light().edit_fill;
+    let drawn = crate::selection_look::painted(&w)
+        .into_iter()
+        .any(|s| matches!(s, egui::Shape::Rect(r) if r.fill == tint && (r.rect.size() - ghost.size()).abs().max_elem() < 0.1));
+    assert!(drawn, "a square of the ghost's size is painted");
+    let shown = w.state().tile_preview().expect("the ghost is over the page");
+    assert!(near(shown.0, pointer.0, 1e-4) && near(shown.1, pointer.1, 1e-4), "not snapped: {shown:?}");
+    // Over the Shapes window, on the way, it is the same square.
+    let tile = w.state().element("shapes.tile.Frame").expect("the tile").rect.center();
+    move_to(&mut w, tile + vec2(10.0, 4.0));
+    let over_pane = w.state().tile_ghost_rect().expect("the ghost is drawn");
+    assert!((over_pane.size() - egui::Vec2::splat(side)).abs().max_elem() < 0.1, "{:?}", over_pane.size());
+    move_to(&mut w, to);
+    release(&mut w, to);
+    let made = *crate::editing::shape_ids(&w).iter().find(|i| !before.contains(i)).expect("dropped");
+    assert_eq!(crate::editing::shape_ids(&w).len(), before.len() + 1, "one Frame");
+    assert_eq!(w.state().selection(), [made], "selected");
+    let placed = bounds(&w, made);
+    // The frame itself stands on the page's middle at the page's size, whatever the place of the drop.
+    let setup = read_setup(w.state().session().document().unwrap(), page_id(&w)).expect("the page's setup");
+    let middle = ((placed.0 + placed.2) / 2.0, (placed.1 + placed.3) / 2.0);
+    assert!(
+        near(middle.0, setup.width / 2.0, 1e-9) && near(middle.1, setup.height / 2.0, 1e-9),
+        "the frame is on the page's middle: {middle:?} on a page {} by {}",
+        setup.width,
+        setup.height
+    );
+    let frame_size = (placed.2 - placed.0, placed.3 - placed.1);
+    assert!(
+        near(frame_size.0, setup.width, 1e-9) && near(frame_size.1, setup.height, 1e-9),
+        "the frame is the page's size: {frame_size:?} against {} by {}",
+        setup.width,
+        setup.height
+    );
+    assert!(near(setup.width, 210.0 / 25.4, 1e-6) && near(setup.height, 297.0 / 25.4, 1e-6), "a metric A4 page: {} by {}", setup.width, setup.height);
 }

@@ -20,7 +20,8 @@
 //! [`reset_connectors`] is Reset Connector: `ConFixedCode` goes back to 0 (locally written, so that a master's 3 is overridden) and the
 //! connector is routed again by its style now, whether or not it had been edited.
 
-use diacraft_doc::{CellAddr, CellEdit, Document, SheetRef, Value};
+use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Lookup, ShapeRef, SheetRef, Value, WriteOrigin};
+use diacraft_geom::GeomRow;
 
 use super::connectors::{Routed, inherited_rows, write_route};
 use super::read::{Pose, Reader};
@@ -31,6 +32,7 @@ use super::settle::{self, settle_forced};
 use super::style::{PathStyle, path_style};
 use super::{Problem, checked, jumps, label, write_cells};
 use crate::snap::Axis;
+use crate::snap::geometry::{MAX_CONSTRUCTOR_BYTES, constructor_text};
 use crate::stencil::number_text;
 
 /// The most points a route edited by hand has: more than a route made by [`route`] (8), since each jog adds two.
@@ -50,11 +52,17 @@ const EPS: f64 = 1.0e-9;
 /// dropped (so the two sides of a line jump are one leg). `None` for a connector whose rows are not `MoveTo`, `LineTo`, `ArcTo` and `PolylineTo`
 /// (a curve, an ellipse) or are fewer than two points.
 pub(crate) fn base_route(reader: &Reader<'_>, sheet: &SheetRef, pose: &Pose) -> Option<Vec<P>> {
-    let rows = reader.resolver().effective_rows(sheet, &diacraft_doc::SectionKey::new("Geometry", Some(0)))?;
+    route_of_section(reader, sheet, pose, Some(0))
+}
+
+/// [`base_route`] of the `Geometry` section `ix`, which need not be the first: the first may be hidden.
+pub(crate) fn route_of_section(reader: &Reader<'_>, sheet: &SheetRef, pose: &Pose, ix: Option<u32>) -> Option<Vec<P>> {
+    let section = diacraft_doc::SectionKey::new("Geometry", ix);
+    let rows = reader.resolver().effective_rows(sheet, &section)?;
     if rows.len() > MAX_ROWS {
         return None;
     }
-    route_of_rows(reader, sheet, &rows, pose)
+    points_of_rows(reader, sheet, &section, &rows, pose)
 }
 
 /// [`base_route`] of a connector whose route has at most `max_rows` rows (and [`MAX_ROWS`] at the most), counted over the connector and its master before any is
@@ -71,10 +79,20 @@ pub(crate) fn base_route_within(reader: &Reader<'_>, sheet: &SheetRef, pose: &Po
 /// The points of a route's rows, as [`base_route`] gives them, from the first [`MAX_ROWS`] (its callers have refused more). A row's `X` and `Y` that hold a formula and no saved value are
 /// what the formula works out to, as the picture draws them: a route a file leaves the values out of is a route, and not a connector with no path to edit.
 pub(crate) fn route_of_rows<'a>(reader: &Reader<'a>, sheet: &SheetRef, rows: &[diacraft_doc::EffectiveRow<'a>], pose: &Pose) -> Option<Vec<P>> {
+    points_of_rows(reader, sheet, &diacraft_doc::SectionKey::new("Geometry", Some(0)), rows, pose)
+}
+
+/// [`route_of_rows`] of rows of the section `section`.
+fn points_of_rows<'a>(
+    reader: &Reader<'a>,
+    sheet: &SheetRef,
+    section: &diacraft_doc::SectionKey,
+    rows: &[diacraft_doc::EffectiveRow<'a>],
+    pose: &Pose,
+) -> Option<Vec<P>> {
     let mut points: Vec<P> = Vec::with_capacity(rows.len().min(MAX_ROWS));
-    let section = diacraft_doc::SectionKey::new("Geometry", Some(0));
     for (i, effective) in rows.iter().take(MAX_ROWS).enumerate() {
-        let row = reader.worked().row(sheet, &section, effective);
+        let row = reader.worked().row(sheet, section, effective);
         // A `MoveTo` after the first row is the gap of a line jump: a point on the leg, which the collinear points dropped below take away.
         let kind = effective.row_type.as_deref()?;
         if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo") || (i == 0 && kind != "MoveTo") {
@@ -84,6 +102,46 @@ pub(crate) fn route_of_rows<'a>(reader: &Reader<'a>, sheet: &SheetRef, rows: &[d
     }
     let tidy = route::tidy_all(snapped(points));
     (tidy.len() >= 2 && tidy.iter().all(|p| p.0.is_finite() && p.1.is_finite())).then_some(tidy)
+}
+
+/// What a path of lines **draws**, in the frame of the connector's parent: the rows [`route_of_rows`] reads, with every vertex of a `PolylineTo` as well as the end of each
+/// row, so that a shape in the bend of a polyline is not taken for one on the line from its begin to its end; and the largest bow of an `ArcTo` row, whose curve the points leave out.
+/// Nothing is tidied away: a line jump is in it as it is drawn. `Ok(None)` for rows that are not a path of lines or give fewer than two finite points; `Err` for more than [`MAX_ROWS`]
+/// rows or constructors longer than [`MAX_CONSTRUCTOR_BYTES`], which are not read.
+pub(crate) fn drawn_path<'a>(
+    reader: &Reader<'a>,
+    sheet: &SheetRef,
+    rows: &[diacraft_doc::EffectiveRow<'a>],
+    pose: &Pose,
+) -> Result<Option<(Vec<P>, f64)>, ()> {
+    if rows.len() > MAX_ROWS || rows.iter().filter_map(constructor_text).map(str::len).fold(0_usize, usize::saturating_add) > MAX_CONSTRUCTOR_BYTES {
+        return Err(());
+    }
+    let section = diacraft_doc::SectionKey::new("Geometry", Some(0));
+    let (width, height) = (reader.number(sheet, "Width"), reader.number(sheet, "Height"));
+    let mut points: Vec<P> = Vec::with_capacity(rows.len());
+    let mut bow = 0.0_f64;
+    for (i, effective) in rows.iter().enumerate() {
+        let Some(kind) = effective.row_type.as_deref() else { return Ok(None) };
+        if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo") || (i == 0 && kind != "MoveTo") {
+            return Ok(None);
+        }
+        if kind == "PolylineTo" {
+            // A constructor that cannot be read draws a straight piece to the row's end.
+            let (read, _) = reader.worked().geom_rows(sheet, &section, std::slice::from_ref(effective));
+            if let Some(GeomRow::PolylineTo { polyline: Some(polyline), .. }) = read.first() {
+                let (sx, sy) = (if polyline.x_is_share { width } else { 1.0 }, if polyline.y_is_share { height } else { 1.0 });
+                points.extend(polyline.points.iter().map(|(x, y)| pose.up((x * sx, y * sy))));
+            }
+        }
+        let row = reader.worked().row(sheet, &section, effective);
+        if kind == "ArcTo" {
+            bow = bow.max(row.number("A").unwrap_or(0.0).abs());
+        }
+        let (Some(x), Some(y)) = (row.number("X"), row.number("Y")) else { return Ok(None) };
+        points.push(pose.up((x, y)));
+    }
+    Ok((points.len() >= 2 && points.iter().all(|p| p.0.is_finite() && p.1.is_finite())).then_some((points, bow)))
 }
 
 /// How close to level or upright a leg is for the rounding of its rows (nine places, then carried through a turn) not to count: a hundred-thousandth
@@ -180,6 +238,51 @@ fn lies(a: P, b: P) -> Option<bool> {
 fn runs_back(old_from: P, old_to: P, from: P, to: P, level: bool) -> bool {
     let (was, is) = if level { (old_to.0 - old_from.0, to.0 - from.0) } else { (old_to.1 - old_from.1, to.1 - from.1) };
     is.abs() > EPS && was * is < 0.0
+}
+
+/// A three-leg bend has no visible middle leg while its ends align. Keep just its position along
+/// the aligned segment. A common translation then carries the bend with the two ends.
+const BEND_FRACTION: &str = "DiaCraftCollapsedBendFraction";
+
+pub(super) fn bend_fraction(reader: &Reader<'_>, at: &ShapeRef) -> Option<f64> {
+    let sheet = &reader.doc().shape(at)?.sheet;
+    let Lookup::Found(cell) = sheet.lookup(&label::user_value(BEND_FRACTION)) else { return None };
+    cell.value.as_ref()?.number().filter(|&value| cell.error.is_none() && value > 0.0 && value < 1.0)
+}
+
+/// A new route or hand edit supersedes any dormant bend. Zero means no bend to restore.
+pub(super) fn bend_write(reader: &Reader<'_>, at: &ShapeRef, wanted: Option<f64>) -> Option<(SheetRef, CellWrite)> {
+    if bend_fraction(reader, at) == wanted {
+        return None;
+    }
+    let edit = CellEdit::Value(Value::from_text(&wanted.unwrap_or(0.0).to_string()));
+    Some((SheetRef::Shape(at.clone()), CellWrite { addr: label::user_value(BEND_FRACTION), edit, origin: WriteOrigin::Drawing }))
+}
+
+/// Recover the coincident corners of a collapsed middle leg in the old (aligned) route.
+pub(super) fn restore_bend(route: &mut Vec<P>, fraction: f64) {
+    if let &[start, end] = route.as_slice()
+        && lies(start, end).is_some()
+    {
+        let corner = (start.0 + fraction * (end.0 - start.0), start.1 + fraction * (end.1 - start.1));
+        *route = vec![start, corner, corner, end];
+    }
+}
+
+/// If the two outer legs of a square bend have become one segment, measure where their
+/// corners met. The axis and station come from the old corners, including a previous collapse.
+pub(super) fn collapsed_fraction(old: &[P], new: &[P]) -> Option<f64> {
+    let (&[a, b, c, d], &[start, end]) = (old, new) else { return None };
+    let level = lies(start, end)?;
+    if lies(a, b) != Some(level) || lies(c, d) != Some(level) {
+        return None;
+    }
+    let along = |p: P| if level { p.0 } else { p.1 };
+    if (along(b) - along(c)).abs() >= EPS {
+        return None;
+    }
+    let fraction = (along(b) - along(start)) / (along(end) - along(start));
+    (fraction > 0.0 && fraction < 1.0).then_some(fraction)
 }
 
 /// A fixed route after its ends moved.
@@ -352,10 +455,15 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
     let segs = rows::polyline(&local);
     let held = (reader.number(&sheet, "ConFixedCode") - HAND_EDITED).abs() < 0.5;
     let routable = super::routable::lack_when_routed(&reader, &sheet);
+    let clear_bend = bend_write(&reader, &at, None);
     drop(reader);
     write_route(doc, page, &path, rows::rows(&segs, true), &inherited)?;
     // The cells written besides the route, which what reads the route is worked out with below.
     let mut written: Vec<(SheetRef, CellAddr)> = Vec::new();
+    if let Some((sheet, write)) = clear_bend {
+        written.push((sheet.clone(), write.addr.clone()));
+        doc.write_batch(vec![(sheet, write)])?;
+    }
     if !held {
         write_cells(doc, vec![(sheet.clone(), CellAddr::direct("ConFixedCode"), CellEdit::Value(Value::from_text(&number_text(HAND_EDITED))))])?;
         written.push((sheet.clone(), CellAddr::direct("ConFixedCode")));
@@ -366,7 +474,7 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
         written.extend(writes.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())));
         doc.write_batch(writes)?;
     }
-    written.extend(label::place(doc, page, id, &Routed { points: moved, pose, ours }, ours)?);
+    written.extend(label::place(doc, page, id, &Routed { points: moved, pose, ours }, ours, &before)?);
     jumps::refresh(doc, &before, page, &[id], false)?;
     // A path is written after the recalculation, which no command here makes, so what reads the route (a shape tied to it by `POINTALONGPATH`) or a cell written with it is worked
     // out now, as it is for the routes an edit makes again (`settle`). Past its budget the edit stands and what reads the route holds what it held.
@@ -400,6 +508,52 @@ pub fn reset_connectors(doc: &mut Document, page: u32, ids: &[u32]) -> Result<us
     let now = scan::Named::of(doc, page, all.iter().copied())?;
     let changed = found.iter().filter(|(id, at)| before.shape(at) != now.get(*id).and_then(|at| doc.shape(at))).count();
     Ok(changed)
+}
+
+#[cfg(kani)]
+mod bend_return_proofs {
+    use super::{collapsed_fraction, restore_bend};
+
+    fn check_unit_bend(horizontal: bool) {
+        let station: f64 = kani::any();
+        kani::assume((0.01..=0.99).contains(&station));
+        let point = |along, across| if horizontal { (along, across) } else { (across, along) };
+        let start = point(0.0, 1.0);
+        let corner = point(station, 1.0);
+        let end = point(1.0, 1.0);
+        let old = [start, corner, point(station, -1.0), point(1.0, -1.0)];
+        let aligned = [start, end];
+
+        let retained = collapsed_fraction(&old, &aligned).expect("the middle leg collapsed");
+        assert_eq!(retained, station);
+        let mut restored = aligned.to_vec();
+        restore_bend(&mut restored, retained);
+        assert_eq!(restored.as_slice(), [start, corner, corner, end]);
+
+        // Neither a genuine one-leg route nor a bend whose ends still slant has a station to save.
+        assert_eq!(collapsed_fraction(&aligned, &aligned), None);
+        let diagonal = [start, old[3]];
+        assert_eq!(collapsed_fraction(&old, &diagonal), None);
+        let mut slant = diagonal.to_vec();
+        restore_bend(&mut slant, retained);
+        assert_eq!(slant.as_slice(), diagonal);
+
+        kani::cover!(retained == 0.01, "first admitted station");
+        kani::cover!(retained == 0.5, "midpoint station");
+        kani::cover!(retained == 0.99, "last admitted station");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn horizontal_collapse_restores_the_retained_station() {
+        check_unit_bend(true);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn vertical_collapse_restores_the_retained_station() {
+        check_unit_bend(false);
+    }
 }
 
 #[cfg(test)]

@@ -48,7 +48,7 @@ use super::vocab::el;
 /// gains makes it fail, and not a file abort the process.
 pub fn element_bytes(local: &str) -> u64 {
     match local {
-        el::PAGE => 704,
+        el::PAGE => PAGE_ELEMENT_BYTES,
         el::MASTER => 288,
         el::SHAPE => 448,
         el::THEME => 896,
@@ -90,10 +90,16 @@ pub fn element_bytes(local: &str) -> u64 {
         el::PART => 192,
         el::CP | el::PP | el::TP => 128,
         el::FONT | el::REST => 112,
-        el::SHEET | el::ODF | el::LONG => 32,
+        el::SHEET | el::ODF | el::LONG => SHEET_ELEMENT_BYTES,
         _ => 64,
     }
 }
+
+/// What [`element_bytes`] gives a page, named for the reader that charges at least what the engine's count gives (`diacraft-vsdx`'s `cost::PAGE_BYTES`): a test holds the two together.
+pub const PAGE_ELEMENT_BYTES: u64 = 704;
+
+/// What [`element_bytes`] gives a sheet (and a few other elements of the figure), named as [`PAGE_ELEMENT_BYTES`] is.
+pub const SHEET_ELEMENT_BYTES: u64 = 32;
 
 /// What an attribute costs the model beyond the bytes of its text: a string of its own (a header, and the allocator's rounding) or a field.
 pub const ATTR_BYTES: u64 = 32;
@@ -269,6 +275,11 @@ pub const BASE_BYTES: u64 = 256 << 20;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_figures_a_reader_charges_at_least_are_the_tables() {
+        assert_eq!((element_bytes(el::PAGE), element_bytes(el::SHEET)), (PAGE_ELEMENT_BYTES, SHEET_ELEMENT_BYTES));
+    }
 
     #[test]
     fn the_allocators_chunk_is_the_request_and_eight_rounded_up_to_sixteen_and_never_under_thirty_two() {

@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Open and convert Visio, draw.io and .odg files · DiaCraft</title>
-  <meta name="description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .odg or .diacraft file. See what each file type can hold." />
+  <meta name="description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .drawio, .odg or .diacraft file. See what each can hold." />
   <link rel="canonical" href="https://diacraft.dev/guides/file-formats" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Open and convert Visio, draw.io and .odg files · DiaCraft" />
-  <meta property="og:description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .odg or .diacraft file. See what each file type can hold." />
+  <meta property="og:description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .drawio, .odg or .diacraft file. See what each can hold." />
   <meta property="og:url" content="https://diacraft.dev/guides/file-formats" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Open and convert Visio, draw.io and .odg files · DiaCraft" />
-  <meta name="twitter:description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .odg or .diacraft file. See what each file type can hold." />
+  <meta name="twitter:description" content="Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .drawio, .odg or .diacraft file. See what each can hold." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -31,7 +31,7 @@
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .odg or .diacraft file. See what each file type can hold.",
+      "description": "Open Visio, draw.io and OpenDocument drawings, then save an editable copy as a .vsdx, .drawio, .odg or .diacraft file. See what each can hold.",
       "headline": "Open and convert Visio, draw.io and .odg files",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -65,7 +65,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/guides/">Guides</a><i aria-hidden="true">/</i><span>2 of 5</span></p>
           <h1>Open and save <em>drawing files</em></h1>
-          <p class="lead">Use File → Open to revise a drawing. Save updates an existing VSDX or OpenDocument drawing in its own format. A template or a draw.io import starts a new drawing and asks for a name when you save.</p>
+          <p class="lead">Use File → Open to revise a drawing. Save updates an existing VSDX or OpenDocument drawing in its own format. A template or a draw.io diagram you open starts a new drawing, and your first save asks for a name.</p>
         </div>
         <nav class="head-route" aria-label="Drawing guides">
           <ol>
@@ -95,14 +95,15 @@
           <p>A <code>.fodg</code> holds its drawing in a single XML file. Save writes edits back to that file. Save As writes the drawing as another type and leaves the <code>.fodg</code> as it was; no Save As writes a <code>.fodg</code>.</p>
         </section>
         <section id="drawio">
-          <h2>Import a draw.io diagram</h2>
-          <p>Choose File → Open and select a <code>.drawio</code> or <code>.dio</code> file. Plain and compressed diagrams open as new drawings with their pages, layers, shapes, connectors, text and data. Read the import summary to see which items DiaCraft simplified or left out.</p>
-          <p>For example, DiaCraft routes right-angle connectors that have no waypoints and draws library shapes as rectangles. Pictures, page colours, inline stencils and drawings embedded in <code>.drawio.svg</code> or <code>.drawio.png</code> images are unsupported.</p>
-          <p>Use Save to name a native <code>.diacraft</code> copy, or choose VSDX or OpenDocument in Save As. The original draw.io file stays intact.</p>
+          <h2>Open and save a draw.io diagram</h2>
+          <p>DiaCraft opens and saves <code>.drawio</code> files. Choose File → Open and select a <code>.drawio</code> or <code>.dio</code> file. Plain and compressed diagrams, and diagrams kept inside <code>.drawio.svg</code> and <code>.drawio.png</code> pictures, open as new drawings with their pages, layers, shapes, connectors, text, data, pictures and page colours. Read the import summary to see which items DiaCraft simplified or left out.</p>
+          <p>For example, DiaCraft routes right-angle connectors that have no waypoints and draws library shapes as rectangles. A shape that carries its own stencil is drawn with its outline and connection points.</p>
+          <p>Save As writes any drawing, except a stencil, as a <code>.drawio</code> file with every page. Export writes a copy with every page and leaves your drawing as it was. A card then says what the file could not keep. Formulas, master shapes and other ShapeSheet data are not in it, and DiaCraft opens its own file as a new drawing.</p>
+          <p>The first Save of a diagram you opened offers a <code>.drawio</code> file of the same name, and a compressed diagram stays compressed. You can choose <code>.diacraft</code>, VSDX or OpenDocument instead. Nothing is written over your original file until you agree. From a terminal, <code>diacraft-cli convert plan.vsdx --out plan.drawio</code> does the same conversion.</p>
         </section>
         <section id="another-format">
           <h2>Choose another format</h2>
-          <p>Choose <strong>File → Save As</strong> and pick a type. Select <code>.diacraft</code> to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use <strong>File → Export</strong> for PNG, SVG or PDF.</p>
+          <p>Choose <strong>File → Save As</strong> and pick a type. Select <code>.diacraft</code> to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use <strong>File → Export</strong> for PNG, SVG or PDF, or for a <code>.drawio</code> copy of the whole drawing.</p>
           <div class="table-scroll" tabindex="0" role="group" aria-label="What each drawing can be saved as">
             <table>
               <thead>
@@ -110,7 +111,8 @@
               </thead>
               <tbody>
                 <tr><th scope="row">A VSDX drawing, <code>.vsdx</code> or <code>.vsdm</code></th><td>The same file</td><td>Any of the six VSDX types, a <code>.diacraft</code> file, <code>.odg</code> or <code>.otg</code></td></tr>
-                <tr><th scope="row">An imported draw.io diagram, <code>.drawio</code> or <code>.dio</code></th><td>A new drawing, with a name you choose</td><td>A <code>.diacraft</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">A draw.io diagram you opened, <code>.drawio</code> or <code>.dio</code></th><td>A new file, first offered as <code>.drawio</code></td><td>A <code>.drawio</code>, <code>.diacraft</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">A drawing you saved as <code>.drawio</code></th><td>The same file</td><td>A <code>.drawio</code>, <code>.diacraft</code>, VSDX or OpenDocument drawing</td></tr>
                 <tr><th scope="row">An OpenDocument drawing, <code>.odg</code></th><td>The same file</td><td><code>.odg</code>, <code>.otg</code>, a <code>.diacraft</code> file or a VSDX type</td></tr>
                 <tr><th scope="row">A flat OpenDocument drawing, <code>.fodg</code></th><td>The same flat file</td><td>A <code>.diacraft</code> file, <code>.odg</code>, <code>.otg</code> or a VSDX type</td></tr>
                 <tr><th scope="row">A DiaCraft drawing, <code>.diacraft</code></th><td>The same file</td><td>The three <code>.diacraft</code> kinds, the six VSDX types, <code>.odg</code> or <code>.otg</code></td></tr>
@@ -126,7 +128,7 @@
           <ol>
             <li><a href="#vsdx"><span>VSDX drawings, stencils and templates</span></a></li>
             <li><a href="#opendocument"><span>OpenDocument drawings</span></a></li>
-            <li><a href="#drawio"><span>Import a draw.io diagram</span></a></li>
+            <li><a href="#drawio"><span>Open and save a draw.io diagram</span></a></li>
             <li><a href="#another-format"><span>Choose another format</span></a></li>
           </ol>
         </nav>
@@ -160,7 +162,7 @@
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
         <div><p class="label">Diagrams</p><a href="/flowcharts.html">Flowcharts</a><a href="/org-charts.html">Org charts</a><a href="/architecture-diagrams.html">Architecture</a></div>
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
-        <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues">Issues</a><a href="/privacy.html">Privacy</a></div>
+        <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd.</p>
     </div>

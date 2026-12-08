@@ -52,6 +52,9 @@ fn a_small_drawing_that_keeps_unknown_xml_is_written_to_the_bytes_the_writer_wit
     assert_eq!(a, b, "a write is deterministic");
     println!("HASH {a:016x} of {} bytes", bytes.len());
     assert_eq!(a, EXPECTED, "the bytes are not what the writer of this build makes of this drawing");
+    // The same drawing with a page's scale cells in decimal inches, as a new drawing held them before a change, is written to the earlier pin's bytes.
+    let decimal = diacraft_vsdx::write(&diacraft_testkit::fixtures::with_decimal_inch_scale(drawing()), None).expect("a small drawing is written");
+    assert_eq!(fnv(&decimal), BEFORE_USFRACTIONAL, "only the units of the page's two scale cells moved");
 }
 
 /// The FNV-1a of the bytes the writer writes of `drawing()` now: the same bytes and the cells of the root style a new drawing holds beyond the ones it held (the root's `DropOnPageScale` 1,
@@ -60,5 +63,10 @@ fn a_small_drawing_that_keeps_unknown_xml_is_written_to_the_bytes_the_writer_wit
 /// drawing with the cells out of its root (`diacraft_testkit::fixtures::without_root_factor`), and that check cannot be made of this writer any more: **the model writer adds to the root of a
 /// drawing that came from no file the cells a reader would take as another value** (`write::root`), so a drawing with the cells out is written with some of them put back. The encoder is held
 /// as it was by the model's stamp and the `.diacraft` bytes, which no writer of a package touches (`sheetxml`'s `content_stamp_of_the_blank_drawing_is_pinned` and `native`'s
-/// `determinism`), and what the cells moved here is said by `root_style.rs`.
-const EXPECTED: u64 = 0x406c_5fdc_f3cb_3951;
+/// `determinism`), and what the cells moved here is said by `root_style.rs`. **Moved it**: a new drawing's page holds `PageScale` and
+/// `DrawingScale` in fractional inches (`IN_F`); the parts differ from the earlier pin's in those two `U` attributes alone, and the drawing with them back in `IN`
+/// (`diacraft_testkit::fixtures::with_decimal_inch_scale`) is still written to the earlier pin's bytes ([`BEFORE_USFRACTIONAL`]).
+const EXPECTED: u64 = 0xda4e_c0d8_59f5_be40;
+
+/// The pin before a change, of the drawing whose page holds its scale cells in decimal inches.
+const BEFORE_USFRACTIONAL: u64 = 0x406c_5fdc_f3cb_3951;

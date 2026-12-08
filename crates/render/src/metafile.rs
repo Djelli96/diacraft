@@ -646,14 +646,15 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
     }
 
-    /// A face for `c` in the family's face, or in another that has it, and the glyph.
+    /// A face for `c` in the family's face, or in another that draws it, and the glyph. A face draws a character it has as a picture only if
+    /// the picture's outline has ink ([`Face::draws`]), the test the search for a fallback makes of every face.
     fn meta_glyph(&self, face: &Face, c: char, symbol: bool, found: &mut HashMap<char, Option<(Face, u32)>>) -> Option<(Face, u32)> {
         if let Some(known) = found.get(&c) {
             return known.clone();
         }
-        let answer = if face.covers(c) {
+        let answer = if face.draws(c) {
             Some((face.clone(), face.glyph_for(c)))
-        } else if symbol && (c as u32) < 0x100 && face.covers(char::from_u32(0xF000 + c as u32).unwrap_or(c)) {
+        } else if symbol && (c as u32) < 0x100 && face.draws(char::from_u32(0xF000 + c as u32).unwrap_or(c)) {
             // A symbol font maps its codes into the private area.
             let shifted = char::from_u32(0xF000 + c as u32).unwrap_or(c);
             Some((face.clone(), face.glyph_for(shifted)))

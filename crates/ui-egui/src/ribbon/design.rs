@@ -8,10 +8,9 @@
 //! **Live preview** (`theme_preview.rs`). A tile or a row under the pointer asks for its theme, variant or colours to be shown on the page, which is drawn from a copy of the
 //! drawing with the theme applied while the pointer is there (a preview is no edit: no undo step, no unsaved mark, the redo stack kept).
 //!
-//! **Variants and Colors.** The engine keeps four variants of each theme (`theme.variant`): the strip's four tiles pick one for the colours and the
-//! styles together, and the Colors menu picks one for the colours alone. That is our reading of the Colors menu: the engine cannot give a page the
-//! colours of another theme, so the reference application's list of colour sets is the theme's four colour variants here. Effects, Connectors and
-//! Embellishments have no engine command and stay quiet.
+//! **Variants and Colors.** The engine keeps four variants of each theme and of each colour set (`theme.variant`): the strip's four tiles pick one for the
+//! colours and the styles together, and the Colors menu picks one for the colours alone. A page with a colour set shows that set's four variants, on its
+//! theme or on the set's own part. Effects, Connectors and Embellishments have no engine command and stay quiet.
 //!
 //! **Connectors.** The rows are static controls that name `connector.style` and `connector.line_jumps`. A press adds what only the window knows: the page
 //! on view, and the connectors among the shapes selected (`design_params`). With none selected the style is the page's default for new connectors
@@ -80,10 +79,14 @@ pub struct DesignState {
     /// The drawing's generation and revision, the page and the shapes selected on it that this was read for.
     key: Option<(u64, u64, u32, Vec<u32>)>,
     themes: Arc<Vec<ThemeTile>>,
+    /// The colour sets of `theme.list`, whose variants the Variants strip and the Colors menu show when the page has one.
+    color_sets: Arc<Vec<ThemeTile>>,
     /// The names of the four variants, as `theme.list` gives them.
     variant_names: Arc<Vec<String>>,
-    /// The theme the page has: its id, `none`, or `custom` (a theme of a file that the catalogue does not hold).
+    /// The theme the page has: its id, `none`, or `custom` (a theme of a file that the catalogue does not hold), and the colour set it has
+    /// (`theme.list` `page.color_set`), whose variants the page shows.
     page_theme: String,
+    page_color_set: Option<String>,
     /// The places (0 to 3) of the colour variant and the style variant the page has.
     colours: u32,
     styles: u32,
@@ -91,8 +94,6 @@ pub struct DesignState {
     connectors: usize,
     /// The page's default connector style, as `connector.style` spells it.
     default_style: Option<&'static str>,
-    /// Whether the page shows line jumps (`LineJumpCode` above 0).
-    pub(crate) jumps: bool,
     /// The theme of the Themes menu that was right clicked, whose rows (the current page, all pages) show under the tiles until the menu closes. A
     /// context menu cannot open from inside a menu in egui (it takes the menu's place), so the menu holds the rows itself.
     pub(crate) picked: Option<String>,
@@ -121,6 +122,31 @@ fn parse_theme(t: &Value) -> Option<ThemeTile> {
     let look = Look { ground, ink: c.get("dark1").and_then(colour)?, accents: six(c.get("accents")?)? };
     let variants = t.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
     Some(ThemeTile { id: t.get("id")?.as_str()?.to_owned(), name: t.get("name")?.as_str()?.to_owned(), look, variants })
+}
+
+/// A colour set of `theme.list`, whose four colour variants are the ones a page that has it shows: its light background and the text on it, its six
+/// accents, and the six colours of each variant.
+fn parse_set(s: &Value) -> Option<ThemeTile> {
+    let c = s.get("colours")?;
+    let look =
+        Look { ground: c.get("light_background").and_then(colour)?, ink: c.get("text_on_light").and_then(colour)?, accents: six(c.get("accents")?)? };
+    let variants = s.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
+    Some(ThemeTile { id: s.get("id")?.as_str()?.to_owned(), name: s.get("name")?.as_str()?.to_owned(), look, variants })
+}
+
+fn theme_named<'a>(list: &'a [ThemeTile], id: &str) -> Option<&'a ThemeTile> {
+    list.iter().find(|t| t.id == id)
+}
+
+impl DesignState {
+    /// The theme whose four variants the page shows: the colour set it has, whose colours they are; else the theme of the list it has. `None` when
+    /// the page has no theme of the list and no colour set (a page whose theme is `custom` for another reason keeps its variants quiet, as before).
+    fn variant_source(&self) -> Option<&ThemeTile> {
+        self.page_color_set
+            .as_deref()
+            .and_then(|id| theme_named(self.color_sets.as_slice(), id))
+            .or_else(|| theme_named(self.themes.as_slice(), &self.page_theme))
+    }
 }
 
 /// The name `connector.style` gives a choice.
@@ -154,11 +180,12 @@ impl DiacraftApp {
             state.connectors =
                 if looked_at.is_empty() { 0 } else { placements(doc, page, looked_at).map_or(0, |found| found.iter().filter(|s| s.one_d).count()) };
             state.default_style = Some(style_word(page_style(doc, page)));
-            state.jumps = line_jump_settings(doc, page).code != 0;
         }
         if let Ok(list) = self.session.execute("theme.list", &json!({"page": page})) {
             state.themes =
                 Arc::new(list.get("themes").and_then(Value::as_array).map_or_else(Vec::new, |all| all.iter().filter_map(parse_theme).collect()));
+            state.color_sets =
+                Arc::new(list.get("color_sets").and_then(Value::as_array).map_or_else(Vec::new, |all| all.iter().filter_map(parse_set).collect()));
             state.variant_names = Arc::new(
                 list.get("variants")
                     .and_then(Value::as_array)
@@ -166,6 +193,7 @@ impl DiacraftApp {
             );
             let held = list.get("page").cloned().unwrap_or(Value::Null);
             state.page_theme = held.get("theme").and_then(Value::as_str).unwrap_or("none").to_owned();
+            state.page_color_set = held.get("color_set").and_then(Value::as_str).map(str::to_owned);
             let place = |name: &str| held.get(name).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
             (state.colours, state.styles) = (place("colors"), place("styles"));
         }
@@ -177,6 +205,12 @@ impl DiacraftApp {
     pub(crate) fn page_on_view(&self) -> Option<u32> {
         let doc = self.session.document()?;
         self.ui.page.filter(|p| doc.page(*p).is_some()).or_else(|| crate::page_tabs::tab_order(doc).first().map(|(id, _)| *id))
+    }
+
+    /// Whether the page on view shows line jumps (its `LineJumpCode` is not 0, Page Setup's Add line jumps to is not None): what Show Line Jumps shows, read from
+    /// the page each time the box is drawn as Auto Size's state is, and the other way from what a press on it sends (`design_params`), so the two cannot disagree.
+    pub(crate) fn line_jumps_on(&self) -> bool {
+        self.session.document().zip(self.page_on_view()).is_some_and(|(doc, page)| line_jump_settings(doc, page).code != 0)
     }
 
     /// Why Variants cannot be used now: the page on view has no theme, and a variant is a variant of one (`theme.variant` would refuse).
@@ -230,7 +264,7 @@ impl DiacraftApp {
         } else {
             Vec::new()
         };
-        let jumps_on = self.session.document().is_some_and(|doc| line_jump_settings(doc, page).code != 0);
+        let jumps_on = self.line_jumps_on();
         let Some(map) = params.as_object_mut() else { return Err(internal("has parameters that are not an object")) };
         map.insert("page".to_owned(), json!(page));
         if !connectors.is_empty() {
@@ -403,8 +437,15 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
         | Body::Layouts
         | Body::Masters
         | Body::ContainerStyles
+        | Body::ContainerMargins
         | Body::SheetSections
-        | Body::QuickStyles => {}
+        | Body::QuickStyles
+        | Body::PageBackgrounds
+        | Body::PageBorders
+        | Body::OrgStyles
+        | Body::OrgFamilies
+        | Body::SwimlaneStyles
+        | Body::DataGraphics => {}
     }
 }
 
@@ -426,10 +467,10 @@ fn theme_press(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, resp: &Response, id: 
     }
 }
 
-/// The tile of variant `place` of the theme the page has (the page's own colours in the Variants strip), or `None` when the list does not hold it. Quiet
-/// when the page has no theme.
+/// The tile of variant `place` of the theme the page has, or of the colour set it has (the page's own colours in the Variants strip), or `None` when the
+/// list does not hold it. Quiet when the page has no theme.
 fn variant_tile<'a>(app: &DiacraftApp, themes: &'a [ThemeTile], names: &'a [String], place: usize, element: String) -> Option<Tile<'a>> {
-    let held = themes.iter().find(|t| t.id == app.ui.design.page_theme);
+    let held = app.ui.design.variant_source();
     let enabled = held.is_some() && app.command_enabled("theme.variant").is_ok();
     // With no theme there is nothing to vary: the first theme's look stands in, drawn quiet.
     let base = held.or_else(|| themes.first())?;
@@ -520,16 +561,23 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
         | Body::Layouts
         | Body::Masters
         | Body::ContainerStyles
+        | Body::ContainerMargins
         | Body::SheetSections
-        | Body::QuickStyles => {}
+        | Body::QuickStyles
+        | Body::PageBackgrounds
+        | Body::PageBorders
+        | Body::OrgStyles
+        | Body::OrgFamilies
+        | Body::SwimlaneStyles
+        | Body::DataGraphics => {}
     }
 }
 
-/// The inside of the Colors menu above its fixed rows: the four colour variants of the page's theme, each as a row of its six colours and its name.
-/// A press sets the colours' variant and leaves the styles as they are (`theme.variant` with `colors`).
+/// The inside of the Colors menu above its fixed rows: the four colour variants of the page's theme or colour set, each as a row of its six colours and its
+/// name. A press sets the colours' variant and leaves the styles as they are (`theme.variant` with `colors`).
 pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
-    let (themes, names) = (app.ui.design.themes.clone(), app.ui.design.variant_names.clone());
-    let held = themes.iter().find(|t| t.id == app.ui.design.page_theme);
+    let names = app.ui.design.variant_names.clone();
+    let held = app.ui.design.variant_source().map(|t| t.variants.clone());
     let enabled = held.is_some() && app.command_enabled("theme.variant").is_ok();
     for place in 0..4 {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if enabled { Sense::click() } else { Sense::hover() });
@@ -540,7 +588,7 @@ pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         let painter = ui.painter();
         let (swatch, mut x) = (13.0, rect.left() + 8.0);
         for n in 0..6 {
-            let fill = match (enabled, held.and_then(|t| t.variants.get(place)).and_then(|v| v.get(n))) {
+            let fill = match (enabled, held.as_ref().and_then(|v| v.get(place)).and_then(|v| v.get(n))) {
                 (true, Some(Rgb(r, g, b))) => theme::document_colour(*r, *g, *b),
                 _ => cx.t.icon_ink_disabled,
             };
@@ -576,7 +624,12 @@ pub(super) fn body_width(body: Body) -> f32 {
         Body::Layouts => crate::relayout_ui::WIDTH,
         Body::Masters => super::change_shape::GALLERY_WIDTH,
         Body::QuickStyles => super::quick_styles::WIDTH,
-        Body::None | Body::PageSizes | Body::VariantColours | Body::SheetSections => 0.0,
+        Body::None | Body::PageSizes | Body::VariantColours | Body::SheetSections | Body::ContainerMargins => 0.0,
+        Body::PageBackgrounds | Body::PageBorders => crate::page_design_ui::WIDTH,
+        Body::OrgStyles => crate::org_style_ui::WIDTH,
+        Body::OrgFamilies => crate::org_family_ui::WIDTH,
+        Body::DataGraphics => crate::data_graphic_ui::WIDTH,
         Body::ContainerStyles => crate::container_ui::menu_width(),
+        Body::SwimlaneStyles => crate::swimlane_ui::STYLE_MENU_WIDTH,
     }
 }

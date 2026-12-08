@@ -10,15 +10,25 @@
 //! The cases: a read that holds the budget, and a second open of a 900 MB file by each of the four ways a file is read (`file.open` of a VSDX-looking file and of a `.diacraft`-looking one,
 //! `file.new` of a template path, `stencil.open`): refused in words (`out_of_memory`) and never loaded; and two sessions opening a 900 MB file each at the same moment, on two threads: each ends
 //! as a refusal in words, the child never aborts, and its address space peaks at one file's, not two.
+//!
+//! **The room is given back only once the file is out of memory**: a read that waits for the room starts to load its file the moment it is given back, so the bytes of the
+//! file must be gone by then on every way out, or a thread that a loaded machine takes off its core between the two holds two files at once. A `.diacraft` file, a flat OpenDocument drawing
+//! and a template path refused after they were loaded gave the room back first (the reader took the reservation as its last parameter, which Rust drops first), and the test of two opens at
+//! once failed in loaded runs with two files in its address space. The tests look at the moment itself ([`diacraft_engine::memory::when_room_given_back`]): what is resident when the room
+//! goes, for every way a file is read and refused; and, in a child, a first read that pauses there, as a loaded machine would make it, while the second loads its file.
 
 #![cfg(target_os = "linux")]
 
+use std::cell::Cell;
 use std::io::Write;
 use std::process::Command;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use diacraft_engine::{EngineError, Session};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::native_common::Dir;
 
@@ -46,6 +56,14 @@ fn diacraft_head() -> Vec<u8> {
     head.extend_from_slice(b"mimetype");
     head.extend_from_slice(media);
     head
+}
+
+/// The first bytes of a flat OpenDocument drawing (`.fodg`) whose root says `media`, as the `.odg` reader tells one: what follows is junk.
+fn flat_head(media: &str) -> Vec<u8> {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:mimetype="{media}">"#
+    )
+    .into_bytes()
 }
 
 /// Writes a file of `size` bytes that starts with `head` and goes on as junk, a megabyte at a time: the child never holds it.
@@ -167,6 +185,53 @@ fn child() {
             assert!(reserved < 1_500_000, "two files of 900 MB were held at once: the address space peaked at {reserved} KiB");
             assert!(reserved > 800_000, "and one was loaded: {reserved} KiB");
         }
+        // The same two opens, in the order and with the pause a loaded machine made of them: a `.diacraft` file is read first and refused after it is loaded (larger
+        // than a DiaCraft file may be), and the thread that read it stops at the moment it gives the room back until the second open, which waited for that room, has loaded its file and
+        // given the room back too. The first file's bytes must be gone before its room is: the address space peaks at one file's.
+        "paused_at_the_room" => {
+            let a = write_junk(&dir, "a.diacraft", &diacraft_head(), MB900);
+            let b = write_junk(&dir, "b.vsdx", b"PK\x03\x04junk", MB900);
+            let given_back = Arc::new(AtomicU64::new(0));
+            // The bounded waits below only stop a test that would otherwise hang (a minute each); what the test checks is the peak.
+            fn wait_for(done: &dyn Fn() -> bool) {
+                for _ in 0..6_000 {
+                    if done() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            let open = |path: String| {
+                let given_back = Arc::clone(&given_back);
+                std::thread::spawn(move || {
+                    let probe = {
+                        let given_back = Arc::clone(&given_back);
+                        move || {
+                            if given_back.fetch_add(1, Ordering::SeqCst) == 0 {
+                                wait_for(&|| given_back.load(Ordering::SeqCst) >= 2);
+                            }
+                        }
+                    };
+                    let mut s = Session::new();
+                    diacraft_engine::memory::when_room_given_back(probe, || how(&s.execute("file.open", &json!({ "path": path }))))
+                })
+            };
+            let first = open(a);
+            // The second open is made once the first holds the room (and so waits for it), or has given it back.
+            wait_for(&|| diacraft_engine::memory::reserved() > 0 || given_back.load(Ordering::SeqCst) > 0);
+            let second = open(b);
+            let (first, second) = (first.join().expect("the first thread did not abort"), second.join().expect("the second thread did not abort"));
+            let peak = status_kib("VmPeak");
+            println!(
+                "\nRESULT paused_at_the_room class=ok VmHWM={}KiB VmPeak={peak}KiB given_back={} first={first} second={second}",
+                status_kib("VmHWM"),
+                given_back.load(Ordering::SeqCst)
+            );
+            assert_eq!(given_back.load(Ordering::SeqCst), 2, "each read took the room and gave it back");
+            assert!(first.contains("too big") && second.contains("damaged"), "each was loaded and refused as what it is: {first} / {second}");
+            assert!(peak < 1_500_000, "the first file was still in memory when its room went to the second: the address space peaked at {peak} KiB");
+            assert!(peak > 800_000, "and one was loaded: {peak} KiB");
+        }
         other => panic!("no scenario {other}"),
     }
 }
@@ -199,4 +264,60 @@ fn two_opens_of_files_of_900_mb_at_the_same_moment_load_one_file_at_a_time_and_d
     let (ended_well, stdout) = run_child("two_at_once", 3_000_000);
     assert!(ended_well, "the child aborted, or its assertion failed: {stdout}");
     eprintln!("{}", result_line(&stdout));
+}
+
+#[test]
+fn a_read_that_pauses_as_it_gives_its_room_back_holds_no_file_while_the_next_read_loads_its_own() {
+    let (ended_well, stdout) = run_child("paused_at_the_room", 3_000_000);
+    assert!(ended_well, "the child aborted, or its assertion failed: {stdout}");
+    eprintln!("{}", result_line(&stdout));
+}
+
+/// A junk file of 64 MiB, more than the C library ever keeps in its heap (a block that large is mapped on its own and given back to the system when it is freed), so that what is resident
+/// says whether it is still held.
+const JUNK: u64 = 64 << 20;
+
+/// Every way a file is read, refused after it is loaded (the files are junk): **the bytes of the file are out of memory when the read gives its room back**, so that the read that waited for
+/// the room never loads its own file beside them. What is resident at that moment is looked at in the thread that gives it back
+/// ([`diacraft_engine::memory::when_room_given_back`]); a file still held there is 64 MiB more than before the open.
+#[test]
+fn every_way_a_file_is_read_gives_its_room_back_only_once_the_file_is_out_of_memory() {
+    let dir = Dir::new();
+    let native = write_junk(&dir, "junk.diacraft", &diacraft_head(), JUNK);
+    let flat = write_junk(&dir, "junk.fodg", &flat_head("application/vnd.oasis.opendocument.graphics"), JUNK);
+    let flat_template = write_junk(&dir, "junk-template.fodg", &flat_head("application/vnd.oasis.opendocument.graphics-template"), JUNK);
+    let vsdx = write_junk(&dir, "junk.vsdx", b"PK\x03\x04junk", JUNK);
+    let drawio = write_junk(&dir, "junk.drawio", b"<mxfile host=\"DiaCraft\"><diagram>", JUNK);
+    let ways: Vec<(&str, Value)> = vec![
+        ("file.open", json!({ "path": native })),
+        ("file.open", json!({ "path": flat })),
+        ("file.open", json!({ "path": flat_template })),
+        ("file.open", json!({ "path": vsdx })),
+        ("file.open", json!({ "path": drawio })),
+        ("file.new", json!({ "template": native })),
+        ("file.new", json!({ "template": flat })),
+        ("file.new", json!({ "template": flat_template })),
+        ("file.new", json!({ "template": vsdx })),
+        ("stencil.open", json!({ "path": native })),
+        ("stencil.open", json!({ "path": vsdx })),
+    ];
+    let junk_kib = JUNK / 1024;
+    let mut late = Vec::new();
+    for (cmd, params) in ways {
+        let mut s = Session::isolated();
+        let before = status_kib("RssAnon");
+        let seen = Rc::new(Cell::new(None::<u64>));
+        let probe = {
+            let seen = Rc::clone(&seen);
+            move || seen.set(Some(seen.get().unwrap_or(0).max(status_kib("RssAnon"))))
+        };
+        let result = diacraft_engine::memory::when_room_given_back(probe, || s.execute(cmd, &params));
+        assert!(result.is_err(), "{cmd} {params}: a junk file is refused, and was opened: {}", how(&result));
+        let Some(at) = seen.get() else { panic!("{cmd} {params}: the read took no room and gave none back: {}", how(&result)) };
+        let more = at.saturating_sub(before);
+        if more > junk_kib / 2 {
+            late.push(format!("{cmd} {params}: {more} KiB more was resident when the room was given back ({})", how(&result)));
+        }
+    }
+    assert!(late.is_empty(), "the file was still in memory when its room went to the next read:\n{}", late.join("\n"));
 }

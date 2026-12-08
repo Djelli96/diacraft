@@ -1,11 +1,10 @@
 # diacraft-mxfile
 
-The reader of draw.io files for DiaCraft, named for the `mxfile` root element of those files (the design of the import and its plan are the project's; the contract is the draw.io specifications under `/`).
-It is a layer-3 crate, a file format beside `odg`, `vsdx` and `native`: it finds a drawing in a file, decodes its pages and reads them into the ShapeSheet model within budgets.
-It is import only, and **so far its pages, cells, style strings, labels, the model of shapes, connectors, text and data are built**: the sniff,
+The reader and writer of draw.io files for DiaCraft, named for the `mxfile` root element of those files (the design of the import and its plan are the project's; the contract is the draw.io specifications under `/`).
+It is a layer-3 crate, a file format beside `odg`, `vsdx` and `native`: it finds a drawing in a file, decodes its pages and reads them into the ShapeSheet model within budgets, and it writes files from cells the engine maps a drawing to ([Writing](#writing)).
+Of the reader, **its pages, cells, style strings, labels, the model of shapes, connectors, text, data, pictures, background pages and inline stencils are built**: the sniff,
 the compressed page, the walk of a file to its pages, for each page its settings, its `defs` and its cells, repaired into a tree with their places on the page, the reader of a cell's style
-string, the reader of labels, and the model: the pages, layers, shapes, outlines, fill, groups, connectors, text and data of the drawing. What the tasks that follow make (pictures and inline
-stencils: PICTURES and STENCIL) is counted in a temporary class and not dropped without a word, and the engine opens these files as new
+string, the reader of labels, and the model: the pages, layers, shapes, outlines, fill, groups, connectors, text, data, pictures, background pages, page colours and inline stencils of the drawing. The engine opens these files as new
 drawings (`diacraft_engine::drawiofile`: it works every page out, routes the connectors in `Report::to_route` and words `Report::warnings` for the person).
 
 ## What it reads
@@ -27,6 +26,12 @@ drawings (`diacraft_engine::drawiofile`: it works every page out, routes the con
   never URI-encoded and a zlib stream are read and say so. A page that fails a step is **empty, with a warning that names the page and the step**
   (`drawio_page_undecodable`), and the other pages are read. Each step is public on its own, so that the vectors of the specification hold each to its text.
 * **A file that is one page** (a bare `mxGraphModel`, or a `diagram`) is a page named `Page-1` or by its name.
+* **A drawing inside an image** (`embed`). An SVG is a drawing when its root's `content` attribute holds one, as it is, URI-encoded or as Base64 of
+  JavaScript's `escape` of it; a PNG when a `tEXt` or `zTXt` chunk of the keyword `mxfile` or `mxGraphModel` before the first `IDAT` holds one, each walked chunk's length checked against the bytes
+  left. The read decides by the bytes, never the name; an image with no drawing is `NotMine`, and a budget passed while deciding (64 MiB of `content` or of an inflated chunk, 200 to 1 past 1 MiB,
+  10,000 chunks) is a refusal, so that a hostile image is never handed on. The text found is read as a file of its own, with the form `svg` or `png`. Only the SVG's prolog and root start tag and
+  the PNG's chunks before `IDAT` are looked at. The writer's side, [`write_file::write_image_file`](#writing), puts a written file into an export of a page (W-R14): the SVG's root gets `content`,
+  the PNG a `tEXt` chunk `mxfile` right after `IHDR`, within 64 MiB of `content` and 256 MiB of image, and the whole image is read back before it is given.
 * **The file's own properties** (`file`). The `vars` of the `mxfile` are read from their JSON by a reader of the crate's own (one pass, an explicit stack for nesting, 64 levels at the
   most): text, numbers as written and flags, a name written twice with its last value at its first place, at most 320,000 names kept **as they are read**, so that a member past the cap is
   checked and skipped and never held. No other attribute of the `mxfile` changes the drawing.
@@ -89,7 +94,7 @@ drawing; the second, children first, makes each vertex a `Shape` that holds its 
 * **Pages**. A page's name is made unique and cut as before, **compared without regard to case** (two pages named `Plan` and `PLAN` are given two names, as the engine's own pages are held). **The page is the grid of draw.io's page tiles that holds the drawing** (`pages::tiles`): tiles of `pageWidth` by
   `pageHeight` times `pageScale` px from the one that holds (0, 0), as many as cover the extent of every shape's box **turned** by its rotation, the waypoints and free ends of connectors
   and a container's expanded box, so that a shape at a negative coordinate is on the page; a page with nothing in it is one tile. `PageWidth` and `PageHeight` are the grid in inches,
-  and a `pageScale` other than 1 gives `PageScale` 1 and `DrawingScale` `pageScale`. The page's colour and background page are '.
+  and a `pageScale` other than 1 gives `PageScale` 1 and `DrawingScale` `pageScale`. The page's colour and background page are `model/images.rs`'.
 * **Layers**. One layer is no `Layer` row; two or more give a row each, in order, `Name` the layer's value (or `Layer N`), trimmed, made unique, and **the five names an OpenDocument
   drawing reserves taken** (a layer of one would be lost in that format), `Visible` and `Print` 0 for `visible="0"`, `Lock` 1 for `locked=1`; every shape, a group's members too, has
   `LayerMember`. The shapes are written layer by layer.
@@ -102,7 +107,7 @@ drawing; the second, children first, makes each vertex a `Shape` that holds its 
   process, note, card, the four cylinders, document (two quadratic curves of 16 rows each), line, partial rectangle, waypoint, and the swimlane (header and body). `size` is a share, or px
   with `fixedSize=1`, held to what keeps the outline in its box; `direction` turns the points after the shape is built in a box of swapped sides for a quarter turn; `rounded` gives
   `Rounding` (a share of the shorter side as `MIN(Width,Height)*0.15`, or a length). Every other name, `mxgraph.*` included, is **the box as a stand-in**, counted by name
-  (`drawio_shape_approximated`, the 20 most frequent) and kept in a `User` row `drawio_shape` (and `drawio_icon` for the icon it names).
+  (`drawio_shape_approximated`, the 20 most frequent) and kept in a `User` row `drawio_shape` (and `drawio_icon` for the icon it names, with the key it came from in `drawio_icon_key`).
 * **Fill, line, shadow**. `FillPattern`, `FillForegnd` and `FillForegndTrans`, a linear gradient (`FillGradientEnabled`, `FillGradientAngle` by the direction, two `FillGradient`
   rows), `LinePattern` (the dash codes), `LineColor`, `LineWeight`, `LineColorTrans`, and a shadow of 2 px by 3 at a quarter of the black. **A colour's own opacity is part of the
   transparency**, which does not say. `glass`, `sketch`, `comic` and `rough` are counted once for each a cell turns on and the shape is drawn plain (`drawio_effect_dropped`).
@@ -110,9 +115,16 @@ drawing; the second, children first, makes each vertex a `Shape` that holds its 
   by the group's rotation; its own `Angle` less the group's), so the model's group transform reaches it where the file saved it. A collapsed container opens expanded in its alternate box
   (`drawio_container_expanded`), its children moved with it.
 * **Protection** (M-PROTECT). `movable`, `resizable`, `rotatable`, `deletable`, `editable` and `locked` give the `Lock...` cells that are on.
-* **What a later task makes** is a stub in `model/mod.rs` that counts what it leaves out in the temporary class **`drawio_not_read_yet`**, by construct (`images`,
-  `stencil`): pictures and the page's colour, inline stencils (a stencil's shape is the box meanwhile); the text and data stubs were filled by and their counts are gone. The task that
-  fills a stub removes its count, and checks that the class is gone.
+* **Pictures, background pages and page colours** (`model/images.rs`). A data picture (PNG, JPEG, GIF, BMP, WebP or SVG) is decoded once for each distinct
+  address within the caps of one and of the file, checked by its first bytes and held as it is; a `shape=image` is a `Foreign` shape and an `image` on another shape a group with a picture member.
+  A picture named by an address is never fetched: a placeholder, which keeps a web address or a plain relative path as a link. A background page link makes a background page, and a page colour a
+  shared background page.
+* **Inline stencils** (M-STENCIL, S-R14 to S-R16, `model/stencil.rs`). `shape=stencil(…)` (and a `shape=def(n)` that names one) is decoded as a compressed page is, parsed within 4 MiB of XML and 100,000
+  elements, and decoded once a page for each distinct text. Each figure that a paint follows is a `Geometry` section whose rows are formulas of `Width` and `Height`: `move`, `line` and `close` as they
+  are, `quad` and `curve` as 16 lines, `arc` as `EllipticalArcTo`, `rect` and `roundrect` (its corners as arcs) and `ellipse`; `aspect` `fixed` is the smaller ratio, centred; `direction` and a group's flips
+  turn and mirror it. Its `connections` are the shape's `Connection` rows unless the cell has its own `points`. Colours, line styles, `text`, `image` and `include-shape` inside are dropped and counted once a
+  shape (`drawio_stencil_style_dropped`). A stencil past the budget or the model's caps is the stand-in with `drawio_stencil_too_large`, and one that fails a step the stand-in of
+  `drawio_shape_approximated`.
 * **Budgets.** Each cell visited, each name tried for a page or a layer, each waypoint taken into the page's extent and each cell, row and section written is charged to the read's work before the
   next (`model_cells`, `name_tries`, `model_items`). Each shape is charged to **the model's budget of memory** (`Limits::max_model_bytes`, 1 GiB; `cost.rs`) by what its sheet holds, counted by the
   sizes of the model's types, **after it is made and before the next is begun**, so that a page of a million cells is refused (`out_of_memory`) after a few and never built whole;
@@ -157,7 +169,7 @@ After a shape's data, its label is written as its text (`model/text`). The label
   row 0 is the look the cell's style gives (`Font` the first family, `Size` 0.01 inch to the px shown in `PT`, `Style` bold 1, italic 2 and underline 4, `Strikethru`, `Color`, and
   `ColorTrans` from `textOpacity` and `opacity`; a style with no family has `Arial,Helvetica`, a size is held to 1 to 500 px, and a text colour that is none is black), and each other format that a run
   has (bold, a `font` face, size or colour, `sub` and `sup`, a `style` attribute) is a row of its own, numbered in the order the formats first come and holding every cell, since a row of 1 or more
-  inherits nothing. Runs of one format share a row. **A paragraph's alignment and direction are a `Paragraph` row** (`HorzAlign`, and `Flags` 1 for `textDirection=rtl`), row 0 the cell's own. The direction is the cell's, so every row of a label has it; `HorzAlign` is what the style or the paragraph says in either direction (a program that mirrors a right-to-left paragraph, as DiaCraft does, draws left on the right: open, gap F56). A `cp` or a `pp` stands where the row changes; a text with
+  inherits nothing. Runs of one format share a row. **A paragraph's alignment and direction are a `Paragraph` row** (`HorzAlign`, and `Flags` 1 for `textDirection=rtl`), row 0 the cell's own. The direction is the cell's, so every row of a label has it; `HorzAlign` is what the style or the paragraph says in either direction (a program that mirrors a right-to-left paragraph, as DiaCraft does, draws left on the right: open, gap F221). A `cp` or a `pp` stands where the row changes; a text with
   one row of each kind has none, and one that has a marker has one before its first characters. **A row of `IX` 1 or more, of `Character` or of `Paragraph`, also states every cell the root states for its section** (`diacraft_doc::root_text`), as the rows the engine and the `.odg`
   reader make hold every cell, so that a program that reads a saved file finds no cell missing. At most 65,536 rows of a kind are named: runs past them take the row before, counted in
   `drawio_label_format_dropped`.
@@ -187,13 +199,42 @@ After a shape's data, its label is written as its text (`model/text`). The label
   is charged for its bytes; each property is charged as it is looked at, and the rows of a wrapper are checked against the model's memory **before the first is made**; each new row of `Character` is checked
   before it is made, and the parts of a text are charged to the memory in full.
 
+## Writing
+
+The writer says how a file is put together; what each part of a drawing becomes is the engine's mapping (M-OUT). It is **pure**: bytes from values, with no
+file system, no clock and no randomness, so that the same values give the same bytes (W-R13).
+
+* **A whole file** (`write_file`, W-R1 to W-R12): `write_file(&File, &FileLimits) -> Result<Vec<u8>, FileWriteError>`. One `mxfile` with a `diagram` for
+  each page, plain or compressed (percent-encoded, raw DEFLATE, Base64 of its own), the page's settings, its root cell (a `UserObject` when the page has data), its layers, and its cells, wrapped
+  in a `UserObject` for a link, a tooltip, placeholders or properties, whose names are held to names XML takes (`property_name`, W-R9). A connector carries its ends, waypoints, label place and
+  offset (W-R11). Numbers are finite and rounded to a hundredth of a px; a page's scale keeps four decimals.
+* **The selection writer** (`write`) shares its cell, its escaping, its numbers (`number`, `share`) and its style strings (`style`: a value keeps its `=`, so that Base64 keeps its
+  padding, and loses its `;`).
+* **An inline stencil** (`write_stencil`, S-W3): `stencil_xml` and `stencil_value` (the XML percent-encoded, deflated and Base64, as `stencil(...)`), within 4 MiB and
+  100,000 elements.
+* **An HTML label** (`write_html`, S-W4): `html_label` of paragraphs and runs, and `placeholder_text` for a label with placeholders on.
+
+**It never writes a file its own reader refuses** (W-R12). It refuses, in words naming what passed which cap, and holds nothing past it:
+
+| What | Cap | Refusal |
+|---|---|---|
+| Pages | 1,000 | `TooManyPages` |
+| Cells of a page, the root and the layers counted | 1,000,000 | `TooManyCells`, before anything is written |
+| One attribute value, as written | 32 MiB | `AttributeTooLarge` |
+| One page's XML, plain or compressed (the percent-encoded text it inflates to) | 64 MiB | `PageTooLarge` |
+| All pages' XML, and the file | 256 MiB | `FileTooLarge` |
+| Elements of a page's model, XML items of a page | 2,000,000, 6,000,000 | `TooManyElements` |
+
+A compressed page, or a stencil, that DEFLATE would shrink past the reader's ratio of 200 to 1 (a long run of one letter does) is written as stored blocks. The reader's other budgets, the
+model's memory and its work, are not measured while writing.
+
 ## What it refuses
 
 A refusal is a `DrawioError` with a kind, a class word of the specification and words that name no content beyond a page's name, cut and escaped:
 
 | Class | When |
 |---|---|
-| `drawio_not_a_drawing` (`NotMine`) | any other root, a ZIP, an image with no drawing (SVG and PNG are claimed by the sniff and read), anything else: the engine goes on to the next reader |
+| `drawio_not_a_drawing` (`NotMine`) | any other root, a ZIP, an SVG or a PNG that holds no drawing (`embed`: an SVG with no `content` or one that holds no diagram, a PNG with no diagram chunk before `IDAT`), anything else: the engine goes on to the next reader |
 | `drawio_library_not_drawing` | the root is `mxlibrary` |
 | `drawio_encoding_unsupported` | a declared encoding other than UTF-8, UTF-16 and US-ASCII |
 | `drawio_entity_refused` | a document type or an entity declaration, in the file or in a decoded page |
@@ -241,7 +282,7 @@ levels, and the lists and places twice), and by the model twice (one cell for ea
 
 ## What it never does
 
-It never writes a draw.io file. It never renders HTML, and never hands a label to a browser engine, a web view or a script. It never fetches anything a file names (a picture's address, a font, a link, a library) and never runs anything in it (actions, animations,
+It never renders HTML, and never hands a label to a browser engine, a web view or a script. It never fetches anything a file names (a picture's address, a font, a link, a library) and never runs anything in it (actions, animations,
 scripts); the XML is the container's, which refuses a DTD and expands no entity. No input makes it recurse, panic or allocate in proportion to a claim the file makes: the
 output of the inflate is held to its cap and ratio before it is kept, the Base64 and URI steps make output no larger than their input, a page's tree is consumed as its cells are read
 (strings are moved, not copied) and dropped before the next page is read, the elements and the cells of a page are counted and held to their caps before any is read, and a JSON attribute is
@@ -255,7 +296,7 @@ bomb, a page of 64 MiB and one byte more, Base64 of 64 MiB of white space, 64 Mi
 floor of the ratio and together past the cap, and, for the cells, **a chain of a million cells each the parent of the next, a cycle of a million, a million cells of one id, a million ids made to
 collide with the renamed ones, a page of 2,000,001 elements, a million cells exactly and one more, a hundred connectors of 10,001 waypoints, 300,000 cells that each have three things wrong, JSON
 nested a million deep and of a million members, and a child process under `ulimit -v` that reads the `vars` of five million members and a `backgroundImage` of four million**, each with its work
-counted (five steps of cells for each cell, and the bytes of JSON once). **The model has files of its own**: `mapping_vectors.rs` (the vectors of the mapping spec, style V18, and M-PAGE, M-LAYER, M-SHAPE, M-PROTECT, M-GEO, M-FILL, M-GROUP, and what the stubs count, each named after its vector or rule), `props.rs` (every outline of the table closed and inside its box at any size and direction, every shape on the page the tiles make, a member where its group's transform puts it, a page plain and compressed the same model),
+counted (five steps of cells for each cell, and the bytes of JSON once). **The model has files of its own**: `mapping_vectors.rs` (the vectors of the mapping spec, style V18, and M-PAGE, M-LAYER, M-SHAPE, M-PROTECT, M-GEO, M-FILL, M-GROUP, and what the stubs count, each named after its vector or rule), `picture_vectors.rs` (the vectors of the pictures, backgrounds and page colours, mapping and style, the caps, headers cut anywhere and the addresses that are not kept), `props.rs` (every outline of the table closed and inside its box at any size and direction, every shape on the page the tiles make, a member where its group's transform puts it, a page plain and compressed the same model),
 `edge_vectors.rs` (the vectors of the connectors, mapping, file V13 and style, with the glue held to `connector.add`'s, the cached values held to a full evaluation by the evaluator, and the engine's own edits of every kind of connector) and `edge_hostile.rs` (counted: 10,000 waypoints and one more, ends fixed along one box, ends on a shape of 20,000 points, thousands of connectors on one outline, thousands of labels on a long route, a million connectors refused at the model's memory, and a child under `ulimit -v 3000000` for four pages of connectors, each refused in words at 1 GiB), and `mapping_hostile.rs` (counted: a million cells that make no shape, a chain of 200 groups and one of 1,000, a million cells of one style, 100,000 distinct styles, NaN and huge geometry
 at the finest tile, 320,001 layers, **100,000 layers whose names share a cut prefix and collide with the reserved ones, and 900 pages of such names** (the security finding: names were not charged and each new
 one walked again the numbers the others used), ten thousand waypoints, a page past the model's memory refused after a few shapes, and a child under `ulimit -v 3000000` for pages of 350,000 hexagons, of groups and
@@ -264,8 +305,11 @@ placeholders under a chain of 190 containers, a label of 1,001 placeholders, a m
 row name, labels of 120,000 runs and 30,000 paragraphs, 65,536 formats, 12,000 links and a thousand page counts that wait for the last page, names alike in all but their last bytes, and a child under `ulimit -v 3000000`
 for three pages each read or refused in words) and `page_fuzz.rs`, the law of the target `mxfile_page`. The cases have `#[ignore]`d twins that time the same inputs beside a yardstick
 (`cargo test -p diacraft-mxfile -- --ignored`). The inputs are built in code by `diacraft_testkit::mxfile`; no file made by another program is read and none is committed. `fuzz/` is the
-cargo-fuzz crate of the targets `mxfile_decode`, `mxfile_read`, `mxfile_style`, `mxfile_label` and `mxfile_page`, whose laws (`fuzz/src/lib.rs`, `fuzz/src/read.rs`, `fuzz/src/style.rs`, `fuzz/src/label.rs` and `fuzz/src/page.rs`) the tests include and hold a seed corpus and random bytes to. `style_hostile.rs` counts the hostile styles (32 MiB of `;`, 200,000 named styles, a million keys, a million cells of
+cargo-fuzz crate of the targets `mxfile_decode`, `mxfile_read`, `mxfile_embed`, `mxfile_style`, `mxfile_label` and `mxfile_page`, whose laws (`fuzz/src/lib.rs`, `fuzz/src/read.rs`, `fuzz/src/embed.rs`, `fuzz/src/style.rs`, `fuzz/src/label.rs` and `fuzz/src/page.rs`) the tests include and hold a seed corpus and random bytes to. `style_hostile.rs` counts the hostile styles (32 MiB of `;`, 200,000 named styles, a million keys, a million cells of
 one style, numbers that are NaN, infinite or huge, degenerate colours) and has timed twins beside a yardstick; `style_props.rs` holds the property that a style resolved in one pass equals its pieces applied by hand.
+
+The writer has three files: `write_file.rs` (file and W-R2 to W-R12 row by row, each file read back by the reader with no refusal, and a property test that any file of up to
+three pages is), `write_stencil.rs` (style V24 and S-W3) and `write_html.rs` (style V25 and S-W4, read back).
 
 The labels have three files and a target of their own. `label_table.rs` holds the reader to each row of S-R25's table, to S-R26 and S-R27 and to the work it counts;
 `style_vectors.rs` holds style in its `label` module, beside the `style_strings`, each test named after its vector; `label_hostile.rs` has the hostile labels, counted in steps (a label of 1 MiB and one byte more, `<b>`

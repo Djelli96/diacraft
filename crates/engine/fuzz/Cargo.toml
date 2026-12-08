@@ -1,0 +1,61 @@
+[package]
+name = "diacraft-engine-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# Pinned exactly: neither is in the workspace's Cargo.lock, which the `fuzz check` step of the gate starts each crate from, so a release of either
+# could turn the gate red with no change here. `arbitrary` is libfuzzer-sys's own dependency, named so that it is pinned too. Move both together, in
+# every fuzz crate (a test in xtask checks that they agree).
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-engine = { path = ".." }
+# `garden_panel_follow` (`src/follow.rs`) packs a seed's package again with right checksums and gives the commands their parameters.
+diacraft-container = { path = "../../container" }
+serde_json = "1"
+
+# A workspace of its own: cargo-fuzz needs nightly and sanitizer flags, so this crate stays out of DiaCraft's workspace and its lockfile
+# (`xtask/src/stats.rs` skips a nested `fuzz` folder).
+[workspace]
+
+# The input and the properties of the target, which the engine's tests include (`crates/engine/tests/it/external_fuzzed.rs` includes `src/lib.rs`).
+[lib]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "paste_data"
+path = "fuzz_targets/paste_data.rs"
+test = false
+doc = false
+bench = false
+
+# A diagram's XML as a paste reads it, in its forms.
+[[bin]]
+name = "paste_diagram"
+path = "fuzz_targets/paste_diagram.rs"
+test = false
+doc = false
+bench = false
+
+# The rules of a raised bed garden and of an electrical panel, which run on an edit of an opened drawing (`src/follow.rs`, which the engine's tests include).
+[[bin]]
+name = "garden_panel_follow"
+path = "fuzz_targets/garden_panel_follow.rs"
+test = false
+doc = false
+bench = false
+
+# The engine's PDF writer and shape operations build only with the suite's patched Krilla and linesweeper, and a patch section of the root manifest does not
+# reach a workspace of its own. These lines are the root's (its comments say why each is there) and move with them; the font line is the one
+# independent workspaces repeat for diacraft-fonts, as the calc and odg fuzz crates do.
+[patch.crates-io]
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+krilla = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }

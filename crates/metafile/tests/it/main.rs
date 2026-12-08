@@ -9,4 +9,5 @@ mod build;
 mod fuzz;
 mod hostile;
 mod inspect;
+mod packed;
 mod vectors;

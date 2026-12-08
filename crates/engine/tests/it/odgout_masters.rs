@@ -287,30 +287,11 @@ fn roomy_group(master: bool) -> Vec<u8> {
 
 /// The drawings a save as an `.odg` still refuses, each with the words it says: the second column is a part of them.
 fn refused_vectors() -> Vec<(&'static str, Vec<u8>, &'static str)> {
-    vec![
-        (
-            "styles with a NameU only",
-            boxes_builder().styles(&REAL_STYLES.replace(r#" Name="Guide""#, "").replace(r#" Name="Connector""#, "")).build(),
-            "it needs a name",
-        ),
-        (
-            "a background page",
-            base()
-                .master(process_master())
-                .page(PageSpec::new(1, "Page-1").sheet(page_sheet()).shapes(&shape_with(
-                    10,
-                    r#" Master="1""#,
-                    r#"<Cell N="PinX" V="3"/><Cell N="PinY" V="4"/>"#,
-                )))
-                .page(PageSpec::new(2, "Background").attrs(r#" Background="1""#).sheet(page_sheet()).shapes(&shape_with(
-                    11,
-                    r#" Master="1""#,
-                    r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/>"#,
-                )))
-                .build(),
-            "a background page",
-        ),
-    ]
+    vec![(
+        "styles with a NameU only",
+        boxes_builder().styles(&REAL_STYLES.replace(r#" Name="Guide""#, "").replace(r#" Name="Connector""#, "")).build(),
+        "it needs a name",
+    )]
 }
 
 /// The vectors: a name and the package each.
@@ -346,6 +327,23 @@ pub(crate) fn vectors() -> Vec<(&'static str, Vec<u8>)> {
         ("texts and shape data of a master", texts_and_data()),
         ("the row of a master", master_row()),
         ("a picture master", picture_master()),
+        // A background page, listed first as a file lists it (it is written as a master page).
+        (
+            "a background page",
+            base()
+                .master(process_master())
+                .page(PageSpec::new(2, "Background").attrs(r#" Background="1""#).sheet(page_sheet()).shapes(&shape_with(
+                    11,
+                    r#" Master="1""#,
+                    r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/>"#,
+                )))
+                .page(PageSpec::new(1, "Page-1").sheet(page_sheet()).shapes(&shape_with(
+                    10,
+                    r#" Master="1""#,
+                    r#"<Cell N="PinX" V="3"/><Cell N="PinY" V="4"/>"#,
+                )))
+                .build(),
+        ),
     ]
 }
 
@@ -687,24 +685,67 @@ fn every_kind_of_master_is_written_as_an_odg_drawn_as_it_was_and_comes_back() {
     }
 }
 
-/// **A group whose frame is larger than the box of its members** (a group of a master, or of the page) is written as its members: a `draw:g` has no frame of its own. The save says so in words (the group's frame is not
-/// kept, and the file reads it back as the box of the members), the check names what differs (the geometry of the shapes), and the file is written: nothing is lost that the format can hold.
+/// **A group whose frame is larger than the box of its members** (a group of a master, or of the page) is written as its members: a `draw:g` has no frame of its own. **DiaCraft's document
+/// file keeps the frame** (until then the save said the frame was not kept, and the file read the group back as the box of its members): the save says nothing of it, the
+/// check finds no geometry changed, and the file reads back with the group's frame. Other programs read the group as its members, which the markup places on the page as before.
 #[test]
-fn a_group_whose_frame_is_larger_than_its_members_is_written_as_their_box_and_the_save_says_so() {
+fn a_group_whose_frame_is_larger_than_its_members_keeps_it_in_diacrafts_data_and_the_save_says_nothing() {
     for (name, bytes) in [("a group of a master", roomy_group(true)), ("a group of the page", roomy_group(false))] {
         let dir = Dir::new();
         let mut s = pinned();
         run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &bytes) }));
         let out = save_as(&mut s, &dir.path("b.odg")).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let said = out["warnings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|w| w.as_str())
-            .any(|w| w.contains("the frame of group") && w.contains("is not the box of the group's members"));
-        assert!(said, "{name}: the save says the frame is not kept: {out}");
-        let named: Vec<&str> = out["checked"]["classes"].as_array().unwrap().iter().filter_map(|c| c["class"].as_str()).collect();
-        assert!(named.contains(&"geometry"), "{name}: the check names the geometry: {out}");
+        let said: Vec<&str> =
+            out["warnings"].as_array().unwrap().iter().filter_map(|w| w.as_str()).filter(|w| w.contains("the frame of group")).collect();
+        assert!(said.is_empty(), "{name}: the save says nothing of the frame: {out}");
+        assert_eq!(out["checked"]["done"].as_bool(), Some(true), "{name}: the check ran: {out}");
+        let classes = out["checked"]["classes"].as_array().unwrap_or_else(|| panic!("{name}: the check names its classes: {out}"));
+        let named: Vec<&str> = classes.iter().filter_map(|c| c["class"].as_str()).collect();
+        assert!(!named.contains(&"geometry"), "{name}: the check finds no geometry changed: {out}");
+        // The markup holds the group as its two members, each where it is on the page.
+        let content = crate::odg_build::content_of(&dir.read("b.odg"));
+        let group = content.split("<draw:g").nth(1).unwrap_or_else(|| panic!("{name}: a draw:g: {content}"));
+        let tags: Vec<&str> = group.split("<draw:custom-shape ").skip(1).filter_map(|r| r.split('>').next()).collect();
+        assert_eq!(tags.len(), 2, "{name}: the members: {content}");
+        let attr = |tag: &str, name: &str| {
+            tag.split(&format!("{name}=\""))
+                .nth(1)
+                .and_then(|r| r.split('"').next())
+                .and_then(|v| v.strip_suffix("cm"))
+                .and_then(|v| v.parse::<f64>().ok())
+        };
+        // Each member's left and top on the page, from the drawing that was opened, are the `svg:x` and `svg:y` of its shape in cm: the reopen alone would only read DiaCraft's own data.
+        let source = opened_doc(&dir, "a.vsdx");
+        let page_id = source.pages.get(0).unwrap().id;
+        let members: Vec<_> = source.pages.get(0).unwrap().shapes.get(0).unwrap().children.iter().collect();
+        for (tag, member) in tags.iter().zip(members) {
+            let corners = diacraft_engine::draw::shape_corners(&source, page_id, member.id)
+                .unwrap_or_else(|| panic!("{name}: member {} has corners", member.id));
+            let left = corners.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+            let top = corners.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+            let (x, y) = (
+                attr(tag, "svg:x").unwrap_or_else(|| panic!("{name}: svg:x on {tag}")),
+                attr(tag, "svg:y").unwrap_or_else(|| panic!("{name}: svg:y on {tag}")),
+            );
+            let want = (left * 2.54, top * 2.54);
+            assert!((x - want.0).abs() < 1e-4 && (y - want.1).abs() < 1e-4, "{name}: member at ({x}, {y}) cm, wanted {want:?} cm: {tag}");
+        }
+        let again = open_in(&dir, "b.odg");
+        let doc = again.document().unwrap();
+        let read = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
+        let n = |cell: &str| read.sheet.cell(cell).and_then(|c| c.value.as_ref()?.number()).unwrap_or(f64::NAN);
+        for (cell, value) in [("PinX", 5.0), ("PinY", 5.0), ("Width", 3.0), ("Height", 2.0), ("LocPinX", 1.5), ("LocPinY", 1.0)] {
+            assert!((n(cell) - value).abs() < 1e-6, "{name}: the group's {cell} is {} and was {value}", n(cell));
+        }
+        let member = |at: usize, cell: &str| {
+            read.children.get(at).and_then(|m| m.sheet.cell(cell)).and_then(|c| c.value.as_ref()?.number()).unwrap_or(f64::NAN)
+        };
+        for (at, x) in [(0, 0.75), (1, 2.25)] {
+            assert!(
+                (member(at, "PinX") - x).abs() < 1e-6 && (member(at, "PinY") - 1.0).abs() < 1e-6,
+                "{name}: member {at} is where it was in the group's frame"
+            );
+        }
     }
 }
 

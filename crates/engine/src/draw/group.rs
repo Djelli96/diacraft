@@ -274,6 +274,12 @@ pub fn ungroup_shapes(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Ungr
             "shape {id} is part of a group made from a master, and its members take their cells from it: it cannot be ungrouped yet"
         )));
     }
+    // A design container is a group that draws the container's look: taken apart it is no container, so Disband Container is the way out.
+    if let Some((id, _)) = groups.iter().find(|(_, at)| doc.shape(at).is_some_and(|s| super::container::is_design_group(s))) {
+        return Err(Problem::failed(format!(
+            "shape {id} is a container of a design, whose members draw it: it is not ungrouped; use Disband Container (container.disband) to take the frame away and keep what it holds"
+        )));
+    }
     // One id may name a group of any number of members, so the members are counted, not the ids, before any of them is handled.
     let members = groups.iter().fold(0_usize, |sum, (_, at)| sum.saturating_add(doc.shape(at).map_or(0, |g| g.children.len())));
     if members > MAX_UNGROUP_MEMBERS {

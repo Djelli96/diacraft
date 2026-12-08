@@ -67,19 +67,19 @@ pub const PAGE: &[Entry] = &[
     para("export.about", 6, "Writes one page of the drawing FILE as a picture, a vector file or a PDF, by the extension of PATH: .png, .svg or .pdf. Prints one\n\
         JSON line: where it wrote, the page, the size, and what was left out or drawn by a stand-in, as the window counts it."),
     row("export.out", 8, "--out PATH", 24, "where to write (replaced if it is there; never the drawing itself). Written whole or not at all."),
-    row("export.page", 8, "--page N", 24, "the page's place in the drawing, from 1 (the default is the first page that is not a background)"),
+    row("export.page", 8, "--page N", 24, "the page's number, from 1: the pages that are not backgrounds in the file's order, then the background pages (the default is 1)"),
     row("export.dpi", 8, "--dpi N", 24, "the pixels to the inch of a PNG (96 by default, at most 2400)"),
     row("export.text", 8, "--text MODE", 24, "in an SVG or a PDF, text (the default: letters as text where the font allows, else outlines) or outlines"),
     row("export.transparent", 8, "--transparent", 24, "no white paper under the drawing (a PDF is then written without the white rectangle)"),
     row("export.bundled-fonts", 8, "--bundled-fonts", 24, "the bundled faces alone (see Fonts below)"),
     para("export.note1", 6, "The file is opened and the page drawn as the window draws it; the grid, rulers and guides are not in the picture."),
     blank(),
-    synopsis("diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]"),
+    synopsis("diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--compressed] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]"),
     para("convert.about", 6, "Converts the drawing, stencil or template FILE to another type, by the extension of PATH (in any case), and prints one JSON line: {in, out,\n\
         format, bytes, ...}: in is the type FILE is (told by its bytes), format the type written.\n\
         The types written are DiaCraft's own .diacraft, .diacraft-stencil and .diacraft-template,\n\
         the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm, the OpenDocument drawing .odg and template .otg, and the pictures .png, .svg and\n\
-        .pdf. Any other extension is a mistake in the command line (exit status 2, nothing written).\n\
+        .pdf, and the diagram file .drawio (also called .dio). Any other extension is a mistake in the command line (exit status 2, nothing written).\n\
         A drawing type is a Save As: FILE is opened (a template as the file itself) and saved by the engine's own file.open and file.save_as, so what the\n\
         engine does not write for this drawing is refused in its words (exit status 1, nothing written, a file that was at PATH left as it was): for\n\
         example a stencil is never saved as an .odg, and a macro project is not written into a VSDX type that allows none. A drawing of a VSDX file is\n\
@@ -88,13 +88,15 @@ pub const PAGE: &[Entry] = &[
         a .diacraft package copied as they were), carried (what the file carries: classes, document_level, macros, objects and signatures_stale, as the\n\
         engine's save result gives it: never a warning), checked (what the check after the save found, for a save through a model writer: the file is read\n\
         back and compared with the drawing, class by class, as {done, classes: [{class, words, count}], as_values, reason}, and null for a save into\n\
-        the drawing's own file), warning_count and warnings (by class word, as roundtrip tells them)."),
+        the drawing's own file), warning_count and warnings (by class word, as roundtrip tells them). A .drawio file holds every page, and after\n\
+        its line the sentences of what it could not keep go to standard error, one a line."),
     row("convert.drop-macros", 8, "--drop-macros", 24, "a drawing type: leave the macro project out of the file (without it, a type that cannot hold the project refuses the save)"),
     row("convert.drop-objects", 8, "--drop-objects", 24, "a drawing type: leave the embedded objects of the other format out of the file; each shape shows its picture"),
+    row("convert.compressed", 8, "--compressed", 24, "a .drawio file: write its pages compressed (plain without it)"),
     para("convert.note1", 6, "A picture type is export's: the page is drawn as export draws it, and the line is export's with in. The options below are the picture's, and\n\
         for a drawing type each is a mistake in the line."),
     row("convert.out", 8, "--out PATH", 24, "where to write (replaced if it is there; never FILE itself, a link to it included). Written whole or not at all."),
-    row("convert.page", 8, "--page N", 24, "a picture: the page's place in the drawing, from 1 (the default is the first page that is not a background)"),
+    row("convert.page", 8, "--page N", 24, "a picture: the page's number, from 1, as export counts it (the default is 1)"),
     row("convert.dpi", 8, "--dpi N", 24, "a PNG: the pixels to the inch (96 by default, at most 2400)"),
     row("convert.text", 8, "--text MODE", 24, "an SVG or a PDF: text (the default) or outlines"),
     row("convert.transparent", 8, "--transparent", 24, "a picture: no white paper under the drawing"),
@@ -167,12 +169,14 @@ pub const PAGE: &[Entry] = &[
     variable("environment.no_prefs", 2, "DIACRAFT_NO_PREFS", 17, "set to anything (empty too): `run` and `mcp` (a session of their own) read and write none of the person's settings (config.toml,\n\
         the dictionaries); what a run changes is kept in memory until it ends. A script or an agent that must not touch the settings sets it"),
     variable("environment.config_dir", 2, "DIACRAFT_CONFIG_DIR", 17, "the folder of the settings, in place of the platform's (~/.config/diacraft on Linux, ~/Library/Application\n\
-        Support/diacraft on macOS, %APPDATA%\\diacraft on Windows); set but empty, as DIACRAFT_NO_PREFS. `run` and `mcp` (not --connect) share the\n\
-        settings with the window, and say once on standard error what is wrong with them (a file that is broken, too big, not text, from a newer\n\
-        build, or not writable)"),
+        Support/diacraft on macOS, %APPDATA%\\diacraft on Windows); set but empty, as DIACRAFT_NO_PREFS. When it is unset and a file named `portable` is next to the\n\
+        program, `config` beside the program instead. `run` and `mcp` (not --connect) share the settings with the window, and say once on standard error what is\n\
+        wrong with them (a file that is broken, too big, not text, from a newer build, or not writable)"),
     variable("environment.automation_read_root", 2, "DIACRAFT_AUTOMATION_READ_ROOT", 17, "the folders of --automation-read-root of mcp, a list written as PATH is (: between folders, ; on Windows), when the\n\
         flag is not given"),
     variable("environment.automation_write_root", 2, "DIACRAFT_AUTOMATION_WRITE_ROOT", 17, "the same for --automation-write-root"),
+    variable("environment.source_date_epoch", 2, "SOURCE_DATE_EPOCH", 17, "a whole number of seconds: the times written into a drawing come from it, so the same commands give the\n\
+        same file (the reproducible-builds convention); unset or not such a number, the system's clock is read"),
     variable("environment.no_color", 2, "NO_COLOR", 17, "set and not empty: no colour in the help and the messages, unless --color always says otherwise"),
     variable("environment.clicolor_force", 2, "CLICOLOR_FORCE", 17, "set, not empty and not 0: colour even where the output is not a terminal (NO_COLOR still wins)"),
     variable("environment.clicolor", 2, "CLICOLOR", 17, "0: no colour on a terminal"),

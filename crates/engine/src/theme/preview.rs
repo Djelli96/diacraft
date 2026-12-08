@@ -42,6 +42,8 @@ pub enum Request {
     NoTheme,
     /// A variant of the theme the page has: the colours' place and the styles' (0 to 3), each optional.
     Variants { colours: Option<u8>, styles: Option<u8> },
+    /// A colour set by its id (`color_sets.rs`).
+    ColorSet { id: String },
 }
 
 impl Request {
@@ -55,6 +57,11 @@ impl Request {
                 Ok(PreviewChoice::Apply(Choice::Theme(found, place(*variant)?)))
             }
             Request::NoTheme => Ok(PreviewChoice::Apply(Choice::None)),
+            Request::ColorSet { id } => {
+                let found = super::color_sets::find_color_set(id)
+                    .ok_or_else(|| Problem::bad(format!("no colour set `{}` (see theme.list)", crate::error::shown(id))))?;
+                Ok(PreviewChoice::Apply(Choice::Colors(found)))
+            }
             Request::Variants { colours, styles } => {
                 colours.map(place).transpose()?;
                 styles.map(place).transpose()?;

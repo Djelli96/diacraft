@@ -17,6 +17,8 @@ use serde_json::json;
 
 use std::sync::Arc;
 
+use diacraft_engine::stencil::Units;
+
 use crate::app::DiacraftApp;
 use crate::edit::geom::P;
 use crate::icon_image;
@@ -199,7 +201,7 @@ impl DiacraftApp {
     fn more_shapes_row(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo]) {
         let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         let r = area.shrink2(vec2(4.0, 1.0));
-        let enabled = !stencils.is_empty() || self.ui.stencils.picker.is_some() || self.has_file_host();
+        let enabled = !stencils.is_empty() || !self.ui.stencils.available.is_empty() || self.ui.stencils.picker.is_some() || self.has_file_host();
         let resp = ui.interact(r, ui.scope_id().with("shapes_more"), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, "More Shapes");
         paint_button_bg(ui, r, &resp, enabled, false, t, 6);
@@ -829,31 +831,49 @@ impl DiacraftApp {
     /// Gives the Shapes window the stencils in `list` (an answer of `stencil.list`) instead of the engine's own: for an app whose engine
     /// has others, and for a test.
     pub fn with_stencil_list(mut self, list: &serde_json::Value) -> DiacraftApp {
-        self.ui.stencils.list = Some(Arc::new(stencils::parse(list)));
-        self.ui.stencils.fixed = true;
+        self.set_stencil_list(list);
         self
     }
 
-    /// The stencils the window lists: the session's `stencil.list` (its own and the files opened), read again when the stencils opened change.
+    /// [`with_stencil_list`](DiacraftApp::with_stencil_list) for a window that is running: the stencils change, and what stays is what the window keeps by their ids (the stencil on view, the
+    /// open folder of More Shapes).
+    pub fn set_stencil_list(&mut self, list: &serde_json::Value) {
+        self.ui.stencils.list = Some(Arc::new(stencils::parse(list)));
+        self.ui.stencils.available = Arc::new(stencils::parse_available(list));
+        self.ui.stencils.fixed = true;
+    }
+
+    /// The stencils the window lists: the session's `stencil.list` (its own and the files opened), read again when the stencils opened change, or when the page on view has other units (a master
+    /// with a US and a metric size is listed at the size a drop on that page has).
     pub fn stencil_list(&mut self) -> Arc<Vec<StencilInfo>> {
         if !self.ui.stencils.fixed {
+            let page = self.current_page();
+            let units = self.session.document().zip(page).map_or(Units::Us, |(doc, page)| Units::of_page(doc, page));
             // The built-in stencils that are open change with the drawing's template, so they are part of what the list was read for.
             let stencils = self.session.stencils();
-            let opened: Vec<String> =
-                stencils.open_builtins().iter().map(|id| (*id).to_owned()).chain(stencils.iter().map(|s| s.id().to_owned())).collect();
+            let opened: Vec<String> = stencils
+                .open_builtins()
+                .iter()
+                .map(|id| (*id).to_owned())
+                .chain(stencils.iter().map(|s| s.id().to_owned()))
+                .chain(std::iter::once(units.word().to_owned()))
+                .collect();
             if self.ui.stencils.list.is_none() || self.ui.stencils.listed_for != opened {
-                let answer = self.session.execute("stencil.list", &json!({})).ok();
+                let of_page = page.map_or_else(|| json!({}), |page| json!({"page": page}));
+                let answer = self.session.execute("stencil.list", &of_page).ok();
                 let mut read = answer.as_ref().map(stencils::parse).unwrap_or_else(stencils::builtin);
                 self.ui.stencils.available = Arc::new(answer.as_ref().map(stencils::parse_available).unwrap_or_default());
                 // The Quick Shapes of the drawing: each stencil's group is put first in it, and the Quick Shapes stencil gathers them all (`stencil.quick`). A drawing that is not
                 // open has each stencil's own.
-                if let Ok(quick) = self.session.execute("stencil.quick", &json!({}))
+                if let Ok(quick) = self.session.execute("stencil.quick", &of_page)
                     && let Some(gathered) = stencils::apply_quick(&mut read, &quick)
                 {
                     read.push(gathered);
                 }
                 if let Some(found) = &self.ui.stencils.search {
-                    read.push(found.stencil.clone());
+                    let mut found = found.stencil.clone();
+                    stencils::size_for(&mut found.masters, units);
+                    read.push(found);
                 }
                 self.fill_prompts(&mut read);
                 // The titles stand in the order the person gave them, and the Quick Shapes stencil gathers the groups in that order.
@@ -895,7 +915,13 @@ impl DiacraftApp {
 
     /// Makes the stencil with this id or name (any case) the one whose masters are shown. → whether there is one.
     pub fn show_stencil(&mut self, which: &str) -> bool {
-        let found = self.stencil_list().iter().find(|s| s.id.eq_ignore_ascii_case(which) || s.name.eq_ignore_ascii_case(which)).map(|s| s.id.clone());
+        // A title a family keeps for a built-in stencil shows it too.
+        let titled = diacraft_engine::stencil::find_stencil(which).map(|s| s.id);
+        let found = self
+            .stencil_list()
+            .iter()
+            .find(|s| s.id.eq_ignore_ascii_case(which) || s.name.eq_ignore_ascii_case(which) || titled == Some(s.id.as_str()))
+            .map(|s| s.id.clone());
         let known = found.is_some();
         if let Some(id) = found {
             self.ui.stencils.current = Some(id);
@@ -1072,24 +1098,27 @@ impl DiacraftApp {
             one_d: false,
             autoconnect: true,
             part: false,
+            report: false,
             stencil: stencil.map(str::to_owned),
+            member_of: None,
             icon: false,
             home: None,
             ends: None,
             prompt: None,
+            pattern: None,
         }
         .key();
-        if self.ui.stencils.icons.get(&key).is_some_and(Option::is_some) {
+        if self.ui.stencils.icons.peek(&key).is_some_and(Option::is_some) {
             return Some("icon");
         }
-        match self.ui.stencils.figures.get(&key) {
+        match self.ui.stencils.figures.peek(&key) {
             Some(Some(_)) => Some("outline"),
             Some(None) => Some("box"),
             None => None,
         }
     }
 
-    /// How many times a stencil file was read again to draw its tiles: a stencil that is refused room beside a read that runs is read once, and not in every frame.
+    /// How many times a session was made to draw a stencil's tiles (once for a stencil, and not in every frame; a stencil file is not read again for it).
     pub fn scratch_opens(&self) -> usize {
         self.ui.stencils.scratch_opens
     }
@@ -1097,6 +1126,11 @@ impl DiacraftApp {
     /// How many figures and icons have been read for tiles: a stencil of hundreds of masters reads only those in view.
     pub fn tiles_read(&self) -> usize {
         self.ui.stencils.figures.len() + self.ui.stencils.icons.len()
+    }
+
+    /// About how many bytes the figures and icons held take (`stencils::cache` caps each).
+    pub fn tile_bytes(&self) -> usize {
+        self.ui.stencils.figures.bytes().saturating_add(self.ui.stencils.icons.bytes())
     }
 
     /// What a master's tile shows: its figure in code (a built-in master), its icon (a master of a stencil file that has one), its own outline (read once),
@@ -1110,26 +1144,16 @@ impl DiacraftApp {
         let key = master.key();
         if master.icon && !self.ui.stencils.icons.contains_key(&key) {
             let texture = self.icon_texture(ctx, master, &key);
-            self.ui.stencils.icons.insert(key.clone(), texture);
+            let bytes = texture.as_ref().map_or(0, |t| t.size().into_iter().fold(4, usize::saturating_mul));
+            self.ui.stencils.icons.insert(key.clone(), texture, bytes);
         }
         if let Some(Some(texture)) = self.ui.stencils.icons.get(&key) {
             return Art::Image(texture.id(), texture.size_vec2().into());
         }
-        if !self.ui.stencils.figures.contains_key(&key) {
-            match self.figure_of_master(master) {
-                Figured::Made(figure) => {
-                    self.ui.stencils.figures.insert(key.clone(), Some(Arc::new(figure)));
-                }
-                Figured::CannotBe => {
-                    self.ui.stencils.figures.insert(key.clone(), None);
-                }
-                // Drawn as a box for this frame, and asked for again in a later one.
-                Figured::Later => return Art::Box(master.width, master.height),
-            }
-        }
-        match self.ui.stencils.figures.get(&key) {
-            Some(Some(figure)) => Art::Outline(Arc::clone(figure)),
-            _ => Art::Box(master.width, master.height),
+        // A figure that cannot be read yet is drawn as a box for this frame, and asked for again in a later one.
+        match self.outline_of(master) {
+            Some(figure) => Art::Outline(figure),
+            None => Art::Box(master.width, master.height),
         }
     }
 
@@ -1138,15 +1162,13 @@ impl DiacraftApp {
     pub(crate) fn outline_of(&mut self, master: &MasterInfo) -> Option<Arc<stencils::Figure>> {
         let key = master.key();
         if !self.ui.stencils.figures.contains_key(&key) {
-            match self.figure_of_master(master) {
-                Figured::Made(figure) => {
-                    self.ui.stencils.figures.insert(key.clone(), Some(Arc::new(figure)));
-                }
-                Figured::CannotBe => {
-                    self.ui.stencils.figures.insert(key.clone(), None);
-                }
+            let made = match self.figure_of_master(master) {
+                Figured::Made(figure) => Some(Arc::new(figure)),
+                Figured::CannotBe => None,
                 Figured::Later => return None,
-            }
+            };
+            let bytes = made.as_ref().map_or(0, |figure| figure.held_bytes());
+            self.ui.stencils.figures.insert(key.clone(), made, bytes);
         }
         self.ui.stencils.figures.get(&key).cloned().flatten()
     }
@@ -1161,11 +1183,13 @@ impl DiacraftApp {
         Some(ctx.load_texture(format!("master-icon-{key}"), image, egui::TextureOptions::LINEAR))
     }
 
-    /// The figure of a master from its own outline: a built-in master on a scratch drawing, a master of a stencil file in the session of its own that has
-    /// the file open ([`Figured::CannotBe`] when the window does not know the file, or it cannot be opened again). **A stencil that could not be read because a file is being read**
-    /// (the open thread holds the memory a read may use, and the stencil is past the room it is given beside it: `diacraft_engine::memory`) is [`Figured::Later`]: it is not remembered
-    /// as one that cannot be read, **and it is not asked for again while a read holds the budget**: the file is loaded and parsed on the window's thread each time it
-    /// is asked for, until the room refuses it, and a frame asks for every tile of it. It is asked for once more when no read holds the budget.
+    /// The figure of a master from its own outline: a built-in master on a scratch drawing, a master of a stencil in a session of its own that has the stencil open as the window's session
+    /// holds it ([`Figured::CannotBe`] when the window's session does not have it). **A stencil file is never read again for this**: the session takes the model the window
+    /// read when the file was opened, so a read that holds the budget, a file that is gone and a link put in its place change nothing here. **A bundled stencil the window's session does not
+    /// hold is read from the program's bytes, and when that is refused room because a file is being read** (the open thread holds the memory a read may use, and the stencil is past the room
+    /// it is given beside it: `diacraft_engine::memory`) it is [`Figured::Later`]: it is not remembered as one that cannot be read, **and it is not asked for again while a read holds the budget**
+    /// The bytes are parsed on the window's thread each time it is asked for, until the room refuses it, and a frame asks for every tile of it. It is asked for once
+    /// more when no read holds the budget.
     fn figure_of_master(&mut self, master: &MasterInfo) -> Figured {
         let Some(id) = &master.stencil else { return stencils::figure_of(master).map_or(Figured::CannotBe, Figured::Made) };
         let reading = diacraft_engine::memory::reserved() > 0;
@@ -1176,10 +1200,11 @@ impl DiacraftApp {
             if self.ui.stencils.deferred.contains(id) {
                 return Figured::Later;
             }
-            let path = self.ui.stencils.files.iter().find(|(known, ..)| known == id).map(|(_, path, scope)| (path.clone(), scope.clone()));
             self.ui.stencils.scratch_opens = self.ui.stencils.scratch_opens.saturating_add(1);
-            let opened = path.and_then(|(p, scope)| Scratch::open(&p, &scope));
-            if opened.is_none() && diacraft_engine::memory::reserved() > 0 {
+            // The model the window's session holds is taken, a stencil file's and a bundled stencil's; a bundled stencil it holds none of is opened by its id.
+            let bundled = diacraft_engine::stencil::bundled::find(id).is_some();
+            let opened = if bundled { Scratch::open_bundled(id, &self.session) } else { Scratch::open_file(id, &self.session) };
+            if bundled && opened.is_none() && diacraft_engine::memory::reserved() > 0 {
                 self.ui.stencils.deferred.insert(id.clone());
                 return Figured::Later;
             }
@@ -1350,16 +1375,31 @@ mod tests {
             one_d: false,
             autoconnect: true,
             part: false,
+            report: false,
             stencil: None,
+            member_of: None,
             icon: false,
             home: home.map(|(id, name)| stencils::Home { id: id.into(), name: name.into() }),
             ends: None,
             prompt: None,
+            pattern: None,
         }
     }
 
     fn stencil(kind: Kind, masters: Vec<MasterInfo>, quick: usize, customized: bool) -> StencilInfo {
-        StencilInfo { id: "s".into(), name: "S".into(), builtin: true, category: None, masters, kind, quick, customized }
+        StencilInfo {
+            id: "s".into(),
+            name: "S".into(),
+            builtin: true,
+            category: None,
+            folders: Vec::new(),
+            also: Vec::new(),
+            masters,
+            patterns: Vec::new(),
+            kind,
+            quick,
+            customized,
+        }
     }
 
     fn names<'a>(section: &Section<'a>) -> Vec<&'a str> {

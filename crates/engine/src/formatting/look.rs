@@ -25,7 +25,7 @@ use super::effects::{GradientLook, ShadowLook, fx_look};
 use super::face::{Faces, query_fonts};
 use super::runs::{Kind, last_row, paragraph_bounds, rows_in_range, rows_when_empty};
 use super::text::{check_range, single, total_chars};
-use super::{Rgb, leaf_below};
+use super::{Rgb, holds_words, leaf_below};
 use crate::draw::{Problem, shown_parts};
 
 /// The steps `calc` may spend on the themed cells of one reading: a `THEMEVAL()` is a handful, and the answers are kept.
@@ -94,6 +94,11 @@ impl Drop for Reader<'_, '_> {
 }
 
 impl<'a, 'c> Reader<'a, 'c> {
+    /// The document the reader reads.
+    pub(crate) fn doc(&self) -> &'a Document {
+        self.doc
+    }
+
     pub(crate) fn new(doc: &'a Document, ctx: &'c mut EvalCtx) -> Reader<'a, 'c> {
         Reader {
             doc,
@@ -511,6 +516,11 @@ pub struct ShapeLook {
     /// `BeginArrowSize` and `EndArrowSize`, 0 to 6 (2, medium, where a shape holds none: the root style's value).
     pub begin_arrow_size: u32,
     pub end_arrow_size: u32,
+    /// The id of DiaCraft's dash style the line is drawn in, if it wears one (`line_styles`); `pattern` is then its stand-in.
+    pub dash_style: Option<&'static str>,
+    /// The ids of DiaCraft's line ends at the start and the finish of the line, where the end is one (`begin_arrow` is then 254).
+    pub begin_marker: Option<&'static str>,
+    pub end_marker: Option<&'static str>,
     /// `Rounding`, in the page's drawing units.
     pub rounding: f64,
     /// The face the first run is drawn in, named as the document or the theme gives it, and when no cell names one the family of the font database's
@@ -558,6 +568,9 @@ pub struct FxLook {
     pub line_gradient: Option<GradientLook>,
     /// The shadow the shape shows, when it shows one.
     pub shadow: Option<ShadowLook>,
+    /// The `NameU` of the master the fill's pattern (254) and the line's pattern name by `USE`; `None` where the pattern is no master.
+    pub fill_pattern_master: Option<String>,
+    pub line_pattern_master: Option<String>,
 }
 
 /// The default text size of a run no cell sets: 12 points.
@@ -580,11 +593,16 @@ pub fn look_of_in(doc: &Document, page: u32, ids: &[u32], fonts: &FontDb) -> Res
         // Where each shape named is, in one walk of the page, where a search for each walked the page from its top for each; the first one named that is missing is refused.
         let named = crate::draw::Named::of(doc, page, ids.iter().copied())?;
         for id in ids {
-            let at = leaf_below(doc, named.require(*id)?);
-            let sheet = SheetRef::Shape(at.clone());
-            let text = text_of(&reader.res, &at);
+            let top = named.require(*id)?;
+            // A group that shows words of its own answers for its words with its own text, for its look with its first member.
+            let words_at = holds_words(doc, &top).then(|| top.clone());
+            let at = leaf_below(doc, top);
+            let words_at = words_at.unwrap_or_else(|| at.clone());
+            let sheet = SheetRef::Shape(words_at.clone());
+            let text = text_of(&reader.res, &words_at);
             let (run, para) = first_rows(text.as_deref());
-            out.push(look_at(&reader, *id, &at, page, &run_props(&reader, &faces, &at, run), &paragraph_props(&reader, &sheet, para)));
+            let words = Words { at: &words_at, run: &run_props(&reader, &faces, &words_at, run), para: &paragraph_props(&reader, &sheet, para) };
+            out.push(look_at(&reader, *id, &at, page, &words));
         }
         Ok(out)
     })
@@ -641,10 +659,20 @@ fn paragraph_props(r: &Reader<'_, '_>, sheet: &SheetRef, para: u32) -> ParaProps
     }
 }
 
-fn look_at(r: &Reader<'_, '_>, id: u32, at: &ShapeRef, page: u32, run: &RunProps, para: &ParaProps) -> ShapeLook {
+/// The words a look reads: the shape whose text they are (the shape itself, or a group that shows words of its own), its first run and its first paragraph.
+struct Words<'a> {
+    at: &'a ShapeRef,
+    run: &'a RunProps,
+    para: &'a ParaProps,
+}
+
+fn look_at(r: &Reader<'_, '_>, id: u32, at: &ShapeRef, page: u32, words: &Words<'_>) -> ShapeLook {
     let sheet = SheetRef::Shape(at.clone());
     let direct = CellAddr::direct;
     let number = |name: &str, default: f64| r.num(&sheet, &direct(name), default);
+    let text_sheet = SheetRef::Shape(words.at.clone());
+    let text_number = |name: &str, default: f64| r.num(&text_sheet, &direct(name), default);
+    let (run, para) = (words.run, words.para);
     let fill_pattern = pattern_shown(number("FillPattern", 0.0));
     let line_pattern = pattern_shown(number("LinePattern", 0.0));
     ShapeLook {
@@ -657,6 +685,9 @@ fn look_at(r: &Reader<'_, '_>, id: u32, at: &ShapeRef, page: u32, run: &RunProps
         end_arrow: whole(number("EndArrow", 0.0)),
         begin_arrow_size: whole(number("BeginArrowSize", 2.0)),
         end_arrow_size: whole(number("EndArrowSize", 2.0)),
+        dash_style: crate::line_styles::dash_of(&r.res, &sheet, line_pattern).map(|s| s.id),
+        begin_marker: crate::line_styles::marker_of(r.doc(), &r.res, &sheet, "BeginArrow").map(|d| d.id),
+        end_marker: crate::line_styles::marker_of(r.doc(), &r.res, &sheet, "EndArrow").map(|d| d.id),
         rounding: number("Rounding", 0.0),
         font: run.font.clone(),
         size: run.size,
@@ -666,12 +697,12 @@ fn look_at(r: &Reader<'_, '_>, id: u32, at: &ShapeRef, page: u32, run: &RunProps
         strike: run.strike,
         color: run.color,
         align: para.align,
-        valign: VAlign::from_cell(number("VerticalAlign", 1.0)),
+        valign: VAlign::from_cell(text_number("VerticalAlign", 1.0)),
         bullet: para.bullet,
         ind_left: para.ind_left,
         case: run.case,
         direction: para.direction,
-        vertical: number("TextDirection", 0.0).round() as i64 == 1,
+        vertical: text_number("TextDirection", 0.0).round() as i64 == 1,
         fx: fx_look(r, &sheet, page),
     }
 }
@@ -781,7 +812,8 @@ pub fn look_of_range(doc: &Document, page: u32, ids: &[u32], start: usize, end: 
 pub fn look_of_range_in(doc: &Document, page: u32, ids: &[u32], start: usize, end: usize, fonts: &FontDb) -> Result<RangeLook, Problem> {
     let at = single(doc, page, ids)?;
     // The characters the shape shows: its own text, or its master's when it holds none.
-    let own: &[TextPart] = shown_parts(doc, &at);
+    let shown = shown_parts(doc, &at);
+    let own: &[TextPart] = &shown;
     let total = total_chars(own);
     check_range(start, end, total)?;
     let (run_rows, para_rows) = rows_of_range(own, start, end, total);
@@ -812,7 +844,7 @@ pub fn look_of_range_in(doc: &Document, page: u32, ids: &[u32], start: usize, en
             mixed.direction |= other.direction != para.direction;
         }
         let id = ids.first().copied().unwrap_or(0);
-        Ok(RangeLook { look: look_at(&reader, id, &at, page, &first, &para), mixed })
+        Ok(RangeLook { look: look_at(&reader, id, &at, page, &Words { at: &at, run: &first, para: &para }), mixed })
     })
 }
 

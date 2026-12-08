@@ -84,7 +84,8 @@ fn the_charges_of_a_cell_a_row_a_section_and_kept_markup_are_counted() {
     let read = read(r#"<PageSheet><Section N="User"><Row N="x"><Cell N="Value" V="3"/></Row></Section><z/><!--c--><?p d?></PageSheet>"#);
     let section = taken(price::SECTION_BYTES + push_bytes(0, price::POINTER_BYTES) + price::SEEN_ENTRY_BYTES + price::heap(4));
     let row = taken(push_bytes(0, price::POINTER_BYTES) + price::SEEN_ENTRY_BYTES) + taken(price::ROW_BYTES + arc_str(1));
-    let cell = taken(cell_node_bytes(0) + arc_str(1));
+    // `Value` is a name of the catalogue and the value holds one byte: the cell is charged what the engine's count gives it, its element and six characters.
+    let cell = taken(cell_node_bytes(0) + price::cell_floor(6));
     let element = taken(push_bytes(0, PLACED_BYTES) + arc_str(1));
     let comment = taken(push_bytes(1, PLACED_BYTES) + arc_str(1));
     let instruction = taken(push_bytes(2, PLACED_BYTES) + arc_str(1) + arc_str(1));
@@ -157,7 +158,7 @@ fn the_table_of_repeated_words_holds_four_thousand_and_ninety_six_and_a_word_pas
     read_through(&mut reader, &format!("<PageSheet>{}</PageSheet>", words(4_095)));
     assert_eq!(next(&mut reader), taken(cell + word + price::INTERN_ENTRY_BYTES));
     // With 4,096 held (that word was the last the table took) it is full: a word past it is charged its bytes alone, and so is the next.
-    assert_eq!(next(&mut reader), taken(cell_node_bytes(0) + arc_str(2)) + taken(0), "the word is held now");
+    assert_eq!(next(&mut reader), taken(cell_node_bytes(0) + price::cell_floor(2)) + taken(0), "the word is held now");
     let mut full = SheetReader::new(BIG);
     read_through(&mut full, &format!("<PageSheet>{}</PageSheet>", words(4_096)));
     assert_eq!(next(&mut full), taken(cell + word));
@@ -179,6 +180,8 @@ fn a_word_of_thirty_two_bytes_is_held_once_and_one_of_thirty_three_is_not_held_a
     };
     let cell = cell_node_bytes(0) + arc_str(2);
     let (short, long) = ("s".repeat(32), "l".repeat(33));
-    assert_eq!(cost(&short, 3), [taken(cell + arc_str(32) + price::INTERN_ENTRY_BYTES), taken(cell), taken(cell)], "the 32 bytes are held");
+    // A cell that says a word already held holds a name and nothing else: the engine's count of its element and its two characters.
+    let again = taken(cell_node_bytes(0) + price::cell_floor(2));
+    assert_eq!(cost(&short, 3), [taken(cell + arc_str(32) + price::INTERN_ENTRY_BYTES), again, again], "the 32 bytes are held");
     assert_eq!(cost(&long, 3), [taken(cell + arc_str(33)); 3], "the 33 bytes are not, and each cell holds its own");
 }

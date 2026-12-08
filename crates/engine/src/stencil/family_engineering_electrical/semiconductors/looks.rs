@@ -1,0 +1,42 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-semiconductors.diode" => draw::diode,
+        "ee-semiconductors.photodiode" => draw::photodiode,
+        "ee-semiconductors.breakdown-diode" => draw::breakdown_diode,
+        "ee-semiconductors.tunnel-diode" => draw::tunnel_diode,
+        "ee-semiconductors.backward-diode" => draw::backward_diode,
+        "ee-semiconductors.varactor" => draw::varactor,
+        "ee-semiconductors.schottky-diode" => draw::schottky_diode,
+        "ee-semiconductors.constant-current-diode" => draw::constant_current_diode,
+        "ee-semiconductors.step-recovery-diode" => draw::step_recovery_diode,
+        "ee-semiconductors.pin-diode" => draw::pin_diode,
+        "ee-semiconductors.four-layer-diode" => draw::four_layer_diode,
+        "ee-semiconductors.diac" => draw::diac,
+        "ee-semiconductors.bipolar" => draw::bipolar,
+        "ee-semiconductors.darlington" => draw::darlington,
+        "ee-semiconductors.dual-emitter-transistor" => draw::dual_emitter_transistor,
+        "ee-semiconductors.transverse" => draw::transverse,
+        "ee-semiconductors.ohmic" => draw::ohmic,
+        "ee-semiconductors.unijunction" => draw::unijunction,
+        "ee-semiconductors.junction" => draw::junction,
+        "ee-semiconductors.mosfet-n-type" => draw::mosfet_n_type,
+        "ee-semiconductors.mosfet-p-type" => draw::mosfet_p_type,
+        "ee-semiconductors.igbt" => draw::igbt,
+        "ee-semiconductors.controlled-rectifier" => draw::controlled_rectifier,
+        "ee-semiconductors.light-activated-controlled-rectifier" => draw::light_activated_controlled_rectifier,
+        "ee-semiconductors.turn-off-rectifier" => draw::turn_off_rectifier,
+        "ee-semiconductors.turn-off-triode" => draw::turn_off_triode,
+        "ee-semiconductors.controlled-switch" => draw::controlled_switch,
+        "ee-semiconductors.latch" => draw::latch,
+        "ee-semiconductors.triac" => draw::triac,
+        "ee-semiconductors.opto-triac" => draw::opto_triac,
+        _ => return None,
+    })
+}

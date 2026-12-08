@@ -11,6 +11,9 @@ use crate::edit::{doc, id_of};
 use crate::native_common::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
+/// A drawing of the six 0.2.5 single-shape positions (the fixture; its manager is shape 2, with no picture).
+const OLD_SIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/org_families/old-six.diacraft");
+
 type P = (f64, f64);
 
 fn near(a: f64, b: f64) -> bool {
@@ -60,25 +63,36 @@ fn pause(s: &Session) -> usize {
     snapshot(s).undo_steps
 }
 
+/// The words a position shows, the name then the title: its `name` member's fields where it has one (found by `org_group::parts` at any depth it reads), then the group's
+/// own.
+fn words(d: &Document, id: u32) -> Vec<String> {
+    let at = d.find_shape(diacraft_doc::Owner::Page(1), id).unwrap();
+    let shown = |id: u32| text_view(d, 1, id).map(|v| v.fields.into_iter().map(|f| f.text).collect::<Vec<_>>()).unwrap_or_default();
+    let mut out = diacraft_engine::draw::relayout::org_group::parts(d, &at).name().map(|m| shown(m.id)).unwrap_or_default();
+    out.extend(shown(id));
+    out
+}
+
 #[test]
 fn the_stencil_holds_six_positions_with_name_and_title_and_five_data_fields() {
-    // The six kinds the specifications name, each a shape with a name over a title, both fields of its Shape Data.
+    // The six kinds the specifications name, each a position with a name and a title, both fields of its Shape Data (a group: the title on the group,
+    // the name on the `name` member its band holds).
     let mut s = blank_session();
     let list = run(&mut s, "stencil.list", json!({}));
     let stencil = list["stencils"].as_array().unwrap().iter().find(|t| t["id"] == "orgchart").expect("the stencil is open");
     let names: Vec<&str> = stencil["masters"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Executive", "Manager", "Position", "Assistant", "Consultant", "Vacancy"]);
+    // The six positions come first; the stencil's other masters follow them.
+    assert_eq!(names.get(..6), Some(&["Executive", "Manager", "Position", "Assistant", "Consultant", "Vacancy"][..]));
     let id = id_of(&put(&mut s, "position", (4.0, 5.0)));
     let data = run(&mut s, "shapedata.list", json!({"id": id}));
     let rows: Vec<&str> = data["fields"].as_array().unwrap().iter().map(|f| f["row"].as_str().unwrap()).collect();
-    assert_eq!(rows, ["Name", "Title", "Department", "Telephone", "E_mail"], "{data}");
-    let v = text_view(doc(&s), 1, id).unwrap();
-    assert_eq!(v.fields.iter().map(|f| f.text.as_str()).collect::<Vec<_>>(), ["Name", "Position"], "the text shows the name over the title");
+    // The five rows, in its order and with its defaults.
+    assert_eq!(rows, ["Department", "Telephone", "Name", "Title", "Email"], "{data}");
+    assert_eq!(words(doc(&s), id), ["Name", "Title"], "the position shows the name and the title");
     // A name typed in the Shape Data window shows in the text.
     run(&mut s, "shapedata.set", json!({"id": id, "row": "Name", "value": "Ann Lee"}));
     run(&mut s, "shapedata.set", json!({"id": id, "row": "Title", "value": "Head of Sales"}));
-    let v = text_view(doc(&s), 1, id).unwrap();
-    assert_eq!(v.fields.iter().map(|f| f.text.as_str()).collect::<Vec<_>>(), ["Ann Lee", "Head of Sales"], "the text follows the data");
+    assert_eq!(words(doc(&s), id), ["Ann Lee", "Head of Sales"], "the text follows the data");
 }
 
 #[test]
@@ -283,9 +297,12 @@ fn cell(d: &Document, id: u32, name: &str) -> Option<f64> {
 #[test]
 fn a_picture_goes_in_a_square_at_the_left_of_the_position_and_hide_and_delete_work() {
     // The shape's own ForeignData, the box and the text block in cells that follow the height; hiding keeps the picture and gives the text the whole shape.
+    // A single-form position: the 0.2.5 manager of an old drawing (the shipped positions are groups whose picture is).
     let dir = Dir::new();
     let mut s = blank_session();
-    let id = id_of(&put(&mut s, "manager", (4.0, 5.0)));
+    run(&mut s, "file.open", json!({"path": OLD_SIX}));
+    let id = 2;
+    assert_eq!(info(&mut s, &[id])["selected"][0]["kind"], "Manager");
     let file = png_file(&dir, "face.png", 40, 60);
     let r = run(&mut s, "orgchart.picture_set", json!({"id": id, "path": file}));
     assert_eq!((r["format"].as_str(), r["drawn"].as_bool(), r["replaced"].as_bool()), (Some("png"), Some(true), Some(false)), "{r}");
@@ -326,6 +343,71 @@ fn a_picture_goes_in_a_square_at_the_left_of_the_position_and_hide_and_delete_wo
     check_session(&s).unwrap();
 }
 
+/// The `frame` member of the group position `id` on page 1.
+fn frame_of(d: &Document, id: u32) -> u32 {
+    let at = d.find_shape(diacraft_doc::Owner::Page(1), id).unwrap();
+    diacraft_engine::draw::relayout::org_group::parts(d, &at).frame().map(|m| m.id).expect("a frame member")
+}
+
+#[test]
+fn a_picture_on_a_group_position_goes_in_its_frame_moves_no_words_and_hiding_it_widens_them() {
+    // A shipped position is a group of a band and a `frame` (Outline's); the picture goes on the frame member, filling its box's shorter side cropped, and moves no
+    // words; Hide keeps the picture and widens the words to the whole card by the master's formulas (revised 2026-11-30); Show gives the block back, and Delete, which
+    // looks like Hide, leaves it wide. (Catches a
+    // picture put on the group, as on a single shape.)
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let id = id_of(&put(&mut s, "manager", (4.0, 5.0)));
+    let frame = frame_of(doc(&s), id);
+    let block = |d: &Document| ["TxtPinX", "TxtPinY", "TxtWidth", "TxtHeight"].map(|n| cell(d, id, n));
+    let before = block(doc(&s));
+    let file = png_file(&dir, "face.png", 40, 60);
+    let r = run(&mut s, "orgchart.picture_set", json!({"id": id, "path": file}));
+    assert_eq!((r["format"].as_str(), r["drawn"].as_bool(), r["replaced"].as_bool()), (Some("png"), Some(true), Some(false)), "{r}");
+    let d = doc(&s);
+    assert!(cell(d, id, "ImgWidth").is_none(), "the group holds no picture");
+    let (fw, fh) = (cell(d, frame, "Width").unwrap(), cell(d, frame, "Height").unwrap());
+    let [iw, ih, ox, oy] = ["ImgWidth", "ImgHeight", "ImgOffsetX", "ImgOffsetY"].map(|n| cell(d, frame, n).unwrap());
+    assert!(near(iw / ih, 40.0 / 60.0), "proportions kept: {iw} {ih}");
+    // The picture fills the frame's shorter side and is cropped, across in the middle and, a portrait picture, one to three top to bottom (after census CM11; provisional).
+    assert!(near(iw, fw.min(fh * 40.0 / 60.0).max(fw)) && ih >= fh - 1e-9, "the shorter side filled: {iw} {ih} in {fw} {fh}");
+    assert!(near(ox + iw / 2.0, fw / 2.0) && near(oy, (fh - ih) * 0.75), "cut on the frame: {ox} {oy}");
+    // The master holds the flag at 1, so a card with no picture shows its words across the card; Insert Picture writes 0 and they move beside the picture (the
+    // owner's ruling of 2026-12-08).
+    let beside = block(d);
+    let width = cell(d, id, "Width").unwrap();
+    assert_ne!(beside, before, "inserting a picture moves the words beside it");
+    assert_eq!([Some(width * 0.5), beside[1], Some(width), beside[3]], before, "from the card's whole width");
+    assert_eq!(info(&mut s, &[id])["selected"][0]["picture"], json!({"has": true, "hidden": false}));
+    // Hide: the picture is kept and not drawn; the words take the card's whole width.
+    run(&mut s, "orgchart.picture_hide", json!({"id": id}));
+    let d = doc(&s);
+    assert!(near(cell(d, frame, "ImgWidth").unwrap(), 0.0) && near(cell(d, frame, "ImgHeight").unwrap(), 0.0), "hidden");
+    let width = cell(d, id, "Width").unwrap();
+    assert_eq!(block(d), [Some(width * 0.5), before[1], Some(width), before[3]], "the words widen to the whole card");
+    assert_eq!(info(&mut s, &[id])["selected"][0]["picture"], json!({"has": true, "hidden": true}));
+    run(&mut s, "orgchart.picture_hide", json!({"id": id, "hidden": false}));
+    assert!(near(cell(doc(&s), frame, "ImgWidth").unwrap(), iw), "shown again");
+    // Delete: one step, and the frame holds no picture again.
+    let steps = pause(&s);
+    assert_eq!(run(&mut s, "orgchart.picture_delete", json!({"id": id}))["deleted"], true);
+    assert_eq!(pause(&s), steps + 1);
+    let d = doc(&s);
+    // The member holds no picture and none of its own picture box: the box it shows is its master's, its own box.
+    let member = d.shape(&d.find_shape(diacraft_doc::Owner::Page(1), frame).unwrap()).unwrap();
+    // A cell of its own may hold only a value worked out from the master's formula (`Inh`).
+    let own_box = ["ImgWidth", "ImgHeight", "ImgOffsetX", "ImgOffsetY"].map(|n| member.sheet.cell(n).map(|c| c.formula.text().map(|t| t == "Inh")));
+    assert!(
+        member.foreign.is_none() && own_box.iter().all(|f| f.as_ref().is_none_or(|inherited| *inherited == Some(true))),
+        "the frame's picture cells are gone: {own_box:?}"
+    );
+    // Delete looks like Hide: the group's flag is 1, so the words stay widened to the whole card (provisional).
+    let width = cell(d, id, "Width").unwrap();
+    assert_eq!(block(d), [Some(width * 0.5), before[1], Some(width), before[3]], "the words stay wide after Delete");
+    assert_eq!(info(&mut s, &[id])["selected"][0]["picture"], json!({"has": false, "hidden": false}));
+    check_session(&s).unwrap();
+}
+
 #[test]
 fn a_picture_moves_with_its_position_and_the_chart_lays_it_out_as_one_shape() {
     // Catches a picture left behind when the chart is laid out: it is the shape's own.
@@ -361,13 +443,13 @@ fn a_position_that_is_not_one_and_a_bad_file_are_refused_in_words() {
 #[test]
 fn the_organization_chart_template_starts_a_landscape_page_with_an_executive_and_the_position_stencil_open() {
     // The tile is in File > New's list, the stencil of positions is open first, and the page holds an Executive to drop positions on.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let listed = run(&mut s, "template.list", json!({}));
     let tile = listed["templates"].as_array().unwrap().iter().find(|t| t["id"] == "organization_chart").expect("a tile");
     assert_eq!((tile["name"].as_str(), tile["category"].as_str()), (Some("Organization Chart"), Some("Business")), "{tile}");
     assert_eq!((tile["page"]["orientation"].as_str(), tile["stencils"][0]["id"].as_str()), (Some("landscape"), Some("orgchart")), "{tile}");
-    let r = run(&mut s, "file.new", json!({"template": "organization_chart"}));
-    assert_eq!(r["stencils"]["open"], json!(["orgchart", "basic"]), "{r}");
+    let r = run(&mut s, "file.new", json!({"template": "organization_chart", "units":"us"}));
+    assert_eq!(r["stencils"]["open"], json!(["orgchart"]), "{r}");
     let c = run(&mut s, "orgchart.info", json!({}));
     assert_eq!((c["positions"].as_u64(), c["links"].as_u64()), (Some(1), Some(0)), "{c}");
     let boss = c["roots"][0].as_u64().unwrap() as u32;
@@ -390,8 +472,13 @@ fn glued_points(d: &Document, connector: u32) -> (Option<u32>, Option<u32>) {
 
 #[test]
 fn the_connectors_leave_a_manager_along_the_flow_and_come_into_a_report_from_the_side_it_is_set_off() {
-    // The Rectangle's points are 0 top, 1 left, 2 bottom, 3 right. A flow down the page glues bottom to top; a column hanging to the right glues the manager's bottom to the left of
-    // each report; a flow to the right glues right to left. (Catches connectors that are glued at the nearest points whatever the layout: a side of a shape that is not where the flow goes.)
+    // A point is chosen by its place on the box, never by its row. The positions' points are: 0 `Top`, 1 `Left`, 2 `Right`, 3 `Bottom`, 4 `Float` (at the top,
+    // as `Top`; the first of the two is chosen). A flow down the page glues bottom to top; a column hanging to the right glues the manager's bottom to the left of each report; a flow
+    // to the right glues right to left. (Catches connectors that are glued at the nearest points whatever the layout: a side of a shape that is not where the flow goes.)
+    const TOP: u32 = 0;
+    const LEFT: u32 = 1;
+    const RIGHT: u32 = 2;
+    const BOTTOM: u32 = 3;
     let mut s = blank_session();
     let (boss, kids) = chart(&mut s, 2);
     let connectors: Vec<u32> = (0..2)
@@ -400,23 +487,23 @@ fn the_connectors_leave_a_manager_along_the_flow_and_come_into_a_report_from_the
         })
         .collect();
     for c in &connectors {
-        assert_eq!(glued_points(doc(&s), *c), (Some(2), Some(0)), "down the page: out of the bottom, into the top");
+        assert_eq!(glued_points(doc(&s), *c), (Some(BOTTOM), Some(TOP)), "down the page: out of the bottom, into the top");
     }
     run(&mut s, "orgchart.layout", json!({"layout": "hanging_right"}));
     for c in &connectors {
-        assert_eq!(glued_points(doc(&s), *c), (Some(2), Some(1)), "hanging to the right: out of the bottom, into the left side");
+        assert_eq!(glued_points(doc(&s), *c), (Some(BOTTOM), Some(LEFT)), "hanging to the right: out of the bottom, into the left side");
     }
     run(&mut s, "orgchart.layout", json!({"layout": "hanging_left"}));
     for c in &connectors {
-        assert_eq!(glued_points(doc(&s), *c), (Some(2), Some(3)), "hanging to the left: into the right side");
+        assert_eq!(glued_points(doc(&s), *c), (Some(BOTTOM), Some(RIGHT)), "hanging to the left: into the right side");
     }
     run(&mut s, "orgchart.layout", json!({"layout": "left_to_right"}));
     for c in &connectors {
-        assert_eq!(glued_points(doc(&s), *c), (Some(3), Some(1)), "to the right: out of the right side, into the left");
+        assert_eq!(glued_points(doc(&s), *c), (Some(RIGHT), Some(LEFT)), "to the right: out of the right side, into the left");
     }
     run(&mut s, "orgchart.layout", json!({"layout": "bottom_to_top"}));
     for c in &connectors {
-        assert_eq!(glued_points(doc(&s), *c), (Some(0), Some(2)), "up the page: out of the top, into the bottom");
+        assert_eq!(glued_points(doc(&s), *c), (Some(TOP), Some(BOTTOM)), "up the page: out of the top, into the bottom");
     }
     let _ = boss;
     check_session(&s).unwrap();

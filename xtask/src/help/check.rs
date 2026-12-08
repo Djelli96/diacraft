@@ -14,7 +14,7 @@ use std::io::Read;
 use std::path::Path;
 
 use diacraft_help::tables::{Map, MapTarget, Place, Sections, Tips};
-use diacraft_help::{Problem, Topic, host, parse};
+use diacraft_help::{Problem, Topic, header, host, parse};
 
 use crate::brands;
 
@@ -317,6 +317,7 @@ pub fn check(tree: &Tree, known: &Known, site: &SiteInfo) -> Vec<String> {
             }
         };
         out.extend(parsed.problems.iter().map(|p| describe(path, p)));
+        check_bare_targets(path, text, &mut out);
         let id = parsed.topic.header.id.clone();
         if stem(path) != id {
             out.push(format!("{path}: a topic's file is named by its id: this is `{id}`, so the file is `{id}.md`"));
@@ -395,6 +396,105 @@ fn check_links(topics: &[(String, Topic)], by_id: &BTreeMap<String, usize>, know
             }
         }
     }
+}
+
+/// The targets that belong in a link, never in a topic's text as they are.
+const BARE_TARGETS: [&str; 3] = ["ctl:", "cmd:", "key:"];
+
+/// A `ctl:`, `cmd:` or `key:` target written as text outside a link, a code span and a code block: the reader would see the target's characters instead of the
+/// control, command or key they name. A target inside a link, `` `code` `` or a fenced block is where it belongs and is not refused.
+fn check_bare_targets(path: &str, text: &str, out: &mut Vec<String>) {
+    let mut ignored = Vec::new();
+    let Ok((_, body, first_line)) = header::read(text, &mut ignored) else { return };
+    let mut fenced = false;
+    for (offset, line) in body.lines().enumerate() {
+        let line_no = first_line.saturating_add(offset);
+        if fenced {
+            fenced = line.trim_end() != "```";
+            continue;
+        }
+        if line.trim_start().starts_with("```") {
+            fenced = true;
+            continue;
+        }
+        scan_bare_targets(path, line_no, line, out);
+    }
+}
+
+/// The bare targets of one line of a topic's body, outside its code spans and the targets of its links.
+fn scan_bare_targets(path: &str, line_no: usize, line: &str, out: &mut Vec<String>) {
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes.get(i) {
+            Some(b'\\') => i = i.saturating_add(if bytes.get(i.saturating_add(1)).is_some_and(|b| escapes(*b)) { 2 } else { 1 }),
+            Some(b'`') => {
+                i = match line.get(i.saturating_add(1)..).and_then(|rest| rest.find('`')) {
+                    Some(len) => i.saturating_add(len).saturating_add(2),
+                    None => i.saturating_add(1),
+                };
+            }
+            Some(b']') if bytes.get(i.saturating_add(1)) == Some(&b'(') => i = skip_target(bytes, i.saturating_add(2)),
+            _ => {
+                let Some(rest) = line.get(i..) else {
+                    i = i.saturating_add(1);
+                    continue;
+                };
+                let Some(prefix) = BARE_TARGETS.iter().find(|prefix| rest.starts_with(**prefix)) else {
+                    i = i.saturating_add(1);
+                    continue;
+                };
+                let after = i.saturating_add(prefix.len());
+                if starts_a_target(bytes, i, after) {
+                    let end = target_end(bytes, after);
+                    let token = line.get(i..end).unwrap_or_default();
+                    out.push(format!("{path}:{line_no}: `{token}` is written as text: write it as a link, `[text]({token})`"));
+                    i = end;
+                } else {
+                    i = i.saturating_add(1);
+                }
+            }
+        }
+    }
+}
+
+/// Whether the bytes after a target's prefix are the start of a target and not of a word that merely follows one: a target starts a word and holds no white
+/// space after its prefix.
+fn starts_a_target(bytes: &[u8], at: usize, after: usize) -> bool {
+    let before = at == 0 || !bytes.get(at.saturating_sub(1)).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    let first = bytes.get(after).copied();
+    before && first.is_some_and(|b| !b.is_ascii_whitespace() && !matches!(b, b')' | b']' | b'}' | b',' | b';' | b':'))
+}
+
+/// The end of a target that starts at `from`: its ASCII letters, digits and the characters a target's ids, keys and anchors use. A full stop after more than
+/// one character is the sentence's and not the target's, so that the words of the problem name a target that could be written in a link.
+fn target_end(bytes: &[u8], from: usize) -> usize {
+    let mut i = from;
+    while bytes.get(i).is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'#' | b'-' | b'/')) {
+        i = i.saturating_add(1);
+    }
+    if i > from.saturating_add(1) && bytes.get(i.saturating_sub(1)) == Some(&b'.') {
+        i = i.saturating_sub(1);
+    }
+    i
+}
+
+/// The end of a link's target, which starts after its `](`: the `)`, with a backslash escaping the byte after it.
+fn skip_target(bytes: &[u8], mut i: usize) -> usize {
+    while let Some(b) = bytes.get(i) {
+        i = i.saturating_add(1);
+        match *b {
+            b'\\' => i = i.saturating_add(1),
+            b')' => break,
+            _ => {}
+        }
+    }
+    i
+}
+
+/// The characters a backslash escapes in Help Markdown.
+fn escapes(b: u8) -> bool {
+    matches!(b, b'*' | b'[' | b']' | b'(' | b')' | b'`' | b'|' | b'\\')
 }
 
 /// An id that was published is still there.

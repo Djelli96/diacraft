@@ -3,13 +3,58 @@
 //!
 //! A span is held to the one rule that makes it safe to rewrite by: the text it covers, read alone, is the reference the parser made of it.
 
-use diacraft_formula::{CellRef, Expr, Index, Qualifier, parse, reference_spans};
+use diacraft_formula::{CellRef, Expr, Index, Qualifier, Segment, parse, quoted_qualifiers, reference_spans};
 
 use crate::ok;
 
 /// The text of the source a span covers.
 fn text(source: &str, start: usize, end: usize) -> &str {
     source.get(start..end).unwrap()
+}
+
+/// Each quoted name that begins a qualifier: the bytes of the name and the names of the segments of each qualifier up to its own.
+fn quoted(source: &str) -> Vec<(String, Vec<Vec<String>>)> {
+    quoted_qualifiers(source)
+        .unwrap()
+        .into_iter()
+        .map(|q| {
+            let chain = q
+                .chain
+                .iter()
+                .map(|part| match part {
+                    Qualifier::Path(segments) => segments.iter().map(|s: &Segment| s.name.to_string()).collect(),
+                    Qualifier::Call { .. } => vec!["call".to_owned()],
+                })
+                .collect();
+            (text(source, q.name.start, q.name.end).to_owned(), chain)
+        })
+        .collect()
+}
+
+fn owned(rows: &[(&str, &[&[&str]])]) -> Vec<(String, Vec<Vec<String>>)> {
+    rows.iter().map(|(n, chain)| ((*n).to_owned(), chain.iter().map(|q| q.iter().map(|s| (*s).to_owned()).collect()).collect())).collect()
+}
+
+#[test]
+fn a_quoted_name_that_begins_a_sheet_qualifier_is_found_with_the_qualifiers_up_to_it() {
+    assert_eq!(quoted("'Step.3'!Width"), owned(&[("'Step.3'", &[&["Step.3"]])]));
+    assert_eq!(
+        quoted("=Pages[2]!'Left Door'!Width + 'Door'.7!PinX"),
+        owned(&[("'Left Door'", &[&["Pages"], &["Left Door"]]), ("'Door'", &[&["Door", "7"]])])
+    );
+    // Before a call as before a cell, inside the arguments of a call, and with a blank before the `!`.
+    assert_eq!(quoted("LEN('Door'!SHAPETEXT(TheText))"), owned(&[("'Door'", &[&["Door"]])]));
+    assert_eq!(quoted("SUM('A b'!Width,'it''s' !Height)"), owned(&[("'A b'", &[&["A b"]]), ("'it''s'", &[&["it's"]])]));
+    assert_eq!(quoted("'A'!'B'!Width"), owned(&[("'A'", &[&["A"]]), ("'B'", &[&["A"], &["B"]])]));
+}
+
+#[test]
+fn what_is_no_qualifier_or_follows_a_call_qualifier_is_not_listed() {
+    // A string, a quoted name in a path, a quoted name alone, a quoted index, a plain name.
+    assert!(quoted("\"'a'!x\"&Prop.'My cell'&'Door'&Pages['Page 1']!Sheet.1!Width&Door!Width").is_empty());
+    // A qualifier that is a call chooses its sheet when the formula runs.
+    assert!(quoted("LISTSHEETREF()!'Door'!Width").is_empty());
+    assert!(quoted_qualifiers("'Door'!Width+(").is_err(), "a text that does not parse");
 }
 
 #[test]
@@ -133,7 +178,7 @@ fn a_formula_of_thousands_of_references_is_read_once() {
 }
 
 mod props {
-    use diacraft_formula::{Expr, parse, reference_spans};
+    use diacraft_formula::{Expr, Qualifier, parse, quoted_qualifiers, reference_spans};
     use proptest::prelude::*;
 
     /// A text of the pieces a reference is made of and the bytes that break one: names, dots, brackets, bangs, quotes, brackets of calls, digits, blanks, operators and
@@ -195,6 +240,27 @@ mod props {
                                 at = digits.end;
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        /// Any text gives its quoted qualifiers or the parser's error, never a panic; each one is a quoted name inside the text, in the order of the text, whose chain ends with the
+        /// qualifier it begins, and no qualifier before that one is a call.
+        #[test]
+        fn any_text_gives_quoted_qualifiers_that_begin_with_a_quote_and_come_in_order(source in text()) {
+            match quoted_qualifiers(&source) {
+                Err(e) => prop_assert_eq!(Some(e), parse(&source).ast.err()),
+                Ok(found) => {
+                    let mut last = 0;
+                    for q in &found {
+                        prop_assert!(q.name.start >= last && q.name.start < q.name.end && q.name.end <= source.len());
+                        last = q.name.end;
+                        let name = source.get(q.name.clone());
+                        prop_assert!(name.is_some_and(|n| n.starts_with('\'') && n.ends_with('\'') && n.len() > 2));
+                        let (this, before) = q.chain.split_last().unwrap();
+                        prop_assert!(matches!(this, Qualifier::Path(_)));
+                        prop_assert!(before.iter().all(|b| matches!(b, Qualifier::Path(_))));
                     }
                 }
             }

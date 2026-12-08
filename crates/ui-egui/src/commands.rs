@@ -100,6 +100,15 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "on: true or false, and without it the page's box is toggled (`page.avoid_page_breaks`)",
     },
     UiCommand {
+        id: "window.shapeReports",
+        label: "Shape Reports",
+        menu: &["Review", "Reports"],
+        shortcut: None,
+        params: "close: pass true to close the Reports dialog, which changes nothing. Otherwise it opens on the first report or keeps the one chosen. (Run calls `report.run` with place \
+                 true on the page on view for the report chosen, and Close changes nothing); \
+                 report: text, optional, the id or the name of a report of `report.list` to choose in the dialog",
+    },
+    UiCommand {
         id: "window.zoomDialog",
         label: "Zoom",
         menu: &["View", "Zoom"],
@@ -108,13 +117,23 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  `view.fitWidth` for Page width and `view.fitPage` for Whole page, and Cancel changes nothing)",
     },
     UiCommand {
+        id: "window.rulerGrid",
+        label: "Ruler & Grid",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "close: true to close the Ruler & Grid dialog without sending anything, and without it the dialog opens on the page on view with what its cells say, per axis \
+                 (OK sends one `page.ruler_grid` with the fields that were changed and none when nothing was, a value out of range is refused in words with the dialog left open, \
+                 and Cancel and Escape send nothing)",
+    },
+    UiCommand {
         id: "window.colorsDialog",
         label: "More Colors",
         menu: &["Home", "Shape Styles", "Fill"],
         shortcut: None,
-        params: "target: text, the colour to choose: fill, line, color (the text), stop_color, line_stop_color, fill_background or shadow_color, which the palette's key names, and without it the dialog is \
-                 not opened; close: true to close the Colors dialog without changing anything (OK sends one `format.shape`, `format.text`, `format.gradient` or `format.shadow` with the colour as #rrggbb, \
-                 which is a fixed colour and is the newest of the Recent Colors, and Cancel and Escape change nothing)",
+        params: "target: text, the colour to choose: fill, line, color (the text), stop_color, line_stop_color, fill_background, shadow_color or background_color (the ground of the page's \
+                 background design), which the palette's key names, and without it the dialog is not opened; close: true to close the Colors dialog without changing anything (OK sends one \
+                 `format.shape`, `format.text`, `format.gradient`, `format.shadow` or `format.backgroundColor` with the colour as #rrggbb, which is a fixed colour and is the newest of the Recent \
+                 Colors, and Cancel and Escape change nothing)",
     },
     UiCommand {
         id: "view.pan",
@@ -246,22 +265,39 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  The program-wide setting, 3 mm at first, saved with the person's settings and no edit of the drawing, sent as `min_gap` with every doubling and read for every enabled state (File, Options, Advanced)",
     },
     UiCommand {
+        id: "window.recentNumber",
+        label: "Show This Number of Recent Documents",
+        menu: &["File", "Options", "Advanced"],
+        shortcut: None,
+        params: "count: whole number from 0 to 50, how many recent drawings the File views show: Home the first ten at most, the Open view this many, and 0 none, \
+                 while the list keeps every entry and the favourites show whatever the number. The program-wide setting, 50 at first, saved with the person's settings (File, Options, Advanced)",
+    },
+    UiCommand {
         id: "window.swimlaneDo",
         label: "Swimlanes",
         menu: &["Cross-Functional Flowchart"],
         shortcut: None,
         params: "op: text, what to do to the lane, the phase or the structure selected, or to the page's first structure with none selected: insert (a swimlane before or after the lane selected, or at the end), \
-                 separator (splits the phase selected, or the last), orientation, rotate_label, earlier or later (the lane selected one place along its list); \
-                 value: text, optional, before or after (insert) or horizontal or vertical (orientation), and the new lane or phase is selected",
+                 separator (splits the phase selected, or the last), orientation, rotate_label, earlier or later (the lane selected one place along its list), or style (the Style gallery's look on the \
+                 structure, `swimlane.style`, one undo step \"Apply Style\"); value: text, optional, before or after (insert), horizontal or vertical (orientation) or one of the Style gallery's ids, such as \
+                 no-fill-1 or side-fill-2 (style), and the new lane or phase is selected",
     },
     UiCommand {
         id: "window.orgChartDo",
         label: "Org Chart",
         menu: &["Org Chart"],
         shortcut: None,
-        params: "op: text, what the Org Chart tab does: layout, relayout, arrange, picture, picture_delete or picture_hide; \
-                 value: text, optional, what the operation takes: one of the six layouts of orgchart.layout (layout), or horizontal, vertical_right, vertical_left or inherit (arrange, to the position selected); \
+        params: "op: text, what the Org Chart tab does: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide; \
+                 value: text, optional, what the operation takes: one of the six layouts of orgchart.layout (layout), default or an id of orgchart.styles (style), an id of orgchart.change_family (family), or horizontal, vertical_right, vertical_left or inherit (arrange, to the position selected); \
                  path: text, optional, the picture file (picture, to the position selected: without it the file chooser is shown, as Insert, Pictures does). The page is the one on view",
+    },
+    UiCommand {
+        id: "window.orgChartAutoLayout",
+        label: "Apply Automatic Layouts to Shape Styles",
+        menu: &["Org Chart", "Shapes", "Change Style"],
+        shortcut: None,
+        params: "on: true or false, and without it the mark is turned. Checked, a family chosen in Change Style is laid out again as a second undo step, Layout, after Apply Style, \
+                 and cleared, every position keeps its centre. The mark is the window's own (provisional), checked when the window opens",
     },
     UiCommand {
         id: "window.ribbon",
@@ -335,6 +371,20 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "shown: true or false, and without it the tooltips of the Shapes window's tiles are turned on or off",
     },
     UiCommand {
+        id: "window.newScreenOnLaunch",
+        label: "Show New Screen on Launch",
+        menu: &["File", "Options", "Advanced"],
+        shortcut: None,
+        params: "on: true or false, and without it the setting is turned on or off. One of the person's settings, off at first, and it takes effect at the next start (File, Options, Advanced)",
+    },
+    UiCommand {
+        id: "window.statusBar",
+        label: "Customize Status Bar",
+        menu: &["Window"],
+        shortcut: None,
+        params: "item: text, an item of the Customize Status Bar menu by its name or its key, one the status bar has a part for (page_number, width, height, angle, language, macro_recording, view_shortcuts, zoom, zoom_slider or zoom_to_fit), not length, permissions, upload_status, pan_zoom_window or switch_windows; shown: true or false, and without it the item is turned (one of the person's settings, and nothing of the drawing)",
+    },
+    UiCommand {
         id: "window.tab",
         label: "Open a Ribbon Tab",
         menu: &["Window"],
@@ -347,7 +397,26 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "File View",
         menu: &["File"],
         shortcut: None,
-        params: "page: text, Home, New or Print to open the File view on it, or close to leave it",
+        params: "page: text, Home, New, Open (not in the browser version) or Print to open the File view on it, or close to leave it",
+    },
+    UiCommand {
+        id: "window.openView",
+        label: "Open",
+        menu: &["File"],
+        shortcut: Some("Cmd+O"),
+        // The File view opens on its Open page with the Recent place chosen and the first recent drawing focused; Ctrl+F12 runs file.open's dialog. Not in the browser
+        // version, which has no Open page: there Ctrl+O is the page's file chooser.
+        params: "none",
+    },
+    UiCommand {
+        id: "window.recent",
+        label: "Recent Drawings",
+        menu: &["File", "Open"],
+        shortcut: None,
+        params: "action: text, list, open or remove. list answers the recent drawings, newest first, as drawings (each with path, name, at and favorite) and count, and through the control \
+                 channel with --automation-read-root only those inside the read roots. open opens the drawing at path as file.open does, with no question about unsaved changes and nothing put \
+                 on the list (only what a person opens in the window is listed). remove takes path off the list of recent drawings and the favourites, and leaves the file where it is; \
+                 path: text, the drawing's path as the list keeps it, for open and remove",
     },
     UiCommand {
         id: "window.templateDetail",
@@ -364,7 +433,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         shortcut: None,
         params: "printer: text, the name of a printer in the window state's print.printers, or `pdf` to save what would be printed as a file; \
                  copies: whole number, 1 to 999; collate: true or false; two_sided: text, default, off, long or short; \
-                 color: text, color or grayscale; pages: text, all or current; \
+                 color: text, color or grayscale; \
+                 pages: text, what to print, all (Print All Pages), current (Print Current Page), view (Current View, the part of the page on view the drawing area shows), selection (Print Selection, the shapes selected on the page on view, refused with nothing selected) or custom (Custom Print, the pages from `from` to `to`); \
+                 from: whole number, Custom Print's first page, counted from 1 among the pages that print, and giving it chooses Custom Print; \
+                 to: whole number, Custom Print's last page, at most the number of pages that print, and giving it chooses Custom Print; \
                  sheet: whole number, the sheet to show in the preview, from 1; zoom: number of percent from 25 to 400, or the text `fit`",
     },
     UiCommand {
@@ -498,6 +570,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "section: text, Prop or Hyperlink or Actions (or their labels Shape Data and Hyperlinks): a row is added at the end of that section of the sheet on top, as the Editing group's Shape Data, Link and Shape Action do, \
                  and the section is made first, with its one row, when the sheet has none",
     },
+    UiCommand { id: "window.insertPage", label: "Insert Page", menu: &["Page"], shortcut: None, params: "none" },
     UiCommand { id: "page.select", label: "Go to Page", menu: &["Page"], shortcut: None, params: "id: whole number, the id of the page to show" },
     UiCommand { id: "tool.pointer", label: "Pointer Tool", menu: &["Home", "Tools"], shortcut: Some("Cmd+1"), params: "none" },
     UiCommand { id: "tool.connector", label: "Connector Tool", menu: &["Home", "Tools"], shortcut: Some("Cmd+3"), params: "none" },
@@ -536,6 +609,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         shortcut: None,
         params: "id: whole number, optional, the shape the comment is for (default: the shape selected when one is, else the page); page: whole number, optional, the id of the page (default: the page on view). \
                  Opens the Comments pane with a box for the comment, and the comment is made by `comment.add` when it is posted",
+    },
+    UiCommand {
+        id: "window.editText",
+        label: "Edit Text",
+        menu: &["Home", "Tools"],
+        shortcut: None,
+        params: "id: whole number, optional, a shape of the page on view, which is selected (default: the one shape selected). \
+                 Opens the shape's text for editing in the drawing, as F2 and a double click do: all of its characters selected, the edit ended by Escape, Ctrl+Enter or a click away, \
+                 and one `shape.set_text` sent when the text changed (a group whose IsTextEditTarget is FALSE opens the member on top of it). Refused in words with nothing or several \
+                 shapes selected and no id, for a guide, and for a text that is locked (LockTextEdit)",
     },
     UiCommand {
         id: "window.showComment",
@@ -592,6 +675,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  OK is quiet until something is ticked and then sends one `edit.selectByType` with what is ticked, Cancel and Escape select nothing)",
     },
     UiCommand {
+        id: "window.protection",
+        label: "Protection",
+        menu: &["Developer", "Shape Design"],
+        shortcut: None,
+        params: "close: true to close the dialog without writing, and without it the Protection dialog opens on the shapes selected: under Protect, the boxes Width, Height, \
+                 Aspect ratio, X position, Y position, Rotation, Begin point, End point, Text, Format, From selection, From deletion, From group formatting, From replacement, \
+                 From theme colors, From theme effects, From theme fonts, From theme connectors and From theme index, each ticked, clear or mixed as the shapes' locks say \
+                 (`shape.protection`), with All and None. OK sends one `shape.protect` with the boxes that changed, Cancel and Escape write nothing",
+    },
+    UiCommand {
         id: "edit.selectByType",
         label: "Select by Type",
         menu: &["Home", "Editing", "Select"],
@@ -626,8 +719,18 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "Pictures",
         menu: &["Insert", "Illustrations"],
         shortcut: None,
-        params: "path: text, optional, the picture file (PNG, JPEG, GIF, BMP, TIFF, EMF or WMF), which `insert.picture` puts on the page on view and which becomes the selection, with no dialog \
+        params: "path: text, optional, the picture file (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ), which `insert.picture` puts on the page on view and which becomes the selection, with no dialog \
                  (without it the desktop's file chooser is shown, and the file chosen is inserted the same way)",
+    },
+    UiCommand {
+        id: "window.dropFiles",
+        label: "Drop Files",
+        menu: &["File"],
+        shortcut: None,
+        params: "paths: array of text, the files dropped, at most 8 of which are taken, each read under the automation roots as file.open reads it; \
+                 x: number, optional, the window point of the drop from the left in logical pixels, with y (the browser's rule: a picture's middle goes under that point, held to the page); \
+                 y: number, optional, from the top. With no point, as the desktop's drop: the middle of the part of the page the window shows. A drawing among them opens (with no dialog) \
+                 and a picture (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ) is placed on the page in view with an undo step of its own. Answers {placed: [{path, page, id}], opened: [path], refused: [{path, says}]}",
     },
     UiCommand {
         id: "window.callout",
@@ -638,20 +741,31 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  selected, one tied to nothing at the middle of the drawing area (`callout.insert`), and the callouts made become the selection",
     },
     UiCommand {
+        id: "window.calloutFields",
+        label: "Configure Callout",
+        menu: &["Insert", "Diagram Parts"],
+        shortcut: None,
+        params: "id: whole number, optional, a data callout of the page on view (default: the one shape selected): opens the Configure Callout dialog, which lists the Shape Data of the shape the \
+                 callout is tied to with a box each (OK sends one `callout.fields`, Cancel and Escape change nothing), or says why there is nothing to ask when the callout is tied to no shape, \
+                 and close: true to close the dialog",
+    },
+    UiCommand {
         id: "window.hyperlinks",
         label: "Link",
         menu: &["Insert", "Links"],
         shortcut: Some("Cmd+K"),
-        params: "close: true to close the Hyperlinks dialog without sending anything, and without it the dialog opens on the hyperlinks of the one shape selected (OK sends one `hyperlink.set` with the list, \
-                 and Cancel nothing)",
+        params: "close: true to close the Hyperlinks dialog without sending anything, and without it the dialog opens for the shapes selected: on the hyperlinks of one shape (OK sends one \
+                 `hyperlink.set` with the list), or on one new row for several (OK sends one `hyperlink.add`, which adds the rows to every shape and keeps the links each has, passing over \
+                 a shape on a locked layer with a notice), and Cancel sends nothing. A program gives links to shapes with `hyperlink.add` and no dialog",
     },
     UiCommand {
         id: "window.followLink",
         label: "Follow Hyperlink",
         menu: &["Insert", "Links"],
         shortcut: None,
-        params: "id: whole number, the shape whose link is followed, as a Ctrl+click on it does: `hyperlink.follow` says where it goes, a link of this drawing shows its page (and selects its shape) and a web, \
-                 FTP or mail address is handed to the system with egui's OpenUrl by the next frame",
+        params: "id: whole number, the shape whose link is followed: `hyperlink.follow` says where it goes and a link of this drawing shows its page (and selects its shape). A web, FTP or mail address \
+                 is answered with opened false and a note and is not opened, since only a person's click opens one. A program started with --automation-open-links has it opened under the same rules \
+                 and is answered opened true",
     },
     UiCommand {
         id: "window.field",
@@ -691,7 +805,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "Freeform Smoothing",
         menu: &["File", "Options", "Advanced"],
         shortcut: None,
-        params: "percent: number, 0 to 100, how much a stroke of the Freeform tool is smoothed before its curve is fitted (the window's own setting, 40 at first and not saved, and only read when it is left out)",
+        params: "smoothing: number, 0 to 10, how much a stroke of the Freeform tool is smoothed before its curve is fitted (the window's own setting, 5 at first and not saved, and only \
+                 read when it is left out); \
+                 percent: number, 0 to 100, the old name and scale of the same setting, still taken as an alias (give either `smoothing` or `percent`, not both)",
     },
     UiCommand {
         id: "format.rotateText",
@@ -706,7 +822,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         menu: &["Design", "Page Setup"],
         shortcut: None,
         params: "tab: text, Print Setup, Page Size, Drawing Scale, Page Properties, Layout and Routing or Alt Text: the Page Setup dialog opens on it for the page on view (the dialog changes nothing until its OK); \
-                 page: whole number, optional, the id of the page to set up instead of the page on view; \
+                 page: whole number, optional, the id of the page to set up instead of the page on view, or with new the page whose setup the new page takes; \
+                 new: text, optional, background or foreground: the dialog is for a page of that type that is not made yet, named Background-N or Page-N for the first N no page has, and its OK adds the page with what the dialog holds, in one undo step, where Cancel adds nothing; \
                  close: true to close the dialog without sending anything",
     },
     UiCommand {
@@ -714,7 +831,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "Text",
         menu: &["Home", "Font"],
         shortcut: None,
-        params: "tab: text, Font, Paragraph or Text Block: the Text dialog opens on it for the shapes selected, or for the characters selected in the text box that is open (OK sends one `text.format` with what was changed); \
+        params: "tab: text, Font, Character, Paragraph, Text Block, Tabs or Bullets: the Text dialog opens on it for the shapes selected, or for the characters selected in the text box that is open (OK sends one `text.format` with what was changed, and Cancel nothing); \
                  close: true to close the dialog without sending anything",
     },
     UiCommand {
@@ -737,7 +854,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "Format Selected Shapes",
         menu: &["Home", "Shape Styles"],
         shortcut: None,
-        params: "fill: text, optional, the fill as a colour #RRGGBB or none; \
+        params: "fill: text, optional, the fill as a colour #RRGGBB or none (with nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step); \
                  line: text, optional, the line as a colour #RRGGBB or none; \
                  weight: number, optional, the thickness of the line in points on the paper; \
                  pattern: whole number, optional, the line pattern from 0 (no line) to 23; \
@@ -745,11 +862,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  end_arrow: whole number, optional, the line end at the end of the line from 0 to 45; \
                  begin_arrow_size: whole number, optional, how big the line end at the start is, from 0 (very small) to 6 (colossal), 2 being medium; \
                  end_arrow_size: whole number, optional, how big the line end at the end is, from 0 (very small) to 6 (colossal), 2 being medium; \
+                 begin_marker: text, optional, one of DiaCraft's line ends at the start of the line by its id (shape.line_styles lists them), not with begin_arrow; \
+                 end_marker: text, optional, one of DiaCraft's line ends at the end of the line by its id, not with end_arrow; \
+                 dash_style: text, optional, one of DiaCraft's dash styles by its id, not with pattern; \
                  rounding: number, optional, the radius that rounds the corners in inches; \
                  fill_transparency: number, optional, how see-through the fill is, from 0 to 100 percent; \
                  line_transparency: number, optional, how see-through the line is, from 0 to 100 percent; \
                  fill_pattern: whole number, optional, the fill pattern from 1 (solid) to 24 (hatches and stipples); \
                  fill_background: text, optional, the colour between the marks of a pattern as #RRGGBB; \
+                 fill_pattern_master: text, optional, the id of a fill pattern master of a built-in stencil, which the Pattern fill list offers while its stencil is open; \
+                 line_pattern_master: text, optional, the id of a line pattern master of a built-in stencil, which the Dash type list offers while its stencil is open; \
                  line_cap: text, optional, round, flat or square; \
                  compound: text, optional, single, double, thick_thin, thin_thick or triple",
     },
@@ -790,6 +912,15 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  distance: number, optional, in points on the paper, from 0 to 1000",
     },
     UiCommand {
+        id: "format.backgroundColor",
+        label: "Background Color",
+        menu: &["Design", "Backgrounds"],
+        shortcut: None,
+        params: "background_color: text, the colour of the ground of the background design the page on view shows, as #RRGGBB, a colour of the theme of the page the design is drawn on as \
+                 theme:accent1 (with a shade as theme:accent1:40), or default for the design's own ink: Design, Backgrounds, Background Color sends it as page.design_background_color \
+                 for the page on view",
+    },
+    UiCommand {
         id: "format.quickStyle",
         label: "Quick Styles",
         menu: &["Home", "Shape Styles"],
@@ -819,7 +950,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "Format Selected Text",
         menu: &["Home", "Font"],
         shortcut: None,
-        params: "font: text, optional, the name of the face; \
+        params: "font: text, optional, the name of the face (with nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step); \
                  size: number, optional, the size in points; \
                  bold: boolean, optional; \
                  italic: boolean, optional; \
@@ -832,21 +963,46 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  indent: text, optional, increase or decrease, a quarter inch to the next multiple; \
                  case: text, optional, normal, all_caps, initial_caps or small_caps; \
                  direction: text, optional, ltr or rtl, the reading direction of the paragraphs; \
-                 vertical: boolean, optional, true to run the text down the block and false across",
+                 vertical: boolean, optional, true to run the text down the block and false across; \
+                 position: text, optional, normal, superscript or subscript; \
+                 language: text, optional, a language tag such as en-US; \
+                 transparency: number, optional, from 0 to 100 percent; \
+                 scale: number, optional, the width of the characters from 1 to 600 percent; \
+                 spacing: number, optional, the space between letters in points, from -1584 (condensed) to 1584 (expanded); \
+                 ind_left: number, optional, the indent before the text in inches on the paper; \
+                 ind_right: number, optional, the indent after the text in inches on the paper; \
+                 ind_first: number, optional, the indent of the first line in inches on the paper, negative to hang; \
+                 space_before: number, optional, the space before a paragraph in points; \
+                 space_after: number, optional, the space after a paragraph in points; \
+                 line_spacing: number, optional, the space between lines as a percentage of the size, not with line_height; \
+                 line_height: number, optional, an exact space between lines in points; \
+                 bullet_chars: text, optional, the characters of a custom bullet; \
+                 bullet_size: number, optional, the size of the bullet as a percentage, not with bullet_points; \
+                 bullet_points: number, optional, the size of the bullet in points; \
+                 text_position: number, optional, where the text after a bullet starts in inches on the paper; \
+                 tabs: array, optional, the tab stops of the whole text as objects of position (inches) and alignment (left, center, right or decimal); \
+                 tabs_add: array, optional, not with tabs, stops each shape gains beside its own, as objects as tabs takes them; \
+                 tabs_slots: object, optional, not with tabs or tabs_add, the dialog's change of its stop list: from, the stops it opened with, and to, the stops at OK, each as tabs takes it, and each shape takes to's stop in each slot that changed and keeps its own in the others; \
+                 default_tab: number, optional, the distance between the default tab stops in inches on the paper; \
+                 margin_left: number, optional, the left margin of the text block in points; \
+                 margin_right: number, optional, the right margin in points; \
+                 margin_top: number, optional, the top margin in points; \
+                 margin_bottom: number, optional, the bottom margin in points; \
+                 label: text, optional, the name of the undo step (the Text dialog's OK sends Character Properties)",
     },
     UiCommand {
         id: "format.toggle",
         label: "Bold, Italic, Underline, Strikethrough, Bullets, Vertical Text, Caps",
         menu: &["Home", "Font"],
         shortcut: None,
-        params: "what: text, bold, italic, underline, strike, bullets, vertical, all_caps or small_caps: it is turned off when every shape selected has it and on otherwise (bullets is the first bullet or none, and the two caps are their case or normal)",
+        params: "what: text, bold, italic, underline, strike, bullets, vertical, all_caps or small_caps: it is turned off when every shape selected has it and on otherwise (bullets is the first bullet or none, and the two caps are their case or normal), and with nothing selected it is turned off when the next shape drawn has it and on otherwise, for the next shapes",
     },
     UiCommand {
         id: "format.size",
         label: "Increase or Decrease Font Size",
         menu: &["Home", "Font"],
         shortcut: None,
-        params: "step: text, up or down: the next size of the list above or below the size of the shape selected first",
+        params: "step: text, up or down: the next size of the list above or below the size of the shape selected first, or with nothing selected of the next shape drawn, for the next shapes",
     },
     UiCommand {
         id: "arrange.rotate",
@@ -878,13 +1034,40 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "how: text, left, center, right, top, middle or bottom: the shapes selected after the first move to the first",
     },
     UiCommand { id: "clipboard.copy", label: "Copy", menu: &["Home", "Clipboard"], shortcut: None, params: "none" },
+    UiCommand {
+        id: "clipboard.copyDrawio",
+        label: diacraft_engine::cmd::COPY_DRAWIO_LABEL,
+        menu: &["Home", "Clipboard"],
+        shortcut: None,
+        params: "none: `edit.copy_drawio` of the selection, or of the page on view when nothing is selected, and its text put on the system clipboard as text alone",
+    },
     UiCommand { id: "clipboard.cut", label: "Cut", menu: &["Home", "Clipboard"], shortcut: None, params: "none" },
     UiCommand {
         id: "clipboard.paste",
         label: "Paste",
         menu: &["Home", "Clipboard"],
         shortcut: None,
-        params: "x: number, optional, the paper inch of the page where the middle of the copies goes; y: number, optional, the same up the page (give both or neither: with neither the copies land a step right and down)",
+        params: "x: number, optional, the paper inch of the page where the middle of the copies goes; y: number, optional, the same up the page (give both or neither: with neither the copies land a step of 3% of the page width right and down, or, after a click of the person on empty paper with nothing selected, at the click)",
+    },
+    UiCommand {
+        id: "window.pasteSpecial",
+        label: "Paste Special",
+        menu: &["Home", "Clipboard", "Paste"],
+        shortcut: Some("Cmd+Alt+V"),
+        params: "format: text, optional, one of shapes, svg, emf, wmf, png, bitmap, bmp, tiff, jpeg, html, rtf, text or files: that format alone is read from the system clipboard and \
+                 pasted as one undo step with no dialog (with the dialog open it is the dialog's OK); x: number, optional, the paper inch of the page where the paste goes; \
+                 y: number, optional, the same up the page (give both or neither); close: true to close the dialog and paste nothing. Without format and close it opens the \
+                 Paste Special dialog, which lists the formats the system clipboard holds that DiaCraft reads",
+    },
+    UiCommand {
+        id: "window.pasteAsHyperlink",
+        label: "Paste as Hyperlink",
+        menu: &["Home", "Clipboard", "Paste"],
+        shortcut: None,
+        params: "x: number, optional, the paper inch of the page where the middle of the new shape goes; y: number, optional, the same up the page (give both or \
+                 neither: with neither it goes where a pasted text goes). Reads the system clipboard: DiaCraft shapes copied from a saved drawing become a new text \
+                 shape showing the drawing's file name with one hyperlink to that file, and plain text that is one web, FTP, mail or file address becomes a new \
+                 text shape showing it with one hyperlink to it, as one undo step (edit.paste_hyperlink), the new shape selected. Anything else is refused in words",
     },
     UiCommand {
         id: "clipboard.duplicate",
@@ -902,6 +1085,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     },
     UiCommand { id: "arrange.group", label: "Group", menu: &["Home", "Arrange", "Group"], shortcut: None, params: "none" },
     UiCommand { id: "arrange.ungroup", label: "Ungroup", menu: &["Home", "Arrange", "Group"], shortcut: None, params: "none" },
+    UiCommand { id: "arrange.convert_to_group", label: "Convert to Group", menu: &["Home", "Arrange", "Group"], shortcut: None, params: "none" },
     UiCommand {
         id: "operations.union",
         label: "Union the Selected Shapes",
@@ -989,7 +1173,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         menu: &["File"],
         shortcut: None,
         params: "tab: text, Customize Ribbon or Advanced: the Options dialog opens on it with the Developer tab's box, the box Select shapes partially within area, the box Minimum distance between doubled \
-                 connection points and the box Show Shapes window ScreenTips as the window has them (OK sends `window.developer`, `window.selectPartially`, `window.connectionMinGap` and `window.shapesTips` for the boxes that were changed); \
+                 connection points, the box Show Shapes window ScreenTips and the box Show New screen on launch as the window has them (OK sends `window.developer`, `window.selectPartially`, `window.connectionMinGap`, `window.shapesTips` and `window.newScreenOnLaunch` for the boxes that were changed); \
                  close: true to close the dialog without changing anything",
     },
     UiCommand {
@@ -1017,6 +1201,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "on: true or false, optional: true goes to full screen with the keyboard locked (a click is what lets the browser do it), false leaves it, and without it the window turns the other way from how it is",
     },
     UiCommand { id: "app.closeWindow", label: "Close Window", menu: &["File"], shortcut: None, params: "none" },
+    UiCommand {
+        id: "window.presentation",
+        label: "Presentation Mode",
+        menu: &["View", "Views"],
+        shortcut: Some("F5"),
+        params: "on: true or false, optional, true shows the drawing's pages one at a time in full screen with nothing but the page (starting on the page on view, or on the first page that is not a background when a background page is on view), false ends it and gives back the window as it was, and without it the mode turns the other way from how it is",
+    },
 ];
 
 /// The window command with this id.
@@ -1040,19 +1231,25 @@ pub(crate) fn ends_text_edit(id: &str) -> bool {
         None => matches!(
             id,
             "page.select"
+                | "window.insertPage"
                 | "edit.select"
                 | "edit.selectAll"
+                | "window.editText"
                 | "edit.selectByType"
                 | "edit.selectRegion"
                 | "window.selectByType"
+                | "window.protection"
                 | "window.insertPicture"
                 | "window.callout"
+                | "window.calloutFields"
                 | "window.relayout"
                 | "window.autoSpace"
                 | "arrange.moveOffPageBreaks"
                 | "arrange.avoidPageBreaks"
                 | "window.followLink"
+                | "window.presentation"
                 | "window.backstage"
+                | "window.openView"
                 | "window.pageSetup"
                 | "window.altText"
                 | "window.showFinding"
@@ -1068,6 +1265,7 @@ pub(crate) fn ends_text_edit(id: &str) -> bool {
                 | "window.swimlaneDo"
                 | "window.orgChartDo"
                 | "window.zoomDialog"
+                | "window.rulerGrid"
                 | "window.find"
                 | "format.rotateText"
                 | "format.painter"
@@ -1080,9 +1278,13 @@ pub(crate) fn ends_text_edit(id: &str) -> bool {
                 | "arrange.changeShape"
                 | "arrange.group"
                 | "arrange.ungroup"
+                | "arrange.convert_to_group"
                 | "clipboard.copy"
+                | "clipboard.copyDrawio"
                 | "clipboard.cut"
                 | "clipboard.paste"
+                | "window.pasteSpecial"
+                | "window.pasteAsHyperlink"
                 | "clipboard.duplicate"
                 | "operations.union"
                 | "operations.combine"
@@ -1187,6 +1389,9 @@ impl DiacraftApp {
                     | "window.askShapeData"
                     | "window.options"
                     | "window.zoomDialog"
+                    | "window.shapeReports"
+                    | "window.pasteSpecial"
+                    | "window.rulerGrid"
                     | "operations.offsetDialog"
                     | "operations.fitCurveDialog"
                     | "window.colorsDialog"
@@ -1198,13 +1403,33 @@ impl DiacraftApp {
                     | "window.symbols"
                     | "window.sheetInsertSection"
                     | "window.sheetEditFormula"
+                    | "window.protection"
                     | "app.about"
                     | "app.licenses"
             );
-        if !closing {
+        // Edit Text that names a shape is asked about that shape, not about the selection: the menu's row names the shape right-clicked among several selected.
+        let names_shape = spec.id == "window.editText" && map.get("id").is_some_and(|v| !v.is_null());
+        // The Org Chart tab's family is chosen on a page with no position too: it is asked about as `orgchart.change_family` is, not as the chart's commands are.
+        let family = spec.id == "window.orgChartDo" && map.get("op").and_then(Value::as_str) == Some("family");
+        if family {
+            self.command_enabled("orgchart.change_family").map_err(|reason| EngineError::Disabled { cmd: spec.id.to_owned(), reason })?;
+        } else if !closing && !names_shape {
             self.window_command_enabled(spec.id).map_err(|reason| EngineError::Disabled { cmd: spec.id.to_owned(), reason })?;
         }
         self.apply_window_command(spec.id, &map)
+    }
+
+    /// Whether Convert to Group can run now: a drawing is open and the selection holds a picture of an SVG.
+    fn convert_to_group_enabled(&self) -> std::result::Result<(), String> {
+        if self.session().document().is_none() {
+            Err("no document open".to_owned())
+        } else if self.ui.edit.selection().is_empty() {
+            Err("nothing is selected".to_owned())
+        } else if !self.selection_has_svg_picture() {
+            Err("no shape selected is a picture of an SVG: Convert to Group converts only SVG pictures".to_owned())
+        } else {
+            Ok(())
+        }
     }
 
     /// Whether the window command `id` can run now, and if not why.
@@ -1221,6 +1446,7 @@ impl DiacraftApp {
             | "view.fitPage"
             | "view.fitWidth"
             | "window.zoomDialog"
+            | "window.shapeReports"
             | "window.find"
             | "view.pan"
             | "page.select"
@@ -1255,25 +1481,30 @@ impl DiacraftApp {
             | "edit.select"
             | "edit.selectAll"
             | "print.set"
-            | "print.start" => {
+            | "print.start"
+            // The Font, Paragraph and Shape Styles controls act on the selection, and with nothing selected on what the next shapes drawn take.
+            | "format.shape"
+            | "format.text"
+            | "format.toggle"
+            | "format.size"
+            // The Colors dialog opens on a drawing; what its target sends says whether it can, at its opening (a selection for a shape's colours, a ground for Background Color).
+            | "window.colorsDialog" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
                 } else {
                     Ok(())
                 }
             }
+            // The key adds a page at the end from the page on view, so there must be one that is not a background.
+            "window.insertPage" => self.insert_page_enabled(),
             // They act on the selection.
             "draw.closeShape"
-            | "format.shape"
             | "format.gradient"
             | "format.shadow"
             | "format.options"
-            | "format.text"
-            | "format.toggle"
-            | "format.size"
             | "format.rotateText"
             | "window.textDialog"
-            | "window.colorsDialog"
+            | "window.protection"
             | "arrange.rotate"
             | "arrange.flip"
             | "arrange.order" => {
@@ -1292,8 +1523,12 @@ impl DiacraftApp {
                 let pages = self.session().document().map_or(0, |doc| doc.pages.iter().filter(|p| !p.background).count());
                 if pages < 2 { Err("the drawing has one page that is not a background".to_owned()) } else { Ok(()) }
             }
+            // Background Color paints the ground of the background design the page on view shows (provisional: `page_design_ui.rs`).
+            "format.backgroundColor" => self.background_ground().map(|_| ()),
             // The dialog sends `snap.set`, which needs a document.
             "window.snapGlue" => self.command_enabled("snap.set"),
+            // The Ruler & Grid dialog sends `page.ruler_grid`, which needs a document ("a drawing page is open").
+            "window.rulerGrid" => self.command_enabled("page.ruler_grid"),
             // The ShapeSheet window: a sheet opens on a drawing, and the rest act on a sheet that is open (`sheet/mod.rs`).
             "window.shapesheet" => self.sheet_open_verdict("{}"),
             "window.sheetTab"
@@ -1314,6 +1549,7 @@ impl DiacraftApp {
             // The Insert tab: a picture needs a document, Link the one shape selected, Field and Symbol a text box that is open or the one shape selected.
             "window.insertPicture" => self.command_enabled("insert.picture"),
             "window.callout" => self.callout_enabled(),
+            "window.calloutFields" => self.command_enabled("callout.fields"),
             // Re-Layout Page, Auto Space and the Position menu's items work on a drawing with shapes ("Auto Space ... work on the selected
             // shapes, or on every shape when nothing is selected"), so the menu is quiet in an empty drawing.
             "window.relayout"
@@ -1326,6 +1562,8 @@ impl DiacraftApp {
             // The detail of a template makes the drawing with `file.new`.
             "window.templateDetail" => self.command_enabled("file.new"),
             "window.hyperlinks" => self.links_enabled(),
+            // Edit Text opens the text of the one shape selected, unless it is locked (`edit/text.rs`).
+            "window.editText" => self.edit_text_verdict(None).map(|_| ()),
             "window.followLink" => self.command_enabled("hyperlink.follow"),
             "window.field" => self.field_enabled(),
             "window.symbols" | "window.symbol" => self.symbol_enabled(),
@@ -1354,11 +1592,15 @@ impl DiacraftApp {
             }
             // The Org Chart tab (`org_ui.rs`): where there is a chart.
             "window.orgChartDo" => self.command_enabled("orgchart.relayout"),
+            // Change Style's check item: where the gallery is (a drawing open, a page with no position too).
+            "window.orgChartAutoLayout" => self.command_enabled("orgchart.change_family"),
             // The box is the drawing's and the program's setting is over it: greyed out while that is off.
             // The browser version's own commands (`page_host.rs`): they need the page of a browser.
             "app.ownWindow" => self.own_window_enabled(),
             "window.fullScreen" => self.full_screen_enabled(),
             "app.closeWindow" => self.close_window_enabled(),
+            // Presentation Mode (`presentation.rs`): with a drawing, and not from the File view or a dialog.
+            "window.presentation" => self.presentation_enabled(),
             "view.autoConnect" => {
                 if !self.ui.enable_autoconnect {
                     Err("AutoConnect is turned off for the program (File, Options, Advanced, Enable AutoConnect)".to_owned())
@@ -1396,24 +1638,28 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            // Copy, Cut and Paste of the ribbon and the keys leave the text of an open box to the box.
-            "clipboard.copy" | "clipboard.cut" => {
+            // Copy, Cut and Paste of the ribbon and the keys leave the text of an open box to the box. Copy with nothing selected takes the page
+            // on view, when it has a shape; Cut takes only what is selected.
+            "clipboard.copy" | "clipboard.copyDrawio" | "clipboard.cut" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
                 } else if self.ui.edit.editing_text() {
                     Err("a text box is open: its text is copied and cut by its own keys".to_owned())
-                } else if self.ui.edit.selection().is_empty() {
+                } else if self.ui.edit.selection().is_empty() && !(id != "clipboard.cut" && self.page_has_shapes()) {
                     Err("nothing is selected".to_owned())
                 } else {
                     Ok(())
                 }
             }
+            "window.pasteSpecial" => self.paste_special_enabled(),
+            "window.pasteAsHyperlink" => self.paste_hyperlink_enabled(),
             "clipboard.paste" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
                 } else if self.ui.edit.editing_text() {
                     Err("a text box is open: its text is pasted by its own key".to_owned())
-                } else if self.session().clipboard().is_none_or(|clip| clip.is_empty()) {
+                } else if !self.pastes_from_the_system() && self.session().clipboard().is_none_or(|clip| clip.is_empty()) {
+                    // Where the person's paste asks the system clipboard, what it holds is known only when it is asked.
                     Err("the clipboard is empty".to_owned())
                 } else {
                     Ok(())
@@ -1447,6 +1693,9 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
+            "arrange.convert_to_group" => self.convert_to_group_enabled(),
+            // The Open page is the desktop's: in the browser version Ctrl+O is the page's chooser, which this command does not open (a program's call opens no dialog).
+            "window.openView" => self.open_view_enabled(),
             _ => Ok(()),
         }
     }
@@ -1476,6 +1725,29 @@ impl DiacraftApp {
         }
     }
 
+    /// View, Show's launcher (`window.rulerGrid {close?}`): opens the Ruler & Grid dialog, or closes it.
+    fn ruler_grid_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
+        if flag(id, p, "close")?.unwrap_or(false) {
+            self.close_ruler_grid();
+            Ok(())
+        } else {
+            self.open_ruler_grid()
+        }
+    }
+
+    /// Review, Reports, Shape Reports (`window.shapeReports {report?, close?}`): opens the Reports dialog, on the report named if one is, or closes it.
+    fn shape_reports_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
+        if flag(id, p, "close")?.unwrap_or(false) {
+            self.close_reports_dialog();
+            return Ok(());
+        }
+        if p.get("report").is_some_and(|v| !v.is_null() && !v.is_string()) {
+            return Err(bad(id, "`report` must be text"));
+        }
+        let report = p.get("report").and_then(Value::as_str);
+        self.open_reports_dialog(report).map_err(|words| bad(id, words))
+    }
+
     fn apply_window_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<Value> {
         match id {
             "view.zoomIn" => self.zoom_step(true),
@@ -1499,13 +1771,20 @@ impl DiacraftApp {
                     self.open_zoom_dialog();
                 }
             }
+            "window.shapeReports" => self.shape_reports_command(id, p)?,
+            "window.rulerGrid" => self.ruler_grid_command(id, p)?,
             "window.colorsDialog" => {
                 if flag(id, p, "close")?.unwrap_or(false) {
                     self.close_colors_dialog();
                 } else {
                     let target = match p.get("target") {
                         Some(Value::String(word)) => word.as_str(),
-                        _ => return Err(bad(id, "`target` must be fill, line, color, stop_color, line_stop_color, fill_background or shadow_color")),
+                        _ => {
+                            return Err(bad(
+                                id,
+                                "`target` must be fill, line, color, stop_color, line_stop_color, fill_background, shadow_color or background_color",
+                            ));
+                        }
                     };
                     self.open_colors_dialog(target)?;
                 }
@@ -1592,6 +1871,8 @@ impl DiacraftApp {
             "window.connectionMinGap" => self.connection_min_gap_command(p)?,
             "window.swimlaneDo" => self.swimlane_window_command(id, p)?,
             "window.orgChartDo" => self.org_window_command(p)?,
+            // Change Style's Apply Automatic Layouts to Shape Styles: the window's own mark (`org_ui.rs`).
+            "window.orgChartAutoLayout" => self.ui.org_auto_layout = flag(id, p, "on")?.unwrap_or(!self.ui.org_auto_layout),
             "window.ribbon" => self.ui.ribbon_collapsed = flag(id, p, "collapsed")?.unwrap_or(!self.ui.ribbon_collapsed),
             "window.shapes" => self.ui.shapes_collapsed = !flag(id, p, "shown")?.unwrap_or(self.ui.shapes_collapsed),
             "window.stencil" => {
@@ -1634,6 +1915,26 @@ impl DiacraftApp {
                 let shown = flag(id, p, "shown")?.unwrap_or(!self.shapes_tips());
                 self.set_shapes_tips(shown);
             }
+            "window.recentNumber" => {
+                let most = crate::recent_menu::MOST_RECENT_COUNT;
+                let count = p
+                    .get("count")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|n| *n <= most)
+                    .ok_or_else(|| bad(id, format!("`count` must be a whole number from 0 to {most}")))?;
+                self.set_recent_count(count);
+            }
+            "window.newScreenOnLaunch" => {
+                let on = flag(id, p, "on")?.unwrap_or(!self.new_screen_on_launch());
+                self.set_new_screen_on_launch(on);
+            }
+            "window.statusBar" => {
+                let name = text(id, p, "item")?;
+                let item = crate::status_menu::StatusItem::find(name)
+                    .ok_or_else(|| bad(id, format!("`item` must be an item of the Customize Status Bar menu, not `{}`", shown(name, 40))))?;
+                self.turn_status_item(item, flag(id, p, "shown")?)?;
+            }
             "window.tab" => self.open_tab(text(id, p, "tab")?)?,
             "window.theme" => {
                 self.ui.theme = match text(id, p, "theme")? {
@@ -1647,9 +1948,14 @@ impl DiacraftApp {
                 if page == Some(BackstagePage::Print) && !self.can_open_print() {
                     return Err(EngineError::Disabled { cmd: id.to_owned(), reason: "no document open".to_owned() });
                 }
+                if page == Some(BackstagePage::Open) && self.browser_files() {
+                    return Err(EngineError::Disabled { cmd: id.to_owned(), reason: "the browser version has no Open page".to_owned() });
+                }
                 self.ui.new_page.detail = None;
                 self.ui.backstage = page;
             }
+            "window.openView" => self.show_open_page(),
+            "window.recent" => return self.recent_command(p),
             "window.templateDetail" => self.template_detail_command(p)?,
             "print.set" => self.print_set(p)?,
             "print.start" => self.print_start(p)?,
@@ -1659,6 +1965,7 @@ impl DiacraftApp {
                     self.ui.tab = crate::state::FIRST_TAB.to_owned();
                 }
             }
+            "window.insertPage" => self.insert_page_at_end()?,
             "page.select" => self.select_page(number(id, p, "id")?.ok_or_else(|| bad(id, "missing `id`"))?)?,
             "tool.pointer" => self.set_tool(crate::edit::Tool::Pointer),
             "tool.connector" => self.set_tool(crate::edit::Tool::Connector),
@@ -1667,8 +1974,9 @@ impl DiacraftApp {
                     self.close_text_dialog();
                 } else {
                     let name = text(id, p, "tab")?;
-                    let tab = crate::text_dialog::TextTab::from_name(name)
-                        .ok_or_else(|| bad(id, format!("no tab `{}`; the tabs are: Font, Paragraph, Text Block", shown(name, 32))))?;
+                    let tab = crate::text_dialog::TextTab::from_name(name).ok_or_else(|| {
+                        bad(id, format!("no tab `{}`; the tabs are: Font, Character, Paragraph, Text Block, Tabs, Bullets", shown(name, 32)))
+                    })?;
                     self.open_text_dialog(tab)?;
                 }
             }
@@ -1682,6 +1990,7 @@ impl DiacraftApp {
             "app.ownWindow" => self.run_own_window(),
             "window.fullScreen" => self.run_full_screen(flag(id, p, "on")?),
             "app.closeWindow" => self.ask_to_close(),
+            "window.presentation" => self.run_presentation(flag(id, p, "on")?),
             "app.licenses" => {
                 if flag(id, p, "close")?.unwrap_or(false) {
                     self.close_licenses();
@@ -1729,6 +2038,7 @@ impl DiacraftApp {
                 };
                 self.new_comment_command(whole("id")?, whole("page")?)?;
             }
+            "window.editText" => self.edit_text_command(optional_whole(id, p, "id")?)?,
             "window.showComment" => {
                 let comment = p
                     .get("comment")
@@ -1757,6 +2067,14 @@ impl DiacraftApp {
                     self.open_select_by_type()?;
                 }
             }
+            "window.protection" => {
+                if flag(id, p, "close")?.unwrap_or(false) {
+                    self.close_protection();
+                } else {
+                    self.open_protection()?;
+                }
+            }
+            "window.dropFiles" => return self.command_drop_files(p),
             "window.insertPicture" => {
                 let path = match p.get("path") {
                     None | Some(Value::Null) => None,
@@ -1792,6 +2110,13 @@ impl DiacraftApp {
                 };
                 self.insert_callout(style)?;
             }
+            "window.calloutFields" => {
+                if flag(id, p, "close")?.unwrap_or(false) {
+                    self.close_callout_fields();
+                } else {
+                    self.callout_fields_command(p)?;
+                }
+            }
             "window.hyperlinks" => {
                 if flag(id, p, "close")?.unwrap_or(false) {
                     self.close_links();
@@ -1803,7 +2128,7 @@ impl DiacraftApp {
                 let shape = number(id, p, "id")?
                     .filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= f64::from(u32::MAX))
                     .ok_or_else(|| bad(id, "`id` must be a whole number, the shape"))?;
-                self.command_follow_link(shape as u32)?;
+                return self.command_follow_link(shape as u32);
             }
             "window.field" => {
                 if flag(id, p, "close")?.unwrap_or(false) {
@@ -1834,11 +2159,23 @@ impl DiacraftApp {
             }
             "draw.closeShape" => self.close_selected_shapes()?,
             "window.freeformSmoothing" => {
-                if let Some(percent) = number(id, p, "percent")? {
-                    if !(0.0..=100.0).contains(&percent) {
-                        return Err(bad(id, "`percent` must be a number from 0 to 100"));
+                let smoothing = number(id, p, "smoothing")?;
+                let percent = number(id, p, "percent")?;
+                match (smoothing, percent) {
+                    (Some(_), Some(_)) => return Err(bad(id, "`smoothing` and `percent` name the same setting; give one, not both")),
+                    (Some(smoothing), None) => {
+                        if !(0.0..=10.0).contains(&smoothing) {
+                            return Err(bad(id, "`smoothing` must be a number from 0 to 10"));
+                        }
+                        self.ui.freeform_smoothing = smoothing / 10.0;
                     }
-                    self.ui.freeform_smoothing = percent / 100.0;
+                    (None, Some(percent)) => {
+                        if !(0.0..=100.0).contains(&percent) {
+                            return Err(bad(id, "`percent` must be a number from 0 to 100"));
+                        }
+                        self.ui.freeform_smoothing = percent / 100.0;
+                    }
+                    (None, None) => {}
                 }
             }
             "format.rotateText" => self.rotate_text(number(id, p, "by")?.ok_or_else(|| bad(id, "missing `by`"))?)?,
@@ -1855,6 +2192,7 @@ impl DiacraftApp {
             "format.shape" => self.format_shape(p)?,
             "format.gradient" => self.format_gradient(p)?,
             "format.shadow" => self.format_shadow(p)?,
+            "format.backgroundColor" => self.format_background_colour(p)?,
             "format.quickStyle" => self.format_quick_style(p)?,
             "format.options" => {
                 let tab = match p.get("tab") {
@@ -1888,6 +2226,7 @@ impl DiacraftApp {
             "arrange.changeShape" => self.arrange_change_shape(text(id, p, "master")?, optional_text(id, p, "stencil")?)?,
             "arrange.group" => self.arrange_group()?,
             "arrange.ungroup" => self.arrange_ungroup()?,
+            "arrange.convert_to_group" => self.arrange_convert_to_group()?,
             "operations.union" => self.run_shape_op(Op::Union)?,
             "operations.combine" => self.run_shape_op(Op::Combine)?,
             "operations.fragment" => self.run_shape_op(Op::Fragment)?,
@@ -1932,8 +2271,40 @@ impl DiacraftApp {
                 }
             }
             "clipboard.copy" => self.clipboard_copy()?,
+            "clipboard.copyDrawio" => self.clipboard_copy_drawio()?,
             "clipboard.cut" => self.clipboard_cut()?,
             "clipboard.paste" => self.clipboard_paste(number(id, p, "x")?, number(id, p, "y")?)?,
+            "window.pasteSpecial" => {
+                if flag(id, p, "close")?.unwrap_or(false) {
+                    self.close_paste_special();
+                } else {
+                    let at = match (number(id, p, "x")?, number(id, p, "y")?) {
+                        (Some(x), Some(y)) => Some((x, y)),
+                        (None, None) => None,
+                        _ => return Err(bad(id, "`x` and `y` go together: give both or neither")),
+                    };
+                    match optional_text(id, p, "format")? {
+                        Some(word) => {
+                            let format = crate::system_clipboard::PasteFormat::from_id(word).ok_or_else(|| {
+                                bad(
+                                    id,
+                                    format!("no format `{}`; the formats are: {}", shown(word, 32), crate::system_clipboard::paste_format_words()),
+                                )
+                            })?;
+                            self.paste_special_as(format, at)?;
+                        }
+                        None => self.open_paste_special(at)?,
+                    }
+                }
+            }
+            "window.pasteAsHyperlink" => {
+                let at = match (number(id, p, "x")?, number(id, p, "y")?) {
+                    (Some(x), Some(y)) => Some((x, y)),
+                    (None, None) => None,
+                    _ => return Err(bad(id, "`x` and `y` go together: give both or neither")),
+                };
+                self.paste_as_hyperlink(at)?;
+            }
             "clipboard.duplicate" => self.clipboard_duplicate(number(id, p, "dx")?, number(id, p, "dy")?)?,
             other => return Err(EngineError::UnknownCommand(shown(other, 64))),
         }
@@ -1998,14 +2369,32 @@ impl DiacraftApp {
         // Not in the `json!` above: it is at the macro's recursion limit. The splash or About panel while it is up (`start` or `about`), else null.
         if let Some(map) = state.as_object_mut() {
             map.insert("splash".to_owned(), json!(self.splash_kind().map(crate::splash::SplashKind::name)));
+            // The shapes a move lock holds in the drag in progress, each with how far its ghost goes (`DragPreview::locked`).
+            if let (Some(drag), Some(preview)) = (map.get_mut("drag").and_then(Value::as_object_mut), self.drag_preview()) {
+                drag.insert(
+                    "locked".to_owned(),
+                    json!(preview.locked.iter().map(|(id, by)| json!({"id": id, "by": [by.0, by.1]})).collect::<Vec<_>>()),
+                );
+            }
+            // The Paste Special dialog (`null` when closed): where it is, the formats listed, the one selected and what it said (`paste_special.rs`).
+            map.insert("pasteSpecial".to_owned(), self.paste_special_state());
+            // Presentation Mode: `null` while it is off, else the page it shows and where (`presentation.rs`).
+            map.insert("presentation".to_owned(), self.presentation_state());
+            // The tool the Drawing Tools split button's own part shows and runs: the drawing tool used last, `rectangle` in a new window.
+            map.insert("drawingTool".to_owned(), json!(self.drawing_tools_tool().name()));
             // The Offset dialog (the distance in its box) and the Fit Curve dialog (the tolerance in its box and the flags the boxes say), `null` when closed (`operations_dialog.rs`).
             map.insert("offsetDialog".to_owned(), json!(self.offset_dialog_text()));
+            map.insert("shapeReports".to_owned(), json!(self.reports_dialog_choice()));
+            map.insert("shapeReportsMessage".to_owned(), json!(self.reports_dialog_message()));
             map.insert(
                 "fitCurveDialog".to_owned(),
                 json!(self.fit_curve_dialog_state().map(|(tolerance, flags)| json!({"tolerance": tolerance, "flags": flags}))),
             );
             // The Third-party licences window while it is open: its rows and where it is scrolled to; else null.
             map.insert("licenses".to_owned(), self.licenses_state());
+            // The list of recent drawings: how many entries it has, and the place the Open page shows; never a path of the list.
+            map.insert("recentCount".to_owned(), json!(self.recent.count()));
+            map.insert("openPlace".to_owned(), json!(self.ui.open_place.name()));
             map.insert("autoConnect".to_owned(), self.autoconnect_state());
             // The search for shapes (`null` when none is shown): the words, the mode, how many masters matched, and whether it reached the end.
             map.insert("shapeSearch".to_owned(), self.shape_search_state());
@@ -2017,7 +2406,20 @@ impl DiacraftApp {
             map.insert("selectPartially".to_owned(), json!(self.ui.select_partial));
             // The least distance between the points a doubling makes, in paper inches (`edit/conn_edges.rs`).
             map.insert("connectionMinGap".to_owned(), json!(self.connection_min_gap()));
+            // Options, Advanced, Show this number of Recent Documents (`recent_menu.rs`): the number of recent drawings the list keeps, not how many it has (`recentCount`).
+            map.insert("recentNumber".to_owned(), json!(self.recent_count()));
+            // Options, Advanced, Show New screen on launch (`launch.rs`): what the next start shows.
+            map.insert("newScreenOnLaunch".to_owned(), json!(self.new_screen_on_launch()));
+            // The status bar's items as Customize Status Bar lists them: each with its key, its name, whether its part is shown, whether the bar has one, and its value.
+            map.insert("statusBar".to_owned(), self.status_bar_state());
             map.insert("selectByType".to_owned(), self.select_by_type_state());
+            // The Protection dialog (`null` when it is closed, else the shapes and what each box shows: true, false or "mixed").
+            map.insert("protection".to_owned(), self.protection_state());
+            map.insert("calloutFields".to_owned(), self.callout_fields_state());
+            // The Schedule stencils' drop dialog (`null` when closed), with the command and params OK would send (`schedule_dialogs.rs`).
+            map.insert("scheduleDialog".to_owned(), self.schedule_dialog_state());
+            // The Repeat Plants card of a plant (`null` when closed), with its counts and the line under them (`garden_dialogs.rs`).
+            map.insert("repeatPlants".to_owned(), self.repeat_plants_state());
             // The Colors dialog (`null` when closed), the Recent Colors, and the theme or variant shown on the page under the pointer.
             map.insert("colorsDialog".to_owned(), self.colors_dialog_state());
             map.insert("recentColours".to_owned(), json!(self.recent_colours().iter().map(|c| c.hex()).collect::<Vec<_>>()));
@@ -2031,11 +2433,13 @@ impl DiacraftApp {
             // The file dialog that is open now (`open`, `save`, `export`, `picture`, `stencil` or `print`), or null: one at a time (`file_dialog.rs`).
             map.insert("fileDialog".to_owned(), json!(self.file_dialog().map(crate::FileDialog::word)));
             map.insert("openedUrl".to_owned(), json!(self.ui.insert.last_url));
-            // The drag in progress with a drawing tool, and the Freeform tool's smoothing in percent (`edit/draw.rs`).
+            // The drag in progress with a drawing tool, and the Freeform tool's smoothing on its 0 to 10 scale (`edit/draw.rs`).
             map.insert("drawing".to_owned(), self.drawing_state());
-            map.insert("freeformSmoothing".to_owned(), json!((self.freeform_smoothing() * 100.0).round()));
+            map.insert("freeformSmoothing".to_owned(), json!((self.freeform_smoothing() * 10.0).round()));
             // The handles on the legs of the connector selected, its reroute setting and the drag of a leg (`edit/legs.rs`).
             map.insert("legs".to_owned(), self.legs_state());
+            // The control handles of the shape selected and the drag of one (`edit/controls.rs`).
+            map.insert("controls".to_owned(), self.controls_state());
             // Whether the Layer Properties and Assign to Layer dialogs are open (`layers_dialog.rs`).
             map.insert("layerProperties".to_owned(), json!(self.layer_properties_open()));
             // The Define Shape Data dialog and the question a drop asks (`null` when closed; `shape_data.rs`).
@@ -2049,8 +2453,18 @@ impl DiacraftApp {
             // Re-Layout Page: the style the Configure Layout dialog has (`null` when closed), whether Spacing Options is open, and the Page Breaks box.
             map.insert("relayoutDialog".to_owned(), json!(self.relayout_dialog_style()));
             map.insert("spacingDialog".to_owned(), json!(self.spacing_dialog_open()));
+            // The Ruler & Grid dialog (`null` when closed): what each field of each axis holds, the unit and the words of a refusal (`ruler_grid_dialog.rs`).
+            map.insert("rulerGrid".to_owned(), self.ruler_grid_state());
             // The Page Setup dialog's Layout and Routing draft, its Spacing dialog and its preview (`null` while the dialog is closed; `page_setup/routing.rs`).
             map.insert("pageSetupRouting".to_owned(), self.page_setup_routing_state());
+            // The Page Setup dialog's draft: the page, `new` for a page not made yet, the name, the Type, the background and the units (`null` while it is closed).
+            map.insert("pageSetupDraft".to_owned(), self.page_setup_draft_state());
+            // The Drawing Scale tab's draft: the choice, the family and scale of the two boxes, the custom boxes (`null` while the dialog is closed).
+            map.insert("pageSetupScale".to_owned(), self.page_setup_scale_state());
+            // The Page Size tab's draft (the choice, the family, the size, the custom size, the way round) and the Preview (the paper and the page OK would
+            // leave, the sheets, the print zoom, the three lines); `null` while the dialog is closed.
+            map.insert("pageSetupSize".to_owned(), self.page_setup_size_state());
+            map.insert("pageSetupPreview".to_owned(), self.page_setup_preview_state());
             map.insert("pageBreaks".to_owned(), json!(self.page_breaks_box()));
             // The ShapeSheet windows: tabs, dock, toggles, focus, the sections and lines of the tab on top (`sheet/mod.rs`).
             map.insert("sheet".to_owned(), self.sheet_state_json());
@@ -2082,7 +2496,15 @@ impl DiacraftApp {
                     .ok_or_else(|| bad(ID, "no page has that id"))?,
             ),
         };
-        self.open_page_setup(tab, page)
+        // A page not made yet: Insert, New Page, Background Page... sends `new: background`.
+        match optional_text(ID, p, "new")? {
+            None => self.open_page_setup(tab, page),
+            Some(word) => {
+                let kind = crate::page_setup::NewPage::from_word(word)
+                    .ok_or_else(|| bad(ID, format!("`new` is `{}`; it takes background or foreground", shown(word, 32))))?;
+                self.open_new_page_setup(tab, page, kind)
+            }
+        }
     }
 
     /// `edit.selectRegion`: selects what `select.by_region` takes for the page on view, with the window's option unless `partial` is given, after what was selected when `add` is true.
@@ -2136,6 +2558,33 @@ impl DiacraftApp {
         }
     }
 
+    /// Whether `window.insertPage` can run: a drawing is open and the page on view is one that is not a background.
+    fn insert_page_enabled(&self) -> std::result::Result<(), String> {
+        let Some(doc) = self.session().document() else { return Err("no document open".to_owned()) };
+        let page = self.ui.page.filter(|p| doc.page(*p).is_some()).or_else(|| doc.first_foreground_page().map(|p| p.id));
+        match page.and_then(|p| doc.page(p)) {
+            Some(page) if !page.background => Ok(()),
+            Some(_) => Err("the page on view is a background page".to_owned()),
+            None => Err("the drawing has no page".to_owned()),
+        }
+    }
+
+    /// `window.insertPage`: adds a foreground page at the end, like the page on view in its setup, and shows it.
+    /// The selection plays no part, and `page.select` is no undo step, so the page's own step is the one Undo takes.
+    fn insert_page_at_end(&mut self) -> Result<()> {
+        const ID: &str = "window.insertPage";
+        let page = self.current_page().ok_or_else(|| bad(ID, "no document open"))?;
+        let foreground = self.session().document().and_then(|doc| doc.page(page)).is_some_and(|page| !page.background);
+        if !foreground {
+            return Err(EngineError::Disabled { cmd: ID.to_owned(), reason: "the page on view is a background page".to_owned() });
+        }
+        let made = self.execute("page.add", &json!({ "like": page }))?;
+        let new =
+            made.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad(ID, "the page just added is missing"))?;
+        self.execute("page.select", &json!({ "id": new }))?;
+        Ok(())
+    }
+
     fn select_page(&mut self, id: f64) -> Result<()> {
         let wanted = u32::try_from(id as i64).ok().filter(|_| id >= 0.0 && id.fract() == 0.0);
         let Some(doc) = self.session().document() else { return Err(bad("page.select", "no document open")) };
@@ -2164,7 +2613,7 @@ impl DiacraftApp {
         self.page_settings_now(page).map_or(DEFAULT_PAGE_INCHES, |s| s.size)
     }
 
-    fn view_area(&self) -> egui::Rect {
+    pub(crate) fn view_area(&self) -> egui::Rect {
         self.ui.canvas_rect.unwrap_or_else(fallback_area)
     }
 
@@ -2211,7 +2660,7 @@ fn backstage_page(cmd: &str, page: &str) -> Result<Option<BackstagePage>> {
     }
     BackstagePage::from_name(page)
         .map(Some)
-        .ok_or_else(|| bad(cmd, format!("no File view page `{}`; the pages are Home, New, Print, or close", shown(page, 32))))
+        .ok_or_else(|| bad(cmd, format!("no File view page `{}`; the pages are Home, New, Open, Print, or close", shown(page, 32))))
 }
 
 #[cfg(test)]

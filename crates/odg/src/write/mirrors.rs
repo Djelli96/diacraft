@@ -5,28 +5,50 @@
 //! reader gives back as `FlipX` and `FlipY`), and the turn of its text (`draw:text-rotate-angle`, which the reader gives back as `TxtAngle` beside the flips,
 //! [`crate::read::text_turn_beside_flips`]). Written as the file had them, a flip made in the session was in no file: the shape came back unflipped, with nothing said.
 //!
-//! [`mirrored`] makes the element say what the shape has now, and leaves it as it was when it says that already.
+//! [`mirrored`] makes the element say what the shape has now, and leaves it as it was when it says that already. [`changes`] is what has to change, for both writers: the model writer
+//! makes the element with it ([`mirrored`]), and a save into the file edits the element's start tag with it (`write::flip`).
 
 use diacraft_doc::{RawAttrs, RawElement};
 
+use super::scan::DRAW_URI;
 use crate::read::text_turn_beside_flips;
 use crate::read::units::{angle_degrees, boolean};
 
-/// The words of the refusal of a geometry element that has no prefix to name its mirrors by: `draw:mirror-horizontal` has to be written, and the element is in the drawing namespace by
-/// a default declaration, so the prefix of the writer's own is not known to it.
-pub(crate) const WORDS_NO_PREFIX: &str = "a flip of a shape whose geometry element is written with no prefix (its mirrors cannot be written there without a prefix for the drawing namespace)";
-
-/// The value of the attribute `local` of the drawing namespace on the element, found by the prefix the element's own name has (the attribute is in the namespace the element is in): `None`
-/// for an element whose name has no prefix, since an attribute with none is in no namespace.
+/// The value of the attribute `local` of the drawing namespace on the element: under the prefix of the element's own name (the attribute is in the namespace the element is in), and,
+/// for a name with none, under a prefix the element declares for the namespace, or `draw`, the conventional one.
 fn attr_of<'a>(el: &'a RawElement, local: &str) -> Option<&'a str> {
-    let (prefix, _) = el.name.split_once(':')?;
-    el.attrs.get(&format!("{prefix}:{local}"))
+    match el.name.split_once(':') {
+        Some((prefix, _)) => el.attrs.get(&format!("{prefix}:{local}")),
+        None => el
+            .attrs
+            .iter()
+            .find(|(name, _)| {
+                name.split_once(':').is_some_and(|(p, l)| l == local && (p == "draw" || el.attrs.get(&format!("xmlns:{p}")) == Some(DRAW_URI)))
+            })
+            .map(|(_, value)| value),
+    }
 }
 
-/// The words of the refusal of a flip of a shape whose geometry is an object the reader does not draw (a 3-D extrusion, a fontwork): it keeps no mirror of such a geometry
-/// So a mirror written would be read back as none and the flip would be lost.
-pub(crate) const WORDS_OBJECT_FLIP: &str =
-    "a flip of a shape whose geometry is a 3-D extrusion or a fontwork (the file's readers keep no mirror for it, so the flip would be lost)";
+/// The prefix a drawing attribute is written under on the element, and the declaration to add with it when it has none: the element's own name's; for a name with none, one the element
+/// declares for the drawing namespace; else `draw`, or the first of `draw1`, `draw2` and on that no declaration and no attribute of the element uses, declared on it (the
+/// bullet on flips, item 1).
+fn prefix_for(el: &RawElement) -> (String, Option<(String, String)>) {
+    if let Some((prefix, _)) = el.name.split_once(':') {
+        return (prefix.to_owned(), None);
+    }
+    if let Some(declared) = el.attrs.iter().find_map(|(name, value)| name.strip_prefix("xmlns:").filter(|_| value == DRAW_URI)) {
+        return (declared.to_owned(), None);
+    }
+    let used = |p: &str| el.attrs.iter().any(|(name, _)| name.strip_prefix("xmlns:") == Some(p) || name.split_once(':').is_some_and(|(q, _)| q == p));
+    let mut prefix = "draw".to_owned();
+    let mut n = 0u32;
+    while used(&prefix) && n < 1024 {
+        n += 1;
+        prefix = format!("draw{n}");
+    }
+    let declaration = (format!("xmlns:{prefix}"), DRAW_URI.to_owned());
+    (prefix, Some(declaration))
+}
 
 /// The words of the refusal of a text on a shape whose geometry is such an object: the reader reads no text from it (the shape is a foreign object on its frame), so
 /// a text written would be read back as none. The save into a file refuses the same text on an object frame (`own::WORDS_FRAME_TEXT`).
@@ -65,61 +87,68 @@ fn same_turn(a: f64, b: f64) -> bool {
     d < 1.0e-7 || 360.0 - d < 1.0e-7
 }
 
-/// Whether the element says the shape's mirrors (`flip`: `FlipX`, `FlipY`) and a turn of its text that reads as the shape's `TxtAngle` (`txt`, degrees) beside them. A copy of it made by
-/// [`mirrored`] is needed exactly when it does not.
-pub(crate) fn differs(el: &RawElement, flip: (bool, bool), txt: f64) -> bool {
-    mirrors_of(el) != flip || !same_turn(text_turn_beside_flips(text_turn_of(el), flip.0, flip.1), txt)
+/// What a geometry element whose drawing attributes `attr` reads (by local name) has to change to say the shape's flips (`flip`: `FlipX`, `FlipY`) and, when `txt` is given (`TxtAngle`,
+/// degrees, counterclockwise; `None` for an object the reader reads no text from, whose text turn is left as it is), a turn of its text that reads as it beside them: each attribute to
+/// write, by local name, with its value. Nothing when it says them already. A mirror that is not wanted is written `false` where the element wrote one and is left out where it wrote none.
+pub(crate) fn changes(attr: impl Fn(&str) -> Option<String>, flip: (bool, bool), txt: Option<f64>) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    for (local, want) in [("mirror-horizontal", flip.0), ("mirror-vertical", flip.1)] {
+        match attr(local) {
+            Some(written) if boolean(&written) != Some(want) => out.push((local, want.to_string())),
+            Some(_) => {}
+            None if want => out.push((local, "true".to_owned())),
+            None => {}
+        }
+    }
+    if let Some(txt) = txt {
+        let now = attr("text-rotate-angle").and_then(|t| angle_degrees(&t)).unwrap_or(0.0);
+        // The text reads as `txt` beside the flips it will have: with the file's own number when that gives it, and else with the one that does.
+        if !same_turn(text_turn_beside_flips(now, flip.0, flip.1), txt) {
+            out.push(("text-rotate-angle", degrees(file_text_turn(txt, flip.0, flip.1))));
+        }
+    }
+    out
 }
 
-/// The element with its mirrors the shape's (`flip`: `FlipX`, `FlipY`) and the turn of its text the one that reads as the shape's `TxtAngle` (`txt`, degrees, counterclockwise), or `None` when it
-/// says both already ([`differs`]), in which case it is written as it was. A mirror that is not wanted is written `false` where the file wrote one and is left out where it wrote none.
-///
-/// **What the file says is what the reader gives back**: after the call the reader's flips of the element are `flip`, and its turn of the text, beside them, is `txt`. `Err` for an element whose name
-/// has no prefix: it holds no prefix to write the attributes with ([`WORDS_NO_PREFIX`]).
-pub(crate) fn mirrored(el: &RawElement, flip: (bool, bool), txt: f64) -> Result<Option<RawElement>, &'static str> {
+/// Whether the element says the shape's mirrors (`flip`: `FlipX`, `FlipY`) and a turn of its text that reads as the shape's `TxtAngle` (`txt`, degrees; `None` for an object whose text
+/// turn is left as it is) beside them. A copy of it made by [`mirrored`] is needed exactly when it does not.
+pub(crate) fn differs(el: &RawElement, flip: (bool, bool), txt: Option<f64>) -> bool {
+    mirrors_of(el) != flip || txt.is_some_and(|txt| !same_turn(text_turn_beside_flips(text_turn_of(el), flip.0, flip.1), txt))
+}
+
+/// The element with its mirrors the shape's and the turn of its text the one that reads as the shape's `TxtAngle` ([`changes`]), or `None` when it says both already ([`differs`]), in
+/// which case it is written as it was. **What the file says is what the reader gives back**: after the call the reader's flips of the element are `flip`, and its turn of the text, beside
+/// them, is `txt`.
+pub(crate) fn mirrored(el: &RawElement, flip: (bool, bool), txt: Option<f64>) -> Option<RawElement> {
     if !differs(el, flip, txt) {
-        return Ok(None);
+        return None;
     }
-    let held = mirrors_of(el);
-    let text_now = text_turn_of(el);
-    // The text reads as `txt` beside the flips it will have: with the file's own number when that gives it, and else with the one that does.
-    let text_same = same_turn(text_turn_beside_flips(text_now, flip.0, flip.1), txt);
-    let Some((prefix, _)) = el.name.split_once(':') else { return Err(WORDS_NO_PREFIX) };
-    let wanted_text = if text_same { None } else { Some(file_text_turn(txt, flip.0, flip.1)) };
-    let mut pairs: Vec<(String, String)> = Vec::with_capacity(el.attrs.len().saturating_add(3));
-    let (mut wrote_h, mut wrote_v, mut wrote_text) = (false, false, false);
+    let made = changes(|local| attr_of(el, local).map(str::to_owned), flip, txt);
+    if made.is_empty() {
+        return None;
+    }
+    let (prefix, declaration) = prefix_for(el);
+    let mut pairs: Vec<(String, String)> = Vec::with_capacity(el.attrs.len().saturating_add(4));
+    let mut done = vec![false; made.len()];
     for (name, value) in el.attrs.iter() {
-        let local = name.strip_prefix(prefix).and_then(|rest| rest.strip_prefix(':'));
-        match local {
-            Some("mirror-horizontal") => {
-                wrote_h = true;
-                pairs.push((name.to_owned(), value_of(flip.0, value, held.0)));
+        let local = name.strip_prefix(prefix.as_str()).and_then(|rest| rest.strip_prefix(':'));
+        match made.iter().position(|(l, _)| Some(*l) == local) {
+            Some(at) => {
+                if let Some(slot) = done.get_mut(at) {
+                    *slot = true;
+                }
+                pairs.push((name.to_owned(), made.get(at).map_or_else(|| value.to_owned(), |(_, v)| v.clone())));
             }
-            Some("mirror-vertical") => {
-                wrote_v = true;
-                pairs.push((name.to_owned(), value_of(flip.1, value, held.1)));
-            }
-            Some("text-rotate-angle") if wanted_text.is_some() => {
-                wrote_text = true;
-                pairs.push((name.to_owned(), degrees(wanted_text.unwrap_or(0.0))));
-            }
-            _ => pairs.push((name.to_owned(), value.to_owned())),
+            None => pairs.push((name.to_owned(), value.to_owned())),
         }
     }
-    for (done, on, local) in [(wrote_h, flip.0, "mirror-horizontal"), (wrote_v, flip.1, "mirror-vertical")] {
-        if !done && on {
-            pairs.push((format!("{prefix}:{local}"), "true".to_owned()));
+    pairs.extend(declaration);
+    for ((local, value), done) in made.iter().zip(done) {
+        if !done {
+            pairs.push((format!("{prefix}:{local}"), value.clone()));
         }
     }
-    if let (false, Some(turn)) = (wrote_text, wanted_text) {
-        pairs.push((format!("{prefix}:text-rotate-angle"), degrees(turn)));
-    }
-    Ok(Some(RawElement { name: el.name.clone(), attrs: RawAttrs::from_pairs(pairs), children: el.children.clone() }))
-}
-
-/// The value of a mirror attribute the element wrote: `true` or `false` to say `want`, the attribute's own text when it already says it.
-fn value_of(want: bool, written: &str, says: bool) -> String {
-    if want == says && boolean(written).is_some() { written.to_owned() } else { want.to_string() }
+    Some(RawElement { name: el.name.clone(), attrs: RawAttrs::from_pairs(pairs), children: el.children.clone() })
 }
 
 /// A turn as the file writes it: a plain number of degrees.
@@ -144,8 +173,8 @@ mod tests {
     #[test]
     fn an_element_that_says_the_flips_already_is_left_alone() {
         let el = element(&[("svg:viewBox", "0 0 1 1"), ("draw:mirror-horizontal", "true")]);
-        assert_eq!(mirrored(&el, (true, false), 0.0), Ok(None));
-        assert_eq!(mirrored(&element(&[]), (false, false), 0.0), Ok(None));
+        assert_eq!(mirrored(&el, (true, false), Some(0.0)), None);
+        assert_eq!(mirrored(&element(&[]), (false, false), Some(0.0)), None);
     }
 
     /// Each flip is written on the element, and the reader's reading of the result is the flip and the text turn asked for, whatever the element said before.
@@ -162,7 +191,7 @@ mod tests {
             for fx in [false, true] {
                 for fy in [false, true] {
                     for txt in [0.0, 30.0, -90.0, 180.0, 135.0] {
-                        let made = mirrored(el, (fx, fy), txt).unwrap_or_else(|e| panic!("{e}"));
+                        let made = mirrored(el, (fx, fy), Some(txt));
                         let made = made.as_ref().unwrap_or(el);
                         let (flips, text) = says(made);
                         assert_eq!(flips, (fx, fy), "{el:?} {fx} {fy} {txt}");
@@ -177,7 +206,7 @@ mod tests {
     #[test]
     fn the_rest_of_the_element_is_kept_and_a_held_mirror_is_changed_in_place() {
         let el = element(&[("svg:viewBox", "0 0 21600 21600"), ("draw:mirror-horizontal", "true"), ("draw:type", "non-primitive")]);
-        let made = mirrored(&el, (false, true), 0.0).unwrap().unwrap();
+        let made = mirrored(&el, (false, true), Some(0.0)).unwrap();
         let names: Vec<(&str, &str)> = made.attrs.iter().collect();
         assert_eq!(
             names,
@@ -191,12 +220,28 @@ mod tests {
         );
     }
 
-    /// An element with no prefix cannot be given mirrors, and says so; one that needs none is not touched.
+    /// An element with no prefix gets the drawing namespace declared on it, under `draw` or the first of `draw1` and on that is free; one that needs no mirror is not touched.
     #[test]
-    fn an_element_with_no_prefix_is_refused_only_when_it_needs_a_mirror() {
+    fn an_element_with_no_prefix_is_given_a_declaration_with_its_mirrors() {
         let bare = RawElement { name: "enhanced-geometry".into(), attrs: RawAttrs::new(), children: Vec::new() };
-        assert_eq!(mirrored(&bare, (false, false), 0.0), Ok(None));
-        assert_eq!(mirrored(&bare, (true, false), 0.0), Err(WORDS_NO_PREFIX));
+        assert_eq!(mirrored(&bare, (false, false), Some(0.0)), None);
+        let made = mirrored(&bare, (true, false), Some(0.0)).unwrap();
+        let attrs: Vec<(&str, &str)> = made.attrs.iter().collect();
+        assert_eq!(attrs, [("xmlns:draw", DRAW_URI), ("draw:mirror-horizontal", "true")]);
+        assert_eq!(mirrors_of(&made), (true, false));
+        // `draw` is another namespace's on the element: the next free one.
+        let taken = RawElement { name: "enhanced-geometry".into(), attrs: RawAttrs::from_pairs([("xmlns:draw", "urn:other")]), children: Vec::new() };
+        let made = mirrored(&taken, (false, true), Some(0.0)).unwrap();
+        assert!(made.attrs.iter().any(|(k, v)| k == "xmlns:draw1" && v == DRAW_URI), "{made:?}");
+    }
+
+    /// An object the reader reads no text from keeps its text turn as it was.
+    #[test]
+    fn an_object_gets_its_mirrors_and_keeps_its_text_turn() {
+        let el = element(&[("draw:extrusion", "true"), ("draw:text-rotate-angle", "30")]);
+        let made = mirrored(&el, (true, true), None).unwrap();
+        assert_eq!(made.attrs.get("draw:text-rotate-angle"), Some("30"));
+        assert_eq!(mirrors_of(&made), (true, true));
     }
 
     /// The text turn written is the inverse of the reader's.

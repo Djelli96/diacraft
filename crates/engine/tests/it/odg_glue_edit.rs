@@ -11,7 +11,7 @@ use diacraft_engine::Session;
 use serde_json::json;
 
 use crate::odg_build::{Dir, Drawing, content_of, id_of, open_drawing};
-use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, save};
+use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, save_clean as save};
 use crate::run;
 
 /// A rectangle called `name` with `xml:id` and `draw:id` `id`, `w` by `h` cm at (`x`, `y`) cm from the page's top left.
@@ -108,7 +108,7 @@ fn recalculates_clean(bytes: &[u8], what: &str) {
 #[track_caller]
 fn holds(dir: &Dir, s: &mut Session, what: &str) {
     assert_reopens_as_saved(dir, s, "a.odg", 0);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     assert_eq!(glue_by_name(s.document().unwrap()), glue_by_name(again.document().unwrap()), "{what}: the glue the file reads back as");
     recalculates_clean(&dir.read("a.odg"), what);
@@ -343,7 +343,7 @@ fn an_end_glued_to_a_point_the_session_added_is_saved_naming_its_number_and_read
     save(&mut s);
     let t = tag(&dir.read("a.odg"));
     assert_eq!((attr(&t, "draw:end-shape").as_deref(), attr(&t, "draw:end-glue-point").as_deref()), (Some("d"), Some("4")), "{t}");
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     assert_eq!(glue_by_name(again.document().unwrap()), after, "the file reads back with the connector on the same row");
     recalculates_clean(&dir.read("a.odg"), "a point the session added");

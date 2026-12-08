@@ -59,7 +59,7 @@ fn held_parts_child() {
     let spec = std::env::var(SCENARIO).expect("the path and the number of saves");
     let (path, saves) = spec.rsplit_once(':').map(|(p, n)| (p.to_owned(), n.parse::<usize>().unwrap())).expect("path:saves");
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &serde_json::json!({ "path": path })).expect("the reader admits the package");
     let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().take(1).map(|x| x.id).collect();
     s.execute("shape.move", &serde_json::json!({ "ids": ids, "dx": 0.5, "dy": 0.0 })).expect("an edit");

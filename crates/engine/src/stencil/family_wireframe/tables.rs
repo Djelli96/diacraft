@@ -1,0 +1,3667 @@
+//! What the wireframe family registers of its 218 masters, a transcription of `/` by `work/gen.txt` and `work/emit.txt` of the task's run
+//! folder: the display names, what the catalogue knows of each master by its identity (its observed size, menu rows with DiaCraft's effects, layers, count of connection points
+//! and what nobody knows), its Shape Data and its search words.
+
+#![allow(clippy::approx_constant, reason = "the spec's own rounded numbers, transcribed as it writes them")]
+
+use crate::draw::actions::{Behaviour, Bound, Dialog, Literal, Local};
+use crate::stencil::dress::{Dress, FieldDef, FieldKind, More};
+use crate::stencil::{ActionRow, Catalog, Outline, Points, Sizes, mm};
+
+/// The placeholder outline of a figure: the family's finisher writes the geometry.
+pub(in crate::stencil) const FIGURE: Outline = Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+
+/// The titles of the 13 stencils.
+pub(in crate::stencil) const STENCIL_NAMES: [(&str, &str); 13] = [
+    ("ui-dialogs", "Dialogs"),
+    ("ui-toolbars", "Toolbars"),
+    ("ui-controls", "Controls"),
+    ("wireframe-web-containers", "Web Containers"),
+    ("wireframe-web-controls", "Web Controls"),
+    ("wireframe-web-media", "Web Media"),
+    ("wireframe-web-navigation", "Web Navigation"),
+    ("wireframe-web-text-and-annotations", "Web Text and Annotations"),
+    ("wireframe-mobile-cards-and-containers", "Mobile Cards and Containers"),
+    ("wireframe-mobile-controls", "Mobile Controls"),
+    ("wireframe-mobile-media", "Mobile Media"),
+    ("wireframe-mobile-navigation", "Mobile Navigation"),
+    ("wireframe-mobile-text-and-annotations", "Mobile Text and Annotations"),
+];
+
+/// The display names of the 218 masters.
+pub(in crate::stencil) static MASTER_NAMES: [(&str, &str); 218] = [
+    ("ui-dialogs.dialog-form", "Dialog form"),
+    ("ui-dialogs.application-form", "Application form"),
+    ("ui-dialogs.panel", "Panel"),
+    ("ui-dialogs.dialog-button", "Dialog button"),
+    ("ui-dialogs.status-bar", "Status bar"),
+    ("ui-dialogs.status-bar-item", "Status bar item"),
+    ("ui-dialogs.status-bar-icon", "Status bar icon"),
+    ("ui-dialogs.status-bar-splitter", "Status bar splitter"),
+    ("ui-dialogs.tab-bar", "Tab bar"),
+    ("ui-dialogs.upper-tab-item", "Upper tab item"),
+    ("ui-dialogs.bottom-tab-item", "Bottom tab item"),
+    ("ui-dialogs.scroll-bar", "Scroll bar"),
+    ("ui-dialogs.resize-grabber", "Resize grabber"),
+    ("ui-dialogs.notification-bubble", "Notification bubble"),
+    ("ui-dialogs.error-icon", "Error icon"),
+    ("ui-dialogs.warning-icon", "Warning icon"),
+    ("ui-dialogs.information-icon", "Information icon"),
+    ("ui-dialogs.question-icon", "Question icon"),
+    ("ui-toolbars.menu-bar", "Menu bar"),
+    ("ui-toolbars.menu-bar-item", "Menu bar item"),
+    ("ui-toolbars.drop-down-menu", "Drop-down menu"),
+    ("ui-toolbars.menu-item", "Menu item"),
+    ("ui-toolbars.menu-item-separator", "Menu item separator"),
+    ("ui-toolbars.cut", "Cut"),
+    ("ui-toolbars.copy", "Copy"),
+    ("ui-toolbars.paste", "Paste"),
+    ("ui-toolbars.delete", "Delete"),
+    ("ui-toolbars.new", "New"),
+    ("ui-toolbars.open", "Open"),
+    ("ui-toolbars.edit", "Edit"),
+    ("ui-toolbars.save", "Save"),
+    ("ui-toolbars.print", "Print"),
+    ("ui-toolbars.print-preview", "Print preview"),
+    ("ui-toolbars.undo", "Undo"),
+    ("ui-toolbars.redo", "Redo"),
+    ("ui-toolbars.move", "Move"),
+    ("ui-toolbars.view-options", "View options"),
+    ("ui-controls.label", "Label"),
+    ("ui-controls.text-box", "Text box"),
+    ("ui-controls.hyperlink", "Hyperlink"),
+    ("ui-controls.button", "Button"),
+    ("ui-controls.list-box", "List box"),
+    ("ui-controls.list-box-item", "List box item"),
+    ("ui-controls.drop-down", "Drop down"),
+    ("ui-controls.spinner", "Spinner"),
+    ("ui-controls.checkbox", "Checkbox"),
+    ("ui-controls.radio-button", "Radio button"),
+    ("ui-controls.tree-control", "Tree control"),
+    ("ui-controls.tree-control-item", "Tree control item"),
+    ("ui-controls.slider", "Slider"),
+    ("ui-controls.progress-bar", "Progress bar"),
+    ("ui-controls.calendar", "Calendar"),
+    ("ui-controls.chevron", "Chevron"),
+    ("wireframe-web-containers.alert-box", "Alert Box"),
+    ("wireframe-web-containers.contact-details-container", "Contact details container"),
+    ("wireframe-web-containers.container", "Container"),
+    ("wireframe-web-containers.dialog-box", "Dialog Box"),
+    ("wireframe-web-containers.footer", "Footer"),
+    ("wireframe-web-containers.image-and-text-container", "Image and text Container"),
+    ("wireframe-web-containers.internet-browser", "Internet Browser"),
+    ("wireframe-web-containers.login-page-container", "Login Page Container"),
+    ("wireframe-web-containers.payment-gateway-container", "Payment Gateway Container"),
+    ("wireframe-web-containers.product-description-container", "Product description container"),
+    ("wireframe-web-containers.social-post-container", "Social Post Container"),
+    ("wireframe-web-containers.video-clip-container-1", "Video Clip container 1"),
+    ("wireframe-web-containers.video-clip-container-2", "Video Clip container 2"),
+    ("wireframe-web-containers.video-player-container", "Video Player Container"),
+    ("wireframe-web-containers.window", "Window"),
+    ("wireframe-web-controls.button", "Button"),
+    ("wireframe-web-controls.captcha", "Captcha"),
+    ("wireframe-web-controls.check-box", "Check Box"),
+    ("wireframe-web-controls.checkbox-group", "Checkbox Group"),
+    ("wireframe-web-controls.color-picker", "Color Picker"),
+    ("wireframe-web-controls.combo-box", "Combo Box"),
+    ("wireframe-web-controls.date-picker", "Date Picker"),
+    ("wireframe-web-controls.hamburger-button", "Hamburger Button"),
+    ("wireframe-web-controls.hamburger-icon", "Hamburger Icon"),
+    ("wireframe-web-controls.number-input", "Number Input"),
+    ("wireframe-web-controls.number-range-slider", "Number Range Slider"),
+    ("wireframe-web-controls.percentage-range-slider", "Percentage Range Slider"),
+    ("wireframe-web-controls.progress-bar", "Progress Bar"),
+    ("wireframe-web-controls.radio-button", "Radio Button"),
+    ("wireframe-web-controls.radio-button-group", "Radio Button Group"),
+    ("wireframe-web-controls.search-bar", "Search Bar"),
+    ("wireframe-web-controls.slider", "Slider"),
+    ("wireframe-web-controls.time-picker", "Time Picker"),
+    ("wireframe-web-controls.toggle", "Toggle"),
+    ("wireframe-web-controls.tree-list", "Tree List"),
+    ("wireframe-web-media.audio-player", "Audio Player"),
+    ("wireframe-web-media.background", "Background"),
+    ("wireframe-web-media.banner", "Banner"),
+    ("wireframe-web-media.carousel", "Carousel"),
+    ("wireframe-web-media.charts", "Charts"),
+    ("wireframe-web-media.circular-image", "Circular Image"),
+    ("wireframe-web-media.icon", "Icon"),
+    ("wireframe-web-media.image", "Image"),
+    ("wireframe-web-media.map", "Map"),
+    ("wireframe-web-media.video", "Video"),
+    ("wireframe-web-media.video-player", "Video Player"),
+    ("wireframe-web-media.webcam-window", "Webcam Window"),
+    ("wireframe-web-navigation.accordion", "Accordion"),
+    ("wireframe-web-navigation.bread-crumb", "Bread Crumb"),
+    ("wireframe-web-navigation.divider-horizontal-and-vertical", "Divider (Horizontal and Vertical)"),
+    ("wireframe-web-navigation.double-tab-navigation-bar", "Double Tab Navigation Bar"),
+    ("wireframe-web-navigation.horizontal-navigation-bar", "Horizontal Navigation Bar"),
+    ("wireframe-web-navigation.pagination-1", "Pagination 1"),
+    ("wireframe-web-navigation.pagination-2", "Pagination 2"),
+    ("wireframe-web-navigation.scroll-bar", "Scroll Bar"),
+    ("wireframe-web-navigation.spinner", "Spinner"),
+    ("wireframe-web-navigation.tab-bar", "Tab Bar"),
+    ("wireframe-web-navigation.vertical-navigation-bar", "Vertical Navigation Bar"),
+    ("wireframe-web-navigation.wizard", "Wizard"),
+    ("wireframe-web-text-and-annotations.bullet-list", "Bullet List"),
+    ("wireframe-web-text-and-annotations.font-size-selector", "Font Size Selector"),
+    ("wireframe-web-text-and-annotations.form-entry", "Form Entry"),
+    ("wireframe-web-text-and-annotations.logo", "Logo"),
+    ("wireframe-web-text-and-annotations.note", "Note"),
+    ("wireframe-web-text-and-annotations.paragraph-text", "Paragraph Text"),
+    ("wireframe-web-text-and-annotations.rating", "Rating"),
+    ("wireframe-web-text-and-annotations.right-click-menu", "Right Click Menu"),
+    ("wireframe-web-text-and-annotations.separator", "Separator"),
+    ("wireframe-web-text-and-annotations.subtitle", "Subtitle"),
+    ("wireframe-web-text-and-annotations.tag-cloud", "Tag Cloud"),
+    ("wireframe-web-text-and-annotations.text", "Text"),
+    ("wireframe-web-text-and-annotations.text-box", "Text Box"),
+    ("wireframe-web-text-and-annotations.text-editor", "Text Editor"),
+    ("wireframe-web-text-and-annotations.text-hyperlink", "Text Hyperlink"),
+    ("wireframe-web-text-and-annotations.title", "Title"),
+    ("wireframe-web-text-and-annotations.tool-tip", "Tool tip"),
+    ("wireframe-mobile-cards-and-containers.16-9-frame", "16:9 Frame"),
+    ("wireframe-mobile-cards-and-containers.3-2-frame", "3:2 Frame"),
+    ("wireframe-mobile-cards-and-containers.5-3-frame", "5:3 Frame"),
+    ("wireframe-mobile-cards-and-containers.contact-information-card", "Contact Information Card"),
+    ("wireframe-mobile-cards-and-containers.contact-list-item", "Contact List Item"),
+    ("wireframe-mobile-cards-and-containers.container", "Container"),
+    ("wireframe-mobile-cards-and-containers.email-list-item", "Email List Item"),
+    ("wireframe-mobile-cards-and-containers.grid", "Grid"),
+    ("wireframe-mobile-cards-and-containers.image-and-text-card-1", "Image and Text Card 1"),
+    ("wireframe-mobile-cards-and-containers.image-and-text-card-2", "Image and Text Card 2"),
+    ("wireframe-mobile-cards-and-containers.list-item", "List Item"),
+    ("wireframe-mobile-cards-and-containers.list-item-with-button", "List Item with Button"),
+    ("wireframe-mobile-cards-and-containers.list-item-with-icon", "List Item with Icon"),
+    ("wireframe-mobile-cards-and-containers.login-card", "Login Card"),
+    ("wireframe-mobile-cards-and-containers.media-tile", "Media Tile"),
+    ("wireframe-mobile-cards-and-containers.payment-gateway-card", "Payment Gateway Card"),
+    ("wireframe-mobile-cards-and-containers.profile-card-1", "Profile Card 1"),
+    ("wireframe-mobile-cards-and-containers.profile-card-2", "Profile Card 2"),
+    ("wireframe-mobile-cards-and-containers.social-media-card", "Social Media Card"),
+    ("wireframe-mobile-cards-and-containers.text-tile", "Text Tile"),
+    ("wireframe-mobile-cards-and-containers.video-and-text-card-1", "Video and Text Card 1"),
+    ("wireframe-mobile-cards-and-containers.video-and-text-card-2", "Video and Text Card 2"),
+    ("wireframe-mobile-controls.button", "Button"),
+    ("wireframe-mobile-controls.captcha", "Captcha"),
+    ("wireframe-mobile-controls.check-box", "Check Box"),
+    ("wireframe-mobile-controls.checkbox-group", "Checkbox Group"),
+    ("wireframe-mobile-controls.color-picker", "Color Picker"),
+    ("wireframe-mobile-controls.combo-box", "Combo Box"),
+    ("wireframe-mobile-controls.date-picker", "Date Picker"),
+    ("wireframe-mobile-controls.hamburger-button", "Hamburger Button"),
+    ("wireframe-mobile-controls.hamburger-icon", "Hamburger Icon"),
+    ("wireframe-mobile-controls.number-input", "Number Input"),
+    ("wireframe-mobile-controls.number-range-slider", "Number Range Slider"),
+    ("wireframe-mobile-controls.on-screen-keyboard", "On-screen Keyboard"),
+    ("wireframe-mobile-controls.percentage-range-slider", "Percentage Range Slider"),
+    ("wireframe-mobile-controls.progress-bar", "Progress Bar"),
+    ("wireframe-mobile-controls.radio-button", "Radio Button"),
+    ("wireframe-mobile-controls.radio-button-group", "Radio Button Group"),
+    ("wireframe-mobile-controls.search-bar", "Search Bar"),
+    ("wireframe-mobile-controls.slider", "Slider"),
+    ("wireframe-mobile-controls.time-picker", "Time Picker"),
+    ("wireframe-mobile-controls.toggle", "Toggle"),
+    ("wireframe-mobile-media.audio-player", "Audio Player"),
+    ("wireframe-mobile-media.background", "Background"),
+    ("wireframe-mobile-media.banner", "Banner"),
+    ("wireframe-mobile-media.carousel", "Carousel"),
+    ("wireframe-mobile-media.charts", "Charts"),
+    ("wireframe-mobile-media.circular-image", "Circular Image"),
+    ("wireframe-mobile-media.icon", "Icon"),
+    ("wireframe-mobile-media.image", "Image"),
+    ("wireframe-mobile-media.map", "Map"),
+    ("wireframe-mobile-media.mobile-camera", "Mobile Camera"),
+    ("wireframe-mobile-media.video", "Video"),
+    ("wireframe-mobile-media.video-player", "Video Player"),
+    ("wireframe-mobile-media.webcam-window", "Webcam Window"),
+    ("wireframe-mobile-navigation.accordion-1", "Accordion 1"),
+    ("wireframe-mobile-navigation.accordion-2", "Accordion 2"),
+    ("wireframe-mobile-navigation.bottom-navigation-bar", "Bottom Navigation Bar"),
+    ("wireframe-mobile-navigation.bread-crumb", "Bread Crumb"),
+    ("wireframe-mobile-navigation.divider-horizontal-and-vertical", "Divider (Horizontal and Vertical)"),
+    ("wireframe-mobile-navigation.horizontal-navigation-bar", "Horizontal Navigation Bar"),
+    ("wireframe-mobile-navigation.pagination-1", "Pagination 1"),
+    ("wireframe-mobile-navigation.pagination-2", "Pagination 2"),
+    ("wireframe-mobile-navigation.scroll-bar", "Scroll Bar"),
+    ("wireframe-mobile-navigation.section-divider", "Section Divider"),
+    ("wireframe-mobile-navigation.spinner", "Spinner"),
+    ("wireframe-mobile-navigation.status-bar", "Status Bar"),
+    ("wireframe-mobile-navigation.tab-bar", "Tab Bar"),
+    ("wireframe-mobile-navigation.top-navigation-bar", "Top Navigation Bar"),
+    ("wireframe-mobile-navigation.wizard", "Wizard"),
+    ("wireframe-mobile-text-and-annotations.bullet-list", "Bullet List"),
+    ("wireframe-mobile-text-and-annotations.contextual-menu", "Contextual Menu"),
+    ("wireframe-mobile-text-and-annotations.font-size-selector", "Font Size Selector"),
+    ("wireframe-mobile-text-and-annotations.form-entry", "Form Entry"),
+    ("wireframe-mobile-text-and-annotations.logo", "Logo"),
+    ("wireframe-mobile-text-and-annotations.note", "Note"),
+    ("wireframe-mobile-text-and-annotations.paragraph-text", "Paragraph Text"),
+    ("wireframe-mobile-text-and-annotations.password", "Password"),
+    ("wireframe-mobile-text-and-annotations.rating", "Rating"),
+    ("wireframe-mobile-text-and-annotations.right-click-menu", "Right Click Menu"),
+    ("wireframe-mobile-text-and-annotations.separator", "Separator"),
+    ("wireframe-mobile-text-and-annotations.subtitle", "Subtitle"),
+    ("wireframe-mobile-text-and-annotations.tag-cloud", "Tag Cloud"),
+    ("wireframe-mobile-text-and-annotations.text", "Text"),
+    ("wireframe-mobile-text-and-annotations.text-box", "Text Box"),
+    ("wireframe-mobile-text-and-annotations.text-editor", "Text Editor"),
+    ("wireframe-mobile-text-and-annotations.text-hyperlink", "Text Hyperlink"),
+    ("wireframe-mobile-text-and-annotations.title", "Title"),
+    ("wireframe-mobile-text-and-annotations.tool-tip", "Tool tip"),
+];
+
+static DL_DIALOG_BUTTON_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Close;Maximize;Minimize;Restore"), value: "Close", prompt: "" }];
+static DL_DIALOG_BUTTON_ROWS_DRESS: Dress = Dress { data: &DL_DIALOG_BUTTON_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static DL_DIALOG_BUTTON_ROWS: More = More { dress: Some(&DL_DIALOG_BUTTON_ROWS_DRESS), ..More::NONE };
+
+static DL_SCROLL_BAR_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "ThumbLength", label: "Scroll thumb length (%)", kind: FieldKind::Number, value: "50", prompt: "" }];
+static DL_SCROLL_BAR_ROWS_DRESS: Dress = Dress { data: &DL_SCROLL_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static DL_SCROLL_BAR_ROWS: More = More { dress: Some(&DL_SCROLL_BAR_ROWS_DRESS), ..More::NONE };
+
+static DL_RESIZE_GRABBER_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Scroll bar;Status bar"), value: "Status bar", prompt: "" }];
+static DL_RESIZE_GRABBER_ROWS_DRESS: Dress = Dress { data: &DL_RESIZE_GRABBER_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static DL_RESIZE_GRABBER_ROWS: More = More { dress: Some(&DL_RESIZE_GRABBER_ROWS_DRESS), ..More::NONE };
+
+static CT_TREE_CONTROL_ITEM_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "TreeState", label: "Tree State", kind: FieldKind::FixedList("Collapsed (+);Expanded (-)"), value: "Collapsed (+)", prompt: "" },
+    FieldDef {
+        row: "placeholders",
+        label: "Placeholders",
+        kind: FieldKind::VariableList("None;Icon only;Selection control only;Icon and Selection"),
+        value: "None",
+        prompt: "",
+    },
+];
+static CT_TREE_CONTROL_ITEM_ROWS_DRESS: Dress = Dress { data: &CT_TREE_CONTROL_ITEM_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CT_TREE_CONTROL_ITEM_ROWS: More = More { dress: Some(&CT_TREE_CONTROL_ITEM_ROWS_DRESS), ..More::NONE };
+
+static CT_SLIDER_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Ticks", label: "Number of Ticks", kind: FieldKind::FixedList("2;3;4;5;6;7;8;9;10;11;12;13;14;15"), value: "5", prompt: "" }];
+static CT_SLIDER_ROWS_DRESS: Dress = Dress { data: &CT_SLIDER_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CT_SLIDER_ROWS: More = More { dress: Some(&CT_SLIDER_ROWS_DRESS), ..More::NONE };
+
+static CT_CALENDAR_ROWS_DATA: [FieldDef; 4] = [
+    FieldDef {
+        row: "Month",
+        label: "Month",
+        kind: FieldKind::FixedList(
+            "01-January;02-February;03-March;04-April;05-May;06-June;07-July;08-August;09-September;10-October;11-November;12-December",
+        ),
+        value: "11-November",
+        prompt: "",
+    },
+    FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
+    FieldDef {
+        row: "BeginWeekOn",
+        label: "Begin week on",
+        kind: FieldKind::FixedList("Monday;Tuesday;Wednesday;Thursday;Friday;Saturday;Sunday"),
+        value: "Monday",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Language",
+        label: "Language",
+        kind: FieldKind::FixedList("English;Deutsch;Español;Français;Italiano;Nederlands;Português"),
+        value: "English",
+        prompt: "",
+    },
+];
+static CT_CALENDAR_ROWS_DRESS: Dress = Dress { data: &CT_CALENDAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CT_CALENDAR_ROWS: More = More { dress: Some(&CT_CALENDAR_ROWS_DRESS), ..More::NONE };
+
+static WT_DATE_PICKER_ROWS_DATA: [FieldDef; 5] = [
+    FieldDef {
+        row: "Month",
+        label: "Month",
+        kind: FieldKind::FixedList(
+            "01-January;02-February;03-March;04-April;05-May;06-June;07-July;08-August;09-September;10-October;11-November;12-December",
+        ),
+        value: "11-November",
+        prompt: "",
+    },
+    FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
+    FieldDef {
+        row: "BeginWeekOn",
+        label: "Begin week on",
+        kind: FieldKind::FixedList("Monday;Tuesday;Wednesday;Thursday;Friday;Saturday;Sunday"),
+        value: "Monday",
+        prompt: "",
+    },
+    FieldDef { row: "Date", label: "Date", kind: FieldKind::Number, value: "28", prompt: "" },
+    FieldDef {
+        row: "Language",
+        label: "Language",
+        kind: FieldKind::FixedList("English;Deutsch;Español;Français;Italiano;Nederlands;Português"),
+        value: "English",
+        prompt: "",
+    },
+];
+static WT_DATE_PICKER_ROWS_DRESS: Dress = Dress { data: &WT_DATE_PICKER_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WT_DATE_PICKER_ROWS: More = More { dress: Some(&WT_DATE_PICKER_ROWS_DRESS), ..More::NONE };
+
+static WT_PROGRESS_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "UserStyle", label: "Style", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "ProgressPP", label: "Progress percentage", kind: FieldKind::Number, value: "54", prompt: "" },
+];
+static WT_PROGRESS_BAR_ROWS_DRESS: Dress = Dress { data: &WT_PROGRESS_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WT_PROGRESS_BAR_ROWS: More = More { dress: Some(&WT_PROGRESS_BAR_ROWS_DRESS), ..More::NONE };
+
+static WT_TIME_PICKER_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Format1", label: "Time", kind: FieldKind::Date, value: "10:10:10", prompt: "" },
+    FieldDef { row: "Format2", label: "Time", kind: FieldKind::Date, value: "10:10:10", prompt: "" },
+];
+static WT_TIME_PICKER_ROWS_DRESS: Dress = Dress { data: &WT_TIME_PICKER_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WT_TIME_PICKER_ROWS: More = More { dress: Some(&WT_TIME_PICKER_ROWS_DRESS), ..More::NONE };
+
+static WN_ACCORDION_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Itemcount", label: "Menu Count", kind: FieldKind::FixedList("1;2;3;4;5;6;7;8;9;10"), value: "3", prompt: "" },
+    FieldDef { row: "CurrentItem", label: "Curent Menu", kind: FieldKind::Number, value: "2", prompt: "" },
+];
+static WN_ACCORDION_ROWS_DRESS: Dress = Dress { data: &WN_ACCORDION_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_ACCORDION_ROWS: More = More { dress: Some(&WN_ACCORDION_ROWS_DRESS), ..More::NONE };
+
+static WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "ButtonCount", label: "Button Count", kind: FieldKind::FixedList("1;2;3;4;5;6;7;8;9;10"), value: "5", prompt: "" }];
+static WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS_DRESS: Dress = Dress { data: &WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS: More = More { dress: Some(&WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS_DRESS), ..More::NONE };
+
+static WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Style", kind: FieldKind::FixedList("Style 1;Style 2"), value: "Style 1", prompt: "" },
+    FieldDef { row: "NumberOfButtons", label: "NumberOfButtons", kind: FieldKind::FixedList("2;3;4;5;6;7;8;9;10"), value: "5", prompt: "" },
+];
+static WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DRESS: Dress = Dress { data: &WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_HORIZONTAL_NAVIGATION_BAR_ROWS: More = More { dress: Some(&WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DRESS), ..More::NONE };
+
+static WN_PAGINATION_1_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Selection1", label: "Page No", kind: FieldKind::FixedList("1;2;3;4;5;6;7;8;9;10"), value: "4", prompt: "" }];
+static WN_PAGINATION_1_ROWS_DRESS: Dress = Dress { data: &WN_PAGINATION_1_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_PAGINATION_1_ROWS: More = More { dress: Some(&WN_PAGINATION_1_ROWS_DRESS), ..More::NONE };
+
+static WN_PAGINATION_2_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Selection2", label: "Page No", kind: FieldKind::FixedList("1;2;3"), value: "2", prompt: "" },
+    FieldDef { row: "Highnumber", label: "Highest number", kind: FieldKind::String, value: "100", prompt: "" },
+];
+static WN_PAGINATION_2_ROWS_DRESS: Dress = Dress { data: &WN_PAGINATION_2_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_PAGINATION_2_ROWS: More = More { dress: Some(&WN_PAGINATION_2_ROWS_DRESS), ..More::NONE };
+
+static WN_TAB_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "TabCount", label: "Number of Tabs", kind: FieldKind::FixedList("2;3;4;5;6;7;8;9;10"), value: "5", prompt: "" },
+    FieldDef { row: "CurrentTab", label: "Current Tab", kind: FieldKind::String, value: "3", prompt: "" },
+];
+static WN_TAB_BAR_ROWS_DRESS: Dress = Dress { data: &WN_TAB_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_TAB_BAR_ROWS: More = More { dress: Some(&WN_TAB_BAR_ROWS_DRESS), ..More::NONE };
+
+static WN_VERTICAL_NAVIGATION_BAR_ROWS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "NumberOfButtons", label: "NumberOfButtons", kind: FieldKind::FixedList("2;3;4;5;6;7;8;9;10"), value: "5", prompt: "" }];
+static WN_VERTICAL_NAVIGATION_BAR_ROWS_DRESS: Dress = Dress { data: &WN_VERTICAL_NAVIGATION_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_VERTICAL_NAVIGATION_BAR_ROWS: More = More { dress: Some(&WN_VERTICAL_NAVIGATION_BAR_ROWS_DRESS), ..More::NONE };
+
+static WN_WIZARD_ROWS_DATA: [FieldDef; 3] = [
+    FieldDef { row: "WizardType", label: "Wizard Type", kind: FieldKind::FixedList("Type 1;Type 2"), value: "Type 2", prompt: "" },
+    FieldDef { row: "NumberOfStages", label: "Number of Stages", kind: FieldKind::FixedList("2;3;4;5;6"), value: "6", prompt: "" },
+    FieldDef { row: "CurrentStage", label: "Current Stage", kind: FieldKind::Number, value: "2", prompt: "" },
+];
+static WN_WIZARD_ROWS_DRESS: Dress = Dress { data: &WN_WIZARD_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WN_WIZARD_ROWS: More = More { dress: Some(&WN_WIZARD_ROWS_DRESS), ..More::NONE };
+
+static WX_FONT_SIZE_SELECTOR_ROWS_DATA: [FieldDef; 1] = [FieldDef { row: "Row_1", label: "", kind: FieldKind::String, value: "0", prompt: "" }];
+static WX_FONT_SIZE_SELECTOR_ROWS_DRESS: Dress = Dress { data: &WX_FONT_SIZE_SELECTOR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static WX_FONT_SIZE_SELECTOR_ROWS: More = More { dress: Some(&WX_FONT_SIZE_SELECTOR_ROWS_DRESS), ..More::NONE };
+
+static MC_GRID_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "RowsCount", label: "Rows Count", kind: FieldKind::FixedList("1;2;3;4;5;6;7;8"), value: "4", prompt: "" },
+    FieldDef { row: "ColumnsCount", label: "Columns Count", kind: FieldKind::FixedList("1;2;3;4"), value: "3", prompt: "" },
+];
+static MC_GRID_ROWS_DRESS: Dress = Dress { data: &MC_GRID_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_GRID_ROWS: More = More { dress: Some(&MC_GRID_ROWS_DRESS), ..More::NONE };
+
+static MN_BOTTOM_NAVIGATION_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "IconNumber", label: "Number Of Icons", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "4", prompt: "" },
+    FieldDef { row: "IconCurrent", label: "Current Icon", kind: FieldKind::Number, value: "1", prompt: "" },
+];
+static MN_BOTTOM_NAVIGATION_BAR_ROWS_DRESS: Dress = Dress { data: &MN_BOTTOM_NAVIGATION_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MN_BOTTOM_NAVIGATION_BAR_ROWS: More = More { dress: Some(&MN_BOTTOM_NAVIGATION_BAR_ROWS_DRESS), ..More::NONE };
+
+static MN_STATUS_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SignalStrength", label: "Signal Strength", kind: FieldKind::String, value: "80", prompt: "" },
+    FieldDef { row: "BatteryPercentage", label: "Battery Charge Percentage", kind: FieldKind::String, value: "80", prompt: "" },
+];
+static MN_STATUS_BAR_ROWS_DRESS: Dress = Dress { data: &MN_STATUS_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MN_STATUS_BAR_ROWS: More = More { dress: Some(&MN_STATUS_BAR_ROWS_DRESS), ..More::NONE };
+
+static MN_TAB_BAR_ROWS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "TabCount", label: "Number of Tabs", kind: FieldKind::FixedList("2;3;4;5;6;7;8;9;10"), value: "3", prompt: "" },
+    FieldDef { row: "CurrentTab", label: "Current Tab", kind: FieldKind::String, value: "2", prompt: "" },
+];
+static MN_TAB_BAR_ROWS_DRESS: Dress = Dress { data: &MN_TAB_BAR_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MN_TAB_BAR_ROWS: More = More { dress: Some(&MN_TAB_BAR_ROWS_DRESS), ..More::NONE };
+
+static MN_WIZARD_ROWS_DATA: [FieldDef; 3] = [
+    FieldDef { row: "WizardType", label: "Wizard Type", kind: FieldKind::FixedList("Type 1;Type 2"), value: "Type 1", prompt: "" },
+    FieldDef { row: "NumberOfStages", label: "Number of Stages", kind: FieldKind::FixedList("2;3;4;5;6"), value: "6", prompt: "" },
+    FieldDef { row: "CurrentStage", label: "Current Stage", kind: FieldKind::Number, value: "2", prompt: "" },
+];
+static MN_WIZARD_ROWS_DRESS: Dress = Dress { data: &MN_WIZARD_ROWS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MN_WIZARD_ROWS: More = More { dress: Some(&MN_WIZARD_ROWS_DRESS), ..More::NONE };
+
+const DL_DIALOG_FORM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(95.25, 57.15)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const DL_APPLICATION_FORM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(125.0, 75.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_PANEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(100.0, 40.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_DIALOG_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.5, 5.0)) },
+    data: &DL_DIALOG_BUTTON_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Button Type"),
+        ActionRow::new("Row_2", "Close").checked().does(Behaviour::Choose { cell: Local::Prop("Type"), value: Literal::Text("Close") }),
+        ActionRow::new("Row_3", "Maximize").does(Behaviour::Choose { cell: Local::Prop("Type"), value: Literal::Text("Maximize") }),
+        ActionRow::new("Row_4", "Minimize").does(Behaviour::Choose { cell: Local::Prop("Type"), value: Literal::Text("Minimize") }),
+        ActionRow::new("Row_5", "Restore").does(Behaviour::Choose { cell: Local::Prop("Type"), value: Literal::Text("Restore") }),
+        ActionRow::new("Row_6", "Show Active").does(Behaviour::Toggle { cell: Local::User("Active") }),
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Type"])),
+    ..Catalog::NONE
+};
+const DL_STATUS_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(21.343055555555555, 6.7056)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_STATUS_BAR_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.6375, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_STATUS_BAR_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_STATUS_BAR_SPLITTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.5, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_TAB_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(46.0, 5.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_UPPER_TAB_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 5.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Set Active Tab").does(Behaviour::Toggle { cell: Local::User("Active") }),
+        ActionRow::new("Row_2", "Reset Tab Width").disabled(),
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Reset Tab Width do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const DL_BOTTOM_TAB_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 5.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Set Active Tab").does(Behaviour::Toggle { cell: Local::User("Active") }),
+        ActionRow::new("Row_2", "Reset Tab Width").disabled(),
+    ],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Reset Tab Width do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const DL_SCROLL_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 5.0)) },
+    data: &DL_SCROLL_BAR_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Set Thumb Length...").does(Behaviour::Open(Dialog::ShapeData(&["ThumbLength"]))),
+        ActionRow::new("Row_2", "Vertical").does(Behaviour::Choose { cell: Local::User("Vertical"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Horizontal").checked().does(Behaviour::Choose { cell: Local::User("Vertical"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_4", "State"),
+        ActionRow::new("Row_5", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_6", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_7", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const DL_RESIZE_GRABBER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
+    data: &DL_RESIZE_GRABBER_ROWS_DATA,
+    actions: &[ActionRow::new("Row_2", "Set Resize Type...").does(Behaviour::Open(Dialog::ShapeData(&["Type"])))],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Type"])),
+    ..Catalog::NONE
+};
+const DL_NOTIFICATION_BUBBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(60.0, 14.714220000000001)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_ERROR_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 8.466666666666665)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_WARNING_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 8.466666666666665)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_INFORMATION_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 8.466666666666665)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const DL_QUESTION_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 8.466666666666665)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_MENU_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.73146, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_MENU_BAR_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.24382, 6.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "State"),
+        ActionRow::new("Row_2", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_4", "Selected").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_5", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(3.0) }),
+        ActionRow::new("Row_9", "Show Icon").does(Behaviour::Toggle { cell: Local::User("ShowIcon") }),
+        ActionRow::new("Row_10", "Show Drop-down").does(Behaviour::Toggle { cell: Local::User("ShowDropDown") }),
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_DROP_DOWN_MENU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(45.0, 18.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_MENU_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(45.0, 6.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "State"),
+        ActionRow::new("Row_2", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Selected").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_4", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_5", "Type"),
+        ActionRow::new("Row_6", "Normal").checked().does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_7", "Radio").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_8", "Checked").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_9", "Cascading").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(3.0) }),
+        ActionRow::new("Row_10", "Set to Menu Width").disabled(),
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Menu Width do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TB_MENU_ITEM_SEPARATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(45.0, 1.5)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Menu Width").disabled()],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Menu Width do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TB_CUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.52044, 3.9999999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_COPY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_PASTE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.2999999999999994, 3.9999999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_DELETE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 4.03098)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_NEW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.9999999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_OPEN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.02514)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_EDIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.9192199999999997)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_SAVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.9999999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_PRINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.8099999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_PRINT_PREVIEW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 4.064)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_UNDO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.47472)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_REDO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.47472)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_MOVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.9999999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TB_VIEW_OPTIONS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.9999999999999996, 3.9065199999999995)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_LABEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(11.288888888888888, 3.96875)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_TEXT_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 3.8099999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_HYPERLINK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.512499999999996, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::Own("hyperlinks")),
+    ..Catalog::NONE
+};
+const CT_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 5.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "State"),
+        ActionRow::new("Row_2", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Selected").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_4", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_5", "Enabled / Default").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(3.0) }),
+        ActionRow::new("Row_6", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(4.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_LIST_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.752777777777776, 25.6921)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_LIST_BOX_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "State"),
+        ActionRow::new("Row_2", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Selected").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_4", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_5", "Placeholders"),
+        ActionRow::new("Row_6", "None").checked().does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_7", "One").does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_8", "Two").does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(2.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_DROP_DOWN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.5, 3.8099999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_SPINNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.1590000000000003, 3.8099999999999996)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_CHECKBOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.4112199999999997, 3.3883599999999996)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Check Box"),
+        ActionRow::new("Row_2", "Selected").checked().does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Unselected").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_4", "Mixed").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_5", "State"),
+        ActionRow::new("Row_6", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_7", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_8", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_RADIO_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 3.15468)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Show Selected").checked().does(Behaviour::Toggle { cell: Local::User("Selected") }),
+        ActionRow::new("Row_5", "State"),
+        ActionRow::new("Row_6", "Enabled").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_7", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_8", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_TREE_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 18.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_TREE_CONTROL_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 6.0)) },
+    data: &CT_TREE_CONTROL_ITEM_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Increase Indent").does(Behaviour::Step {
+            cell: Local::User("Level"),
+            by: 1,
+            low: 0,
+            high: Bound::Fixed(8),
+            wrap: false,
+        }),
+        ActionRow::new("Row_2", "Decrease Indent").disabled_when("User.Level<1").does(Behaviour::Step {
+            cell: Local::User("Level"),
+            by: -1,
+            low: 0,
+            high: Bound::Fixed(8),
+            wrap: false,
+        }),
+        ActionRow::new("Row_3", "Show Expanded").does(Behaviour::Toggle { cell: Local::User("Expanded") }),
+        ActionRow::new("Row_7", "Placeholders"),
+        ActionRow::new("Row_8", "None").checked().does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_9", "Icon").does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_10", "Selection Control").does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_11", "Icon and Selection Control")
+            .does(Behaviour::Choose { cell: Local::User("Placeholders"), value: Literal::Number(3.0) }),
+    ],
+    layers: &[],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CT_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 6.0)) },
+    data: &CT_SLIDER_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Vertical").does(Behaviour::Choose { cell: Local::User("Vertical"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Horizontal").checked().does(Behaviour::Choose { cell: Local::User("Vertical"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Show Enabled").checked().does(Behaviour::Toggle { cell: Local::User("Enabled") }),
+        ActionRow::new("Row_4", "Tick Marks"),
+        ActionRow::new("Row_5", "Top and Bottom").checked().does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_6", "Top").does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_7", "Bottom").does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_8", "Left and Right")
+            .hidden()
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(3.0) }),
+        ActionRow::new("Row_9", "Left").hidden().does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(4.0) }),
+        ActionRow::new("Row_10", "Right").hidden().does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(5.0) }),
+        ActionRow::new("Row_11", "None").does(Behaviour::Choose { cell: Local::User("TickMarks"), value: Literal::Number(6.0) }),
+        ActionRow::new("Row_12", "Set Number of Ticks...").does(Behaviour::Open(Dialog::ShapeData(&["Ticks"]))),
+    ],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const CT_PROGRESS_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 3.0)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const CT_CALENDAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 34.925)) },
+    data: &CT_CALENDAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure...").does(Behaviour::Open(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Language"])))],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Language"])),
+    ..Catalog::NONE
+};
+const CT_CHEVRON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.5406249999999995, 7.5406249999999995)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_ALERT_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(141.1111111111111, 58.20833333333333)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "").hidden(), ActionRow::new("Row_2", "").hidden()],
+    layers: &["Web Container", "Container"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_CONTACT_DETAILS_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(185.20833333333334, 97.01388888888889)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(70.55555555555554, 52.916666666666664)) },
+    data: &[],
+    actions: &[],
+    layers: &["Container", "Web Container"],
+    points: Points::Observed(12),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_DIALOG_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(141.1111111111111, 58.20833333333333)) },
+    data: &[],
+    actions: &[],
+    layers: &["Container", "Web Container"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_FOOTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(361.2444444444444, 70.90833333333333)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Container", "Container"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_IMAGE_AND_TEXT_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(62.08888888888889, 63.72351999999999)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_INTERNET_BROWSER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(361.2444444444444, 270.9333333333333)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Container", "Container"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_LOGIN_PAGE_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(148.16666666666666, 159.17418)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_PAYMENT_GATEWAY_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(282.2222222222222, 137.58333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_PRODUCT_DESCRIPTION_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(79.51216, 102.49999999999999)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_SOCIAL_POST_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(135.81944444444443, 182.3861111111111)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_VIDEO_CLIP_CONTAINER_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(77.96388888888889, 59.97222222222222)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_VIDEO_CLIP_CONTAINER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(88.19444444444444, 35.27777777777777)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_VIDEO_PLAYER_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(168.27499999999998, 153.45833333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WC_WINDOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(141.1111111111111, 88.19444444444444)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Container", "Container"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(42.333333333333336, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Type1", "Square").checked().does(Behaviour::Choose { cell: Local::User("Rounded"), value: Literal::Number(0.0) }),
+        ActionRow::new("Type2", "Rounded").does(Behaviour::Choose { cell: Local::User("Rounded"), value: Literal::Number(1.0) }),
+        ActionRow::new("State1", "Active").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("State2", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("State3", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("State4", "Pressed").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(3.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_CAPTCHA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(85.01944444444445, 58.20833333333333)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Big").checked().does(Behaviour::Choose { cell: Local::User("Size"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Medium").does(Behaviour::Choose { cell: Local::User("Size"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Small").does(Behaviour::Choose { cell: Local::User("Size"), value: Literal::Number(2.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_CHECK_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.33611111111111, 5.291666666666667)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Checked").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Unchecked").checked().does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Mixed choice").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_4", "Disabled").does(Behaviour::Toggle { cell: Local::User("Disabled") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_CHECKBOX_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.33611111111111, 29.98611111111111)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Checkbox").hidden().does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("Row_2", "Remove Checkbox").does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_COLOR_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.055555555555555, 7.055555555555555)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show color palette").does(Behaviour::Toggle { cell: Local::User("Palette") })],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_COMBO_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(63.5, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("ShowList", "Show List").does(Behaviour::Toggle { cell: Local::User("ShowList") }),
+        ActionRow::new("AddElement", "Add List item").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveElement", "Remove List item").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_DATE_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(58.20833333333333, 10.583333333333334)) },
+    data: &WT_DATE_PICKER_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Configure Date").does(Behaviour::Open(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Date"]))),
+        ActionRow::new("Row_2", "Show Calendar").does(Behaviour::Toggle { cell: Local::User("ShowCalendar") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Date"])),
+    ..Catalog::NONE
+};
+const WT_HAMBURGER_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(19.755555555555556, 19.755555555555556)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_HAMBURGER_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 7.055555555555555)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_NUMBER_INPUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.68888888888888, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Type1").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Type2").checked().does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_NUMBER_RANGE_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(73.02499999999999, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_PERCENTAGE_RANGE_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(73.02499999999999, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_PROGRESS_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 5.291666666666667)) },
+    data: &WT_PROGRESS_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["UserStyle", "ProgressPP"])))],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["UserStyle", "ProgressPP"])),
+    ..Catalog::NONE
+};
+const WT_RADIO_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.922222222222224, 5.291666666666667)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Selected").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Unselected").checked().does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Disabled").does(Behaviour::Toggle { cell: Local::User("Disabled") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_RADIO_BUTTON_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.922222222222224, 29.98611111111111)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Radio Button").hidden().does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("Row_2", "Remove Radio Button").does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WT_SEARCH_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(63.5, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_3", "Show Search Terms").does(Behaviour::Toggle { cell: Local::User("ShowTerms") }),
+        ActionRow::new("AddElement", "Add Search Term").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveElement", "Remove Search Term").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(77.96388888888889, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_TIME_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(58.20833333333333, 10.583333333333334)) },
+    data: &WT_TIME_PICKER_ROWS_DATA,
+    actions: &[
+        ActionRow::new("ShowTimePicker", "Show Time Picker").does(Behaviour::Toggle { cell: Local::User("ShowPicker") }),
+        ActionRow::new("ConfigureTime", "Configure Time").does(Behaviour::Open(Dialog::ShapeData(&["Format1"]))),
+        ActionRow::new("Is24HrFormat", "24 HR Format").does(Behaviour::Toggle { cell: Local::User("H24") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Format1"])),
+    ..Catalog::NONE
+};
+const WT_TOGGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.581944444444444, 7.055555555555555)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "On").checked().does(Behaviour::Choose { cell: Local::User("On"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Off").does(Behaviour::Choose { cell: Local::User("On"), value: Literal::Number(0.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WT_TREE_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(27.869444444444447, 24.0)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Item").does(Behaviour::Step { cell: Local::User("Items"), by: 1, low: 1, high: Bound::Fixed(6), wrap: false }),
+        ActionRow::new("Row_2", "Remove Item").does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(6),
+            wrap: false,
+        }),
+        ActionRow::new("Row_3", "Fully collapsed List").does(Behaviour::Choose { cell: Local::User("Expanded"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_4", "Completely expanded List").does(Behaviour::Choose { cell: Local::User("Expanded"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_AUDIO_PLAYER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(67.02777777777777, 6.0)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_BACKGROUND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(338.6666666666667, 70.55555555555554)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WD_BANNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(338.6666666666667, 70.55555555555554)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_CAROUSEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(70.55555555555554, 80.43333333333332)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_CHARTS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.63055555555555, 23.63611111111111)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Pie Chart").checked().does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Histogram").does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Line Chart").does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_4", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") }),
+    ],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_CIRCULAR_IMAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 35.27777777777777)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.055555555555555, 7.055555555555555)) },
+    data: &[],
+    actions: &[],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_IMAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 35.27777777777777)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_MAP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 52.916666666666664)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_VIDEO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 35.27777777777777)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_VIDEO_PLAYER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(105.83333333333333, 70.55555555555554)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WD_WEBCAM_WINDOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 33.513888888888886)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WN_ACCORDION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(49.88052, 65.61666666666666)) },
+    data: &WN_ACCORDION_ROWS_DATA,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::ShapeData(&["Itemcount", "CurrentItem"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Itemcount", "CurrentItem"])),
+    ..Catalog::NONE
+};
+const WN_BREAD_CRUMB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.71874, 4.938888888888889)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Level").does(Behaviour::Step { cell: Local::User("Levels"), by: 1, low: 1, high: Bound::Fixed(6), wrap: false }),
+        ActionRow::new("Row_2", "Remove Level").does(Behaviour::Step {
+            cell: Local::User("Levels"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(6),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WN_DIVIDER_HORIZONTAL_AND_VERTICAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.1166666666666663, 52.916666666666664)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WN_DOUBLE_TAB_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(119.2388888888889, 10.583333333333334)) },
+    data: &WN_DOUBLE_TAB_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["ButtonCount"]))),
+        ActionRow::new("Row_2", "Show Sub-Menu").checked().does(Behaviour::Toggle { cell: Local::User("SubMenu") }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    on_drop: Some(Dialog::ShapeData(&["ButtonCount"])),
+    ..Catalog::NONE
+};
+const WN_HORIZONTAL_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(106.934, 10.583333333333334)) },
+    data: &WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_3", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["Type", "NumberOfButtons"]))),
+        ActionRow::new("Row_2", "Show Selection").hidden().checked().does(Behaviour::Toggle { cell: Local::User("Selection") }),
+        ActionRow::new("Row_1003", "Show Sub-Menu").checked().does(Behaviour::Toggle { cell: Local::User("SubMenu") }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    on_drop: Some(Dialog::ShapeData(&["Type", "NumberOfButtons"])),
+    ..Catalog::NONE
+};
+const WN_PAGINATION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(105.83333333333333, 7.055555555555555)) },
+    data: &WN_PAGINATION_1_ROWS_DATA,
+    actions: &[ActionRow::new("Row_5", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["Selection1"])))],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Selection1"])),
+    ..Catalog::NONE
+};
+const WN_PAGINATION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(61.7361111111111, 7.231944444444443)) },
+    data: &WN_PAGINATION_2_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["Selection2", "Highnumber"])))],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WN_SCROLL_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 2.1166666666666663)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WN_SPINNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.644444444444444, 5.644444444444444)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Type 1").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Type 2").checked().does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WN_TAB_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(158.04444444444445, 47.977777777777774)) },
+    data: &WN_TAB_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["TabCount", "CurrentTab"])))],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["TabCount", "CurrentTab"])),
+    ..Catalog::NONE
+};
+const WN_VERTICAL_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(43.74444444444445, 52.916666666666664)) },
+    data: &WN_VERTICAL_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_3", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["NumberOfButtons"]))),
+        ActionRow::new("Row_2", "Show Sub-Menu").checked().does(Behaviour::Toggle { cell: Local::User("SubMenu") }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    on_drop: Some(Dialog::ShapeData(&["NumberOfButtons"])),
+    ..Catalog::NONE
+};
+const WN_WIZARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(102.48194444444444, 7.055555555555555)) },
+    data: &WN_WIZARD_ROWS_DATA,
+    actions: &[ActionRow::new("Row_3", "Configure...").does(Behaviour::Open(Dialog::ShapeData(&["WizardType", "NumberOfStages", "CurrentStage"])))],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["WizardType", "NumberOfStages", "CurrentStage"])),
+    ..Catalog::NONE
+};
+const WX_BULLET_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(22.9, 20.5867)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_FONT_SIZE_SELECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(42.333333333333336, 5.644444444444444)) },
+    data: &WX_FONT_SIZE_SELECTOR_ROWS_DATA,
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WX_FORM_ENTRY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(63.5, 18.7)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Style1").checked().does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Style2").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Style3").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(2.0) }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_LOGO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 17.638888888888886)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_NOTE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 35.27777777777777)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_PARAGRAPH_TEXT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(139.7, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_RATING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const WX_RIGHT_CLICK_MENU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(33.69027777777777, 35.80694444444445)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("AddItem", "Add Option").does(Behaviour::Step {
+            cell: Local::User("Options"),
+            by: 1,
+            low: 0,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveItem", "Remove Option").disabled_when("User.Options<1").does(Behaviour::Step {
+            cell: Local::User("Options"),
+            by: -1,
+            low: 0,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_SEPARATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(95.25, 0.0)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_SUBTITLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 9.6)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TAG_CLOUD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(70.55555555555554, 24.694444444444443)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TEXT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.218919999999999, 4.2333333333333325)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TEXT_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(63.5, 12.13612)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TEXT_EDITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(141.1111111111111, 70.55555555555554)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TEXT_HYPERLINK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.999999999999998, 4.2333333333333325)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TITLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 11.288888888888888)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const WX_TOOL_TIP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 10.936111111111112)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Style 1").checked().does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Style 2").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_16_9_FRAME: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(127.0, 225.77777777777777)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Dark Frame").does(Behaviour::Toggle { cell: Local::User("Dark") })],
+    layers: &["Mobile Cards and Containers"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_3_2_FRAME: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Dark Frame").does(Behaviour::Toggle { cell: Local::User("Dark") })],
+    layers: &["Mobile Cards and Containers"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_5_3_FRAME: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 188.03055555555554)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Dark Frame").does(Behaviour::Toggle { cell: Local::User("Dark") })],
+    layers: &["Mobile Cards and Containers"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_CONTACT_INFORMATION_CARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_CONTACT_LIST_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 20.461111111111112)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_CONTAINER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(70.55555555555554, 52.916666666666664)) },
+    data: &[],
+    actions: &[],
+    layers: &["Container", "Web Container"],
+    points: Points::Observed(12),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_EMAIL_LIST_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 25.4)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_GRID: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &MC_GRID_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["RowsCount", "ColumnsCount"])))],
+    layers: &["Mobile Cards and Containers"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["RowsCount", "ColumnsCount"])),
+    ..Catalog::NONE
+};
+const MC_IMAGE_AND_TEXT_CARD_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(53.65749999999999, 91.05138)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_IMAGE_AND_TEXT_CARD_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(109.64417999999999, 38.80555555555555)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_LIST_ITEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 25.4)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_LIST_ITEM_WITH_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 25.4)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_LIST_ITEM_WITH_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 25.4)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_LOGIN_CARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_MEDIA_TILE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(59.266666666666666, 67.35572)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_PAYMENT_GATEWAY_CARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(123.4722222222222, 169.33333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_PROFILE_CARD_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 25.4)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_PROFILE_CARD_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 52.2111111111111)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_SOCIAL_MEDIA_CARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 141.1111111111111)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_TEXT_TILE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(59.266666666666666, 20.3327)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_VIDEO_AND_TEXT_CARD_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(53.62222222222222, 74.4361111111111)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_VIDEO_AND_TEXT_CARD_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(109.64417999999999, 38.80555555555555)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(56.44444444444444, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Type1", "Square").checked().does(Behaviour::Choose { cell: Local::User("Rounded"), value: Literal::Number(0.0) }),
+        ActionRow::new("Type2", "Rounded").does(Behaviour::Choose { cell: Local::User("Rounded"), value: Literal::Number(1.0) }),
+        ActionRow::new("State1", "Active").checked().does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(0.0) }),
+        ActionRow::new("State2", "Disabled").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(1.0) }),
+        ActionRow::new("State3", "On Hover").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(2.0) }),
+        ActionRow::new("State4", "Pressed").does(Behaviour::Choose { cell: Local::User("State"), value: Literal::Number(3.0) }),
+    ],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_CAPTCHA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.87759999999999, 77.28204)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_CHECK_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.33611111111111, 6.35)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Checked").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Unchecked").checked().does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Mixed choice").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_4", "Disabled").does(Behaviour::Toggle { cell: Local::User("Disabled") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_CHECKBOX_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.8112, 29.98611111111111)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Checkbox").hidden().does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("Row_2", "Remove Checkbox").does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_COLOR_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(7.055555555555555, 7.055555555555555)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show color palette").does(Behaviour::Toggle { cell: Local::User("Palette") })],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_COMBO_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.78059999999999, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("ShowList", "Show List").does(Behaviour::Toggle { cell: Local::User("ShowList") }),
+        ActionRow::new("AddElement", "Add List item").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveElement", "Remove List item").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MT_DATE_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 10.583333333333334)) },
+    data: &WT_DATE_PICKER_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Configure Date").does(Behaviour::Open(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Date"]))),
+        ActionRow::new("Row_2", "Show Calendar").does(Behaviour::Toggle { cell: Local::User("ShowCalendar") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Month", "Year", "BeginWeekOn", "Date"])),
+    ..Catalog::NONE
+};
+const MT_HAMBURGER_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(19.755555555555556, 19.755555555555556)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_HAMBURGER_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(8.466666666666665, 7.055555555555555)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_NUMBER_INPUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(36.68888888888888, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Type1").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Type2").checked().does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_NUMBER_RANGE_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MT_ON_SCREEN_KEYBOARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 75.21194)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_PERCENTAGE_RANGE_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MT_PROGRESS_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.78059999999999, 5.291666666666667)) },
+    data: &WT_PROGRESS_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["UserStyle", "ProgressPP"])))],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["UserStyle", "ProgressPP"])),
+    ..Catalog::NONE
+};
+const MT_RADIO_BUTTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.922222222222224, 7.055555555555555)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Selected").does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Unselected").checked().does(Behaviour::Choose { cell: Local::User("Check"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_3", "Disabled").does(Behaviour::Toggle { cell: Local::User("Disabled") }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_RADIO_BUTTON_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.922222222222224, 31.75)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Radio Button").hidden().does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("Row_2", "Remove Radio Button").does(Behaviour::Step {
+            cell: Local::User("Count"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MT_SEARCH_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.78059999999999, 10.583333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_3", "Show Search Terms").does(Behaviour::Toggle { cell: Local::User("ShowTerms") }),
+        ActionRow::new("AddElement", "Add Search Term").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: 1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveElement", "Remove Search Term").hidden().does(Behaviour::Step {
+            cell: Local::User("Items"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MT_SLIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.78059999999999, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MT_TIME_PICKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 10.583333333333334)) },
+    data: &WT_TIME_PICKER_ROWS_DATA,
+    actions: &[
+        ActionRow::new("ShowTimePicker", "Show Time Picker").does(Behaviour::Toggle { cell: Local::User("ShowPicker") }),
+        ActionRow::new("ConfigureTime", "Configure Time").does(Behaviour::Open(Dialog::ShapeData(&["Format1"]))),
+        ActionRow::new("Is24HrFormat", "24 HR Format").does(Behaviour::Toggle { cell: Local::User("H24") }),
+    ],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Format1"])),
+    ..Catalog::NONE
+};
+const MT_TOGGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(13.581944444444444, 7.055555555555555)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "On").checked().does(Behaviour::Choose { cell: Local::User("On"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Off").does(Behaviour::Choose { cell: Local::User("On"), value: Literal::Number(0.0) }),
+    ],
+    layers: &["Mobile Controls"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MD_AUDIO_PLAYER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 6.0)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_BACKGROUND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MD_BANNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 35.27777777777777)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_CAROUSEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_CHARTS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 88.19444444444444)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Pie Chart").checked().does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Histogram").does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Line Chart").does(Behaviour::Choose { cell: Local::User("Chart"), value: Literal::Number(2.0) }),
+        ActionRow::new("Row_4", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") }),
+    ],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_CIRCULAR_IMAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(56.44444444444444, 56.44444444444444)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media Controls"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_ICON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(11.288888888888888, 11.288888888888888)) },
+    data: &[],
+    actions: &[],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_IMAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(56.44444444444444, 56.44444444444444)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_MAP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 105.84179999999999)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_MOBILE_CAMERA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Video Call").does(Behaviour::Choose { cell: Local::User("Mode"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_2", "Still Camera").checked().does(Behaviour::Choose { cell: Local::User("Mode"), value: Literal::Number(0.0) }),
+    ],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_VIDEO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 84.66666666666667)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_VIDEO_PLAYER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 84.66666666666667)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MD_WEBCAM_WINDOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 169.33333333333334)) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Dimension").does(Behaviour::Toggle { cell: Local::User("Dimension") })],
+    layers: &["Media"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_ACCORDION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 65.61666666666666)) },
+    data: &WN_ACCORDION_ROWS_DATA,
+    actions: &[ActionRow::new("Configure", "Configure...").does(Behaviour::Open(Dialog::ShapeData(&["Itemcount", "CurrentItem"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Itemcount", "CurrentItem"])),
+    ..Catalog::NONE
+};
+const MN_ACCORDION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 52.916666666666664)) },
+    data: &WN_VERTICAL_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_3", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["NumberOfButtons"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["NumberOfButtons"])),
+    ..Catalog::NONE
+};
+const MN_BOTTOM_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 16.93333333333333)) },
+    data: &MN_BOTTOM_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["IconNumber", "IconCurrent"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["IconNumber", "IconCurrent"])),
+    ..Catalog::NONE
+};
+const MN_BREAD_CRUMB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.71874, 4.938888888888889)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Add Level").does(Behaviour::Step { cell: Local::User("Levels"), by: 1, low: 1, high: Bound::Fixed(6), wrap: false }),
+        ActionRow::new("Row_2", "Remove Level").does(Behaviour::Step {
+            cell: Local::User("Levels"),
+            by: -1,
+            low: 1,
+            high: Bound::Fixed(6),
+            wrap: false,
+        }),
+    ],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_DIVIDER_HORIZONTAL_AND_VERTICAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.1166666666666663, 112.88888888888889)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_HORIZONTAL_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 10.583333333333334)) },
+    data: &WN_HORIZONTAL_NAVIGATION_BAR_ROWS_DATA,
+    actions: &[
+        ActionRow::new("Row_3", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["Type", "NumberOfButtons"]))),
+        ActionRow::new("Row_2", "Show Selection").checked().does(Behaviour::Toggle { cell: Local::User("Selection") }),
+    ],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    on_drop: Some(Dialog::ShapeData(&["Type", "NumberOfButtons"])),
+    ..Catalog::NONE
+};
+const MN_PAGINATION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(102.30555555555554, 7.055555555555555)) },
+    data: &WN_PAGINATION_1_ROWS_DATA,
+    actions: &[ActionRow::new("Row_5", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["Selection1"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["Selection1"])),
+    ..Catalog::NONE
+};
+const MN_PAGINATION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 7.231944444444443)) },
+    data: &WN_PAGINATION_2_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["Selection2", "Highnumber"])))],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_SCROLL_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 2.1166666666666663)) },
+    data: &[],
+    actions: &[],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MN_SECTION_DIVIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 10.583333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_SPINNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.11111111111111, 14.11111111111111)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Type 1").does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Type 2").checked().does(Behaviour::Choose { cell: Local::User("Kind"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_STATUS_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 7.055555555555555)) },
+    data: &MN_STATUS_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure").does(Behaviour::Open(Dialog::ShapeData(&["SignalStrength", "BatteryPercentage"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["SignalStrength", "BatteryPercentage"])),
+    ..Catalog::NONE
+};
+const MN_TAB_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 47.977777777777774)) },
+    data: &MN_TAB_BAR_ROWS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure..").does(Behaviour::Open(Dialog::ShapeData(&["TabCount", "CurrentTab"])))],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["TabCount", "CurrentTab"])),
+    ..Catalog::NONE
+};
+const MN_TOP_NAVIGATION_BAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 19.755555555555556)) },
+    data: &[],
+    actions: &[],
+    layers: &["Mobile Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MN_WIZARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 7.055555555555555)) },
+    data: &MN_WIZARD_ROWS_DATA,
+    actions: &[ActionRow::new("Row_3", "Configure...").does(Behaviour::Open(Dialog::ShapeData(&["WizardType", "NumberOfStages", "CurrentStage"])))],
+    layers: &["Web Navigation"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    on_drop: Some(Dialog::ShapeData(&["WizardType", "NumberOfStages", "CurrentStage"])),
+    ..Catalog::NONE
+};
+const MX_BULLET_LIST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(22.9, 20.5867)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_CONTEXTUAL_MENU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 10.583333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_FONT_SIZE_SELECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(42.333333333333336, 5.644444444444444)) },
+    data: &WX_FONT_SIZE_SELECTOR_ROWS_DATA,
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MX_FORM_ENTRY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 18.7)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Style1").checked().does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Style2").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(1.0) }),
+        ActionRow::new("Row_3", "Style3").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(2.0) }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_LOGO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.22222222222222, 10.583333333333334)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_NOTE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(45.86111111111111, 49.388888888888886)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_PARAGRAPH_TEXT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(127.0, 12.7)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_PASSWORD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 18.34444444444444)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Style1").checked().does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Style2").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_RATING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 6.0)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MX_RIGHT_CLICK_MENU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(33.69027777777777, 35.80694444444445)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("AddItem", "Add Option").does(Behaviour::Step {
+            cell: Local::User("Options"),
+            by: 1,
+            low: 0,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+        ActionRow::new("RemoveItem", "Remove Option").disabled_when("User.Options<1").does(Behaviour::Step {
+            cell: Local::User("Options"),
+            by: -1,
+            low: 0,
+            high: Bound::Fixed(4),
+            wrap: false,
+        }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_SEPARATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 0.0)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_SUBTITLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 9.6)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TAG_CLOUD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 34.57222222222222)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TEXT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(22.1107, 4.2333333333333325)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TEXT_BOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(98.77777777777777, 10.5918)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TEXT_EDITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(112.88888888888889, 70.55555555555554)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TEXT_HYPERLINK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.999999999999998, 4.2333333333333325)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TITLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(52.916666666666664, 11.288888888888888)) },
+    data: &[],
+    actions: &[],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MX_TOOL_TIP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(35.27777777777777, 10.936111111111112)) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Style 1").checked().does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(0.0) }),
+        ActionRow::new("Row_2", "Style 2").does(Behaviour::Choose { cell: Local::User("Style"), value: Literal::Number(1.0) }),
+    ],
+    layers: &["Text and Annotations"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+
+/// What the catalogue knows of each master, by its identity.
+pub(in crate::stencil) static CATALOG: [((u16, u16), &Catalog); 218] = [
+    ((780, 1), &DL_DIALOG_FORM),
+    ((780, 2), &DL_APPLICATION_FORM),
+    ((780, 3), &DL_PANEL),
+    ((780, 4), &DL_DIALOG_BUTTON),
+    ((780, 5), &DL_STATUS_BAR),
+    ((780, 6), &DL_STATUS_BAR_ITEM),
+    ((780, 7), &DL_STATUS_BAR_ICON),
+    ((780, 8), &DL_STATUS_BAR_SPLITTER),
+    ((780, 9), &DL_TAB_BAR),
+    ((780, 10), &DL_UPPER_TAB_ITEM),
+    ((780, 11), &DL_BOTTOM_TAB_ITEM),
+    ((780, 12), &DL_SCROLL_BAR),
+    ((780, 13), &DL_RESIZE_GRABBER),
+    ((780, 14), &DL_NOTIFICATION_BUBBLE),
+    ((780, 15), &DL_ERROR_ICON),
+    ((780, 16), &DL_WARNING_ICON),
+    ((780, 17), &DL_INFORMATION_ICON),
+    ((780, 18), &DL_QUESTION_ICON),
+    ((781, 1), &TB_MENU_BAR),
+    ((781, 2), &TB_MENU_BAR_ITEM),
+    ((781, 3), &TB_DROP_DOWN_MENU),
+    ((781, 4), &TB_MENU_ITEM),
+    ((781, 5), &TB_MENU_ITEM_SEPARATOR),
+    ((781, 6), &TB_CUT),
+    ((781, 7), &TB_COPY),
+    ((781, 8), &TB_PASTE),
+    ((781, 9), &TB_DELETE),
+    ((781, 10), &TB_NEW),
+    ((781, 11), &TB_OPEN),
+    ((781, 12), &TB_EDIT),
+    ((781, 13), &TB_SAVE),
+    ((781, 14), &TB_PRINT),
+    ((781, 15), &TB_PRINT_PREVIEW),
+    ((781, 16), &TB_UNDO),
+    ((781, 17), &TB_REDO),
+    ((781, 18), &TB_MOVE),
+    ((781, 19), &TB_VIEW_OPTIONS),
+    ((782, 1), &CT_LABEL),
+    ((782, 2), &CT_TEXT_BOX),
+    ((782, 3), &CT_HYPERLINK),
+    ((782, 4), &CT_BUTTON),
+    ((782, 5), &CT_LIST_BOX),
+    ((782, 6), &CT_LIST_BOX_ITEM),
+    ((782, 7), &CT_DROP_DOWN),
+    ((782, 8), &CT_SPINNER),
+    ((782, 9), &CT_CHECKBOX),
+    ((782, 10), &CT_RADIO_BUTTON),
+    ((782, 11), &CT_TREE_CONTROL),
+    ((782, 12), &CT_TREE_CONTROL_ITEM),
+    ((782, 13), &CT_SLIDER),
+    ((782, 14), &CT_PROGRESS_BAR),
+    ((782, 15), &CT_CALENDAR),
+    ((782, 16), &CT_CHEVRON),
+    ((783, 1), &WC_ALERT_BOX),
+    ((783, 2), &WC_CONTACT_DETAILS_CONTAINER),
+    ((783, 3), &WC_CONTAINER),
+    ((783, 4), &WC_DIALOG_BOX),
+    ((783, 5), &WC_FOOTER),
+    ((783, 6), &WC_IMAGE_AND_TEXT_CONTAINER),
+    ((783, 7), &WC_INTERNET_BROWSER),
+    ((783, 8), &WC_LOGIN_PAGE_CONTAINER),
+    ((783, 9), &WC_PAYMENT_GATEWAY_CONTAINER),
+    ((783, 10), &WC_PRODUCT_DESCRIPTION_CONTAINER),
+    ((783, 11), &WC_SOCIAL_POST_CONTAINER),
+    ((783, 12), &WC_VIDEO_CLIP_CONTAINER_1),
+    ((783, 13), &WC_VIDEO_CLIP_CONTAINER_2),
+    ((783, 14), &WC_VIDEO_PLAYER_CONTAINER),
+    ((783, 15), &WC_WINDOW),
+    ((784, 1), &WT_BUTTON),
+    ((784, 2), &WT_CAPTCHA),
+    ((784, 3), &WT_CHECK_BOX),
+    ((784, 4), &WT_CHECKBOX_GROUP),
+    ((784, 5), &WT_COLOR_PICKER),
+    ((784, 6), &WT_COMBO_BOX),
+    ((784, 7), &WT_DATE_PICKER),
+    ((784, 8), &WT_HAMBURGER_BUTTON),
+    ((784, 9), &WT_HAMBURGER_ICON),
+    ((784, 10), &WT_NUMBER_INPUT),
+    ((784, 11), &WT_NUMBER_RANGE_SLIDER),
+    ((784, 12), &WT_PERCENTAGE_RANGE_SLIDER),
+    ((784, 13), &WT_PROGRESS_BAR),
+    ((784, 14), &WT_RADIO_BUTTON),
+    ((784, 15), &WT_RADIO_BUTTON_GROUP),
+    ((784, 16), &WT_SEARCH_BAR),
+    ((784, 17), &WT_SLIDER),
+    ((784, 18), &WT_TIME_PICKER),
+    ((784, 19), &WT_TOGGLE),
+    ((784, 20), &WT_TREE_LIST),
+    ((785, 1), &WD_AUDIO_PLAYER),
+    ((785, 2), &WD_BACKGROUND),
+    ((785, 3), &WD_BANNER),
+    ((785, 4), &WD_CAROUSEL),
+    ((785, 5), &WD_CHARTS),
+    ((785, 6), &WD_CIRCULAR_IMAGE),
+    ((785, 7), &WD_ICON),
+    ((785, 8), &WD_IMAGE),
+    ((785, 9), &WD_MAP),
+    ((785, 10), &WD_VIDEO),
+    ((785, 11), &WD_VIDEO_PLAYER),
+    ((785, 12), &WD_WEBCAM_WINDOW),
+    ((786, 1), &WN_ACCORDION),
+    ((786, 2), &WN_BREAD_CRUMB),
+    ((786, 3), &WN_DIVIDER_HORIZONTAL_AND_VERTICAL),
+    ((786, 4), &WN_DOUBLE_TAB_NAVIGATION_BAR),
+    ((786, 5), &WN_HORIZONTAL_NAVIGATION_BAR),
+    ((786, 6), &WN_PAGINATION_1),
+    ((786, 7), &WN_PAGINATION_2),
+    ((786, 8), &WN_SCROLL_BAR),
+    ((786, 9), &WN_SPINNER),
+    ((786, 10), &WN_TAB_BAR),
+    ((786, 11), &WN_VERTICAL_NAVIGATION_BAR),
+    ((786, 12), &WN_WIZARD),
+    ((787, 1), &WX_BULLET_LIST),
+    ((787, 2), &WX_FONT_SIZE_SELECTOR),
+    ((787, 3), &WX_FORM_ENTRY),
+    ((787, 4), &WX_LOGO),
+    ((787, 5), &WX_NOTE),
+    ((787, 6), &WX_PARAGRAPH_TEXT),
+    ((787, 7), &WX_RATING),
+    ((787, 8), &WX_RIGHT_CLICK_MENU),
+    ((787, 9), &WX_SEPARATOR),
+    ((787, 10), &WX_SUBTITLE),
+    ((787, 11), &WX_TAG_CLOUD),
+    ((787, 12), &WX_TEXT),
+    ((787, 13), &WX_TEXT_BOX),
+    ((787, 14), &WX_TEXT_EDITOR),
+    ((787, 15), &WX_TEXT_HYPERLINK),
+    ((787, 16), &WX_TITLE),
+    ((787, 17), &WX_TOOL_TIP),
+    ((788, 1), &MC_16_9_FRAME),
+    ((788, 2), &MC_3_2_FRAME),
+    ((788, 3), &MC_5_3_FRAME),
+    ((788, 4), &MC_CONTACT_INFORMATION_CARD),
+    ((788, 5), &MC_CONTACT_LIST_ITEM),
+    ((788, 6), &MC_CONTAINER),
+    ((788, 7), &MC_EMAIL_LIST_ITEM),
+    ((788, 8), &MC_GRID),
+    ((788, 9), &MC_IMAGE_AND_TEXT_CARD_1),
+    ((788, 10), &MC_IMAGE_AND_TEXT_CARD_2),
+    ((788, 11), &MC_LIST_ITEM),
+    ((788, 12), &MC_LIST_ITEM_WITH_BUTTON),
+    ((788, 13), &MC_LIST_ITEM_WITH_ICON),
+    ((788, 14), &MC_LOGIN_CARD),
+    ((788, 15), &MC_MEDIA_TILE),
+    ((788, 16), &MC_PAYMENT_GATEWAY_CARD),
+    ((788, 17), &MC_PROFILE_CARD_1),
+    ((788, 18), &MC_PROFILE_CARD_2),
+    ((788, 19), &MC_SOCIAL_MEDIA_CARD),
+    ((788, 20), &MC_TEXT_TILE),
+    ((788, 21), &MC_VIDEO_AND_TEXT_CARD_1),
+    ((788, 22), &MC_VIDEO_AND_TEXT_CARD_2),
+    ((789, 1), &MT_BUTTON),
+    ((789, 2), &MT_CAPTCHA),
+    ((789, 3), &MT_CHECK_BOX),
+    ((789, 4), &MT_CHECKBOX_GROUP),
+    ((789, 5), &MT_COLOR_PICKER),
+    ((789, 6), &MT_COMBO_BOX),
+    ((789, 7), &MT_DATE_PICKER),
+    ((789, 8), &MT_HAMBURGER_BUTTON),
+    ((789, 9), &MT_HAMBURGER_ICON),
+    ((789, 10), &MT_NUMBER_INPUT),
+    ((789, 11), &MT_NUMBER_RANGE_SLIDER),
+    ((789, 12), &MT_ON_SCREEN_KEYBOARD),
+    ((789, 13), &MT_PERCENTAGE_RANGE_SLIDER),
+    ((789, 14), &MT_PROGRESS_BAR),
+    ((789, 15), &MT_RADIO_BUTTON),
+    ((789, 16), &MT_RADIO_BUTTON_GROUP),
+    ((789, 17), &MT_SEARCH_BAR),
+    ((789, 18), &MT_SLIDER),
+    ((789, 19), &MT_TIME_PICKER),
+    ((789, 20), &MT_TOGGLE),
+    ((790, 1), &MD_AUDIO_PLAYER),
+    ((790, 2), &MD_BACKGROUND),
+    ((790, 3), &MD_BANNER),
+    ((790, 4), &MD_CAROUSEL),
+    ((790, 5), &MD_CHARTS),
+    ((790, 6), &MD_CIRCULAR_IMAGE),
+    ((790, 7), &MD_ICON),
+    ((790, 8), &MD_IMAGE),
+    ((790, 9), &MD_MAP),
+    ((790, 10), &MD_MOBILE_CAMERA),
+    ((790, 11), &MD_VIDEO),
+    ((790, 12), &MD_VIDEO_PLAYER),
+    ((790, 13), &MD_WEBCAM_WINDOW),
+    ((791, 1), &MN_ACCORDION_1),
+    ((791, 2), &MN_ACCORDION_2),
+    ((791, 3), &MN_BOTTOM_NAVIGATION_BAR),
+    ((791, 4), &MN_BREAD_CRUMB),
+    ((791, 5), &MN_DIVIDER_HORIZONTAL_AND_VERTICAL),
+    ((791, 6), &MN_HORIZONTAL_NAVIGATION_BAR),
+    ((791, 7), &MN_PAGINATION_1),
+    ((791, 8), &MN_PAGINATION_2),
+    ((791, 9), &MN_SCROLL_BAR),
+    ((791, 10), &MN_SECTION_DIVIDER),
+    ((791, 11), &MN_SPINNER),
+    ((791, 12), &MN_STATUS_BAR),
+    ((791, 13), &MN_TAB_BAR),
+    ((791, 14), &MN_TOP_NAVIGATION_BAR),
+    ((791, 15), &MN_WIZARD),
+    ((792, 1), &MX_BULLET_LIST),
+    ((792, 2), &MX_CONTEXTUAL_MENU),
+    ((792, 3), &MX_FONT_SIZE_SELECTOR),
+    ((792, 4), &MX_FORM_ENTRY),
+    ((792, 5), &MX_LOGO),
+    ((792, 6), &MX_NOTE),
+    ((792, 7), &MX_PARAGRAPH_TEXT),
+    ((792, 8), &MX_PASSWORD),
+    ((792, 9), &MX_RATING),
+    ((792, 10), &MX_RIGHT_CLICK_MENU),
+    ((792, 11), &MX_SEPARATOR),
+    ((792, 12), &MX_SUBTITLE),
+    ((792, 13), &MX_TAG_CLOUD),
+    ((792, 14), &MX_TEXT),
+    ((792, 15), &MX_TEXT_BOX),
+    ((792, 16), &MX_TEXT_EDITOR),
+    ((792, 17), &MX_TEXT_HYPERLINK),
+    ((792, 18), &MX_TITLE),
+    ((792, 19), &MX_TOOL_TIP),
+];
+
+/// The search words of master `id` (each spec's M1); "" for a master of another family.
+pub(in crate::stencil) fn words(id: &str) -> &'static str {
+    match id {
+        "ui-dialogs.dialog-form" => "dialog, dialog box, form, window, modal",
+        "ui-dialogs.application-form" => "application, main window, form, window",
+        "ui-dialogs.panel" => "panel, group box, frame, area",
+        "ui-dialogs.dialog-button" => "title bar button, close, minimize, maximize, restore",
+        "ui-dialogs.status-bar" => "status bar, footer bar, status",
+        "ui-dialogs.status-bar-item" => "status bar item, status text, pane",
+        "ui-dialogs.status-bar-icon" => "status bar icon, indicator",
+        "ui-dialogs.status-bar-splitter" => "splitter, separator, divider",
+        "ui-dialogs.tab-bar" => "tab bar, tabs, tab control",
+        "ui-dialogs.upper-tab-item" => "tab, upper tab, top tab",
+        "ui-dialogs.bottom-tab-item" => "tab, bottom tab, lower tab",
+        "ui-dialogs.scroll-bar" => "scroll bar, scrollbar, slider, thumb",
+        "ui-dialogs.resize-grabber" => "resize grabber, size grip, corner",
+        "ui-dialogs.notification-bubble" => "notification, balloon, tooltip, toast, message",
+        "ui-dialogs.error-icon" => "error, stop, critical, icon",
+        "ui-dialogs.warning-icon" => "warning, caution, alert, icon",
+        "ui-dialogs.information-icon" => "information, info, note, icon",
+        "ui-dialogs.question-icon" => "question, help, query, icon",
+        "ui-toolbars.menu-bar" => "menu bar, menus, main menu",
+        "ui-toolbars.menu-bar-item" => "menu, menu bar item, top-level menu",
+        "ui-toolbars.drop-down-menu" => "drop-down menu, pull-down, menu, context menu",
+        "ui-toolbars.menu-item" => "menu item, command, entry",
+        "ui-toolbars.menu-item-separator" => "separator, menu separator, divider",
+        "ui-toolbars.cut" => "cut, scissors, clipboard",
+        "ui-toolbars.copy" => "copy, duplicate, clipboard",
+        "ui-toolbars.paste" => "paste, clipboard",
+        "ui-toolbars.delete" => "delete, remove, cross, bin",
+        "ui-toolbars.new" => "new, new file, blank page",
+        "ui-toolbars.open" => "open, folder, open file",
+        "ui-toolbars.edit" => "edit, pencil, modify",
+        "ui-toolbars.save" => "save, disk, store",
+        "ui-toolbars.print" => "print, printer",
+        "ui-toolbars.print-preview" => "print preview, preview, magnifier",
+        "ui-toolbars.undo" => "undo, back, revert",
+        "ui-toolbars.redo" => "redo, again, forward",
+        "ui-toolbars.move" => "move, drag, four arrows",
+        "ui-toolbars.view-options" => "view options, view, display, layout",
+        "ui-controls.label" => "label, caption, static text",
+        "ui-controls.text-box" => "text box, input, entry field, edit box",
+        "ui-controls.hyperlink" => "hyperlink, link, url",
+        "ui-controls.button" => "button, command button, push button",
+        "ui-controls.list-box" => "list box, list, listbox, items",
+        "ui-controls.list-box-item" => "list item, row, entry",
+        "ui-controls.drop-down" => "drop down, combo box, arrow button",
+        "ui-controls.spinner" => "spinner, spin box, up down, stepper",
+        "ui-controls.checkbox" => "check box, checkbox, tick, option",
+        "ui-controls.radio-button" => "radio button, option button, choice",
+        "ui-controls.tree-control" => "tree, tree view, outline, hierarchy",
+        "ui-controls.tree-control-item" => "tree item, node, branch, leaf",
+        "ui-controls.slider" => "slider, track bar, range",
+        "ui-controls.progress-bar" => "progress bar, progress, loading",
+        "ui-controls.calendar" => "calendar, month, date picker, days",
+        "ui-controls.chevron" => "chevron, more, overflow, double arrow",
+        "wireframe-web-containers.alert-box" => "alert, warning, message box, popup, wireframe, web",
+        "wireframe-web-containers.contact-details-container" => "contact form, contact details, form, wireframe, web",
+        "wireframe-web-containers.container" => "container, section, panel, group, wireframe, web",
+        "wireframe-web-containers.dialog-box" => "dialog box, modal, popup, ok cancel, wireframe, web",
+        "wireframe-web-containers.footer" => "footer, page footer, links, copyright, wireframe, web",
+        "wireframe-web-containers.image-and-text-container" => "image card, picture, tile, wireframe, web",
+        "wireframe-web-containers.internet-browser" => "browser, web browser, window, address bar, wireframe, web",
+        "wireframe-web-containers.login-page-container" => "login, sign in, authentication, form, wireframe, web",
+        "wireframe-web-containers.payment-gateway-container" => "payment, checkout, card details, pay, wireframe, web",
+        "wireframe-web-containers.product-description-container" => "product, catalogue, shop, card, wireframe, web",
+        "wireframe-web-containers.social-post-container" => "social post, feed item, post, card, wireframe, web",
+        "wireframe-web-containers.video-clip-container-1" => "video clip, tile, media card, wireframe, web",
+        "wireframe-web-containers.video-clip-container-2" => "video clip, row, media card, wireframe, web",
+        "wireframe-web-containers.video-player-container" => "video player, video page, media, card, wireframe, web",
+        "wireframe-web-containers.window" => "window, frame, application window, wireframe, web",
+        "wireframe-web-controls.button" => "button, push button, call to action, wireframe, web",
+        "wireframe-web-controls.captcha" => "captcha, verification, human check, wireframe, web",
+        "wireframe-web-controls.check-box" => "check box, checkbox, tick, wireframe, web",
+        "wireframe-web-controls.checkbox-group" => "checkbox group, options, multiple choice, wireframe, web",
+        "wireframe-web-controls.color-picker" => "color picker, colour, swatch, palette, wireframe, web",
+        "wireframe-web-controls.combo-box" => "combo box, drop-down, select, list, wireframe, web",
+        "wireframe-web-controls.date-picker" => "date picker, calendar, date field, wireframe, web",
+        "wireframe-web-controls.hamburger-button" => "hamburger button, menu button, wireframe, web",
+        "wireframe-web-controls.hamburger-icon" => "hamburger, menu icon, navigation, wireframe, web",
+        "wireframe-web-controls.number-input" => "number input, stepper, spin box, wireframe, web",
+        "wireframe-web-controls.number-range-slider" => "range slider, numbers, min max, wireframe, web",
+        "wireframe-web-controls.percentage-range-slider" => "range slider, percentage, min max, wireframe, web",
+        "wireframe-web-controls.progress-bar" => "progress bar, loading, percent, wireframe, web",
+        "wireframe-web-controls.radio-button" => "radio button, option, choice, wireframe, web",
+        "wireframe-web-controls.radio-button-group" => "radio group, options, single choice, wireframe, web",
+        "wireframe-web-controls.search-bar" => "search bar, search box, find, wireframe, web",
+        "wireframe-web-controls.slider" => "slider, track bar, volume, wireframe, web",
+        "wireframe-web-controls.time-picker" => "time picker, clock, time field, wireframe, web",
+        "wireframe-web-controls.toggle" => "toggle, switch, on off, wireframe, web",
+        "wireframe-web-controls.tree-list" => "tree list, tree view, hierarchy, wireframe, web",
+        "wireframe-web-media.audio-player" => "audio player, sound, music player, wireframe, web",
+        "wireframe-web-media.background" => "background, backdrop, image, wireframe, web",
+        "wireframe-web-media.banner" => "banner, hero image, header image, wireframe, web",
+        "wireframe-web-media.carousel" => "carousel, slider, gallery, slideshow, wireframe, web",
+        "wireframe-web-media.charts" => "chart, graph, pie, histogram, line chart, wireframe, web",
+        "wireframe-web-media.circular-image" => "circular image, avatar, profile picture, wireframe, web",
+        "wireframe-web-media.icon" => "icon, symbol, placeholder, wireframe, web",
+        "wireframe-web-media.image" => "image, picture, placeholder, photo, wireframe, web",
+        "wireframe-web-media.map" => "map, location, directions, wireframe, web",
+        "wireframe-web-media.video" => "video, clip, movie, wireframe, web",
+        "wireframe-web-media.video-player" => "video player, media player, movie, wireframe, web",
+        "wireframe-web-media.webcam-window" => "webcam, video call, camera window, wireframe, web",
+        "wireframe-web-navigation.accordion" => "accordion, collapsible, sections, wireframe, web",
+        "wireframe-web-navigation.bread-crumb" => "breadcrumb, path, trail, levels, wireframe, web",
+        "wireframe-web-navigation.divider-horizontal-and-vertical" => "divider, separator, rule, line, wireframe, web",
+        "wireframe-web-navigation.double-tab-navigation-bar" => "navigation bar, tabs, sub-menu, wireframe, web",
+        "wireframe-web-navigation.horizontal-navigation-bar" => "navigation bar, menu bar, top menu, wireframe, web",
+        "wireframe-web-navigation.pagination-1" => "pagination, pages, paging, wireframe, web",
+        "wireframe-web-navigation.pagination-2" => "pagination, pages, paging, wireframe, web",
+        "wireframe-web-navigation.scroll-bar" => "scroll bar, scrollbar, scroll, wireframe, web",
+        "wireframe-web-navigation.spinner" => "spinner, loading, busy, progress, wireframe, web",
+        "wireframe-web-navigation.tab-bar" => "tab bar, tabs, tab panel, wireframe, web",
+        "wireframe-web-navigation.vertical-navigation-bar" => "navigation bar, side menu, vertical menu, wireframe, web",
+        "wireframe-web-navigation.wizard" => "wizard, steps, progress, stages, wireframe, web",
+        "wireframe-web-text-and-annotations.bullet-list" => "bullet list, list, items, wireframe, web",
+        "wireframe-web-text-and-annotations.font-size-selector" => "font size, text size, selector, wireframe, web",
+        "wireframe-web-text-and-annotations.form-entry" => "form entry, field, label, input, wireframe, web",
+        "wireframe-web-text-and-annotations.logo" => "logo, brand, placeholder, wireframe, web",
+        "wireframe-web-text-and-annotations.note" => "note, sticky note, comment, annotation, wireframe, web",
+        "wireframe-web-text-and-annotations.paragraph-text" => "paragraph, body text, lorem, wireframe, web",
+        "wireframe-web-text-and-annotations.rating" => "rating, stars, score, wireframe, web",
+        "wireframe-web-text-and-annotations.right-click-menu" => "context menu, right click menu, popup menu, wireframe, web",
+        "wireframe-web-text-and-annotations.separator" => "separator, divider, rule, wireframe, web",
+        "wireframe-web-text-and-annotations.subtitle" => "subtitle, subheading, wireframe, web",
+        "wireframe-web-text-and-annotations.tag-cloud" => "tag cloud, keywords, tags, wireframe, web",
+        "wireframe-web-text-and-annotations.text" => "text, label, caption, wireframe, web",
+        "wireframe-web-text-and-annotations.text-box" => "text box, input, field, wireframe, web",
+        "wireframe-web-text-and-annotations.text-editor" => "text editor, rich text, editor, wireframe, web",
+        "wireframe-web-text-and-annotations.text-hyperlink" => "hyperlink, link, url, wireframe, web",
+        "wireframe-web-text-and-annotations.title" => "title, heading, header, wireframe, web",
+        "wireframe-web-text-and-annotations.tool-tip" => "tooltip, hint, tip, wireframe, web",
+        "wireframe-mobile-cards-and-containers.16-9-frame" => "phone frame, mobile, device, screen 16:9, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.3-2-frame" => "phone frame, mobile, device, screen 3:2, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.5-3-frame" => "phone frame, mobile, device, screen 5:3, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.contact-information-card" => "contact card, details, vcard, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.contact-list-item" => "contact list, people, row, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.container" => "container, section, panel, group, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.email-list-item" => "email list, inbox, message row, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.grid" => "grid, gallery, tiles, images, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.image-and-text-card-1" => "image card, card, article, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.image-and-text-card-2" => "image card, card, article, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.list-item" => "list item, row, cell, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.list-item-with-button" => "list item, button, row, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.list-item-with-icon" => "list item, icon, row, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.login-card" => "login, sign in, form, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.media-tile" => "media tile, tile, card, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.payment-gateway-card" => "payment, checkout, card details, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.profile-card-1" => "profile, user card, account, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.profile-card-2" => "profile, user card, account, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.social-media-card" => "social media, post, feed, card, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.text-tile" => "text tile, tile, card, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.video-and-text-card-1" => "video card, card, media, wireframe, mobile",
+        "wireframe-mobile-cards-and-containers.video-and-text-card-2" => "video card, card, media, wireframe, mobile",
+        "wireframe-mobile-controls.button" => "button, push button, call to action, wireframe, mobile",
+        "wireframe-mobile-controls.captcha" => "captcha, verification, human check, wireframe, mobile",
+        "wireframe-mobile-controls.check-box" => "check box, checkbox, tick, wireframe, mobile",
+        "wireframe-mobile-controls.checkbox-group" => "checkbox group, options, multiple choice, wireframe, mobile",
+        "wireframe-mobile-controls.color-picker" => "color picker, colour, swatch, palette, wireframe, mobile",
+        "wireframe-mobile-controls.combo-box" => "combo box, drop-down, select, list, wireframe, mobile",
+        "wireframe-mobile-controls.date-picker" => "date picker, calendar, date field, wireframe, mobile",
+        "wireframe-mobile-controls.hamburger-button" => "hamburger button, menu button, wireframe, mobile",
+        "wireframe-mobile-controls.hamburger-icon" => "hamburger, menu icon, navigation, wireframe, mobile",
+        "wireframe-mobile-controls.number-input" => "number input, stepper, spin box, wireframe, mobile",
+        "wireframe-mobile-controls.number-range-slider" => "range slider, numbers, min max, wireframe, mobile",
+        "wireframe-mobile-controls.on-screen-keyboard" => "keyboard, on-screen keyboard, typing, wireframe, mobile",
+        "wireframe-mobile-controls.percentage-range-slider" => "range slider, percentage, min max, wireframe, mobile",
+        "wireframe-mobile-controls.progress-bar" => "progress bar, loading, percent, wireframe, mobile",
+        "wireframe-mobile-controls.radio-button" => "radio button, option, choice, wireframe, mobile",
+        "wireframe-mobile-controls.radio-button-group" => "radio group, options, single choice, wireframe, mobile",
+        "wireframe-mobile-controls.search-bar" => "search bar, search box, find, wireframe, mobile",
+        "wireframe-mobile-controls.slider" => "slider, track bar, volume, wireframe, mobile",
+        "wireframe-mobile-controls.time-picker" => "time picker, clock, time field, wireframe, mobile",
+        "wireframe-mobile-controls.toggle" => "toggle, switch, on off, wireframe, mobile",
+        "wireframe-mobile-media.audio-player" => "audio player, sound, music player, wireframe, mobile",
+        "wireframe-mobile-media.background" => "background, backdrop, image, wireframe, mobile",
+        "wireframe-mobile-media.banner" => "banner, hero image, header image, wireframe, mobile",
+        "wireframe-mobile-media.carousel" => "carousel, slider, gallery, slideshow, wireframe, mobile",
+        "wireframe-mobile-media.charts" => "chart, graph, pie, histogram, line chart, wireframe, mobile",
+        "wireframe-mobile-media.circular-image" => "circular image, avatar, profile picture, wireframe, mobile",
+        "wireframe-mobile-media.icon" => "icon, symbol, placeholder, wireframe, mobile",
+        "wireframe-mobile-media.image" => "image, picture, placeholder, photo, wireframe, mobile",
+        "wireframe-mobile-media.map" => "map, location, directions, wireframe, mobile",
+        "wireframe-mobile-media.mobile-camera" => "mobile camera, phone camera, video call, wireframe, mobile",
+        "wireframe-mobile-media.video" => "video, clip, movie, wireframe, mobile",
+        "wireframe-mobile-media.video-player" => "video player, media player, movie, wireframe, mobile",
+        "wireframe-mobile-media.webcam-window" => "webcam, video call, camera window, wireframe, mobile",
+        "wireframe-mobile-navigation.accordion-1" => "accordion, collapsible, sections, wireframe, mobile",
+        "wireframe-mobile-navigation.accordion-2" => "accordion, collapsible, menu, wireframe, mobile",
+        "wireframe-mobile-navigation.bottom-navigation-bar" => "bottom bar, tab bar, navigation, wireframe, mobile",
+        "wireframe-mobile-navigation.bread-crumb" => "breadcrumb, path, trail, levels, wireframe, mobile",
+        "wireframe-mobile-navigation.divider-horizontal-and-vertical" => "divider, separator, rule, line, wireframe, mobile",
+        "wireframe-mobile-navigation.horizontal-navigation-bar" => "navigation bar, menu bar, top menu, wireframe, mobile",
+        "wireframe-mobile-navigation.pagination-1" => "pagination, pages, paging, wireframe, mobile",
+        "wireframe-mobile-navigation.pagination-2" => "pagination, pages, paging, wireframe, mobile",
+        "wireframe-mobile-navigation.scroll-bar" => "scroll bar, scrollbar, scroll, wireframe, mobile",
+        "wireframe-mobile-navigation.section-divider" => "section divider, heading, separator, wireframe, mobile",
+        "wireframe-mobile-navigation.spinner" => "spinner, loading, busy, progress, wireframe, mobile",
+        "wireframe-mobile-navigation.status-bar" => "status bar, signal, battery, wireframe, mobile",
+        "wireframe-mobile-navigation.tab-bar" => "tab bar, tabs, tab panel, wireframe, mobile",
+        "wireframe-mobile-navigation.top-navigation-bar" => "top bar, app bar, title bar, wireframe, mobile",
+        "wireframe-mobile-navigation.wizard" => "wizard, steps, progress, stages, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.bullet-list" => "bullet list, list, items, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.contextual-menu" => "contextual menu, actions, popup, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.font-size-selector" => "font size, text size, selector, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.form-entry" => "form entry, field, label, input, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.logo" => "logo, brand, placeholder, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.note" => "note, sticky note, comment, annotation, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.paragraph-text" => "paragraph, body text, lorem, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.password" => "password, secret, field, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.rating" => "rating, stars, score, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.right-click-menu" => "context menu, right click menu, popup menu, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.separator" => "separator, divider, rule, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.subtitle" => "subtitle, subheading, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.tag-cloud" => "tag cloud, keywords, tags, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.text" => "text, label, caption, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.text-box" => "text box, input, field, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.text-editor" => "text editor, rich text, editor, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.text-hyperlink" => "hyperlink, link, url, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.title" => "title, heading, header, wireframe, mobile",
+        "wireframe-mobile-text-and-annotations.tool-tip" => "tooltip, hint, tip, wireframe, mobile",
+        _ => "",
+    }
+}
+
+/// The tips of master `id`'s control handles, in the order of its `Control` rows (each spec's M8).
+pub(in crate::stencil) fn tips(id: &str) -> &'static [&'static str] {
+    match id {
+        "ui-dialogs.dialog-form" => &["Resize panel"],
+        "ui-dialogs.scroll-bar" => &[""],
+        "ui-controls.slider" => &[""],
+        "ui-controls.progress-bar" => &[""],
+        "wireframe-web-controls.combo-box" => &["Change Item Selection"],
+        "wireframe-web-controls.number-range-slider" => &["Change Position", "Change Position"],
+        "wireframe-web-controls.percentage-range-slider" => &["Change Position", "Change Position"],
+        "wireframe-web-controls.search-bar" => &["Change Search Item Selection"],
+        "wireframe-web-controls.slider" => &["Change Position"],
+        "wireframe-web-controls.toggle" => &["Reposition Text"],
+        "wireframe-web-media.background" => &[""],
+        "wireframe-web-navigation.double-tab-navigation-bar" => &[""],
+        "wireframe-web-navigation.horizontal-navigation-bar" => &["Select Menu Item"],
+        "wireframe-web-navigation.scroll-bar" => &["Change position", "Increase width of highlighter"],
+        "wireframe-web-navigation.vertical-navigation-bar" => &["Select Menu Item"],
+        "wireframe-web-text-and-annotations.font-size-selector" => &["Change Font Selection"],
+        "wireframe-web-text-and-annotations.rating" => &["Change Rating"],
+        "wireframe-mobile-controls.combo-box" => &["Change Item Selection"],
+        "wireframe-mobile-controls.number-range-slider" => &["Change Position", "Change Position"],
+        "wireframe-mobile-controls.percentage-range-slider" => &["Change Position", "Change Position"],
+        "wireframe-mobile-controls.search-bar" => &["Change Search Item Selection"],
+        "wireframe-mobile-controls.slider" => &["Change Position"],
+        "wireframe-mobile-controls.toggle" => &["Reposition Text"],
+        "wireframe-mobile-media.background" => &[""],
+        "wireframe-mobile-navigation.horizontal-navigation-bar" => &["Select Menu Item"],
+        "wireframe-mobile-navigation.scroll-bar" => &["Change position", "Increase width of highlighter"],
+        "wireframe-mobile-text-and-annotations.font-size-selector" => &["Change Font Selection"],
+        "wireframe-mobile-text-and-annotations.rating" => &["Change Rating"],
+        _ => &[],
+    }
+}
+
+/// The Quick Shapes of `ui-dialogs`: the masters above the reference's divider.
+pub(in crate::stencil) const QUICK_DIALOGS: [&str; 4] =
+    ["ui-dialogs.dialog-form", "ui-dialogs.application-form", "ui-dialogs.panel", "ui-dialogs.dialog-button"];
+
+/// The Quick Shapes of `ui-toolbars`: the masters above the reference's divider.
+pub(in crate::stencil) const QUICK_TOOLBARS: [&str; 5] =
+    ["ui-toolbars.menu-bar", "ui-toolbars.menu-bar-item", "ui-toolbars.drop-down-menu", "ui-toolbars.menu-item", "ui-toolbars.menu-item-separator"];
+
+/// The Quick Shapes of `ui-controls`: the masters above the reference's divider.
+pub(in crate::stencil) const QUICK_CONTROLS_DESKTOP: [&str; 4] =
+    ["ui-controls.label", "ui-controls.text-box", "ui-controls.hyperlink", "ui-controls.button"];
+
+/// The Quick Shapes of `wireframe-web-containers`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_WEB_CONTAINERS: [&str; 15] = [
+    "wireframe-web-containers.alert-box",
+    "wireframe-web-containers.contact-details-container",
+    "wireframe-web-containers.container",
+    "wireframe-web-containers.dialog-box",
+    "wireframe-web-containers.footer",
+    "wireframe-web-containers.image-and-text-container",
+    "wireframe-web-containers.internet-browser",
+    "wireframe-web-containers.login-page-container",
+    "wireframe-web-containers.payment-gateway-container",
+    "wireframe-web-containers.product-description-container",
+    "wireframe-web-containers.social-post-container",
+    "wireframe-web-containers.video-clip-container-1",
+    "wireframe-web-containers.video-clip-container-2",
+    "wireframe-web-containers.video-player-container",
+    "wireframe-web-containers.window",
+];
+
+/// The Quick Shapes of `wireframe-web-controls`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_WEB_CONTROLS: [&str; 20] = [
+    "wireframe-web-controls.button",
+    "wireframe-web-controls.captcha",
+    "wireframe-web-controls.check-box",
+    "wireframe-web-controls.checkbox-group",
+    "wireframe-web-controls.color-picker",
+    "wireframe-web-controls.combo-box",
+    "wireframe-web-controls.date-picker",
+    "wireframe-web-controls.hamburger-button",
+    "wireframe-web-controls.hamburger-icon",
+    "wireframe-web-controls.number-input",
+    "wireframe-web-controls.number-range-slider",
+    "wireframe-web-controls.percentage-range-slider",
+    "wireframe-web-controls.progress-bar",
+    "wireframe-web-controls.radio-button",
+    "wireframe-web-controls.radio-button-group",
+    "wireframe-web-controls.search-bar",
+    "wireframe-web-controls.slider",
+    "wireframe-web-controls.time-picker",
+    "wireframe-web-controls.toggle",
+    "wireframe-web-controls.tree-list",
+];
+
+/// The Quick Shapes of `wireframe-web-media`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_WEB_MEDIA: [&str; 12] = [
+    "wireframe-web-media.audio-player",
+    "wireframe-web-media.background",
+    "wireframe-web-media.banner",
+    "wireframe-web-media.carousel",
+    "wireframe-web-media.charts",
+    "wireframe-web-media.circular-image",
+    "wireframe-web-media.icon",
+    "wireframe-web-media.image",
+    "wireframe-web-media.map",
+    "wireframe-web-media.video",
+    "wireframe-web-media.video-player",
+    "wireframe-web-media.webcam-window",
+];
+
+/// The Quick Shapes of `wireframe-web-navigation`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_WEB_NAVIGATION: [&str; 12] = [
+    "wireframe-web-navigation.accordion",
+    "wireframe-web-navigation.bread-crumb",
+    "wireframe-web-navigation.divider-horizontal-and-vertical",
+    "wireframe-web-navigation.double-tab-navigation-bar",
+    "wireframe-web-navigation.horizontal-navigation-bar",
+    "wireframe-web-navigation.pagination-1",
+    "wireframe-web-navigation.pagination-2",
+    "wireframe-web-navigation.scroll-bar",
+    "wireframe-web-navigation.spinner",
+    "wireframe-web-navigation.tab-bar",
+    "wireframe-web-navigation.vertical-navigation-bar",
+    "wireframe-web-navigation.wizard",
+];
+
+/// The Quick Shapes of `wireframe-web-text-and-annotations`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_WEB_TEXT: [&str; 17] = [
+    "wireframe-web-text-and-annotations.bullet-list",
+    "wireframe-web-text-and-annotations.font-size-selector",
+    "wireframe-web-text-and-annotations.form-entry",
+    "wireframe-web-text-and-annotations.logo",
+    "wireframe-web-text-and-annotations.note",
+    "wireframe-web-text-and-annotations.paragraph-text",
+    "wireframe-web-text-and-annotations.rating",
+    "wireframe-web-text-and-annotations.right-click-menu",
+    "wireframe-web-text-and-annotations.separator",
+    "wireframe-web-text-and-annotations.subtitle",
+    "wireframe-web-text-and-annotations.tag-cloud",
+    "wireframe-web-text-and-annotations.text",
+    "wireframe-web-text-and-annotations.text-box",
+    "wireframe-web-text-and-annotations.text-editor",
+    "wireframe-web-text-and-annotations.text-hyperlink",
+    "wireframe-web-text-and-annotations.title",
+    "wireframe-web-text-and-annotations.tool-tip",
+];
+
+/// The Quick Shapes of `wireframe-mobile-cards-and-containers`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_MOBILE_CARDS: [&str; 22] = [
+    "wireframe-mobile-cards-and-containers.16-9-frame",
+    "wireframe-mobile-cards-and-containers.3-2-frame",
+    "wireframe-mobile-cards-and-containers.5-3-frame",
+    "wireframe-mobile-cards-and-containers.contact-information-card",
+    "wireframe-mobile-cards-and-containers.contact-list-item",
+    "wireframe-mobile-cards-and-containers.container",
+    "wireframe-mobile-cards-and-containers.email-list-item",
+    "wireframe-mobile-cards-and-containers.grid",
+    "wireframe-mobile-cards-and-containers.image-and-text-card-1",
+    "wireframe-mobile-cards-and-containers.image-and-text-card-2",
+    "wireframe-mobile-cards-and-containers.list-item",
+    "wireframe-mobile-cards-and-containers.list-item-with-button",
+    "wireframe-mobile-cards-and-containers.list-item-with-icon",
+    "wireframe-mobile-cards-and-containers.login-card",
+    "wireframe-mobile-cards-and-containers.media-tile",
+    "wireframe-mobile-cards-and-containers.payment-gateway-card",
+    "wireframe-mobile-cards-and-containers.profile-card-1",
+    "wireframe-mobile-cards-and-containers.profile-card-2",
+    "wireframe-mobile-cards-and-containers.social-media-card",
+    "wireframe-mobile-cards-and-containers.text-tile",
+    "wireframe-mobile-cards-and-containers.video-and-text-card-1",
+    "wireframe-mobile-cards-and-containers.video-and-text-card-2",
+];
+
+/// The Quick Shapes of `wireframe-mobile-controls`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_MOBILE_CONTROLS: [&str; 20] = [
+    "wireframe-mobile-controls.button",
+    "wireframe-mobile-controls.captcha",
+    "wireframe-mobile-controls.check-box",
+    "wireframe-mobile-controls.checkbox-group",
+    "wireframe-mobile-controls.color-picker",
+    "wireframe-mobile-controls.combo-box",
+    "wireframe-mobile-controls.date-picker",
+    "wireframe-mobile-controls.hamburger-button",
+    "wireframe-mobile-controls.hamburger-icon",
+    "wireframe-mobile-controls.number-input",
+    "wireframe-mobile-controls.number-range-slider",
+    "wireframe-mobile-controls.on-screen-keyboard",
+    "wireframe-mobile-controls.percentage-range-slider",
+    "wireframe-mobile-controls.progress-bar",
+    "wireframe-mobile-controls.radio-button",
+    "wireframe-mobile-controls.radio-button-group",
+    "wireframe-mobile-controls.search-bar",
+    "wireframe-mobile-controls.slider",
+    "wireframe-mobile-controls.time-picker",
+    "wireframe-mobile-controls.toggle",
+];
+
+/// The Quick Shapes of `wireframe-mobile-media`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_MOBILE_MEDIA: [&str; 13] = [
+    "wireframe-mobile-media.audio-player",
+    "wireframe-mobile-media.background",
+    "wireframe-mobile-media.banner",
+    "wireframe-mobile-media.carousel",
+    "wireframe-mobile-media.charts",
+    "wireframe-mobile-media.circular-image",
+    "wireframe-mobile-media.icon",
+    "wireframe-mobile-media.image",
+    "wireframe-mobile-media.map",
+    "wireframe-mobile-media.mobile-camera",
+    "wireframe-mobile-media.video",
+    "wireframe-mobile-media.video-player",
+    "wireframe-mobile-media.webcam-window",
+];
+
+/// The Quick Shapes of `wireframe-mobile-navigation`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_MOBILE_NAVIGATION: [&str; 15] = [
+    "wireframe-mobile-navigation.accordion-1",
+    "wireframe-mobile-navigation.accordion-2",
+    "wireframe-mobile-navigation.bottom-navigation-bar",
+    "wireframe-mobile-navigation.bread-crumb",
+    "wireframe-mobile-navigation.divider-horizontal-and-vertical",
+    "wireframe-mobile-navigation.horizontal-navigation-bar",
+    "wireframe-mobile-navigation.pagination-1",
+    "wireframe-mobile-navigation.pagination-2",
+    "wireframe-mobile-navigation.scroll-bar",
+    "wireframe-mobile-navigation.section-divider",
+    "wireframe-mobile-navigation.spinner",
+    "wireframe-mobile-navigation.status-bar",
+    "wireframe-mobile-navigation.tab-bar",
+    "wireframe-mobile-navigation.top-navigation-bar",
+    "wireframe-mobile-navigation.wizard",
+];
+
+/// The Quick Shapes of `wireframe-mobile-text-and-annotations`: every master, as no divider was seen.
+pub(in crate::stencil) const QUICK_MOBILE_TEXT: [&str; 19] = [
+    "wireframe-mobile-text-and-annotations.bullet-list",
+    "wireframe-mobile-text-and-annotations.contextual-menu",
+    "wireframe-mobile-text-and-annotations.font-size-selector",
+    "wireframe-mobile-text-and-annotations.form-entry",
+    "wireframe-mobile-text-and-annotations.logo",
+    "wireframe-mobile-text-and-annotations.note",
+    "wireframe-mobile-text-and-annotations.paragraph-text",
+    "wireframe-mobile-text-and-annotations.password",
+    "wireframe-mobile-text-and-annotations.rating",
+    "wireframe-mobile-text-and-annotations.right-click-menu",
+    "wireframe-mobile-text-and-annotations.separator",
+    "wireframe-mobile-text-and-annotations.subtitle",
+    "wireframe-mobile-text-and-annotations.tag-cloud",
+    "wireframe-mobile-text-and-annotations.text",
+    "wireframe-mobile-text-and-annotations.text-box",
+    "wireframe-mobile-text-and-annotations.text-editor",
+    "wireframe-mobile-text-and-annotations.text-hyperlink",
+    "wireframe-mobile-text-and-annotations.title",
+    "wireframe-mobile-text-and-annotations.tool-tip",
+];

@@ -1,0 +1,87 @@
+[
+ {
+  "command": "file.new",
+  "params": {
+   "units": "us"
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.executive",
+   "page": 1,
+   "x": 4.25,
+   "y": 9.5
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.manager",
+   "page": 1,
+   "x": 4.25,
+   "y": 9.5
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.position",
+   "page": 1,
+   "x": 4.25,
+   "y": 9.5
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.assistant",
+   "page": 1,
+   "x": 1.0,
+   "y": 1.0
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.consultant",
+   "page": 1,
+   "x": 3.0,
+   "y": 1.0
+  }
+ },
+ {
+  "command": "shape.drop",
+  "params": {
+   "master": "orgchart.vacancy",
+   "page": 1,
+   "x": 5.0,
+   "y": 1.0
+  }
+ },
+ {
+  "command": "orgchart.picture_set",
+  "params": {
+   "id": 1,
+   "path": "<run folder>/face.png"
+  }
+ },
+ {
+  "command": "shapedata.set",
+  "params": {
+   "id": 1,
+   "row": "Name",
+   "value": "Ann Lee"
+  }
+ },
+ {
+  "command": "orgchart.info",
+  "params": {}
+ },
+ {
+  "command": "file.save_as",
+  "params": {
+   "path": "<run folder>/old-six.diacraft"
+  }
+ }
+]

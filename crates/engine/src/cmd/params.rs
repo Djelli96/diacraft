@@ -73,34 +73,69 @@ pub(super) fn required_ids(p: &Value, key: &str, cmd: &str) -> Result<Vec<u32>> 
     items.iter().map(|v| whole_of(v, key, cmd)).collect()
 }
 
+/// The shape ids `p` lists under `key`, for a command that only compares them with others: none when it is left out, `null` or empty, each a whole number else. A list of more than [`MAX_IDS`]
+/// is read as none, since no command of this program names so many shapes at once.
+pub(super) fn listed_ids(p: &Value, key: &str, cmd: &str) -> Result<Vec<u32>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            let ids = items.iter().map(|v| whole_of(v, key, cmd)).collect::<Result<Vec<u32>>>()?;
+            Ok(if ids.len() > MAX_IDS { Vec::new() } else { ids })
+        }
+        Some(_) => Err(bad(cmd, format!("`{key}` must be an array of shape ids"))),
+    }
+}
+
 /// The page a command works on: the one named, or else the first page holding every one of `ids` (the pages that are not backgrounds before the backgrounds, as the tabs show them), or else the first page that is not a background. **Each page is walked once for all the `ID`s** (`draw::page_holding`):
 /// a search for each by `Document::find_shape` walked a page from the top for each, so 4,096 names on a page of 30,000 shapes were 58 million visits.
 pub(super) fn page_for(doc: &Document, named: Option<u32>, ids: &[u32], cmd: &str) -> Result<u32> {
     draw::page_holding(doc, named, ids).ok_or_else(|| bad(cmd, "the document has no pages"))
 }
 
-/// An end of a connector: `{id, point?}` for a shape or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
+/// An end of a connector: `{id, point?}` for a shape, `{id, x, y}` for a place on a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
 pub(super) fn end_of(p: &Value, key: &str, cmd: &str, k: f64) -> Result<End> {
     let Some(Value::Object(map)) = p.get(key) else {
-        return Err(bad(cmd, format!("`{key}` must be an object: {{id, point}} for a shape or {{x, y}} for a place")));
+        return Err(bad(
+            cmd,
+            format!(
+                "`{key}` must be an object: {{id, point}} for a shape, {{id, x, y}} for a place on a connector or a line, or {{x, y}} for a place"
+            ),
+        ));
     };
     if let Some(unknown) = map.keys().find(|name| !matches!(name.as_str(), "id" | "point" | "x" | "y")) {
-        return Err(bad(cmd, format!("`{key}` has an unknown key `{}`; it takes id and point, or x and y", crate::error::shown(unknown))));
+        return Err(bad(
+            cmd,
+            format!("`{key}` has an unknown key `{}`; it takes id and point, id with x and y, or x and y", crate::error::shown(unknown)),
+        ));
     }
     let has_shape = map.get("id").is_some_and(|v| !v.is_null());
     let has_place = map.get("x").is_some_and(|v| !v.is_null()) || map.get("y").is_some_and(|v| !v.is_null());
+    let has_point = map.get("point").is_some_and(|v| !v.is_null());
+    let place = || -> Result<(f64, f64)> {
+        let whole = Value::Object(map.clone());
+        Ok((required_number(&whole, "x", cmd)?, required_number(&whole, "y", cmd)?))
+    };
     match (has_shape, has_place) {
         (true, false) => {
             let id = whole_of(map.get("id").unwrap_or(&Value::Null), "id", cmd)?;
             let point = map.get("point").filter(|v| !v.is_null()).map(|v| whole_of(v, "point", cmd)).transpose()?;
             Ok(End::Shape { id, point })
         }
+        (true, true) if !has_point => {
+            let id = whole_of(map.get("id").unwrap_or(&Value::Null), "id", cmd)?;
+            let (x, y) = place()?;
+            Ok(End::Along { id, x: x * k, y: y * k })
+        }
         (false, true) if !map.contains_key("point") => {
-            let x = required_number(&Value::Object(map.clone()), "x", cmd)?;
-            let y = required_number(&Value::Object(map.clone()), "y", cmd)?;
+            let (x, y) = place()?;
             Ok(End::Point { x: x * k, y: y * k })
         }
-        _ => Err(bad(cmd, format!("`{key}` must be {{id, point}} for a shape or {{x, y}} for a place, and not both"))),
+        _ => Err(bad(
+            cmd,
+            format!(
+                "`{key}` must be {{id, point}} for a shape, {{id, x, y}} for a place on a connector or a line, or {{x, y}} for a place, and not a mix of them"
+            ),
+        )),
     }
 }
 

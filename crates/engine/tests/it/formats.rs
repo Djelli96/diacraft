@@ -103,7 +103,7 @@ fn every_one_of_the_six_formats_opens_and_saves_unchanged() {
         let dir = Dir::new();
         let bytes = package(ext);
         let path = dir.write(&format!("in.{ext}"), &bytes);
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         let opened = open(&mut s, &path);
         assert_eq!(opened["file"]["variant"], ext, "{ext}");
         assert_eq!(opened["file"]["warning_count"], 0, "{ext}: {opened}");
@@ -125,14 +125,14 @@ fn a_template_opens_as_a_new_unsaved_drawing_that_has_no_file_and_the_template_i
         let dir = Dir::new();
         let bytes = package(ext);
         let path = dir.write(&format!("t.{ext}"), &bytes);
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         let opened = run(&mut s, "file.open", json!({"path": path}));
         assert_eq!(opened["file"]["variant"], ext);
         assert_eq!(opened["file"]["kind"], "template");
         assert_eq!(opened["file"]["new_from_template"], true, "{ext}");
         assert!(s.path().is_none() && !s.is_dirty(), "{ext}: a drawing with no file, not unsaved until it is edited");
         assert_eq!(run(&mut s, "file.status", json!({})), json!({"dirty": false, "has_file": false, "format": null, "variant": null, "kind": null}));
-        assert_eq!(opened["pages"], json!([{"id": 1, "name": "First"}]), "{ext}: the template's content is the drawing");
+        assert_eq!(opened["pages"], json!([{"id": 1, "name": "First", "background": false}]), "{ext}: the template's content is the drawing");
         // `file.save` has nowhere to write, and says to use Save As.
         let error = refused(&mut s, "file.save", json!({}));
         assert!(error.to_string().contains("file.save_as"), "{error}");
@@ -155,7 +155,7 @@ fn a_template_opens_as_a_new_unsaved_drawing_that_has_no_file_and_the_template_i
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "{ext}: the template file is untouched");
         let made = parts(&std::fs::read(&out).unwrap());
         assert_eq!(made.get("/foo/bar.dat").map(Vec::as_slice), Some(&b"0123456789"[..]), "{ext}: a part the model does not hold comes along");
-        let mut other = Session::new();
+        let mut other = Session::isolated();
         let again = run(&mut other, "file.open", json!({"path": out}));
         assert_eq!(again["file"]["variant"], "vsdx");
         assert_eq!(again["file"]["new_from_template"], false);
@@ -169,14 +169,14 @@ fn a_template_opens_as_a_new_unsaved_drawing_that_has_no_file_and_the_template_i
 fn a_template_opened_to_be_changed_is_the_file_itself_and_keeps_its_type() {
     let dir = Dir::new();
     let path = dir.write("t.vstx", &package("vstx"));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = run(&mut s, "file.open", json!({"path": path, "edit_template": true}));
     assert_eq!(opened["file"]["new_from_template"], false);
     assert_eq!(s.path().unwrap().to_str(), Some(path.as_str()));
     run(&mut s, "shape.move", json!({"ids": [5], "dx": 1.0, "dy": 0.0}));
     let saved = run(&mut s, "file.save", json!({}));
     assert_eq!(saved["variant"], "vstx");
-    let mut check = Session::new();
+    let mut check = Session::isolated();
     assert_eq!(open(&mut check, &path)["file"]["variant"], "vstx");
 }
 
@@ -184,7 +184,7 @@ fn a_template_opened_to_be_changed_is_the_file_itself_and_keeps_its_type() {
 fn a_template_copy_saved_as_a_template_is_a_template_and_the_times_are_the_copys() {
     let dir = Dir::new();
     let path = dir.write("t.vstx", &package("vstx"));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let out = dir.path("mine.vstx");
     let saved = run(&mut s, "file.save_as", json!({"path": out}));
@@ -198,7 +198,7 @@ fn a_macro_enabled_drawing_saved_as_a_type_without_macros_is_refused_until_the_c
     let dir = Dir::new();
     let bytes = package("vsdm");
     let path = dir.write("m.vsdm", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     let out = dir.path("plain.vsdx");
     let error = refused(&mut s, "file.save_as", json!({"path": out}));
@@ -222,7 +222,7 @@ fn a_macro_enabled_drawing_saved_as_a_type_without_macros_is_refused_until_the_c
     let made = parts(&std::fs::read(&out).unwrap());
     assert!(!made.keys().any(|k| k.to_ascii_lowercase().contains("vba")), "{:?}", made.keys());
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "the macro file is untouched");
-    let mut check = Session::new();
+    let mut check = Session::isolated();
     assert_eq!(run(&mut check, "file.open", json!({"path": out}))["file"]["warning_count"], 0);
 }
 
@@ -231,7 +231,7 @@ fn a_macro_project_is_kept_as_bytes_by_every_save_that_keeps_a_macro_type() {
     for (from, to) in [("vsdm", "vsdm"), ("vsdm", "vssm"), ("vsdm", "vstm"), ("vssm", "vsdm"), ("vstm", "vsdm")] {
         let dir = Dir::new();
         let path = dir.write(&format!("m.{from}"), &package(from));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         open(&mut s, &path);
         if variant(from).kind != diacraft_vsdx::Kind::Stencil {
             run(&mut s, "shape.move", json!({"ids": [5], "dx": 1.0, "dy": 0.0}));
@@ -250,20 +250,20 @@ fn a_macro_project_is_kept_as_bytes_by_every_save_that_keeps_a_macro_type() {
 fn a_drawing_saved_as_a_template_or_a_stencil_changes_the_type_and_a_stencil_is_told_what_it_holds() {
     let dir = Dir::new();
     let path = dir.write("d.vsdx", &package("vsdx"));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     let template = run(&mut s, "file.save_as", json!({"path": dir.path("t.vstx")}));
     assert_eq!(template["variant"], "vstx");
     assert_eq!(template["warnings"], json!([]));
     // The drawing is now the template's file; open the drawing again to save it as a stencil.
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     open(&mut again, &path);
     let stencil = run(&mut again, "file.save_as", json!({"path": dir.path("s.vssx")}));
     assert_eq!(stencil["variant"], "vssx");
     let words: Vec<&str> = stencil["warnings"].as_array().unwrap().iter().filter_map(|w| w.as_str()).collect();
     assert!(words.iter().any(|w| w.contains("stencil") && w.contains("page")), "{words:?}");
     // The stencil reads back as one, with the drawing's master.
-    let mut check = Session::new();
+    let mut check = Session::isolated();
     let opened = open(&mut check, &dir.path("s.vssx"));
     assert_eq!(opened["file"]["variant"], "vssx");
     assert_eq!(opened["file"]["kind"], "stencil");
@@ -274,14 +274,14 @@ fn a_drawing_saved_as_a_template_or_a_stencil_changes_the_type_and_a_stencil_is_
 fn a_stencil_opens_with_a_page_that_has_no_part_and_saved_as_a_drawing_gets_one() {
     let dir = Dir::new();
     let path = dir.write("s.vssx", &package("vssx"));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, &path);
     assert_eq!(opened["file"]["kind"], "stencil");
     let out = dir.path("d.vsdx");
     run(&mut s, "file.save_as", json!({"path": out}));
     let made = parts(&std::fs::read(&out).unwrap());
     assert!(made.contains_key("/visio/pages/page1.xml"), "{:?}", made.keys());
-    let mut check = Session::new();
+    let mut check = Session::isolated();
     let again = run(&mut check, "file.open", json!({"path": out}));
     assert_eq!(again["file"]["warning_count"], 0, "{again}");
 }
@@ -295,7 +295,7 @@ fn a_new_drawing_is_saved_as_any_of_the_six_by_its_extension() {
         let saved = run(&mut s, "file.save_as", json!({"path": out}));
         assert_eq!(saved["variant"], ext);
         assert_eq!(saved["macros_dropped"], 0);
-        let mut check = Session::new();
+        let mut check = Session::isolated();
         let opened = open(&mut check, &out);
         assert_eq!(opened["file"]["variant"], ext);
         assert_eq!(opened["file"]["warning_count"], 0, "{ext}: {opened}");
@@ -304,7 +304,7 @@ fn a_new_drawing_is_saved_as_any_of_the_six_by_its_extension() {
 
 #[test]
 fn the_params_of_the_two_commands_are_documented_and_a_misspelling_is_refused() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let listing = s.commands();
     let params = |id: &str| listing.iter().find(|c| c.id == id).map(|c| c.params.to_owned()).unwrap();
     assert!(params("file.open").contains("edit_template"));
@@ -331,7 +331,7 @@ fn a_part_name_that_holds_words_is_never_in_the_result_or_the_error_of_a_save() 
         ))
         .build();
     let path = dir.write("m.vsdm", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     open(&mut s, &path);
     let out = dir.path("plain.vsdx");
     let refusal = refused(&mut s, "file.save_as", json!({"path": out}));

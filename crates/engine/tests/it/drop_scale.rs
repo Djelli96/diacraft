@@ -64,7 +64,7 @@ fn world_from_file(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir)
     let dir = Dir::new();
     let sheet = format!(r#"<Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/>{}"#, at_scale(page.0, page.1));
     let drawing = VsdxBuilder::new().styles(ROOT_WITH_FACTOR).page(PageSpec::new(1, "Page-1").sheet(&sheet)).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("drawing.vsdx", &drawing)}));
     open(&mut s, &dir.write("shapes.vssx", &stencil_bytes(masters)));
     (s, dir)
@@ -706,18 +706,36 @@ fn a_size_formula_that_the_shapes_lock_keeps_stays_inherited() {
     assert_near("Height of an unlocked formula is a value", written(d, id, "Height").expect("replaced by a value"), 10.0);
 }
 
-/// Change Shape is no drop on the page: the shape keeps its own cells, and the trial instance of the new master is not scaled by the page's scale.
+/// Change Shape is no drop on the page: the trial instance of the new master is not scaled by the page's scale. A shape at its old master's size takes the new master's
+/// size (R31 (c), census answer (a)), as the master has it and not scaled; one of another size keeps it.
 #[test]
-fn change_shape_on_a_scaled_page_keeps_the_size_the_shape_has() {
+fn change_shape_on_a_scaled_page_gives_the_new_masters_size_unscaled_or_keeps_the_size_the_shape_has() {
     let (mut s, _dir) = world((1.0, 1.0), vec![flat(1, "Rect", 1.0, 0.5), flat(2, "Wide", 3.0, 1.0)]);
     let r = drop_at(&mut s, "Rect", (5.0, 4.0));
     let id = id_of(&r);
+    let other = id_of(&drop_at(&mut s, "Rect", (8.0, 4.0)));
+    run(&mut s, "shape.resize", json!({"id": other, "x": 7.0, "y": 3.5, "width": 2.0, "height": 1.0}));
     run(&mut s, "page.scale", json!({"paper": 1.0, "drawing": 100.0}));
-    let changed = run(&mut s, "shape.change", json!({"ids": [id], "master": "Wide", "stencil": "file-1", "page": 1}));
-    assert_eq!(changed["changed"], json!([id]), "{changed}");
+    let changed = run(&mut s, "shape.change", json!({"ids": [id, other], "master": "Wide", "stencil": "file-1", "page": 1}));
+    let renumbered = changed["renumbered"].as_array().unwrap();
+    assert_eq!(renumbered.len(), 2, "{changed}");
+    assert_eq!(renumbered[0]["was"], json!(id), "{changed}");
+    assert_eq!(renumbered[1]["was"], json!(other), "{changed}");
+    // Each takes a new `ID`.
+    let ids: Vec<u32> = changed["changed"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect();
+    let now: Vec<u32> = renumbered.iter().map(|p| u32::try_from(p["now"].as_u64().unwrap()).unwrap()).collect();
+    assert_eq!(now, ids, "{changed}");
+    let (was, was_other) = (id, other);
+    let (id, other) = (ids[0], ids[1]);
+    for (old, new) in [(was, id), (was_other, other)] {
+        assert_ne!(new, old, "shape {old} changed in place: {changed}");
+        assert!(new > was.max(was_other), "shape {old} takes a new ID above the page's: {changed}");
+    }
     let d = doc(&s);
-    assert_near("Width stays the old master's", num(d, id, "Width"), 1.0);
-    assert_near("Height stays", num(d, id, "Height"), 0.5);
+    assert_near("Width is the new master's, unscaled", num(d, id, "Width"), 3.0);
+    assert_near("Height is the new master's, unscaled", num(d, id, "Height"), 1.0);
+    assert_near("a Width of another size stays", num(d, other, "Width"), 2.0);
+    assert_near("a Height of another size stays", num(d, other, "Height"), 1.0);
     assert!(written(d, id, "DropOnPageScale").is_none(), "no factor is written by a change");
     assert_eq!(check_session(&s), Ok(()));
 }
@@ -753,8 +771,8 @@ fn a_built_in_master_is_scaled_on_a_page_beyond_the_range_and_not_within_it() {
 /// A built-in one-dimensional master (a connector) and a fixed one: the ends are the master's length times r apart.
 #[test]
 fn a_built_in_one_dimensional_master_is_scaled_about_the_drop_point() {
-    for key in ["gane-sarson.data-flow", "network.comm-link"] {
-        let spec = diacraft_engine::stencil::find_master(key).unwrap();
+    for key in ["legacy.gane-sarson.data-flow", "network.comm-link"] {
+        let spec = diacraft_engine::stencil::synthetic::legacy::master(key).or_else(|| diacraft_engine::stencil::find_master(key)).unwrap();
         let mut s = blank_session();
         run(&mut s, "page.scale", json!({"paper": 1.0, "drawing": 10.0}));
         let r = run(&mut s, "shape.drop", json!({"master": key, "page": 1, "x": 3.0, "y": 4.0}));
@@ -822,7 +840,7 @@ fn trip(file: &str, keeps_size_cells: bool) {
     assert!(before.0.is_some() && before.1.is_some() && before.2.is_some(), "{file}: written before the save");
     let path = dir.path(file);
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let after = written_three(doc(&t), first_shape(doc(&t)));
     assert_eq!(after.0.map(f64::to_bits), before.0.map(f64::to_bits), "{file}: Width");
@@ -832,7 +850,7 @@ fn trip(file: &str, keeps_size_cells: bool) {
     // A save of the reopened drawing again is the same drawing: the scale is not applied twice.
     let again = dir.path(&format!("again-{file}"));
     run(&mut t, "file.save_as", json!({"path": again}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": again}));
     assert_eq!(written_three(doc(&u), first_shape(doc(&u))), after, "{file}: a second trip");
 
@@ -841,7 +859,7 @@ fn trip(file: &str, keeps_size_cells: bool) {
     drop_at(&mut s, "Rect", (5.0, 4.0));
     let path = dir.path(file);
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let (d, id) = (doc(&t), first_shape(doc(&t)));
     assert!(written(d, id, "DropOnPageScale").is_none(), "{file}: within the range");

@@ -72,6 +72,9 @@ use super::{refs, unique};
 /// holds millions, and this stops a copy of one from holding the engine.
 pub const MAX_BRING_NODES: usize = 3_000_000;
 
+/// The most shapes, cells, rows and styles the paste of a copy from another drawing visits, all together: the most shapes a copy holds, with their cells.
+pub(crate) const MAX_PASTE_NODES: usize = 40_000_000;
+
 /// The most face names a drawing's table holds after a copy.
 pub const MAX_FACES: usize = 4_096;
 
@@ -240,11 +243,21 @@ pub fn bring_master(doc: &mut Document, from: &Document, position: usize, identi
 
 /// [`bring_master`] with a meter of `budget` nodes, which a test sets small.
 pub(crate) fn bring_with(doc: &mut Document, from: &Document, position: usize, identity: Identity, budget: usize) -> Result<Brought, Refusal> {
+    bring_into(doc, from, position, identity, budget, false)
+}
+
+/// [`bring_master`] for a paste of shapes copied from another drawing: a master that shows pictures comes with them, since the caller has taken out every relationship and given
+/// each picture a media of this drawing's own, and the masters it names by `USE()` are the caller's to bring.
+pub(crate) fn bring_carried(doc: &mut Document, from: &Document, position: usize, identity: Identity) -> Result<Brought, Refusal> {
+    bring_into(doc, from, position, identity, MAX_PASTE_NODES, true)
+}
+
+fn bring_into(doc: &mut Document, from: &Document, position: usize, identity: Identity, budget: usize, carried: bool) -> Result<Brought, Refusal> {
     let source = from.masters.get(position).ok_or(Refusal::NoSuchMaster)?;
     if let Some(id) = find_same_master(doc, source, identity) {
         return Ok(Brought { id, ..Brought::default() });
     }
-    let plan = plan(doc, from, source, budget)?;
+    let plan = plan(doc, from, source, budget, carried)?;
     // A master that its ids do not tell (it has none, or each is on another master of its file too) is the one of the target that is exactly what
     // would be added, among those that share an id with it, or that have none as it has none and are called the same.
     let unidentified = !(identity.unique_is_unique || identity.base_is_unique);
@@ -310,6 +323,23 @@ struct Survey {
     uses: usize,
     /// Whether a shape of the master carries a `Master` or `MasterShape` (a hostile master part), which the copy must not.
     strips_masters: bool,
+    /// Whether a picture a shape shows is carried (a paste from another drawing): only a relationship it names is then a reference to a part.
+    carries_pictures: bool,
+}
+
+impl Survey {
+    fn new(budget: usize, carries_pictures: bool) -> Survey {
+        Survey {
+            meter: Meter { used: 0, budget },
+            links: BTreeSet::new(),
+            colours: BTreeSet::new(),
+            faces: BTreeSet::new(),
+            pictures: 0,
+            uses: 0,
+            strips_masters: false,
+            carries_pictures,
+        }
+    }
 }
 
 /// The styles of a document by `ID`, the first of two with one `ID` being the one found.
@@ -583,7 +613,7 @@ impl Survey {
                 if let Some(foreign) = &shape.foreign {
                     self.kept_parts(&foreign.passthrough, &[&shape.raw, &foreign.attrs])?;
                     self.kept_attrs(&foreign.attrs)?;
-                    if foreign.rel_id.is_some() || foreign.picture.is_some() {
+                    if foreign.rel_id.is_some() || (foreign.picture.is_some() && !self.carries_pictures) {
                         self.pictures += 1;
                     }
                 }
@@ -1098,19 +1128,11 @@ fn remap_list(list: &ShapeList, maps: &Maps, meter: &mut Meter, depth: usize) ->
 }
 
 /// Works out what bringing `source` into `doc` adds, and the master to add, without changing `doc`.
-fn plan(doc: &Document, from: &Document, source: &Master, budget: usize) -> Result<Plan, Refusal> {
+fn plan(doc: &Document, from: &Document, source: &Master, budget: usize, carried: bool) -> Result<Plan, Refusal> {
     if doc.masters.len() >= MAX_MASTERS {
         return Err(Refusal::Limit("masters"));
     }
-    let mut sv = Survey {
-        meter: Meter { used: 0, budget },
-        links: BTreeSet::new(),
-        colours: BTreeSet::new(),
-        faces: BTreeSet::new(),
-        pictures: 0,
-        uses: 0,
-        strips_masters: false,
-    };
+    let mut sv = Survey::new(budget, carried);
     sv.sheet(&source.sheet, &source.raw, true)?;
     sv.kept_attrs(&source.raw)?;
     sv.kept_parts(&source.passthrough, &[&source.raw])?;
@@ -1158,10 +1180,82 @@ fn plan(doc: &Document, from: &Document, source: &Master, budget: usize) -> Resu
     if stripped > 0 {
         notes.push(left_out_words(stripped, "the stencil's"));
     }
-    if sv.uses > 0 {
+    if sv.uses > 0 && !carried {
         notes.push("formulas of this master call USE() to name other masters, which are not copied".to_owned());
     }
     Ok(Plan { master, styles, colours, faces, notes })
+}
+
+/// What shapes and masters of `from` use outside themselves: the styles they reach (dependencies first), and the colour numbers and faces their cells and those styles name.
+pub(crate) struct Used {
+    pub styles: Vec<Arc<Style>>,
+    pub colours: BTreeSet<u32>,
+    pub faces: BTreeSet<String>,
+}
+
+/// What `shapes` (with their members) and `masters` use of `from`: what a copy that crosses to another drawing carries of its styles, colour table and face names.
+pub(crate) fn used_by(from: &Document, shapes: &ShapeList, masters: &[Arc<Master>]) -> Result<Used, Refusal> {
+    let mut sv = Survey::new(MAX_PASTE_NODES, true);
+    sv.shapes(shapes)?;
+    for master in masters {
+        sv.sheet(&master.sheet, &master.raw, true)?;
+        sv.shapes(&master.shapes)?;
+    }
+    let roots = sv.links.clone();
+    let (by_id, order) = style_closure(from, &roots, &mut sv)?;
+    let styles = order.iter().filter_map(|id| by_id.get(id).map(|style| Arc::clone(style))).collect();
+    Ok(Used { styles, colours: sv.colours, faces: sv.faces })
+}
+
+/// The shapes of a copy from `from`, which hold no master of `doc`'s but their own, with the styles, colours and faces they use brought into `doc` as a master's are: each
+/// style link and colour number of theirs is the one of `doc`. `doc` may be changed when this fails after it has begun to add, which a caller that edits a copy loses nothing by.
+pub(crate) fn bring_shapes(doc: &mut Document, from: &Document, shapes: &ShapeList) -> Result<ShapeList, Refusal> {
+    let mut sv = Survey::new(MAX_PASTE_NODES, true);
+    sv.shapes(shapes)?;
+    let roots = sv.links.clone();
+    let (by_id, order) = style_closure(from, &roots, &mut sv)?;
+    let (colour_map, colours) = plan_colours(doc, from, &sv.colours, &mut sv.meter)?;
+    let faces = plan_faces(doc, from, &sv.faces)?;
+    let (style_map, styles) = plan_styles(doc, &by_id, &order, &roots, &colour_map, &mut sv.meter)?;
+    let recolours = colour_map.iter().any(|(a, b)| a != b);
+    let maps = Maps { styles: style_map, colours: colour_map, recolours };
+    let mapped = if maps.is_identity(&roots) { None } else { relink_list(shapes, &maps, &mut sv.meter, 1)? };
+    for style in styles {
+        doc.add_style(style).map_err(|_| Refusal::Limit("styles"))?;
+    }
+    if !colours.is_empty() {
+        Arc::make_mut(&mut doc.colors).extend(colours);
+    }
+    if !faces.is_empty() {
+        Arc::make_mut(&mut doc.fonts).extend(faces);
+    }
+    Ok(mapped.unwrap_or_else(|| shapes.clone()))
+}
+
+/// [`remap_list`] for shapes of a page, which keep their masters: each shape that a link or a colour changes is a new `Arc`, every other is shared.
+fn relink_list(list: &ShapeList, maps: &Maps, meter: &mut Meter, depth: usize) -> Result<Option<ShapeList>, Refusal> {
+    if depth > MAX_SHAPE_DEPTH {
+        return Ok(None);
+    }
+    let mut changed = false;
+    let mut out: Vec<Arc<Shape>> = Vec::with_capacity(list.len());
+    for shape in list.iter() {
+        meter.charge(1)?;
+        let sheet = remap_sheet(&shape.sheet, maps.links(shape.sheet.links), maps.recolours.then_some(&maps.colours), meter)?;
+        let children = if shape.children.is_empty() { None } else { relink_list(&shape.children, maps, meter, depth + 1)? };
+        if Arc::ptr_eq(&sheet, &shape.sheet) && children.is_none() {
+            out.push(Arc::clone(shape));
+            continue;
+        }
+        changed = true;
+        let mut copy = Shape::clone(shape);
+        copy.sheet = sheet;
+        if let Some(children) = children {
+            copy.children = children;
+        }
+        out.push(Arc::new(copy));
+    }
+    Ok(changed.then(|| ShapeList::from_vec(out)))
 }
 
 /// The words that say a master's references to parts of the package it came from were left out (`refs::leave_package_for_another`): `whose` is the package's owner ("the stencil's").

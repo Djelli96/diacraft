@@ -1,0 +1,37 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-transmission-paths.transmission-path" => draw::transmission_path,
+        "ee-transmission-paths.line-cable" => draw::line_cable,
+        "ee-transmission-paths.optical-fiber" => draw::optical_fiber,
+        "ee-transmission-paths.cable-group" => draw::cable_group,
+        "ee-transmission-paths.lead-group" => draw::lead_group,
+        "ee-transmission-paths.line-concentrator" => draw::line_concentrator,
+        "ee-transmission-paths.straight-bus" => draw::straight_bus,
+        "ee-transmission-paths.elbow-bus-1" => draw::elbow_bus_1,
+        "ee-transmission-paths.elbow-bus-2" => draw::elbow_bus_2,
+        "ee-transmission-paths.bus-width" => draw::bus_width,
+        "ee-transmission-paths.2-line-bus" => draw::m_2_line_bus,
+        "ee-transmission-paths.3-line-bus" => draw::m_3_line_bus,
+        "ee-transmission-paths.4-line-bus" => draw::m_4_line_bus,
+        "ee-transmission-paths.8-line-bus" => draw::m_8_line_bus,
+        "ee-transmission-paths.2-line-bus-elbow" => draw::m_2_line_bus_elbow,
+        "ee-transmission-paths.3-line-bus-elbow" => draw::m_3_line_bus_elbow,
+        "ee-transmission-paths.4-line-bus-elbow" => draw::m_4_line_bus_elbow,
+        "ee-transmission-paths.8-line-bus-elbow" => draw::m_8_line_bus_elbow,
+        "ee-transmission-paths.terminal" => draw::terminal,
+        "ee-transmission-paths.terminal-3-phase" => draw::terminal_3_phase,
+        "ee-transmission-paths.test-point" => draw::test_point,
+        "ee-transmission-paths.label" => draw::label,
+        "ee-transmission-paths.direction-of-flow" => draw::direction_of_flow,
+        "ee-transmission-paths.anticreepage-device" => draw::anticreepage_device,
+        "ee-transmission-paths.overground-enclosure" => draw::overground_enclosure,
+        _ => return None,
+    })
+}

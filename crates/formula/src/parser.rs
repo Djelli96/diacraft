@@ -9,7 +9,10 @@ mod literal;
 mod name;
 mod number;
 
-use crate::{BinaryOp, Expr, MAX_DEPTH, MAX_NESTING, MAX_NODES, MAX_SOURCE_BYTES, ParseError, ParseErrorKind, RefSpan, SegmentSpan, UnaryOp};
+use crate::{
+    BinaryOp, Expr, MAX_DEPTH, MAX_NESTING, MAX_NODES, MAX_SOURCE_BYTES, ParseError, ParseErrorKind, Qualifier, QuotedQualifier, RefSpan, Segment,
+    SegmentSpan, UnaryOp,
+};
 
 pub(crate) type Res<T> = Result<T, ParseError>;
 
@@ -36,6 +39,21 @@ pub(crate) struct Recorder {
     segments: Vec<SegmentSpan>,
     /// The segments of the last path read: the path of the reference that has just been read, if it is one.
     last_path: Vec<SegmentSpan>,
+    /// The quoted names that begin a qualifier, listed for [`crate::quoted_qualifiers`] alone.
+    quoted: Option<Vec<QuotedQualifier>>,
+}
+
+impl Recorder {
+    /// Lists the quoted name that begins `part`, a path that a `!` follows, with the qualifiers `before` it: when a list is asked for and no qualifier before it is a call.
+    fn note_quoted(&mut self, before: &[Qualifier], part: &[Segment]) {
+        let (Some(list), Some(first)) = (self.quoted.as_mut(), self.last_path.first()) else { return };
+        if before.iter().any(|q| matches!(q, Qualifier::Call { .. })) {
+            return;
+        }
+        let mut chain = before.to_vec();
+        chain.push(Qualifier::Path(part.to_vec()));
+        list.push(QuotedQualifier { name: first.name.clone(), chain });
+    }
 }
 
 pub(crate) struct Parser<'a> {
@@ -59,14 +77,24 @@ pub(crate) fn parse(source: &str, budget: usize) -> Result<Expr, ParseError> {
     Parser { src: source, pos: 0, nesting: 0, nodes: 0, max_nodes: budget.min(MAX_NODES), rec: None }.formula()
 }
 
-/// Parses `source` as [`parse`] does, with the limits of the crate, and gives where each cell reference sits in it, in the order they begin.
-pub(crate) fn parse_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
+/// Parses `source` as [`parse`] does, with the limits of the crate, noting in `rec` what it asks for.
+fn parse_noting(source: &str, rec: Recorder) -> Result<Recorder, ParseError> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(ParseError { kind: ParseErrorKind::TooLong, offset: MAX_SOURCE_BYTES });
     }
-    let mut parser = Parser { src: source, pos: 0, nesting: 0, nodes: 0, max_nodes: MAX_NODES, rec: Some(Recorder::default()) };
+    let mut parser = Parser { src: source, pos: 0, nesting: 0, nodes: 0, max_nodes: MAX_NODES, rec: Some(rec) };
     parser.formula()?;
-    Ok(parser.rec.map(|rec| rec.refs.into_iter().flatten().collect()).unwrap_or_default())
+    Ok(parser.rec.unwrap_or_default())
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, and gives where each cell reference sits in it, in the order they begin.
+pub(crate) fn parse_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
+    Ok(parse_noting(source, Recorder::default())?.refs.into_iter().flatten().collect())
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, and gives each quoted name that begins a qualifier, in the order of the text.
+pub(crate) fn parse_quoted(source: &str) -> Result<Vec<QuotedQualifier>, ParseError> {
+    Ok(parse_noting(source, Recorder { quoted: Some(Vec::new()), ..Recorder::default() })?.quoted.unwrap_or_default())
 }
 
 pub(crate) fn is_name_start(c: char) -> bool {

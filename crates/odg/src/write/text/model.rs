@@ -297,16 +297,42 @@ fn own_faces(cx: &Ctx<'_, '_>, char_rows: &mut ModelRows<'_>) -> Vec<(&'static s
     char_rows.props(row).map(|(props, _)| props.faces.clone()).unwrap_or_default()
 }
 
+/// The part of an inherited character size a fresh ODF shape's own text style must say: its master or the
+/// model's root style has no corresponding ODF style name. Leave invalid sizes on the existing extension path.
+pub(in crate::write) fn inherited_run_size(
+    resolver: &diacraft_doc::Resolver<'_>,
+    sheet: &diacraft_doc::SheetRef,
+    ix: u32,
+) -> Option<diacraft_doc::Cell> {
+    use diacraft_doc::{Cell, CellAddr, RowKey, Source};
+    let size = CellAddr::in_row("Character", None, RowKey::Ix(ix), "Size");
+    let found = resolver.resolve(sheet, &size)?;
+    if !matches!(found.value.source, Source::Style { id: 0, .. } | Source::Master(_)) {
+        return None;
+    }
+    let value = found.value.cell?.value.as_ref()?;
+    let inches = value.number().filter(|v| v.is_finite() && *v >= 0.0)?;
+    length_text(super::super::runs::written_size(inches), crate::read::units::LenUnit::Pt)?;
+    Some(Cell::constant(value.clone()))
+}
+
 impl Editor<'_, '_> {
     /// The text of `shape` written from the model, or `None` for a shape with no text (an empty one, as the file holds none: the plain path writes its one empty paragraph). `page_at` is the page's
     /// place in the model, for the notes.
-    pub(crate) fn rich_text(&mut self, shape: &Shape, page: &ScanPage, pfx: &Pfx, page_at: usize) -> Result<Option<Rich>, WriteError> {
+    pub(crate) fn rich_text(
+        &mut self,
+        shape: &Shape,
+        page: &ScanPage,
+        pfx: &Pfx,
+        page_at: usize,
+        fitted: Option<&diacraft_doc::ShapeRef>,
+    ) -> Result<Option<Rich>, WriteError> {
         if shape.text.is_none() {
             return Ok(None);
         }
         self.build_tables()?;
         let tables = self.texts.tables.take().unwrap_or_default();
-        let result = self.rich_text_with(shape, page, pfx, page_at, &tables);
+        let result = self.rich_text_with(shape, page, pfx, page_at, &tables, fitted);
         self.texts.tables = Some(tables);
         result
     }
@@ -357,7 +383,15 @@ impl Editor<'_, '_> {
         Ok(props)
     }
 
-    fn rich_text_with(&mut self, shape: &Shape, page: &ScanPage, pfx: &Pfx, page_at: usize, tables: &Tables) -> Result<Option<Rich>, WriteError> {
+    fn rich_text_with(
+        &mut self,
+        shape: &Shape,
+        page: &ScanPage,
+        pfx: &Pfx,
+        page_at: usize,
+        tables: &Tables,
+        fitted: Option<&diacraft_doc::ShapeRef>,
+    ) -> Result<Option<Rich>, WriteError> {
         let Some(text) = shape.text.as_ref() else { return Ok(None) };
         let palette = |index: i64| tables.palette.get(&index).cloned();
         let fonts = |place: i64| tables.fonts.get(&place).cloned();
@@ -372,6 +406,17 @@ impl Editor<'_, '_> {
         let mut steps = 0u64;
         let mut para_rows = ModelRows::of(sheet, true, &palette, &fonts, &mut steps);
         let mut char_rows = ModelRows::of(sheet, false, &palette, &fonts, &mut steps);
+        if let Some(shape_ref) = fitted {
+            let at = diacraft_doc::SheetRef::Shape(shape_ref.clone());
+            for para in &model.paras {
+                self.work.charge_steps(para.stretches.len())?;
+                for run in &para.stretches {
+                    char_rows
+                        .supply_run_size(run.row, || inherited_run_size(&self.resolver, &at, run.row))
+                        .map_err(|_| WriteError::Limit { what: "cells in a fitted text run", max: diacraft_doc::MAX_CELLS_PER_CONTAINER as u64 })?;
+                }
+            }
+        }
         // The `Field` rows by `IX`, once for the shape: a field finds its row by one probe.
         let mut field_rows: HashMap<u32, &Row> = HashMap::new();
         for section in sheet.sections.iter().filter(|s| s.name.as_str() == "Field") {

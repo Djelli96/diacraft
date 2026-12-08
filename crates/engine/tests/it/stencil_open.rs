@@ -23,9 +23,15 @@ pub struct Dir(PathBuf);
 impl Dir {
     pub fn new() -> Dir {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("diacraft-engine-stencil-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir_all(&dir).unwrap();
-        Dir(dir)
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("diacraft-engine-stencil-{}-{}", std::process::id(), n));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => break Dir(dir),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("a scratch folder: {e}"),
+            }
+        }
     }
 
     pub fn path(&self, name: &str) -> String {
@@ -169,7 +175,7 @@ pub fn with_stencil() -> (Session, Dir) {
 fn a_stencil_file_opens_and_its_masters_are_listed_with_names_sizes_and_one_d() {
     let dir = Dir::new();
     let path = dir.write("Flow Parts.vssx", &stencil_bytes());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, &path);
     assert_eq!(opened["id"], "file-1");
     assert_eq!(opened["name"], "Flow Parts", "the name is the file's, without its type");
@@ -191,7 +197,7 @@ fn a_stencil_file_opens_and_its_masters_are_listed_with_names_sizes_and_one_d() 
     assert_eq!(list["stencils"][0]["builtin"], true);
     assert_eq!(list["stencils"][7]["builtin"], false);
     assert_eq!(list["stencils"][7]["masters"], opened["masters"]);
-    assert_eq!(list["stencils"][0]["masters"].as_array().unwrap().len(), 12, "the built-in listing is as it was");
+    assert_eq!(list["stencils"][0]["masters"].as_array().unwrap().len(), 58, "the built-in listing is the shipped one: Basic Shapes' 58");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -284,7 +290,7 @@ fn a_built_in_stencil_closes_and_opens_again_and_a_saved_drawing_keeps_it_closed
     assert!(msg.contains("no stencil `Nope`"), "{msg}");
     let path = dir.path("closed.diacraft");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": path}));
     assert!(!listed(&mut back).contains(&"flowchart".to_owned()), "{:?}", listed(&mut back));
     run(&mut s, "stencil.open", json!({"id": "flowchart"}));
@@ -310,7 +316,7 @@ fn a_stencil_that_allows_macros_opens_and_its_macros_are_never_read() {
         // Not a real project: the bytes are junk, and nothing may try to read them.
         .part("/visio/vbaProject.bin", "application/vnd.ms-office.vbaProject", [0xD0u8, 0xCF, 0x11, 0xE0, 1, 2, 3]);
     let path = dir.write("macros.vssm", &pkg.build());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, &path);
     assert_eq!(opened["file"]["variant"], "vssm");
     assert_eq!(opened["masters"].as_array().unwrap().len(), 3);
@@ -356,7 +362,7 @@ fn a_link_to_a_stencil_is_read_and_a_pipe_is_refused_without_blocking() {
     let dir = Dir::new();
     let real = dir.write("real.vssx", &stencil_bytes());
     std::os::unix::fs::symlink(&real, dir.path("link.vssx")).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, &dir.path("link.vssx"));
     assert_eq!(opened["masters"].as_array().unwrap().len(), 3, "a link to a stencil is read, as `file.open` reads it");
     assert_eq!(opened["name"], "link");
@@ -373,7 +379,7 @@ fn a_link_to_a_stencil_is_read_and_a_pipe_is_refused_without_blocking() {
     if std::process::Command::new("mkfifo").arg(&fifo).status().is_ok_and(|st| st.success()) {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let mut s = Session::new();
+            let mut s = Session::isolated();
             let _ = tx.send(s.execute("stencil.open", &json!({"path": fifo})).map_err(|e| e.to_string()));
         });
         let answer = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("opening a pipe blocked");
@@ -385,7 +391,7 @@ fn a_link_to_a_stencil_is_read_and_a_pipe_is_refused_without_blocking() {
 fn only_so_many_stencils_stay_open_and_the_refusal_says_so() {
     let dir = Dir::new();
     let bytes = stencil_bytes();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let mut refused = None;
     for i in 0..40 {
         let path = dir.write(&format!("s{i}.vssx"), &bytes);
@@ -428,7 +434,7 @@ fn a_drop_copies_the_master_into_the_document_and_the_instance_holds_only_its_pi
     let (mut s, _dir) = with_stencil();
     let r = run(&mut s, "shape.drop", json!({"master": "Process", "stencil": "file-1", "page": 1, "x": 3.0, "y": 4.5}));
     assert_eq!((r["width"].as_f64(), r["height"].as_f64()), (Some(1.5), Some(0.8)));
-    assert_eq!(r["name"], "Process.1");
+    assert_eq!(r["name"], "Process");
     assert_eq!(r["stencil"], "file-1");
     assert_eq!(r["master_added"], true);
     let d = s.document().unwrap();
@@ -623,7 +629,7 @@ fn a_group_master_is_dropped_with_its_members_listed_as_a_file_lists_them() {
     // Saved and read back, the page holds the same shapes.
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let e = t.document().unwrap();
     let again = e.page(1).unwrap().shapes.get(0).unwrap();
@@ -656,7 +662,7 @@ pub fn drawing_with(dir: &Dir, masters: Vec<MasterSpec>) -> Session {
         b = b.master(m);
     }
     let path = dir.write("plan.vsdx", &b.build());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -744,7 +750,7 @@ fn the_styles_a_master_uses_come_along_by_name_and_definition_under_free_ids() {
         )
         .page(PageSpec::new(1, "Page-1"))
         .build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("shapes.vssx", &stencil_bytes()));
     run(&mut s, "shape.drop", json!({"master": "Process", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
@@ -773,7 +779,7 @@ fn a_style_the_drawing_has_with_the_same_name_and_definition_is_used_and_not_cop
         .replace(r#"ID="3""#, r#"ID="13""#)
         .replace(r#"LineStyle="4" FillStyle="4" TextStyle="4""#, r#"LineStyle="14" FillStyle="14" TextStyle="14""#);
     let target = VsdxBuilder::new().colors(STENCIL_COLORS).more_styles(&moved).page(PageSpec::new(1, "Page-1")).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("shapes.vssx", &stencil_bytes()));
     run(&mut s, "shape.drop", json!({"master": "Process", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
@@ -822,7 +828,7 @@ fn custom_colours_and_faces_come_along_and_a_clash_in_the_colour_table_is_renumb
         .face_names(r#"<FaceName NameU="Arial"/>"#)
         .page(PageSpec::new(1, "Page-1"))
         .build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &target)}));
     open(&mut s, &dir.write("shapes.vssx", &stencil_bytes()));
     run(&mut s, "shape.drop", json!({"master": "Process", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
@@ -896,7 +902,7 @@ fn a_drawing_with_shapes_from_a_stencil_saves_and_reads_back() {
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 8, "y": 6}));
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let (d, e) = (s.document().unwrap(), t.document().unwrap());
     assert_eq!(e.masters.len(), 4);
@@ -930,7 +936,7 @@ fn a_masters_icon_is_listed_by_its_kind_and_size_and_answered_as_bytes() {
         .master(decision_master().icon("this is !! not base64"))
         .master(line_master())
         .build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = open(&mut s, &dir.write("icons.vssx", &bytes));
     assert_eq!(opened["masters"][0]["icon"], json!({"format": "ico", "bytes": ico_start.len()}));
     assert_eq!(opened["masters"][1]["icon"], Value::Null, "text that is not base64 is no icon");
@@ -978,7 +984,7 @@ fn the_command_sweep_names_stay_in_step() {
             "stencil.icon"
         ]
     );
-    let e = Session::new().execute("stencil.open", &json!({"path": "x", "colour": 1})).unwrap_err();
+    let e = Session::isolated().execute("stencil.open", &json!({"path": "x", "colour": 1})).unwrap_err();
     assert!(matches!(e, EngineError::BadParams { .. }));
 }
 
@@ -1033,7 +1039,7 @@ mod drawn {
         let dir = Dir::new();
         let path = dir.path("again.vsdx");
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut t = Session::new();
+        let mut t = Session::isolated();
         run(&mut t, "file.open", json!({"path": path}));
         let again = render(&t);
         assert_eq!(again.rgba_premul, r.rgba_premul, "a reopened drawing is drawn as it was");

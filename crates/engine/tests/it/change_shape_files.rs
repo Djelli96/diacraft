@@ -175,7 +175,7 @@ fn session_with(dir: &Dir, shapes: &str, connects: &str) -> Session {
     for m in all_masters() {
         stencil = stencil.master(m);
     }
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("plan.vsdx", &drawing.build()) }));
     let opened = open(&mut s, &dir.write("stencil.vssx", &stencil.build()));
     assert_eq!(opened["id"], "file-1");
@@ -188,6 +188,16 @@ fn instance(id: u32, master: u32, x: f64, y: f64, more: &str) -> String {
 
 fn change(s: &mut Session, ids: &[u32], master: &str) -> Json {
     run(s, "shape.change", json!({"ids": ids, "master": master, "stencil": "file-1"}))
+}
+
+/// The `ID` the shape that had `was` has after the change the answer `r` is of (`renumbered`).
+fn now_of(r: &Json, was: u32) -> u32 {
+    r["renumbered"]
+        .as_array()
+        .and_then(|all| all.iter().find(|p| p["was"].as_u64() == Some(u64::from(was))))
+        .and_then(|p| p["now"].as_u64())
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or_else(|| panic!("shape {was} took no new ID: {r}"))
 }
 
 fn shape_of(d: &Document, id: u32) -> &diacraft_doc::Shape {
@@ -260,11 +270,12 @@ fn the_shape_data_a_shape_had_is_kept_cell_by_cell_and_the_new_masters_rows_it_l
     assert_eq!(value_of(&was, "Owner", "Value").as_deref(), Some("ops"));
     let steps = s.history().unwrap().undo_len();
     let r = change(&mut s, &[10], "Other");
-    assert_eq!(r["changed"], json!([10]), "{r}");
+    let n = now_of(&r, 10);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
     let d = doc(&s);
-    assert_eq!(master_name(d, 10).as_deref(), Some("Other"));
-    let now = data_rows(d, 10);
+    assert_eq!(master_name(d, n).as_deref(), Some("Other"));
+    let now = data_rows(d, n);
     // The shape's own row, with its own label and the value it was given; a row only the old master had, kept; a row only the new master has, the master's.
     assert_eq!(value_of(&now, "Cost", "Value").as_deref(), Some("12"), "{now:?}");
     assert_eq!(value_of(&now, "Cost", "Label").as_deref(), Some("Cost"), "the label the shape had, not the new master's `Price`: {now:?}");
@@ -278,8 +289,8 @@ fn shape_data_that_the_new_master_gives_the_same_is_not_copied_into_the_shape() 
     let dir = Dir::new();
     let mut s = session_with(&dir, &instance(10, 9, 3.0, 2.0, ""), "");
     // "Priced" to "Priced" is no change; to "Other", Cost's value 5 and label differ from the new master's, so they are held, and Owner is held as the master lacks it.
-    change(&mut s, &[10], "Other");
-    let held: Vec<String> = shape_of(doc(&s), 10)
+    let n = now_of(&change(&mut s, &[10], "Other"), 10);
+    let held: Vec<String> = shape_of(doc(&s), n)
         .sheet
         .sections
         .iter()
@@ -295,19 +306,19 @@ fn the_new_master_can_say_that_its_formatting_data_and_text_beat_the_shapes_own(
     let own = r##"<Cell N="FillForegnd" V="#FF0000"/><Section N="Property"><Row N="Cost"><Cell N="Value" V="12"/></Row><Row N="Mine"><Cell N="Value" V="7"/></Row></Section><Text>Mine</Text>"##;
     let mut s = session_with(&dir, &instance(10, 6, 3.0, 2.0, own), "");
     assert_eq!(resolved_text(doc(&s), 10, "FillForegnd").as_deref(), Some("#FF0000"));
-    change(&mut s, &[10], "Locked");
+    let n = now_of(&change(&mut s, &[10], "Locked"), 10);
     let d = doc(&s);
-    assert_eq!(resolved_text(d, 10, "FillForegnd").as_deref(), Some("#0000AA"), "the new master's colour, not the shape's own");
-    assert!(shape_of(d, 10).text.is_none(), "the new master's text, not the shape's own");
-    let rows = data_rows(d, 10);
+    assert_eq!(resolved_text(d, n, "FillForegnd").as_deref(), Some("#0000AA"), "the new master's colour, not the shape's own");
+    assert!(shape_of(d, n).text.is_none(), "the new master's text, not the shape's own");
+    let rows = data_rows(d, n);
     assert_eq!(value_of(&rows, "Cost", "Value").as_deref(), Some("0"), "the new master's value: {rows:?}");
     assert_eq!(value_of(&rows, "Mine", "Value").as_deref(), Some("7"), "a row only the shape has is kept: {rows:?}");
     // The same shape changed to a master that does not say so keeps everything of its own.
     let mut s = session_with(&dir, &instance(10, 6, 3.0, 2.0, own), "");
-    change(&mut s, &[10], "Four");
+    let n = now_of(&change(&mut s, &[10], "Four"), 10);
     let d = doc(&s);
-    assert_eq!(resolved_text(d, 10, "FillForegnd").as_deref(), Some("#FF0000"));
-    assert!(shape_of(d, 10).text.is_some());
+    assert_eq!(resolved_text(d, n, "FillForegnd").as_deref(), Some("#FF0000"));
+    assert!(shape_of(d, n).text.is_some());
 }
 
 #[test]
@@ -315,12 +326,12 @@ fn what_the_old_master_supplied_does_not_follow_the_shape() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &instance(10, 6, 3.0, 2.0, ""), "");
     assert_eq!(resolved_text(doc(&s), 10, "FillForegnd").as_deref(), Some("#00AA00"), "Solo's own colour");
-    change(&mut s, &[10], "Four");
+    let n = now_of(&change(&mut s, &[10], "Four"), 10);
     let probe = run(&mut s, "shape.drop", json!({"master": "Four", "stencil": "file-1", "page": 1, "x": 9.0, "y": 9.0}));
     let probe = u32::try_from(probe["id"].as_u64().unwrap()).unwrap();
     let d = doc(&s);
-    assert_eq!(resolved_text(d, 10, "FillForegnd"), resolved_text(d, probe, "FillForegnd"), "the look is Four's");
-    assert_ne!(resolved_text(d, 10, "FillForegnd").as_deref(), Some("#00AA00"));
+    assert_eq!(resolved_text(d, n, "FillForegnd"), resolved_text(d, probe, "FillForegnd"), "the look is Four's");
+    assert_ne!(resolved_text(d, n, "FillForegnd").as_deref(), Some("#00AA00"));
 }
 
 #[test]
@@ -329,7 +340,7 @@ fn a_master_that_locks_replacing_cannot_be_changed_to() {
     let locked_master = master(11, "Sealed", &shape(5, &format!("{LOOK}<Cell N=\"LockReplace\" V=\"1\"/>{}", box_cells(1.5, 1.0))));
     let drawing = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shape(10, &format!("{LOOK}{}", box_cells(1.5, 1.0))))).build();
     let stencil = VsdxBuilder::new().document_type(CT_STENCIL).master(locked_master).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &drawing) }));
     open(&mut s, &dir.write("s.vssx", &stencil));
     let before = snapshot(&s);
@@ -355,18 +366,19 @@ fn the_cells_the_new_master_lists_are_carried_over_and_beat_its_format_lock() {
     assert_eq!(resolved_text(doc(&s), 10, "LineColor").as_deref(), Some("#FF0000"));
     let steps = s.history().unwrap().undo_len();
     let r = change(&mut s, &[10], "CopyRankLine");
-    assert_eq!(r["changed"], json!([10]), "{r}");
+    let n = now_of(&r, 10);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
     let d = doc(&s);
-    assert_eq!(resolved_text(d, 10, "LineColor").as_deref(), Some("#FF0000"), "the line is the shape's own red: the list beats ReplaceLockFormat");
-    assert_eq!(user_cell(d, 10, "Rank"), Some((None, Some("5".to_owned()))));
+    assert_eq!(resolved_text(d, n, "LineColor").as_deref(), Some("#FF0000"), "the line is the shape's own red: the list beats ReplaceLockFormat");
+    assert_eq!(user_cell(d, n, "Rank"), Some((None, Some("5".to_owned()))));
     // The same shape with no list on the master: the lock takes the new master's formatting, as before.
     let mut s = session_with(&dir, &rank_and_red(""), "");
-    change(&mut s, &[10], "CopyNone");
-    assert_eq!(resolved_text(doc(&s), 10, "LineColor").as_deref(), Some("#0000AA"), "`No Formula` names nothing");
+    let n = now_of(&change(&mut s, &[10], "CopyNone"), 10);
+    assert_eq!(resolved_text(doc(&s), n, "LineColor").as_deref(), Some("#0000AA"), "`No Formula` names nothing");
     let mut s = session_with(&dir, &rank_and_red(""), "");
-    change(&mut s, &[10], "CopyPlain");
-    assert_eq!(resolved_text(doc(&s), 10, "LineColor").as_deref(), Some("#0000AA"), "a formula that holds no `DEPENDSON` names nothing");
+    let n = now_of(&change(&mut s, &[10], "CopyPlain"), 10);
+    assert_eq!(resolved_text(doc(&s), n, "LineColor").as_deref(), Some("#0000AA"), "a formula that holds no `DEPENDSON` names nothing");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -377,13 +389,27 @@ fn a_listed_cell_the_new_master_lacks_is_copied_as_its_value_alone() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &rank_and_red("Width*3.4187"), "");
     assert_eq!(user_cell(doc(&s), 10, "Rank").and_then(|c| c.0).as_deref(), Some("Width*3.4187"));
-    change(&mut s, &[10], "CopyRankOnly");
-    assert_eq!(user_cell(doc(&s), 10, "Rank"), Some((None, Some("5".to_owned()))), "the old value, and no formula");
+    let n = now_of(&change(&mut s, &[10], "CopyRankOnly"), 10);
+    assert_eq!(user_cell(doc(&s), n, "Rank"), Some((None, Some("5".to_owned()))), "the old value, and no formula");
     // A master that holds the row too takes the cell as the shape had it, formula and all: the list carries "as a value or as a formula".
     let mut s = session_with(&dir, &rank_and_red("Width*3.4187"), "");
-    change(&mut s, &[10], "CopyOdd");
-    let (formula, _) = user_cell(doc(&s), 10, "Rank").unwrap();
+    let n = now_of(&change(&mut s, &[10], "CopyOdd"), 10);
+    let (formula, _) = user_cell(doc(&s), n, "Rank").unwrap();
     assert_eq!(formula.as_deref(), Some("Width*3.4187"), "the result has the cell, so the formula is carried as it is");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A carried formula (`ReplaceCopyCells`) is read before the change and written after it: it names the new `ID` of a shape changed with it.
+#[test]
+fn a_carried_formula_names_the_new_id_of_a_shape_changed_with_it() {
+    let dir = Dir::new();
+    let rank = r#"<Section N="User"><Row N="Rank"><Cell N="Value" V="5" F="Sheet.10!Width"/></Row></Section>"#;
+    let page = format!("{}{}", instance(10, 2, 3.0, 2.0, ""), instance(11, 2, 6.0, 2.0, rank));
+    let mut s = session_with(&dir, &page, "");
+    let r = change(&mut s, &[10, 11], "CopyOdd");
+    let (ten, eleven) = (now_of(&r, 10), now_of(&r, 11));
+    let formula = user_cell(doc(&s), eleven, "Rank").and_then(|c| c.0);
+    assert_eq!(formula, Some(format!("Sheet.{ten}!Width")), "{r}");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -393,14 +419,14 @@ fn a_listed_data_cell_beats_the_data_lock() {
     let dir = Dir::new();
     let local = r#"<Section N="Property"><Row N="Cost"><Cell N="Value" V="12"/></Row></Section>"#;
     let mut s = session_with(&dir, &instance(10, 9, 3.0, 2.0, local), "");
-    change(&mut s, &[10], "CopyCostLocked");
-    let rows = data_rows(doc(&s), 10);
+    let n = now_of(&change(&mut s, &[10], "CopyCostLocked"), 10);
+    let rows = data_rows(doc(&s), n);
     assert_eq!(value_of(&rows, "Cost", "Value").as_deref(), Some("12"), "{rows:?}");
     // The lock alone (the list is not read from an instance's own copy) takes the master's value, as before.
     let own = r#"<Cell N="ReplaceCopyCells" V="0" F="DEPENDSON(Prop.Cost)"/>"#;
     let mut s = session_with(&dir, &instance(10, 9, 3.0, 2.0, &format!("{local}{own}")), "");
-    change(&mut s, &[10], "Locked");
-    let rows = data_rows(doc(&s), 10);
+    let n = now_of(&change(&mut s, &[10], "Locked"), 10);
+    let rows = data_rows(doc(&s), n);
     assert_eq!(value_of(&rows, "Cost", "Value").as_deref(), Some("0"), "{rows:?}");
     assert_eq!(check_session(&s), Ok(()));
 }
@@ -412,11 +438,12 @@ fn an_argument_that_names_no_cell_of_the_shape_is_skipped_and_the_swap_goes_on()
     let dir = Dir::new();
     let mut s = session_with(&dir, &rank_and_red(""), "");
     let r = change(&mut s, &[10], "CopyOdd");
-    assert_eq!(r["changed"], json!([10]), "{r}");
+    let n = now_of(&r, 10);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     let d = doc(&s);
-    assert_eq!(user_cell(d, 10, "Missing"), None, "no row is made for a cell the old shape lacks");
-    assert_eq!(user_cell(d, 10, "Rank"), Some((None, Some("5".to_owned()))));
-    assert_eq!(master_name(d, 10).as_deref(), Some("CopyOdd"));
+    assert_eq!(user_cell(d, n, "Missing"), None, "no row is made for a cell the old shape lacks");
+    assert_eq!(user_cell(d, n, "Rank"), Some((None, Some("5".to_owned()))));
+    assert_eq!(master_name(d, n).as_deref(), Some("CopyOdd"));
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -426,9 +453,10 @@ fn a_list_of_thousands_of_cells_is_read_to_its_cap_only() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &rank_and_red(""), "");
     let r = change(&mut s, &[10], "CopyLong");
-    assert_eq!(r["changed"], json!([10]), "{r}");
+    let n = now_of(&r, 10);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     // `LineColor` is the 4,001st name: past the cap, so the format lock takes the new master's blue, as with no list.
-    assert_eq!(resolved_text(doc(&s), 10, "LineColor").as_deref(), Some("#0000AA"));
+    assert_eq!(resolved_text(doc(&s), n, "LineColor").as_deref(), Some("#0000AA"));
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -438,9 +466,9 @@ fn the_256th_reference_of_a_list_is_carried_and_the_257th_is_not() {
     let dir = Dir::new();
     for (master, carried) in [("CopyEdge", true), ("CopyPast", false)] {
         let mut s = session_with(&dir, &rank_and_red(""), "");
-        change(&mut s, &[10], master);
+        let n = now_of(&change(&mut s, &[10], master), 10);
         let want = if carried { "#FF0000" } else { "#0000AA" };
-        assert_eq!(resolved_text(doc(&s), 10, "LineColor").as_deref(), Some(want), "{master}");
+        assert_eq!(resolved_text(doc(&s), n, "LineColor").as_deref(), Some(want), "{master}");
     }
 }
 
@@ -458,10 +486,11 @@ fn an_end_glued_to_a_point_the_new_master_lacks_is_glued_to_the_nearest_point_of
     let c = run(&mut s, "connector.add", json!({"from": {"id": 10, "point": 5}, "to": {"id": 11, "point": 3}}));
     let c = u32::try_from(c["id"].as_u64().unwrap()).unwrap();
     let r = change(&mut s, &[10], "Four");
+    let n = now_of(&r, 10);
     let d = doc(&s);
     let begin = connects(d).into_iter().find(|k| k.0 == c && k.1 == "BeginX").expect("the begin is glued");
-    assert_eq!((begin.2, begin.3 >= 100 && begin.3 <= 103), (10, true), "glued to one of the four points: {begin:?} {r}");
-    let point = connection_points(d, 1, 10).into_iter().find(|p| p.index == begin.3 - 100).unwrap();
+    assert_eq!((begin.2, begin.3 >= 100 && begin.3 <= 103), (n, true), "glued to one of the four points: {begin:?} {r}");
+    let point = connection_points(d, 1, n).into_iter().find(|p| p.index == begin.3 - 100).unwrap();
     assert!(near(num(d, c, "BeginX"), point.x) && near(num(d, c, "BeginY"), point.y), "the begin is at the point it is glued to");
     // The right-hand point, the nearest to the other end.
     assert_eq!(begin.3, 103, "{begin:?}");
@@ -496,15 +525,16 @@ fn a_shape_changed_to_a_group_master_gets_its_members_and_keeps_its_place_size_a
     let own = r#"<Cell N="Width" V="3"/><Cell N="Height" V="1.5"/><Cell N="LocPinX" V="1.5" F="Inh"/><Cell N="LocPinY" V="0.75" F="Inh"/><Text>Mine</Text>"#;
     let mut s = session_with(&dir, &instance(10, 6, 4.0, 3.0, own), "");
     let r = change(&mut s, &[10], "Pair");
-    assert_eq!(r["changed"], json!([10]), "{r}");
+    let n = now_of(&r, 10);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     let d = doc(&s);
-    let g = shape_of(d, 10);
-    assert_eq!((g.kind.text(), master_name(d, 10).as_deref()), (Some("Group"), Some("Pair")));
+    let g = shape_of(d, n);
+    assert_eq!((g.kind.text(), master_name(d, n).as_deref()), (Some("Group"), Some("Pair")));
     assert_eq!(g.children.iter().map(|m| m.master_shape).collect::<Vec<_>>(), [Some(5), Some(6)]);
     assert!(g.text.is_some(), "the text stays");
-    assert!(near(num(d, 10, "Width"), 3.0) && near(num(d, 10, "Height"), 1.5), "the size stays");
-    assert!(near(num(d, 10, "PinX"), 4.0) && near(num(d, 10, "PinY"), 3.0), "the place stays");
-    assert!(near(num(d, 10, "LocPinX"), 1.5) && near(num(d, 10, "LocPinY"), 0.75), "the pin is the middle of the box it was given");
+    assert!(near(num(d, n, "Width"), 3.0) && near(num(d, n, "Height"), 1.5), "the size stays");
+    assert!(near(num(d, n, "PinX"), 4.0) && near(num(d, n, "PinY"), 3.0), "the place stays");
+    assert!(near(num(d, n, "LocPinX"), 1.5) && near(num(d, n, "LocPinY"), 0.75), "the pin is the middle of the box it was given");
     // The members are inside the box of the group, which is where the group was.
     let (lo, hi) = ((2.5, 2.25), (5.5, 3.75));
     for m in g.children.iter() {
@@ -514,23 +544,46 @@ fn a_shape_changed_to_a_group_master_gets_its_members_and_keeps_its_place_size_a
     assert_eq!(check_session(&s), Ok(()));
     // The next shape does not take an ID a member has.
     let next = run(&mut s, "shape.drop", json!({"master": "Four", "stencil": "file-1", "page": 1, "x": 9.0, "y": 9.0}));
-    let ids: Vec<u32> = shape_of(doc(&s), 10).children.iter().map(|m| m.id).collect();
+    let ids: Vec<u32> = shape_of(doc(&s), n).children.iter().map(|m| m.id).collect();
     assert!(!ids.contains(&u32::try_from(next["id"].as_u64().unwrap()).unwrap()), "{ids:?} {next}");
+}
+
+/// A shape that holds a local pin of its own and is not at its master's width, changed to a group master: the old local pin is dropped (a shape sized by its masters takes the new
+/// master's local pin, R31 (c)), and the group master's pin, a number at the middle of the master's box, follows the size the shape keeps.
+#[test]
+fn a_group_masters_pin_follows_the_size_a_shape_with_a_pin_of_its_own_keeps() {
+    let dir = Dir::new();
+    let own = r#"<Cell N="Width" V="3"/><Cell N="Height" V="1.5"/><Cell N="LocPinX" V="0.5"/><Cell N="LocPinY" V="0.25"/>"#;
+    let mut s = session_with(&dir, &instance(10, 6, 4.0, 3.0, own), "");
+    let n = now_of(&change(&mut s, &[10], "Pair"), 10);
+    let d = doc(&s);
+    assert!(near(num(d, n, "Width"), 3.0) && near(num(d, n, "Height"), 1.5), "the size stays");
+    assert!(near(num(d, n, "PinX"), 4.0) && near(num(d, n, "PinY"), 3.0), "the pin stays");
+    assert!(
+        near(num(d, n, "LocPinX"), 1.5) && near(num(d, n, "LocPinY"), 0.75),
+        "the middle of the box: {} {}",
+        num(d, n, "LocPinX"),
+        num(d, n, "LocPinY")
+    );
+    let corners = shape_corners(d, 1, n).unwrap();
+    assert!(corners.iter().any(|p| near(p.0, 2.5) && near(p.1, 2.25)) && corners.iter().any(|p| near(p.0, 5.5) && near(p.1, 3.75)), "{corners:?}");
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
 fn a_group_masters_instance_is_changed_back_to_a_single_shape_and_its_members_are_gone() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &instance(10, 6, 4.0, 3.0, ""), "");
-    change(&mut s, &[10], "Pair");
-    assert_eq!(shape_of(doc(&s), 10).children.len(), 2);
-    let kept_id = shape_of(doc(&s), 10).children.get(0).map(|m| m.id).unwrap();
+    let n = now_of(&change(&mut s, &[10], "Pair"), 10);
+    assert_eq!(shape_of(doc(&s), n).children.len(), 2);
+    let kept_id = shape_of(doc(&s), n).children.get(0).map(|m| m.id).unwrap();
     // A member is part of an instance and is not changed on its own.
     let e = s.execute("shape.change", &json!({"ids": [kept_id], "master": "Four", "stencil": "file-1"})).unwrap_err();
     assert!(e.to_string().contains("part of an instance"), "{e}");
-    let r = change(&mut s, &[10], "Solo");
-    assert_eq!(r["changed"], json!([10]), "{r}");
-    let g = shape_of(doc(&s), 10);
+    let r = change(&mut s, &[n], "Solo");
+    let n = now_of(&r, n);
+    assert_eq!(r["changed"], json!([n]), "{r}");
+    let g = shape_of(doc(&s), n);
     assert_eq!((g.children.len(), g.kind.text()), (0, Some("Shape")));
     assert_eq!(check_session(&s), Ok(()));
 }
@@ -557,18 +610,20 @@ fn a_connector_instance_whose_frame_the_old_master_supplied_keeps_its_frame_when
     assert!(near(num(doc(&s), 12, "PinX"), 5.5) && near(num(doc(&s), 12, "Width"), 3.5), "as the old master says");
     let before = connects(doc(&s));
     let r = change(&mut s, &[12], "Odd Link");
-    assert_eq!(r["changed"], json!([12]), "{r}");
+    let n = now_of(&r, 12);
+    assert_eq!(r["changed"], json!([n]), "{r}");
     let d = doc(&s);
-    assert_eq!(master_name(d, 12).as_deref(), Some("Odd Link"));
-    assert_eq!(connects(d), before, "still glued to the same points");
+    assert_eq!(master_name(d, n).as_deref(), Some("Odd Link"));
+    let renamed: Vec<_> = before.into_iter().map(|k| (if k.0 == 12 { n } else { k.0 }, k.1, k.2, k.3)).collect();
+    assert_eq!(connects(d), renamed, "still glued to the same points, as the new connector");
     // The odd master's pin is `Width*0.5`, which would put the pin at 1.75: the connector's own frame is between its ends.
     for (cell, want) in [("BeginX", 3.75), ("EndX", 7.25), ("PinX", 5.5), ("PinY", 3.0), ("Width", 3.5), ("Angle", 0.0)] {
-        assert!(near(num(d, 12, cell), want), "{cell}: {} wanted {want}", num(d, 12, cell));
+        assert!(near(num(d, n, cell), want), "{cell}: {} wanted {want}", num(d, n, cell));
     }
     // It still follows the shape it is glued to.
     run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
     let d = doc(&s);
-    assert!(near(num(d, 12, "EndY"), 5.0), "the end follows shape 11: {}", num(d, 12, "EndY"));
-    assert!(near(num(d, 12, "PinY"), 4.0), "so does the pin: {}", num(d, 12, "PinY"));
+    assert!(near(num(d, n, "EndY"), 5.0), "the end follows shape 11: {}", num(d, n, "EndY"));
+    assert!(near(num(d, n, "PinY"), 4.0), "so does the pin: {}", num(d, n, "PinY"));
     assert_eq!(check_session(&s), Ok(()));
 }

@@ -1627,6 +1627,21 @@ fn a_member_moved_in_markup_releases_only_the_position_formula_for_the_moved_axi
     assert_eq!(member_pin(&moved(&malformed), "PinX"), (3.0, Some("Width*2.5".to_owned())));
 }
 
+/// The group the refit makes when its left-most member moves `by` inches right on the page: its box loses `by` on the left, its pin moves half as far and the members are measured from the new
+/// corner. The member that moved keeps its place in the group and the other loses `by` (it stays where it is on the page); each keeps its formulas.
+fn refit_left(group: &mut Shape, by: f64) {
+    use crate::write_core::{num_of, set_num};
+    let (width, pin) = (num_of(group, "Width"), num_of(group, "PinX"));
+    set_num(group, "Width", width - by);
+    set_num(group, "PinX", pin + by / 2.0);
+    set_num(group, "LocPinX", (width - by) / 2.0);
+    for place in 1..group.children.len() {
+        let member = Arc::make_mut(group.children.get_mut(place).unwrap());
+        let x = num_of(member, "PinX");
+        set_num(member, "PinX", x - by);
+    }
+}
+
 #[test]
 fn saving_a_changed_group_marks_the_relative_place_its_unchanged_member_actually_gets() {
     let legacy = open_bytes(group_with_position_formulas().bytes());
@@ -1634,12 +1649,28 @@ fn saving_a_changed_group_marks_the_relative_place_its_unchanged_member_actually
     let mut drawing = open_bytes(first);
     let page = Arc::make_mut(drawing.doc.pages.get_mut(0).unwrap());
     let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+    // The group's native left edge moves right by a quarter inch even though this other member did not move on the page.
+    refit_left(group, 0.25);
+    let saved = real(&drawing.doc, &drawing.bytes, &drawing.index).unwrap();
+    assert_eq!(saved.notes, [], "the group is the box of its members");
+    assert_eq!(member_pin(&saved.bytes, "PinX"), (2.25, Some("Width*2.5".to_owned())));
+    assert_eq!(read(&saved.bytes, &Limits::default()).unwrap().1.warned("diacraft_stale"), 0);
+}
+
+/// The group is not refit (a frame a person or a file chose): since the owner's Q36 (a) its entry keeps the frame, so the unchanged member keeps the place it has in it, and
+/// the formula, and the save says nothing.
+#[test]
+fn saving_a_group_whose_frame_is_not_its_members_box_keeps_the_place_its_unchanged_member_has_in_the_frame() {
+    let legacy = open_bytes(group_with_position_formulas().bytes());
+    let first = diacraft_odg::write_with(&legacy.doc, None, &Default::default()).unwrap().bytes;
+    let mut drawing = open_bytes(first);
+    let page = Arc::make_mut(drawing.doc.pages.get_mut(0).unwrap());
+    let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
     let anchor = Arc::make_mut(group.children.get_mut(0).unwrap());
     crate::write_core::set_num(anchor, "PinX", 0.75);
-    // The group's native left edge moves right by a quarter inch even though this other member did not move on the page.
     let saved = real(&drawing.doc, &drawing.bytes, &drawing.index).unwrap();
-    assert!(saved.notes.iter().any(|n| matches!(n, diacraft_odg::SaveNote::GroupFrameNotKept { .. })));
-    assert_eq!(member_pin(&saved.bytes, "PinX"), (2.25, Some("Width*2.5".to_owned())));
+    assert_eq!(saved.notes, [], "the frame is kept");
+    assert_eq!(member_pin(&saved.bytes, "PinX"), (2.5, Some("Width*2.5".to_owned())));
     assert_eq!(read(&saved.bytes, &Limits::default()).unwrap().1.warned("diacraft_stale"), 0);
 }
 
@@ -1680,11 +1711,10 @@ fn repeated_saves_use_the_group_marks_of_the_current_bytes() {
     let legacy = open_bytes(group_with_position_formulas().bytes());
     let marked = diacraft_odg::write_with(&legacy.doc, None, &Default::default()).unwrap().bytes;
     let mut drawing = open_bytes(marked);
-    for (anchor, want) in [(0.75, 2.25), (1.0, 2.0)] {
+    for want in [2.25, 2.0] {
         let page = Arc::make_mut(drawing.doc.pages.get_mut(0).unwrap());
         let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
-        let moved = Arc::make_mut(group.children.get_mut(0).unwrap());
-        crate::write_core::set_num(moved, "PinX", anchor);
+        refit_left(group, 0.25);
         let saved = real(&drawing.doc, &drawing.bytes, &drawing.index).unwrap();
         assert_eq!(member_pin(&saved.bytes, "PinX"), (want, Some("Width*2.5".into())));
         assert_eq!(read(&saved.bytes, &Limits::default()).unwrap().1.warned("diacraft_stale"), 0);
@@ -1718,8 +1748,8 @@ fn refreshing_a_shared_position_style_preserves_its_unselected_owner() {
         for want_x in [2.25, 2.0] {
             let page = Arc::make_mut(drawing.doc.pages.get_mut(0).unwrap());
             let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
-            // On reopening, the left anchor is again at 0.5 in the reconstructed group.
-            crate::write_core::set_num(Arc::make_mut(group.children.get_mut(0).unwrap()), "PinX", 0.75);
+            // On reopening, the left anchor is again at 0.5 in the reconstructed group, which the refit makes the box of its members again.
+            refit_left(group, 0.25);
             let saved = real(&drawing.doc, &drawing.bytes, &drawing.index).unwrap();
             let content = part(&saved.bytes, "content.xml");
             assert_eq!(content.matches(r#"q:untouched="style payload""#).count(), 2, "the private copy and its original keep the unknown attribute");

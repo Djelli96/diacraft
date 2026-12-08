@@ -38,7 +38,7 @@ fn lines() -> (Window, u32) {
 }
 
 #[test]
-fn the_new_controls_are_quiet_with_nothing_selected_and_work_with_a_shape_selected() {
+fn the_new_controls_work_with_nothing_selected_and_with_a_shape_selected() {
     let mut w = edit_window(WIDE);
     let controls = [
         "Bullets",
@@ -49,8 +49,9 @@ fn the_new_controls_are_quiet_with_nothing_selected_and_work_with_a_shape_select
         "TextDirectionRightToLeft",
         "TextDirectionVertical",
     ];
+    // With nothing selected they set what the next shapes drawn take (`next_shape.rs`).
     for c in controls {
-        assert!(!enabled(&w, c), "{c} has nothing to act on");
+        assert!(enabled(&w, c), "{c} acts on the next shapes");
     }
     three_shapes(&mut w);
     for c in controls {

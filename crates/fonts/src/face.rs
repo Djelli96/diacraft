@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use harfrust::{Buffer, Direction, Feature, Language, Script, ShapeOptions, ShaperFont, Tag};
-use kurbo::BezPath;
+use kurbo::{BezPath, CubicBez, Line, ParamCurve, ParamCurveArea, ParamCurveDeriv, PathEl, PathSeg, Point, QuadBez, Shape as _, Vec2};
 use skrifa::font::attribute::Style;
 use skrifa::font::name::NameId;
 use skrifa::font::{Blob, Kind};
@@ -112,6 +112,9 @@ fn nominal_features() -> [Feature; 4] {
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// The tables that hold pictures of glyphs, which the renderer does not draw: bitmaps and colour layers ([`Face::has_pictures`]).
+const PICTURE_TABLES: [[u8; 4]; 5] = [*b"sbix", *b"CBDT", *b"EBDT", *b"COLR", *b"SVG "];
+
 /// Runs `f` on font data, and gives `None` if it panics.
 ///
 /// `read-fonts` and `harfrust` bounds-check what they read, but a damaged font has made one of them panic (`read-fonts` 0.41.0,
@@ -147,6 +150,8 @@ struct FaceInner {
     scaler: OnceLock<ScalerFont>,
     /// The Basic Multilingual Plane characters the cmap maps, one bit each, built on first use.
     bmp: OnceLock<Box<[u64]>>,
+    /// Whether the font holds pictures of glyphs ([`Face::has_pictures`]), read from its table directory on first use.
+    pictures: OnceLock<bool>,
     /// A face with no glyphs at all, made when nothing else could be: it measures half an em a character and draws nothing.
     null: bool,
     /// A call into the font tables panicked once: the face is not used again, so a damaged font costs one panic and not one a call.
@@ -351,6 +356,7 @@ impl Face {
             font: Some(font),
             scaler: OnceLock::new(),
             bmp: OnceLock::new(),
+            pictures: OnceLock::new(),
             null: false,
             broken: AtomicBool::new(false),
             bytes,
@@ -380,6 +386,7 @@ impl Face {
             font: None,
             scaler: OnceLock::new(),
             bmp: OnceLock::new(),
+            pictures: OnceLock::new(),
             null: true,
             broken: AtomicBool::new(false),
         }))
@@ -629,6 +636,49 @@ impl Face {
         bits
     }
 
+    /// Does the font hold pictures of glyphs beside its outlines, or in their place: bitmaps (an `sbix`, `CBDT` or `EBDT` table) or colour
+    /// layers (`COLR`, `SVG `)? A colour emoji face does, and keeps a blank outline for each picture, or no outline table at all. The renderer
+    /// draws outlines only, so in such a face a glyph with no outline is one it would draw nothing for: see [`Face::draws`]. Read from the
+    /// font's table directory once; a directory that cannot be read says no.
+    pub fn has_pictures(&self) -> bool {
+        *self.0.pictures.get_or_init(|| {
+            if self.0.null {
+                return false;
+            }
+            let found = contained(|| {
+                let raw = skrifa::raw::FontRef::from_index(self.data(), self.index()).ok()?;
+                Some(raw.table_directory().table_records().iter().any(|record| PICTURE_TABLES.contains(&record.tag().to_be_bytes())))
+            });
+            found.flatten().unwrap_or(false)
+        })
+    }
+
+    /// Does the face draw `c`: does its cmap map it to a glyph the renderer can draw? In a face that holds pictures of glyphs
+    /// ([`Face::has_pictures`]), only a glyph whose outline puts ink on the page is drawn ([`Outline::has_ink`]): not a blank outline, and not
+    /// one of points that enclose no area, which a Mac's colour emoji face keeps beside each picture. A face with no
+    /// pictures draws what it maps, and a blank glyph there is a blank: U+2800, the blank Braille pattern, is no space to Unicode and draws
+    /// nothing in every face.
+    pub fn draws(&self, c: char) -> bool {
+        if !self.covers(c) {
+            return false;
+        }
+        !self.has_pictures() || self.outline_glyph(self.glyph_for(c)).has_ink()
+    }
+
+    /// The tags of the tables the face's directory lists, in its order (at most [`MAX_LISTED_TABLES`]), such as `glyf` and `sbix`: for a
+    /// diagnostic of what a face holds. Empty for the face with nothing in it, or a directory that cannot be read.
+    pub fn table_tags(&self) -> Vec<String> {
+        if self.0.null {
+            return Vec::new();
+        }
+        let tags = contained(|| {
+            let raw = skrifa::raw::FontRef::from_index(self.data(), self.index()).ok()?;
+            let records = raw.table_directory().table_records();
+            Some(records.iter().take(MAX_LISTED_TABLES).map(|r| String::from_utf8_lossy(&r.tag().to_be_bytes()).into_owned()).collect())
+        });
+        tags.flatten().unwrap_or_default()
+    }
+
     /// The glyph the cmap gives `c`; 0, the `.notdef` glyph, if there is none.
     pub fn glyph_for(&self, c: char) -> u32 {
         self.guard(|| self.font().and_then(|f| f.charmap().map_unicode(c)).map_or(0, |g| g.to_u32())).unwrap_or(0)
@@ -736,12 +786,152 @@ impl Face {
 /// What a glyph's outline is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
-    /// The contours to fill.
+    /// The contours to fill. They may enclose no area: see [`Outline::has_ink`].
     Drawn(BezPath),
     /// The glyph exists and has nothing to draw: a space, or the missing-glyph box of a face that has none.
     Blank,
     /// The glyph could not be read: the face has no outline for this number, or its tables are damaged. A drawing is wrong here.
     Broken,
+}
+
+/// The most table tags [`Face::table_tags`] lists. The directory's count is 16 bits; no real font has more than a few dozen.
+pub const MAX_LISTED_TABLES: usize = 512;
+
+/// The least area, in square font units, one contour must enclose for its glyph to put ink on the page ([`Outline::has_ink`]). A contour of
+/// one point, of two, or of points on one line encloses none, and a renderer fills it with nothing. A sixty-fourth of a square font unit,
+/// the finest step of a glyph's grid, is past the rounding of points that are not whole numbers on one line, and below the area of any
+/// contour a drawn glyph has.
+const MIN_INK_AREA: f64 = 1.0 / 64.0;
+
+impl Outline {
+    /// Does the outline put ink on the page: is it drawn, with at least one contour that encloses an area ([`MIN_INK_AREA`]) or that a
+    /// nonzero fill paints though its signed area is none ([`winds_round_a_place`]: a bow-tie's two lobes turn opposite ways)? A colour emoji
+    /// face on a Mac keeps, beside each picture, an outline of two contours of one point each at the corners of the glyph's box, to give the
+    /// glyph its box: that path is not empty, and it draws nothing. Blank and broken outlines have no ink.
+    pub fn has_ink(&self) -> bool {
+        let Outline::Drawn(path) = self else { return false };
+        let mut ink = false;
+        contour_areas_of(path, |area| {
+            ink = area.abs() >= MIN_INK_AREA;
+            !ink
+        });
+        ink || winds_round_a_place(path)
+    }
+
+    /// The area each contour encloses, in square font units, positive for a contour drawn counter-clockwise (y up), the first `most` of them:
+    /// for a diagnostic of what a glyph draws. Empty for a blank or broken outline.
+    pub fn contour_areas(&self, most: usize) -> Vec<f64> {
+        let Outline::Drawn(path) = self else { return Vec::new() };
+        let mut out = Vec::new();
+        contour_areas_of(path, |area| {
+            if out.len() < most {
+                out.push(area);
+            }
+            out.len() < most
+        });
+        out
+    }
+}
+
+/// How far to either side of an edge [`winds_round_a_place`] looks, in font units: the side of the square of [`MIN_INK_AREA`], so that
+/// the rounding of points on one line does not count.
+const INK_PROBE: f64 = 1.0 / 8.0;
+/// The most edges looked beside before [`winds_round_a_place`] answers no, and the most segments of one contour it looks at: a longer contour is not looked at.
+const MAX_INK_EDGES: usize = 64;
+const MAX_INK_SEGMENTS: usize = 4_096;
+
+/// Does some contour of `path` wind round a place, so that a nonzero fill paints it: looked for just to either side of the contour's own
+/// edges, where every region a contour paints has a boundary. What a signed area misses: a contour whose lobes turn opposite ways and cancel.
+/// The curves are looked at as they are, not as straight pieces, so that a curve drawn back over itself winds round no place.
+/// Bounded by [`MAX_INK_EDGES`] and [`MAX_INK_SEGMENTS`].
+fn winds_round_a_place(path: &BezPath) -> bool {
+    let mut contour: Vec<PathEl> = Vec::new();
+    let mut edges_left = MAX_INK_EDGES;
+    for el in path.elements() {
+        match *el {
+            PathEl::MoveTo(_) => {
+                if painted_beside(&mut contour, &mut edges_left) {
+                    return true;
+                }
+                contour.clear();
+                contour.push(*el);
+            }
+            // The contour is closed when it is looked at.
+            PathEl::ClosePath => {}
+            // After its MoveTo, one segment past the most marks a contour as too long, and no more is kept.
+            _ if (1..=MAX_INK_SEGMENTS + 1).contains(&contour.len()) => contour.push(*el),
+            _ => {}
+        }
+    }
+    painted_beside(&mut contour, &mut edges_left)
+}
+
+/// Whether the contour (a MoveTo and its segments, which this closes) winds round a place just to either side of one of its edges, up to `edges_left` edges (which it takes).
+fn painted_beside(contour: &mut Vec<PathEl>, edges_left: &mut usize) -> bool {
+    // A part of a contour, closed, is not the glyph's contour: one that was cut short is not judged.
+    if !(2..=MAX_INK_SEGMENTS + 1).contains(&contour.len()) {
+        return false;
+    }
+    contour.push(PathEl::ClosePath);
+    let closed: &[PathEl] = contour;
+    for edge in kurbo::segments(closed.iter().copied()) {
+        // The way along the edge and its length, taken round its control points, a third of the way along it, where a contour that
+        // crosses itself has no crossing in the common shapes.
+        let (along, length) = match edge {
+            PathSeg::Line(l) => (l.p1 - l.p0, (l.p1 - l.p0).hypot()),
+            PathSeg::Quad(q) => (q.deriv().eval(0.3).to_vec2(), (q.p1 - q.p0).hypot() + (q.p2 - q.p1).hypot()),
+            PathSeg::Cubic(c) => (c.deriv().eval(0.3).to_vec2(), (c.p1 - c.p0).hypot() + (c.p2 - c.p1).hypot() + (c.p3 - c.p2).hypot()),
+        };
+        let speed = along.hypot();
+        if length <= 4.0 * INK_PROBE || speed <= f64::EPSILON {
+            continue;
+        }
+        let Some(left) = edges_left.checked_sub(1) else { return false };
+        *edges_left = left;
+        let beside = edge.eval(0.3);
+        let across = Vec2::new(-along.y, along.x) * (INK_PROBE / speed);
+        if closed.winding(beside + across) != 0 || closed.winding(beside - across) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Calls `each` with the signed area of each contour of `path` in turn, a contour left open being closed by a line to its start, until it
+/// answers `false`. The path's own bounds hold its length ([`MAX_PATH_ELEMENTS`]) and its points ([`MAX_COORD`]), so the sums are finite.
+fn contour_areas_of(path: &BezPath, mut each: impl FnMut(f64) -> bool) {
+    let (mut start, mut at, mut area, mut open) = (Point::ZERO, Point::ZERO, 0.0f64, false);
+    for el in path.elements() {
+        match *el {
+            PathEl::MoveTo(p) => {
+                if open && !each(area + Line::new(at, start).signed_area()) {
+                    return;
+                }
+                (start, at, area, open) = (p, p, 0.0, true);
+            }
+            PathEl::LineTo(p) => {
+                area += Line::new(at, p).signed_area();
+                (at, open) = (p, true);
+            }
+            PathEl::QuadTo(c, p) => {
+                area += QuadBez::new(at, c, p).signed_area();
+                (at, open) = (p, true);
+            }
+            PathEl::CurveTo(c1, c2, p) => {
+                area += CubicBez::new(at, c1, c2, p).signed_area();
+                (at, open) = (p, true);
+            }
+            PathEl::ClosePath => {
+                if open && !each(area + Line::new(at, start).signed_area()) {
+                    return;
+                }
+                (at, area, open) = (start, 0.0, false);
+            }
+        }
+    }
+    if open {
+        each(area + Line::new(at, start).signed_area());
+    }
 }
 
 /// The most path elements one glyph may make. One simple outline has at most 65,535 points and so at most three elements a point (a move,

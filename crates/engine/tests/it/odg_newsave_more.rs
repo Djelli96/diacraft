@@ -19,7 +19,7 @@ fn reopened(dir: &Dir, name: &str) -> Session {
     use std::sync::atomic::{AtomicU32, Ordering};
     static COPIES: AtomicU32 = AtomicU32::new(0);
     let copy = format!("copy{}.odg", COPIES.fetch_add(1, Ordering::Relaxed));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.write(&copy, &dir.read(name)) }));
     again
 }
@@ -46,7 +46,7 @@ fn file_of(s: &Session) -> Vec<u8> {
 /// A session of its own on the file `s` saved.
 fn reopened_of(dir: &Dir, s: &Session) -> Session {
     let name = "of_a_session.odg";
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.write(name, &file_of(s)) }));
     again
 }
@@ -513,7 +513,7 @@ fn a_vsdx_save_names_its_theme_parts_as_before_whatever_the_model_names_them() {
         "the part is the package's own name for the first theme"
     );
     // The file holds a theme in `/visio/theme/theme1.xml` (the name it was read under), and another theme is applied: two parts, the first as it was.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": one }));
     assert_eq!(parts_of(t.document().unwrap()), ["/visio/theme/theme1.xml"], "a theme read from a package keeps the name the package gave it");
     run(&mut t, "theme.apply", json!({ "theme": "tidepool" }));
@@ -779,7 +779,7 @@ fn a_theme_of_an_odg_that_cannot_be_read_is_a_warning_of_the_open_and_its_bytes_
     );
     assert_eq!(&*doc.themes.get(0).unwrap().bytes, b"this is not a theme", "the bytes are kept");
     // `file.open` tells it too.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &bytes) }));
     assert_eq!(opened["file"]["warning_count"].as_u64().unwrap(), report.warning_counts.values().sum::<u64>(), "{opened}");
     assert!(
@@ -953,7 +953,7 @@ fn the_automatic_style_of_a_shape_that_follows_the_theme_holds_the_parent_and_no
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "a.odg", &drawing_with_plain_shape().bytes());
     run(&mut s, "theme.apply", json!({ "theme": "fernwood", "scope": "all" }));
-    let made = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
+    let made = run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
     save(&mut s);
     let id = made["id"].as_u64().unwrap() as u32;
     let name = s.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap().name_u.as_deref().unwrap().to_owned();

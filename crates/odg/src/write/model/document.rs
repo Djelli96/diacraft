@@ -428,8 +428,9 @@ fn master_page(
 }
 
 /// The master pages of `styles.xml` (`masters`, the master styles of the part made) for a model whose `.odg` pages are `slots`: the one the package was made with goes when there are such
-/// pages, and each master page they name comes, once, in the order the pages first name it, with the attributes the page holds of it; **the master pages the reader kept whole**
-/// give the children of the first of each name, and the ones no page names follow, whole. A piece whose prefix nothing binds there is left out and counted in `out`.
+/// pages, and **the master pages the reader kept whole** are written where the file held them. The first kept master page of a name a page names gives its children to a master
+/// page made from the page's attributes; a kept master page no page names, and a later one of a name a page names, is written whole where it stood; and a name a page names that the file kept
+/// no master page of is added after them, once, in the order the pages first name it. A piece whose prefix nothing binds there is left out and counted in `out`.
 #[allow(clippy::too_many_arguments)]
 fn put_master_pages(
     masters: &mut El,
@@ -441,41 +442,56 @@ fn put_master_pages(
     left: &mut usize,
     out: &mut Left,
 ) -> Result<(), WriteError> {
-    // The master pages the reader kept whole: a page's master page takes its children from the first of its name, and the ones no page names follow, whole.
-    // Each is found by its name in one lookup (a map made once, a step for each), the first of a name that no page took before.
+    // The master pages the reader kept whole, in the order the file held them. A page's master page takes the children of the first kept master page of its name, found by one
+    // lookup (a map made once, a step for each name a page first gives).
     let kept_masters: Vec<&RawElement> = held.styles.iter().filter(|s| &*s.family == MASTER_FAMILY).map(|s| &*s.element).collect();
     work.charge_steps(kept_masters.len())?;
-    let mut by_name: std::collections::HashMap<&str, std::collections::VecDeque<usize>> = std::collections::HashMap::new();
-    for (at, el) in kept_masters.iter().enumerate() {
-        by_name.entry(el.attrs.get("style:name").unwrap_or_default()).or_default().push_back(at);
-    }
-    let mut taken = vec![false; kept_masters.len()];
-    if !slots.is_empty() {
-        // The master page the package was made with goes, and each the pages name comes, once, in the order the pages first name it.
-        masters.children.retain(|n| !matches!(n, Node::El(el) if local(&el.name) == "master-page"));
-        let mut seen: HashSet<&str> = HashSet::new();
-        for page in slots {
-            let Some(name) = page.ext.get().and_then(|d| d.odf.master_page.as_deref()) else { continue };
-            if !seen.insert(name) {
-                continue;
-            }
-            work.charge_steps(1)?;
-            let mut made = master_page(page, name, masters_at, work, limits, left, out)?;
-            let found = by_name.get_mut(name).and_then(std::collections::VecDeque::pop_front);
-            if let Some((el, taken)) = found.and_then(|at| kept_masters.get(at).zip(taken.get_mut(at))) {
-                *taken = true;
-                made.children = kept_children(el, &made, masters_at, work, limits, left, out)?;
-            }
-            masters.children.push(Node::El(made));
-        }
-    }
-    for (el, taken) in kept_masters.iter().zip(&taken) {
-        if *taken {
+    let mut first_page: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    let mut first_use: Vec<(&str, &Page)> = Vec::new();
+    for page in slots {
+        // A step for each page looked at, before the look, whether it is the first to name its master page or not (CodeRabbit s3-05 #8).
+        work.charge_steps(1)?;
+        let Some(name) = page.ext.get().and_then(|d| d.odf.master_page.as_deref()) else { continue };
+        if first_page.contains_key(name) {
             continue;
         }
-        match tree(el, masters_at, work, limits, left)? {
-            Some(made) => masters.children.push(Node::El(made)),
-            None => out.containers = out.containers.saturating_add(1),
+        work.charge_steps(1)?;
+        first_page.insert(name, first_use.len());
+        first_use.push((name, page));
+    }
+    if !slots.is_empty() {
+        // The master page the package was made with goes; the file's own are written where they stood.
+        masters.children.retain(|n| !matches!(n, Node::El(el) if local(&el.name) == "master-page"));
+        let mut used = vec![false; first_use.len()];
+        for el in &kept_masters {
+            let name = el.attrs.get("style:name").unwrap_or_default();
+            let first = first_page.get(name).copied().filter(|at| !used[*at]);
+            if let Some(at) = first {
+                used[at] = true;
+                let (name, page) = first_use[at];
+                let mut made = master_page(page, name, masters_at, work, limits, left, out)?;
+                made.children = kept_children(el, &made, masters_at, work, limits, left, out)?;
+                masters.children.push(Node::El(made));
+                continue;
+            }
+            match tree(el, masters_at, work, limits, left)? {
+                Some(made) => masters.children.push(Node::El(made)),
+                None => out.containers = out.containers.saturating_add(1),
+            }
+        }
+        for (at, (name, page)) in first_use.iter().enumerate() {
+            if used[at] {
+                continue;
+            }
+            let made = master_page(page, name, masters_at, work, limits, left, out)?;
+            masters.children.push(Node::El(made));
+        }
+    } else {
+        for el in &kept_masters {
+            match tree(el, masters_at, work, limits, left)? {
+                Some(made) => masters.children.push(Node::El(made)),
+                None => out.containers = out.containers.saturating_add(1),
+            }
         }
     }
     Ok(())
@@ -714,4 +730,35 @@ pub(super) fn put(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    /// **Each page of the file that names a master page is a step, whether or not it is the first to name it** (CodeRabbit s3-05 #8), charged before the look.
+    #[test]
+    fn every_page_that_names_a_master_page_is_charged_a_step() {
+        let pages: Vec<Page> = (0..20)
+            .map(|id| {
+                let mut page = Page::new(id, "Page");
+                page.ext.make_mut().odf.master_page = Some(Arc::from("Default"));
+                page
+            })
+            .collect();
+        let slots: Vec<&Page> = pages.iter().collect();
+        let run = |work: &mut WriteWork| {
+            let mut masters = El { name: "office:master-styles".to_owned(), attrs: Vec::new(), children: Vec::new() };
+            let (mut left, mut out) = (MOST, Left::default());
+            put_master_pages(&mut masters, &OdfDoc::default(), &slots, &Bindings::new(), work, &Limits::default(), &mut left, &mut out)
+        };
+        let mut work = WriteWork::default();
+        run(&mut work).unwrap_or_else(|e| panic!("{e}"));
+        // A step for each page, and one for the one name.
+        assert_eq!(work.steps_used(), 21);
+        let refused = run(&mut WriteWork { step_cap: 5, ..WriteWork::default() }).unwrap_err().to_string();
+        assert!(refused.contains("steps of looking namespace prefixes up and of comparing the drawing with the file"), "{refused}");
+    }
 }

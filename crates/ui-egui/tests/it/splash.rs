@@ -30,8 +30,7 @@ fn build() -> BuildInfo {
 
 /// A new drawing with one rectangle on it (so that a click on it selects it), and a window on it that has the splash a start gives, over a build of its own.
 fn app() -> DiacraftApp {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let mut session = diacraft_testkit::fixtures::landscape_session();
     session.execute("shape.drop", &json!({"master": "Rectangle", "page": 1, "x": 1.0, "y": 8.0})).unwrap();
     DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_snap_reader(SnapReader::inline()).with_build_info(build())
 }

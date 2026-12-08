@@ -5,12 +5,13 @@
 //! is enabled only if a command it names can run now, or it holds a menu with such an item; every other control is drawn quiet
 //! and senses no click.
 
+use diacraft_engine::draw::decor::Family;
 use egui::{Align2, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 
 use super::fit::{Level, Widths};
 use super::spec::{Body, Ctl, Group, Kind, Press, Sample, Slot};
-use super::{design, pickers};
+use super::{design, link_rows, pickers, shape_actions};
 use crate::app::DiacraftApp;
 use crate::format::Pressed;
 use crate::icons;
@@ -37,6 +38,11 @@ const GROUP_PAD: f32 = 7.0;
 const FOLD_PAD: f32 = 3.0;
 const COL_GAP: f32 = 3.0;
 const CHEVRON_W: f32 = 12.0;
+
+/// The ids of the connector menu's routing rows, which the shape menu ends with when the selection holds a connector and another shape
+/// They are the connector menu's own rows, so they keep their commands and Reset Connector its enabling.
+const CONNECTOR_ROWS: [&str; 4] =
+    ["ConnectorRightAngleConnector", "ConnectorStraightConnector", "ConnectorCurvedConnector", "ConnectorResetConnector"];
 
 /// One column of a group.
 #[derive(Clone, Debug)]
@@ -66,21 +72,31 @@ fn group_font() -> FontId {
     theme::font(size::GROUP)
 }
 
-/// The icon a button shows: its own, except that the Drawing Tools button shows the tool used last, as the reference's does ("the button face
-/// shows the last tool used").
-fn face(app: &DiacraftApp, ctl: &Ctl) -> icons::Icon {
+/// Whether `ctl` is a Drawing Tools button, Home's or Developer's: a split button whose own part is the drawing tool used last in the window (ribbon map
+/// R255: choosing Ellipse from the menu changed the own part's caption from Rectangle to Ellipse; "the button face shows the last tool used").
+fn follows_last_tool(ctl: &Ctl) -> bool {
+    matches!(ctl.id, "DrawingToolsMenu" | "DeveloperDrawingTools")
+}
+
+/// The control as its own part is drawn and pressed now. A Drawing Tools button takes the caption, the icon and the command of the row of its menu for the window's
+/// drawing tool ([`DiacraftApp::drawing_tools_tool`]: the one used last, Rectangle in a new window), so Home's and Developer's show and run the same tool. Every other
+/// control is itself. The menu keeps the table's name ("Drawing Tools"), and the fit planner the table's width, so the ribbon does not move as the tool changes.
+fn own_part(app: &DiacraftApp, ctl: &Ctl) -> Ctl {
     use diacraft_engine::draw::pen::Tool;
-    if !matches!(ctl.id, "DrawingToolsMenu" | "DeveloperDrawingTools") {
-        return ctl.icon;
+    if !follows_last_tool(ctl) {
+        return *ctl;
     }
-    icons::Icon::of(match app.last_drawing_tool() {
-        Some(Tool::Ellipse) => icons::Base::Ellipse,
-        Some(Tool::Line) => icons::Base::Line,
-        Some(Tool::Freeform) => icons::Base::Freeform,
-        Some(Tool::Arc) => icons::Base::Arc,
-        Some(Tool::Pencil) => icons::Base::Pencil,
-        Some(Tool::Rectangle) | None => icons::Base::Rect,
-    })
+    let tool = app.drawing_tools_tool();
+    let row = ctl.items.iter().find(|item| item.command.and_then(|c| c.strip_prefix("tool.")).and_then(Tool::from_name) == Some(tool));
+    match row {
+        Some(item) => Ctl { label: item.label, confirmed: item.confirmed, icon: item.icon, command: item.command, args: item.args, ..*ctl },
+        None => *ctl,
+    }
+}
+
+/// The menus' Edit Text rows, which name the shape right-clicked: the shape's and a lane's (`spec::CANVAS_MENU`, `spec::LANE_MENU`) and a connector's (`spec::CONNECTOR_MENU`).
+fn is_edit_text_row(ctl: &Ctl) -> bool {
+    matches!(ctl.id, "CanvasEditText" | "ConnectorEditText")
 }
 
 /// Whether a control can be used now.
@@ -101,7 +117,22 @@ pub fn ctl_enabled(app: &DiacraftApp, ctl: &Ctl) -> bool {
     if ctl.command == Some("window.connectionPointsDo") {
         return app.connection_verdict_for(ctl.args).is_ok();
     }
-    ctl.command.is_some_and(|c| app.command_enabled(c).is_ok()) || ctl.items.iter().any(|i| ctl_enabled(app, i))
+    // A menu's Edit Text opens the text of the shape right-clicked, which may be one of several selected (`edit/text.rs`).
+    if is_edit_text_row(ctl) {
+        return app.edit_text_verdict(app.ui.edit.context_hit()).is_ok();
+    }
+    // Fit to Contents and Select Contents need a container that holds a shape (`container_ui.rs`).
+    if ctl.command == Some("window.containerDo") {
+        return app.container_verdict_for(ctl.args).is_ok();
+    }
+    // The Shape Styles launcher opens Format Shape for the shapes selected, so it waits for one; `window.pane` alone needs only a drawing.
+    if ctl.id == "ObjectFormatDialog" {
+        return app.pane_verdict(ctl.args).is_ok();
+    }
+    // A gallery follows its own command: its strip is its main action, and a menu row inside it may be about something else
+    // (the Variants menu holds the colour sets, which wait with the variants for a theme).
+    let main = ctl.command.is_some_and(|c| app.command_enabled(c).is_ok());
+    main || (ctl.kind != Kind::Gallery && ctl.items.iter().any(|i| ctl_enabled(app, i)))
 }
 
 /// Why a command a control holds cannot run now, if one of them can say.
@@ -117,6 +148,16 @@ fn reason_of(app: &DiacraftApp, ctl: &Ctl) -> Option<String> {
     }
     if ctl.command == Some("window.connectionPointsDo") {
         return app.connection_verdict_for(ctl.args).err();
+    }
+    if is_edit_text_row(ctl) {
+        return app.edit_text_verdict(app.ui.edit.context_hit()).err();
+    }
+    if ctl.command == Some("window.containerDo") {
+        return app.container_verdict_for(ctl.args).err();
+    }
+    // The Shape Styles launcher waits for a selection.
+    if ctl.id == "ObjectFormatDialog" {
+        return app.pane_verdict(ctl.args).err();
     }
     ctl.command
         .filter(|c| crate::commands::known(c))
@@ -369,7 +410,7 @@ fn menu_popup(app: &mut DiacraftApp, ui: &Ui, cx: Cx, resp: &egui::Response, ctl
     let control = *ctl;
     // A palette has a box to type a colour in, which a click must not close; an item closes the menu itself. So does the Themes gallery, whose tiles
     // take a right click (a context menu of their own).
-    let behaviour = if control.palette.is_some() || matches!(control.body, Body::Themes | Body::SheetSections) {
+    let behaviour = if control.palette.is_some() || matches!(control.body, Body::Themes | Body::SheetSections | Body::DataGraphics) {
         egui::PopupCloseBehavior::CloseOnClickOutside
     } else {
         egui::PopupCloseBehavior::CloseOnClick
@@ -383,9 +424,13 @@ fn menu_popup(app: &mut DiacraftApp, ui: &Ui, cx: Cx, resp: &egui::Response, ctl
         // A menu taller than the window scrolls inside it, and the arrow keys bring the row they come to into view.
         menu_scroll::tall_menu(ui, &cx.t, width, |ui| menu_body(app, ui, cx, &control));
     });
-    // The theme a right click picked in the Themes menu is forgotten when the menu closes.
-    if shown.is_none() && control.body == Body::Themes {
-        app.ui.design.picked = None;
+    // The theme a right click picked in the Themes menu is forgotten when the menu closes, and a failed style list is asked again at the next opening.
+    if shown.is_none() {
+        match control.body {
+            Body::Themes => app.ui.design.picked = None,
+            Body::OrgStyles => app.ui.org_styles.forget_failure(),
+            _ => {}
+        }
     }
     let _ = ui;
 }
@@ -409,6 +454,9 @@ fn menu_body(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, control: &Ctl) {
     if control.body == Body::ContainerStyles {
         crate::container_ui::style_menu(app, ui, cx, control);
     }
+    if control.body == Body::ContainerMargins {
+        crate::container_ui::margins_menu(app, ui, cx);
+    }
     if control.body == Body::Masters {
         super::change_shape::gallery_menu(app, ui, cx);
     }
@@ -425,8 +473,36 @@ fn menu_body(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, control: &Ctl) {
     if control.body == Body::SheetSections {
         crate::sheet::cards::sections_menu(app, ui, &cx.t);
     }
+    if control.body == Body::DataGraphics {
+        crate::data_graphic_ui::gallery_menu(app, ui, cx);
+        if !control.items.is_empty() {
+            ui.add_space(2.0);
+            ui.separator();
+        }
+    }
     if control.body == Body::Layouts {
         crate::relayout_ui::gallery_menu(app, ui, cx);
+    }
+    if matches!(control.body, Body::PageBackgrounds | Body::PageBorders) {
+        let family = if control.body == Body::PageBackgrounds { Family::Background } else { Family::Border };
+        crate::page_design_ui::gallery_menu(app, ui, cx, family);
+        if !control.items.is_empty() {
+            ui.add_space(2.0);
+            ui.separator();
+        }
+    }
+    if control.body == Body::OrgStyles {
+        crate::org_style_ui::gallery_menu(app, ui, cx);
+    }
+    if control.body == Body::OrgFamilies {
+        crate::org_family_ui::gallery_menu(app, ui, cx);
+        if !control.items.is_empty() {
+            ui.add_space(2.0);
+            ui.separator();
+        }
+    }
+    if control.body == Body::SwimlaneStyles {
+        crate::swimlane_ui::style_menu(app, ui, cx);
     }
     if control.body == Body::QuickStyles {
         super::quick_styles::gallery_menu(app, ui, cx);
@@ -534,6 +610,10 @@ fn elided(ui: &Ui, label: &str, font: &FontId, room: f32) -> String {
 }
 
 pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
+    // Paste as Hyperlink is quiet for a clipboard that holds nothing it links to: the open menu lists the clipboard's formats (`paste_hyperlink.rs`).
+    if item.command == Some("window.pasteAsHyperlink") {
+        app.keep_link_probe(ui.ctx());
+    }
     let enabled = ctl_enabled(app, item);
     let checked = item.kind == Kind::Check && app.check_state(item);
     let current = pickers::is_current(app, item);
@@ -571,7 +651,8 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
     } else {
         icons::paint(painter, Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(16.0)), item.icon, &cx.t, enabled);
     }
-    let opens_menu = !item.items.is_empty() || item.body == Body::VariantColours;
+    // A row with a palette (Background Color) opens the colours beside it, as a row with items opens them.
+    let opens_menu = !item.items.is_empty() || item.body == Body::VariantColours || item.palette.is_some();
     // A row in a list cut to the room beside its parent (`submenu_placement`) shows as much of its label as fits, and an ellipsis for the rest.
     let label = elided(ui, item.label, &label_font(), rect.right() - text_x - if opens_menu { 22.0 } else { 6.0 });
     let painter = ui.painter();
@@ -597,7 +678,11 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
             // The list opens on the side of its parent that has room for it, never over the parent (`submenu_placement`). egui opens a submenu to the right of its row (to the
             // left in a right-to-left interface) and falls back by whether the whole popup fits the window: the interface's direction is turned for this one popup to say which
             // side is wanted, and put back, and the arrow keys then open and close it by the side it is on.
-            let wanted = menu_width(ui, item.items, false).max(if item.body == Body::VariantColours { 220.0 } else { 0.0 });
+            let wanted = menu_width(ui, item.items, false).max(match (item.body, item.palette) {
+                (Body::VariantColours, _) => super::color_sets::WIDTH,
+                (_, Some(_)) => super::palette::WIDTH,
+                _ => 0.0,
+            });
             let (side, popup_w) = submenu_side(ui, &resp, wanted);
             let (scroll, margin) = (egui::style::ScrollStyle::solid().allocated_width(), egui::Frame::menu(ui.style()).total_margin().sum().x);
             let native = ui.style().right_to_left;
@@ -617,6 +702,11 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
                     if item.body == Body::VariantColours {
                         design::colour_rows(app, ui, cx);
                         ui.separator();
+                        super::color_sets::rows(app, ui, cx);
+                        ui.separator();
+                    }
+                    if let Some(palette) = item.palette {
+                        super::palette::colour_menu(app, ui, cx, item, palette);
                     }
                     for sub in item.items {
                         menu_row(app, ui, cx, sub);
@@ -725,6 +815,9 @@ fn draw_big(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect) {
 const SPLIT_STRIP: f32 = 11.0;
 
 fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect, labels: bool) {
+    // A Drawing Tools button's arrow is its menu, Drawing Tools, and its own part is the tool used last (`own_part`); another split's arrow is its options.
+    let menu_name = if follows_last_tool(ctl) { ctl.label.to_owned() } else { format!("{} options", ctl.label) };
+    let ctl = &own_part(app, ctl);
     // A small split button (Bullets): its icon runs the command, a narrow strip at its right opens the menu, and each is quiet by itself.
     let split = ctl.kind == Kind::Split && ctl.command.is_some();
     let main_on = ctl.command.is_some_and(|c| app.command_enabled(c).is_ok());
@@ -736,7 +829,7 @@ fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect,
     let menu_on = split && ctl.items.iter().any(|item| ctl_enabled(app, item));
     let menu_resp = split.then(|| {
         let r = ui.interact(strip, ui.scope_id().with(("small-menu", cx.tab, ctl.id)), if menu_on { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&r, menu_on, &format!("{} options", ctl.label));
+        widgets::name_button(&r, menu_on, &menu_name);
         r
     });
     let pressed = app.ctl_pressed(ctl);
@@ -767,7 +860,7 @@ fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect,
         painter.text(pos2(rect.left() + 26.0, rect.center().y), Align2::LEFT_CENTER, ctl.label, label_font(), colour);
     } else if labels {
         let icon_c = pos2(rect.left() + 6.0 + SMALL_ICON / 2.0, rect.center().y);
-        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON)), face(app, ctl), &cx.t, enabled);
+        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON)), ctl.icon, &cx.t, enabled);
         if let Some(mix) = &bar {
             pickers::paint_bar(painter, Rect::from_min_max(icon_c + vec2(-7.0, 6.0), icon_c + vec2(7.0, 9.5)), mix, &cx.t, enabled);
         }
@@ -777,7 +870,7 @@ fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect,
         }
     } else {
         let icon_c = pos2(rect.left() + ICON_BTN / 2.0, rect.center().y);
-        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON + 2.0)), face(app, ctl), &cx.t, enabled);
+        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON + 2.0)), ctl.icon, &cx.t, enabled);
         if let Some(mix) = &bar {
             pickers::paint_bar(painter, Rect::from_min_max(icon_c + vec2(-7.0, 6.5), icon_c + vec2(7.0, 10.0)), mix, &cx.t, enabled);
         }
@@ -790,7 +883,7 @@ fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect,
     if let Some(menu_resp) = menu_resp {
         app.note(format!("ribbon.{}.{}.main", cx.tab, ctl.id), main, enabled);
         app.note(format!("ribbon.{}.{}.menu", cx.tab, ctl.id), strip, menu_on);
-        menu_resp.clone().on_hover_text(if menu_on { format!("{} options", ctl.label) } else { ctl_tip(app, ui.ctx(), ctl, false) });
+        menu_resp.clone().on_hover_text(if menu_on { menu_name } else { ctl_tip(app, ui.ctx(), ctl, false) });
         if resp.clicked() && enabled {
             press(app, ui, ctl);
         }
@@ -1007,8 +1100,8 @@ impl DiacraftApp {
             Some("arrange.avoidPageBreaks") => self.avoid_breaks_checked(),
             // A Snap & Glue option of the document (Dynamic Grid): the one its parameters name, as the document holds it now.
             Some("snap.set") => self.snap_box_checked(ctl.args),
-            // Show Line Jumps: the page's jumps are on (`ribbon/design.rs`).
-            Some("connector.line_jumps") => self.ui.design.jumps,
+            // Show Line Jumps: the page on view shows line jumps, read from the page as a press reads it (`ribbon/design.rs`).
+            Some("connector.line_jumps") => self.line_jumps_on(),
             // A Reroute choice of a connector's menu: the one the connectors selected have (`edit/legs.rs`).
             Some("connector.reroute") => {
                 serde_json::from_str::<Value>(ctl.args).ok().and_then(|v| v["mode"].as_str().map(str::to_owned)).as_deref() == self.selected_reroute()
@@ -1017,6 +1110,8 @@ impl DiacraftApp {
             Some("window.containerDo") => self.container_locked(),
             // Hide Picture: the picture of the position selected is hidden (`org_ui.rs`).
             Some("window.orgChartDo") => self.org_picture_hidden(),
+            // Change Style's Apply Automatic Layouts to Shape Styles: the window's own mark.
+            Some("window.orgChartAutoLayout") => self.ui.org_auto_layout,
             Some("window.shapes") => !self.ui.shapes_collapsed,
             Some("window.fullScreen") => self.is_full_screen(),
             Some("window.pane") => self.pane_checked(ctl.args),
@@ -1028,28 +1123,65 @@ impl DiacraftApp {
         }
     }
 
-    /// The window's context menu of the drawing area: the rows a right click offers (`spec::CANVAS_MENU`), and when the shapes selected are connectors the connector's own
-    /// (`spec::CONNECTOR_MENU`).
+    /// The window's context menu of the drawing area: the rows a right click offers (`spec::CANVAS_MENU`), the short menu of a click on no shape
+    /// (`spec::EMPTY_CANVAS_MENU`), and when the shapes selected are connectors the connector's own (`spec::CONNECTOR_MENU`).
+    /// A selection that holds a connector and another shape keeps the shape menu, which ends with the connector's routing rows.
     pub(crate) fn canvas_menu_rows(&mut self, ui: &mut Ui) {
         let cx = Cx { t: crate::theme::Tokens::get(ui.ctx()), tab: "canvas" };
-        let rows = if self.selection_is_connectors() {
-            super::spec::CONNECTOR_MENU
+        let (rows, connector_rows) = if self.ui.edit.context_hit().is_none() {
+            (super::spec::EMPTY_CANVAS_MENU, false)
+        } else if self.selection_is_connectors() {
+            (super::spec::CONNECTOR_MENU, false)
         } else if self.selection_is_swimlane_part() {
-            super::spec::LANE_MENU
+            (super::spec::LANE_MENU, false)
         } else {
-            super::spec::CANVAS_MENU
+            // A connector selected beside another shape adds the connector menu's routing rows to the shape menu's end.
+            (super::spec::CANVAS_MENU, self.selection_kinds() == (true, true))
         };
         // While the Developer tab is on, the menu's first row is Show ShapeSheet: the shape's sheet, or the page's where the click was on no shape.
-        let mut all: Vec<Ctl> = Vec::with_capacity(rows.len() + 1);
+        let mut all: Vec<Ctl> = Vec::with_capacity(rows.len() + CONNECTOR_ROWS.len() + 1);
         if self.ui.developer_tab {
             all.push(super::spec::CANVAS_SHOW_SHEET);
         }
         all.extend_from_slice(rows);
+        if connector_rows {
+            all.extend(super::spec::CONNECTOR_MENU.iter().filter(|c| CONNECTOR_ROWS.contains(&c.id)).copied());
+        }
+        // The shape under the click puts its own items above the usual rows, and those at the bottom of its menu below them (`shape_actions.rs`).
+        let own = self.current_page().zip(self.ui.edit.context_hit());
+        // Paste Special... is on the menu of an empty part of the page (its own short menu) and of a picture, after Paste, and not on a plain shape's (
+        // as the census saw them).
+        if own.is_some_and(|(page, id)| self.shape_is_picture(page, id))
+            && !all.iter().any(|ctl| ctl.id == super::spec::CANVAS_PASTE_SPECIAL.id)
+            && let Some(at) = all.iter().position(|ctl| ctl.id == "CanvasPaste")
+        {
+            all.insert(at + 1, super::spec::CANVAS_PASTE_SPECIAL);
+        }
+        let actions = own.map_or_else(Vec::new, |(page, id)| shape_actions::read(self, page, id));
+        // A shape with links, right-clicked alone, lists them by name in place of Hyperlink..., and Edit Hyperlinks... follows them (`link_rows.rs`).
+        let links = own.filter(|(_, id)| self.selection().iter().all(|s| s == id)).and_then(|(page, id)| link_rows::read(self, page, id));
+        if links.is_some() {
+            for item in all.iter_mut().filter(|item| item.id == "CanvasHyperlink") {
+                *item = super::spec::CANVAS_EDIT_HYPERLINKS;
+            }
+        }
         // A menu taller than the window scrolls inside it.
-        let width = menu_width(ui, &all, false);
+        let width =
+            menu_width(ui, &all, false).max(shape_actions::width(ui, &actions)).max(links.as_deref().map_or(0.0, |rows| link_rows::width(ui, rows)));
         menu_scroll::tall_menu(ui, &cx.t, width, |ui| {
+            if let Some((page, id)) = own {
+                shape_actions::rows(self, ui, cx, page, id, &actions, false);
+            }
             for item in &all {
+                if item.id == "CanvasHyperlink"
+                    && let (Some((page, id)), Some(links)) = (own, links.as_deref())
+                {
+                    link_rows::rows(self, ui, cx, page, id, links);
+                }
                 menu_row(self, ui, cx, item);
+            }
+            if let Some((page, id)) = own {
+                shape_actions::rows(self, ui, cx, page, id, &actions, true);
             }
         });
     }
@@ -1063,12 +1195,16 @@ impl DiacraftApp {
     pub(crate) fn run_ribbon_command(&mut self, ctx: &egui::Context, ctl: &Ctl) {
         let Some(command) = ctl.command else { return };
         // A command that needs a file (`file.export` takes a path) asks for one with the native dialog first, as the File view does.
+        if command == "orgchart.import" {
+            self.open_employee_import();
+            return;
+        }
         if command == "file.export" {
             self.export_dialog(ctx);
             return;
         }
         // Paste in the context menu goes where the right click was; from the ribbon and the keys the copies land a step from the originals.
-        if matches!(ctl.id, "CanvasPaste" | "ConnectorPaste")
+        if matches!(ctl.id, "CanvasPaste" | "ConnectorPaste" | "CanvasPasteSpecial")
             && let Some((x, y)) = self.ui.edit.context_at()
         {
             self.run_ribbon_params(ctx, command, &json!({"x": x, "y": y}));
@@ -1077,6 +1213,12 @@ impl DiacraftApp {
         // A box of the ShapeSheet window's View group sends the other way from how it is; the right-click row opens the sheet of the shape under the click, or the page's.
         if command == "window.sheetView" {
             let params = self.sheet_view_press(ctl.args);
+            self.run_ribbon_params(ctx, command, &params);
+            return;
+        }
+        // Edit Text in the shape's or a connector's menu opens the text of the shape right-clicked.
+        if is_edit_text_row(ctl) {
+            let params = self.ui.edit.context_hit().map_or_else(|| json!({}), |id| json!({ "id": id }));
             self.run_ribbon_params(ctx, command, &params);
             return;
         }
@@ -1099,8 +1241,8 @@ impl DiacraftApp {
             self.run_ribbon_params(ctx, command, &json!({"on": on}));
             return;
         }
-        // The Insert tab's Pages group works on the page on view (`page_tabs.rs`).
-        if matches!(ctl.id, "BlankPageInsert" | "BackgroundPageInsert" | "DuplicateThisPage") {
+        // The Insert tab's Pages group works on the page on view (`page_tabs.rs`); Background Page... opens Page Setup with the parameters it carries.
+        if matches!(ctl.id, "BlankPageInsert" | "DuplicateThisPage" | "InsertPage") {
             self.run_pages_control(ctx, ctl.id);
             return;
         }
@@ -1140,7 +1282,9 @@ impl DiacraftApp {
         // that is not a background, and a background page is set up by showing it.
         let named;
         let params = match self.current_page() {
-            Some(page) if matches!(command, "page.size" | "page.orientation" | "page.auto_size") && params.get("page").is_none() => {
+            Some(page)
+                if matches!(command, "page.size" | "page.orientation" | "page.auto_size" | "page.fit_to_drawing") && params.get("page").is_none() =>
+            {
                 let mut with_page = params.clone();
                 if let Some(map) = with_page.as_object_mut() {
                     map.insert("page".to_owned(), json!(page));
@@ -1151,8 +1295,14 @@ impl DiacraftApp {
             _ => params,
         };
         match self.execute(command, params) {
-            // A size or an orientation chosen by hand: the whole page is put in view.
-            Ok(_) if matches!(command, "page.size" | "page.orientation") => self.fit_page_to_window(),
+            // Fit to Drawing on a page that shows no shape changes nothing: the engine's words say why.
+            Ok(answer) if command == "page.fit_to_drawing" && answer["fitted"] == json!(false) => {
+                if let Some(says) = answer["says"].as_str() {
+                    self.set_notice(says);
+                }
+            }
+            // A size or an orientation chosen by hand, or a page fitted to its drawing: the whole page is put in view.
+            Ok(_) if matches!(command, "page.size" | "page.orientation" | "page.fit_to_drawing") => self.fit_page_to_window(),
             Ok(_) => {}
             Err(e) => self.set_notice(&e.to_string()),
         }

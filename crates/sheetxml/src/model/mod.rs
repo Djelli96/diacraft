@@ -53,8 +53,8 @@
 //! **Equal sheets and sections are one allocation** (`share`). A decode keeps one copy of each sheet and each section it reads and gives every later equal one that
 //! copy, charged as a reference; a write makes its own copy of what it changes, as the model always has. **What an edit unshares is charged by the edit, not by the
 //! open**: a drawing of a million shapes that hold one sheet is a sheet and a million pointers until each shape is edited, and the open charges what it holds.
-//! The engine's edit path refuses an edit that would make the model held pass [`OPEN_MODEL_BYTES`], in words (`Session::edit_if`, counting with
-//! [`held_bytes_until`]), and a save counts the model it holds, each allocation once, before it makes a tree. **A file says a shared sheet or section once**
+//! The engine's edit path refuses an edit that would make the model held pass [`EDIT_MODEL_BYTES`], in words (`Session::edit_if`, counting with
+//! [`held_bytes_of`]), and, for a drawing that saves as a `.diacraft` file, an edit that would leave one the save does not write ([`save_check`]); a save counts the model it holds, each allocation once, before it makes a tree. **A file says a shared sheet or section once**
 //! (`same`, the vocabulary's 3.19): the encoder writes a unit that the model holds in more than one place of a part in full the first time, with a name, and as a
 //! `same` that names it after, so that the file is what the model holds and the tree of a part is no more than that.
 //!
@@ -83,6 +83,7 @@ mod decode;
 mod encode;
 pub mod escape;
 mod ext;
+mod gauge;
 mod kept;
 mod save;
 mod share;
@@ -98,12 +99,13 @@ pub use decode::{
     decode_style, part_lists,
 };
 pub use encode::{encode, encode_held, encode_master, encode_page, encode_shape, encode_sheet, encode_style};
+pub use gauge::{Broken, SaveFigures, SaveGrowth, gauge_bytes_read, save_figures, save_growth};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use save::expected_bytes;
 pub use save::{
-    PartRole, SaveThreads, SavedBytes, SavedOwned, SavedPart, encode_for_save, grown_bytes_until, held_bytes, held_bytes_until, preflight,
-    save_child_items, save_parts, save_parts_bytes, save_parts_owned, save_tree_items, written_len,
+    PartRole, SaveCaps, SaveThreads, SavedBytes, SavedOwned, SavedPart, encode_for_save, grown_bytes_until, held_bytes, preflight, save_check,
+    save_check_within, save_child_items, save_parts, save_parts_bytes, save_parts_owned, save_tree_items, written_len,
 };
 pub use share::{BUCKET_MAX, SECTION_STREAM_BYTES, SHARE_ENTRY_BYTES, SHARED_REF_BYTES, SHEET_STREAM_BYTES};
 #[cfg(kani)]
@@ -257,7 +259,8 @@ pub const OPEN_POOL_BYTES: u64 = OPEN_MODEL_BYTES + OPEN_BLOB_BYTES;
 /// What the model of a drawing may hold **as an edit leaves it**: 1.5 GiB. It is not the pool of an open (a file the open takes is at most [`OPEN_MODEL_BYTES`]): a
 /// drawing another program's file made (the `.odg` reader makes 1.4 GB of 350,000 rectangles) is edited, and an edit of it makes a copy of what it changes. It fits the
 /// address space with the blobs and what a process has (the constant below says so at compile time), which a model of more would not: that is what the engine's
-/// `Session::edit_if` refuses an edit past (the session's held count, `held_bytes_of`).
+/// `Session::edit_if` refuses an edit past (the session's held count, `held_bytes_of`). **It is not what a `.diacraft` save writes**, which is held to the open's pool and charged
+/// more than this count: an edit of a drawing that saves so is judged by the save's own check besides ([`save_check`], the engine's `session/saveable.rs`).
 pub const EDIT_MODEL_BYTES: u64 = 3 << 29;
 /// The inflated bytes of a package an open reads, XML parts and blobs together: 512 MiB. Only one part is in memory at a time, so what the package holds in all is a
 /// matter of time and not of memory; **the file is in memory**, as a slice, while the container reads it ([`OPEN_FILE_BYTES`]).
@@ -351,6 +354,19 @@ impl Budget {
     #[must_use]
     pub fn with_lent_blobs(mut self) -> Budget {
         self.lend = true;
+        self
+    }
+
+    /// This budget, with a pool of blobs of at most `bytes` ([`save_check_within`] asks with a smaller one).
+    pub(crate) fn capping_blobs(mut self, bytes: u64) -> Budget {
+        self.blob_bytes = self.blob_bytes.min(bytes);
+        self.start.2 = self.start.2.min(bytes);
+        self
+    }
+
+    /// This budget, with `bytes` of the model's room that no charge may take ([`save_check`] leaves a margin of the open's pool so).
+    pub(crate) fn holding_back(mut self, bytes: u64) -> Budget {
+        self.reserved = self.reserved.saturating_add(bytes);
         self
     }
 

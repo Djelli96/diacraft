@@ -6,11 +6,14 @@
 use super::WriteError;
 use super::attrs::TagEdit;
 use super::frame::Editor;
-use super::geometry::{enhanced_path, modifiers_text, num, path_text, points_text};
+use super::geometry::{PageWindow, in_view_box, modifiers_text, num, path_text, points_text, written_outline};
 use super::own::GeoEdit;
 use super::scan::{Kid, Kind, ScanShape};
 use crate::read::geometry::{ViewBox, view_box};
 use crate::read::names::Ns;
+
+/// The view box the writer makes a custom shape's path in.
+const OWN_BOX: ViewBox = ViewBox { left: 0.0, top: 0.0, width: 21_600.0, height: 21_600.0 };
 
 /// A view box as the text `svg:viewBox` holds: four numbers separated by a space, each as [`num`] writes it. `None` when the text would not read back as `vb`.
 fn view_box_text(vb: &ViewBox) -> Option<String> {
@@ -18,10 +21,21 @@ fn view_box_text(vb: &ViewBox) -> Option<String> {
     matches!(view_box(&text), Some(Ok(back)) if back == *vb).then_some(text)
 }
 
+/// What [`Editor::outline`] wrote.
+#[derive(Debug, Default)]
+pub(crate) struct Outlined {
+    /// The attributes written on the geometry element (a custom shape's), for the check of the bytes made; those written on the shape's own tag are noted as every attribute written on a
+    /// shape is.
+    pub wrote: Vec<(Ns, &'static str)>,
+    /// The fingerprint of the path written on that element (`draw:enhanced-path`), which the rows carried beside it are stamped with (tier 3).
+    pub path: Option<crate::ext::fingerprint::Fp>,
+    /// The subpaths of that path, where a read of it does not make one section for each of the model's: the model's sections are then all carried ([`super::flip::carry_outline`]).
+    pub subpaths: Option<usize>,
+}
+
 impl Editor<'_, '_> {
-    /// Writes the outline edit `geo` of the shape whose element is `shape`. Gives the attributes written on its geometry element (a custom shape's),
-    /// for the check of the bytes made; those written on the shape's own tag are noted as every attribute written on a shape is.
-    pub(crate) fn outline(&mut self, shape: &ScanShape, geo: &GeoEdit) -> Result<Vec<(Ns, &'static str)>, WriteError> {
+    /// Writes the outline edit `geo` of the shape whose element is `shape` ([`Outlined`]).
+    pub(crate) fn outline(&mut self, shape: &ScanShape, geo: &GeoEdit, window: Option<PageWindow>) -> Result<Outlined, WriteError> {
         match shape.kind {
             Kind::Polygon | Kind::Polyline | Kind::Path => {
                 let mut tag = TagEdit::new(self.bytes, shape.open, shape.scope, self.work)?;
@@ -37,7 +51,7 @@ impl Editor<'_, '_> {
                 {
                     self.write(&mut tag, Ns::Svg, "viewBox", &text)?;
                 }
-                Ok(Vec::new())
+                Ok(Outlined::default())
             }
             Kind::Custom => {
                 let kid = self
@@ -49,10 +63,33 @@ impl Editor<'_, '_> {
                     .ok_or(WriteError::Unsupported("a custom shape with no draw:enhanced-geometry to write an outline into"))?;
                 let mut tag = TagEdit::untracked(self.bytes, kid.0, kid.1, self.work)?;
                 let mut wrote: Vec<(Ns, &'static str)> = Vec::new();
+                let (mut path, mut subpaths) = (None, None);
                 if geo.outline {
-                    let text = enhanced_path(&geo.sheet).map_err(WriteError::Unsupported)?;
+                    // An outline with a section that is not filled, not stroked or not shown (an org chart family's member, a styled swimlane's lane) is
+                    // written in the sets of a new custom shape, or by its values; `file_outline` says which, and any other stays refused in the words of the plain form.
+                    let made = written_outline(&geo.sheet, window).map_err(WriteError::Unsupported)?;
+                    subpaths = (!made.reader_form && !made.aligned).then_some(made.subpaths);
+                    let mut text = made.path;
+                    // **The path is written in the element's own view box, which is kept** (CodeRabbit s3-05 #11): the writer makes it in the 21600 box, and a box of another size or place
+                    // would read it that many times too large. A box the reader cannot read is its own 21600 box (no box at all too); one of no width or height draws the frame, and takes the
+                    // path's own box.
+                    let mut new_box = false;
+                    match tag.find(&mut self.scopes, Ns::Svg, "viewBox", self.work).map(|at| view_box(&tag.text(at))) {
+                        Some(Some(Ok(vb))) if vb != OWN_BOX => {
+                            text = in_view_box(&text, &vb)
+                                .ok_or(WriteError::Unsupported("an outline whose path cannot be written in the shape's view box"))?;
+                        }
+                        Some(Some(Err(_))) => {
+                            self.write(&mut tag, Ns::Svg, "viewBox", "0 0 21600 21600")?;
+                            wrote.push((Ns::Svg, "viewBox"));
+                            new_box = true;
+                        }
+                        _ => {}
+                    }
                     self.write(&mut tag, Ns::Draw, "enhanced-path", &text)?;
                     wrote.push((Ns::Draw, "enhanced-path"));
+                    // (A view box written anew is a part of the outline whose fingerprint is not made here: such a path is not stamped.)
+                    path = (!new_box).then(|| crate::ext::fingerprint::path_part(&text));
                 }
                 if !geo.modifiers.is_empty() {
                     let at = tag
@@ -62,7 +99,7 @@ impl Editor<'_, '_> {
                     self.write(&mut tag, Ns::Draw, "modifiers", &text)?;
                     wrote.push((Ns::Draw, "modifiers"));
                 }
-                Ok(wrote)
+                Ok(Outlined { wrote, path, subpaths })
             }
             // A change that is not an outline is a handle's (modifiers are read for custom shapes only), so the change here is an outline's.
             _ => Err(WriteError::Unsupported(

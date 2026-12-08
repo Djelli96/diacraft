@@ -186,6 +186,7 @@ fn row(from: u32, cell: &'static str, guide: u32) -> Connect {
         to_part: Some(TO_PART),
         raw: diacraft_doc::RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     }
 }
 
@@ -981,6 +982,7 @@ mod tests {
                 to_part: Some(3),
                 raw: RawAttrs::new(),
                 ext: Default::default(),
+                derived: false,
             })
             .collect()
     }
@@ -1202,6 +1204,7 @@ mod tests {
                 to_part: Some(TO_PART),
                 raw: RawAttrs::new(),
                 ext: Default::default(),
+                derived: false,
             })
             .collect();
         let mut doc = page_with(shapes, rows);

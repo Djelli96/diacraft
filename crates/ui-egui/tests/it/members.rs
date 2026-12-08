@@ -9,10 +9,10 @@ use diacraft_engine::Session;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::edit::scene::{Kind, MAX_GROUP_DEPTH, MAX_MEMBERS, Scene};
 use diacraft_ui_egui::render_worker::bundled_drawer;
-use egui::Modifiers;
+use egui::{Event, Key, Modifiers, PointerButton};
 use serde_json::json;
 
-use crate::editing::{click_at, drag_with, frame_of};
+use crate::editing::{at, click_at, drag_with, frame_of, key};
 use crate::fixture::{self, boxed, group, page_with, placed};
 use crate::support::{Rest, TempDir, Window, fast_window, run_command};
 
@@ -90,6 +90,60 @@ fn a_click_enters_a_group_by_its_select_mode() {
     pause(&mut w);
     click_at(&mut w, 8.5, 6.0);
     assert_eq!(w.state().selection(), [32]);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A right click at a point of the page, and the menu it opens drawn.
+fn right_click_at(w: &mut Window, x: f64, y: f64) {
+    let pos = at(w, x, y);
+    for _ in 0..3 {
+        crate::support::move_to(w, pos);
+    }
+    for pressed in [true, false] {
+        w.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        w.step();
+    }
+    w.rest();
+}
+
+/// A right click picks what a left click would, but never goes into a group that is selected and never takes back a selection it is on (ours): on a group of
+/// group first it selects the group, and a right click on the group selected keeps it; on the member a second click selected it keeps the member; on a group of members first
+/// it selects the member under the pointer, as the first left click does; on a group of group only, the group.
+#[test]
+fn a_right_click_picks_by_the_select_mode_and_keeps_what_is_selected_under_it() {
+    let dir = TempDir::new("select-mode-right");
+    let mut w = window_of(&dir, &fixture::groups_vsdx());
+    // Group first (20): the right click selects the group, and a second right click keeps it.
+    right_click_at(&mut w, 5.0, 6.0);
+    assert_eq!(w.state().selection(), [20]);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    pause(&mut w);
+    right_click_at(&mut w, 5.0, 6.0);
+    assert_eq!(w.state().selection(), [20], "a right click on the group selected does not go in");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    // The member a second left click selected stays selected under a right click.
+    pause(&mut w);
+    click_at(&mut w, 5.0, 6.0);
+    pause(&mut w);
+    click_at(&mut w, 5.0, 6.0);
+    assert_eq!(w.state().selection(), [21]);
+    right_click_at(&mut w, 5.0, 6.0);
+    assert_eq!(w.state().selection(), [21], "the member stays selected");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    // Members first (30): the right click selects the member under the pointer, and one on its sibling the sibling.
+    pause(&mut w);
+    right_click_at(&mut w, 8.5, 6.0);
+    assert_eq!(w.state().selection(), [32], "members first: what the first left click selects");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    pause(&mut w);
+    right_click_at(&mut w, 7.5, 6.0);
+    assert_eq!(w.state().selection(), [31]);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    // Group only (10): the group.
+    pause(&mut w);
+    right_click_at(&mut w, 2.0, 6.0);
+    assert_eq!(w.state().selection(), [10]);
+    key(&mut w, Key::Escape, Modifiers::NONE);
     assert_eq!(w.state().ui_panics(), 0);
 }
 

@@ -128,7 +128,7 @@ fn plan(doc: &Document, page: u32, ids: &[u32], whatever_auto_size_says: bool) -
 }
 
 /// Carries every top-level shape of the page by (`dx`, `dy`). → the cells written, for the recalculation.
-fn shift_contents(doc: &mut Document, page: u32, (dx, dy): P) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+pub(super) fn shift_contents(doc: &mut Document, page: u32, (dx, dy): P) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
     let tops = doc.page(page).ok_or_else(|| Problem::failed("the page went away"))?.shapes.len();
     if tops > MAX_SHIFT_SHAPES {
         return Err(Problem::failed("the page holds too many shapes to be carried"));

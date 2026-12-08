@@ -54,9 +54,9 @@ fn a_growth_on_the_left_carries_500_shapes_and_300_connectors_once() {
     run(&mut s, "page.auto_size", json!({"on": true}));
     let whole = steps_of_the_whole_page(&s);
     // The page is 11 inches and the 25 columns of the fixture run to x 75: grow it first, on the right, so the carry has its shapes.
-    let (right_commits, right_steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "rectangle", "page": 1, "x": 80.0, "y": 4.0}));
+    let (right_commits, right_steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": 80.0, "y": 4.0}));
     let width = cell(&s, "PageWidth").parse::<f64>().unwrap();
-    let (left_commits, left_steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "rectangle", "page": 1, "x": -0.5, "y": 4.0}));
+    let (left_commits, left_steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": -0.5, "y": 4.0}));
     eprintln!(
         "a drop that grows the page on the right: {right_commits} commits of {right_steps} steps; on the left, carrying 501 shapes and {CONNECTORS} connectors: {left_commits} commits of {left_steps} steps; the whole page is {whole}"
     );
@@ -97,7 +97,7 @@ fn a_page_of_20000_shapes_is_carried_in_one_commit_and_a_page_of_100000_is_left_
     let n = u32::try_from(diacraft_engine::draw::MAX_SHIFT_SHAPES).unwrap();
     let mut s = page_of(n - 1);
     run(&mut s, "page.auto_size", json!({"on": true}));
-    let (commits, steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "rectangle", "page": 1, "x": -0.5, "y": 4.0}));
+    let (commits, steps) = recalculation_of(&mut s, "shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": -0.5, "y": 4.0}));
     eprintln!("a drop that grows a page of {} shapes on the left, carrying them all: {commits} commits of {steps} steps", n - 1);
     assert_eq!(cell(&s, "PageWidth"), "22");
     // Counted, not timed: one commit for the drop and the carry, a few steps for each shape carried, and not one commit for each of the 20,000.
@@ -107,7 +107,7 @@ fn a_page_of_20000_shapes_is_carried_in_one_commit_and_a_page_of_100000_is_left_
     // One more shape than a carry takes: the left is not grown, and the drop costs the walk and nothing more.
     let mut big = page_of(n);
     run(&mut big, "page.auto_size", json!({"on": true}));
-    let (commits, steps) = recalculation_of(&mut big, "shape.drop", &json!({"master": "rectangle", "page": 1, "x": -0.5, "y": 4.0}));
+    let (commits, steps) = recalculation_of(&mut big, "shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": -0.5, "y": 4.0}));
     eprintln!("a drop past the left of a page of {n} shapes, one of them the new one, which is not carried: {commits} commits of {steps} steps");
     assert_eq!(cell(&big, "PageWidth"), "11");
     assert!(commits <= 1, "{commits} commits for a drop that carries nothing");
@@ -120,7 +120,7 @@ fn the_hook_on_a_page_of_100000_shapes_is_one_walk() {
     let drops = |s: &mut Session, label: &str| {
         let mut worst = (0, 0);
         for _ in 0..5 {
-            let (commits, steps) = recalculation_of(s, "shape.drop", &json!({"master": "rectangle", "page": 1, "x": 5.0, "y": 4.0}));
+            let (commits, steps) = recalculation_of(s, "shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": 5.0, "y": 4.0}));
             worst = (commits.max(worst.0), steps.max(worst.1));
         }
         eprintln!("a drop inside a page of 100000 shapes, Auto Size {label}: {} commits of {} steps", worst.0, worst.1);

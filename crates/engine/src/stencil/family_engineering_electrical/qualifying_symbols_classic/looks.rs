@@ -1,0 +1,36 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-qualifying-symbols-classic.positive-polarity" => super::super::qualifying_symbols::draw::positive_polarity,
+        "ee-qualifying-symbols-classic.negative-polarity" => super::super::qualifying_symbols::draw::negative_polarity,
+        "ee-qualifying-symbols-classic.neutral-symbol" => super::super::qualifying_symbols::draw::neutral_symbol,
+        "ee-qualifying-symbols-classic.multiple-phase" => super::super::qualifying_symbols::draw::multiple_phase,
+        "ee-qualifying-symbols-classic.3-separate-windings" => super::super::qualifying_symbols::draw::m_3_separate_windings,
+        "ee-qualifying-symbols-classic.2-phase-3-wire" => super::super::qualifying_symbols::draw::m_2_phase_3_wire,
+        "ee-qualifying-symbols-classic.2-phase-4-wire" => super::super::qualifying_symbols::draw::m_2_phase_4_wire,
+        "ee-qualifying-symbols-classic.3-phase-v" => super::super::qualifying_symbols::draw::m_3_phase_v,
+        "ee-qualifying-symbols-classic.3-phase-t" => super::super::qualifying_symbols::draw::m_3_phase_t,
+        "ee-qualifying-symbols-classic.3-phase-delta-1" => super::super::qualifying_symbols::draw::m_3_phase_delta_1,
+        "ee-qualifying-symbols-classic.3-phase-delta-2" => super::super::qualifying_symbols::draw::m_3_phase_delta_2,
+        "ee-qualifying-symbols-classic.3-phase-delta-3" => super::super::qualifying_symbols::draw::m_3_phase_delta_3,
+        "ee-qualifying-symbols-classic.3-phase-delta-4" => super::super::qualifying_symbols::draw::m_3_phase_delta_4,
+        "ee-qualifying-symbols-classic.3-phase-star" => super::super::qualifying_symbols::draw::m_3_phase_star,
+        "ee-qualifying-symbols-classic.3-phase-4-wire" => super::super::qualifying_symbols::draw::m_3_phase_4_wire,
+        "ee-qualifying-symbols-classic.3-phase-zigzag" => super::super::qualifying_symbols::draw::m_3_phase_zigzag,
+        "ee-qualifying-symbols-classic.4-phase" => super::super::qualifying_symbols::draw::m_4_phase,
+        "ee-qualifying-symbols-classic.6-phase-double-star" => super::super::qualifying_symbols::draw::m_6_phase_double_star,
+        "ee-qualifying-symbols-classic.6-phase-double-delta" => super::super::qualifying_symbols::draw::m_6_phase_double_delta,
+        "ee-qualifying-symbols-classic.6-phase-hexagonal" => super::super::qualifying_symbols::draw::m_6_phase_hexagonal,
+        "ee-qualifying-symbols-classic.6-phase-fork" => super::super::qualifying_symbols::draw::m_6_phase_fork,
+        "ee-qualifying-symbols-classic.radiation" => super::super::qualifying_symbols::draw::radiation,
+        "ee-qualifying-symbols-classic.special-connector" => super::super::qualifying_symbols::draw::special_connector,
+        "ee-qualifying-symbols-classic.coaxial-symbol" => super::super::qualifying_symbols::draw::coaxial_symbol,
+        "ee-qualifying-symbols-classic.electret" => super::super::qualifying_symbols::draw::electret,
+        _ => return None,
+    })
+}

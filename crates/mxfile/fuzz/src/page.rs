@@ -5,7 +5,9 @@
 //! **The input.** The first byte picks what the rest is: 0, the bytes as what stands inside the `root` of a plain page; 1, a recipe (six bytes make a cell: a style out of a pool of
 //! pieces that includes every shape of the table and the bad numbers, its parent out of the cells before and after it and the layers, a box out of a pool of numbers that includes the
 //! hostile ones, and flags: a connector, a cell that is neither vertex nor edge, a relative geometry, hidden, collapsed with an alternate box, a label; a connector, one cell in seven, names a source and a target among the cells, a cell that is none or itself, and may have a waypoint); 2, the same recipe in a
-//! compressed page; 3, the recipe in a page whose settings (its size, its scale, its colour and its shadow) the bytes choose.
+//! compressed page; 3, the recipe in a page whose settings (its size, its scale, its colour and its shadow) the bytes choose; 4, an inline stencil, encoded as the
+//! editor encodes it and drawn by four cells (turned, in a mirrored group, with points of its own, and at the end of a connector): the second byte even, the rest as the stencil's XML as
+//! it is; odd, a recipe of figures, paints and rows out of pools of elements and numbers that include the bad ones.
 //!
 //! **The properties.** The reader never panics and never hangs; the work it counts never passes the budget whether it reads or refuses; what it gives is the same the second time and the
 //! same compressed as plain when both fit their limits. Only a resource refusal is allowed for either encoding of a generated pair. A refusal is one of the classes a page can be
@@ -223,6 +225,8 @@ fn small() -> Limits {
         max_number_bytes: 6,
         max_cases: 5,
         max_placeholders: 3,
+        max_stencil_bytes: 3000,
+        max_stencil_elements: 40,
         ..Limits::default()
     }
 }
@@ -462,12 +466,118 @@ fn recipe_forms(bytes: &[u8], s: u8) -> (String, String) {
     (wrap(&xml), wrap(&compressed(&xml)))
 }
 
+/// The elements a stencil recipe picks from for a `path`: commands, with `#` for a number of the pool.
+const COMMANDS: [&str; 7] = [
+    "<move x=\"#\" y=\"#\"/>",
+    "<line x=\"#\" y=\"#\"/>",
+    "<quad x1=\"#\" y1=\"#\" x2=\"#\" y2=\"#\"/>",
+    "<curve x1=\"#\" y1=\"#\" x2=\"#\" y2=\"#\" x3=\"#\" y3=\"#\"/>",
+    "<arc rx=\"#\" ry=\"#\" x-axis-rotation=\"#\" large-arc-flag=\"#\" sweep-flag=\"#\" x=\"#\" y=\"#\"/>",
+    "<close/>",
+    "<unknown/>",
+];
+
+/// The elements a stencil recipe picks from for `background` and `foreground`, beside a path.
+const ELEMENTS: [&str; 9] = [
+    "<rect x=\"#\" y=\"#\" w=\"#\" h=\"#\"/>",
+    "<roundrect x=\"#\" y=\"#\" w=\"#\" h=\"#\" arcsize=\"#\"/>",
+    "<ellipse x=\"#\" y=\"#\" w=\"#\" h=\"#\"/>",
+    "<fillstroke/>",
+    "<fill/>",
+    "<stroke/>",
+    "<strokecolor color=\"#\"/>",
+    "<text str=\"x\" x=\"#\" y=\"#\"/>",
+    "<save/>",
+];
+
+/// The XML of a stencil that `bytes` make: a `path` or an element for each byte past the first four, with its numbers.
+pub fn stencil_recipe(bytes: &[u8]) -> String {
+    let at = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    let num = |k: u8| NUMS.get(usize::from(k) % NUMS.len()).copied().unwrap_or("0");
+    let fill = |piece: &str, mut k: u8| {
+        let mut out = String::new();
+        for (i, part) in piece.split('#').enumerate() {
+            if i > 0 {
+                k = k.wrapping_mul(31).wrapping_add(7);
+                out.push_str(num(k));
+            }
+            out.push_str(part);
+        }
+        out
+    };
+    // The size is a good one, as a rule: a stencil with none is refused before anything is drawn.
+    let size = |k: u8| if k.is_multiple_of(8) { num(k) } else { ["10", "100", "0.5", "7"].get(usize::from(k) % 4).copied().unwrap_or("10") };
+    let (w, h, flags) = (size(at(0)), size(at(1)), at(2));
+    let aspect = if flags & 1 != 0 { " aspect=\"fixed\"" } else { "" };
+    let width = if flags & 2 != 0 { " strokewidth=\"3\"" } else { "" };
+    // The elements of the body, each whole, so that the cut between `background` and `foreground` falls between two.
+    let mut body: Vec<String> = Vec::new();
+    let mut path = String::new();
+    for (i, byte) in bytes.iter().skip(4).take(200).enumerate() {
+        let k = byte.wrapping_add(u8::try_from(i % 251).unwrap_or(0));
+        if byte % 4 == 0 {
+            let piece = ELEMENTS.get(usize::from(byte / 4) % ELEMENTS.len()).copied().unwrap_or("");
+            if !path.is_empty() {
+                body.push(format!("<path>{path}</path>"));
+                path.clear();
+                // A paint, as a rule, for the figure to be drawn at all.
+                if k % 4 != 0 {
+                    body.push("<fillstroke/>".to_owned());
+                }
+            }
+            body.push(fill(piece, k));
+            if piece.contains(" w=") && k % 4 != 0 {
+                body.push("<stroke/>".to_owned());
+            }
+        } else {
+            let piece = COMMANDS.get(usize::from(byte / 4) % COMMANDS.len()).copied().unwrap_or("");
+            // A path draws from its first `move`, so a recipe gives it one, as a rule.
+            if path.is_empty() && k % 4 != 0 {
+                path.push_str(&fill(COMMANDS.first().copied().unwrap_or(""), k));
+            }
+            path.push_str(&fill(piece, k));
+        }
+    }
+    if !path.is_empty() {
+        body.push(format!("<path>{path}</path><fill/>"));
+    }
+    let split = usize::from(at(3)) % (body.len() + 1);
+    let (back, front) = body.split_at(split);
+    let (back, front) = (back.concat(), front.concat());
+    format!(
+        "<shape w=\"{w}\" h=\"{h}\"{aspect}{width}><connections><constraint x=\"{}\" y=\"{}\"/></connections><background>{back}</background><foreground>{front}</foreground></shape>",
+        num(flags.wrapping_add(3)),
+        num(flags.wrapping_add(5))
+    )
+}
+
+/// A page whose four cells draw the stencil `xml`.
+pub fn stencil_page(xml: &str, s: u8) -> String {
+    let style = format!("shape=stencil({})", compressed(xml));
+    let direction = ["east", "south", "west", "north"].get(usize::from(s) % 4).copied().unwrap_or("east");
+    let cell = |id: &str, parent: &str, more: &str, x: &str| {
+        format!(
+            "<mxCell id=\"{id}\" style=\"{style};{more}\" vertex=\"1\" parent=\"{parent}\"><mxGeometry x=\"{x}\" y=\"0\" width=\"100\" height=\"50\" as=\"geometry\"/></mxCell>"
+        )
+    };
+    let cells = [
+        cell("a", "1", &format!("direction={direction};flipH=1"), "0"),
+        cell("g", "1", &format!("direction={direction};flipH=1;flipV=1"), "200"),
+        "<mxCell id=\"c\" vertex=\"1\" parent=\"g\"><mxGeometry x=\"1\" y=\"1\" width=\"3\" height=\"3\" as=\"geometry\"/></mxCell>".to_owned(),
+        cell("p", "1", "points=[[0.5,0.5]]", "400"),
+        cell("q", "1", "", "600"),
+        "<mxCell id=\"e\" style=\"exitX=1;exitY=0.5\" edge=\"1\" parent=\"1\" source=\"q\" target=\"a\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>".to_owned(),
+    ]
+    .concat();
+    page_of(&cells, 0)
+}
+
 /// The contract of the reader of the model on `data`; panics when it breaks it.
 pub fn check(data: &[u8]) {
     let (mode, body) = data.split_first().map_or((0, &[][..]), |(m, b)| (*m, b));
     let (s, rest) = body.split_first().map_or((0, &[][..]), |(s, r)| (*s, r));
     for limits in [Limits::default(), small()] {
-        match mode % 4 {
+        match mode % 5 {
             0 => whole(page_of(&String::from_utf8_lossy(body), 0).as_bytes(), &limits),
             1 => whole(page_of(&recipe(rest), 0).as_bytes(), &limits),
             2 => {
@@ -478,7 +588,11 @@ pub fn check(data: &[u8]) {
                     panic!("{why}");
                 }
             }
-            _ => whole(page_of(&recipe(rest), s).as_bytes(), &limits),
+            3 => whole(page_of(&recipe(rest), s).as_bytes(), &limits),
+            _ => {
+                let xml = if s % 2 == 0 { String::from_utf8_lossy(rest).into_owned() } else { stencil_recipe(rest) };
+                whole(stencil_page(&xml, s / 2).as_bytes(), &limits);
+            }
         }
     }
 }

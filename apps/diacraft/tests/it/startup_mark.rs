@@ -72,7 +72,7 @@ impl Place {
         text
     }
 
-    /// A start that is hanging before its window: it has connected to the display of this folder, which never answers.
+    /// A start that is hanging before its window: it has connected to the display of this folder, which keeps listening but never answers.
     fn start_that_hangs(&self, with: impl FnOnce(&mut Command)) -> Hung {
         let socket = self.dir.join("display.sock");
         let _ = std::fs::remove_file(&socket);
@@ -92,7 +92,7 @@ impl Place {
             assert!(Instant::now() < deadline, "the program did not reach the display: {}", std::fs::read_to_string(&said).unwrap());
             std::thread::sleep(Duration::from_millis(20));
         };
-        Hung { app, said, _connection: connection }
+        Hung { app, said, _connection: connection, _listener: listener }
     }
 }
 
@@ -132,6 +132,7 @@ struct Hung {
     app: App,
     said: PathBuf,
     _connection: UnixStream,
+    _listener: UnixListener,
 }
 
 impl Hung {

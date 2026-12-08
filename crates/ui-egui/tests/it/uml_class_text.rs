@@ -24,9 +24,11 @@ pub(crate) fn command(w: &mut Window, id: &str, params: Value) -> Value {
 
 /// A window at 100% with a class dropped at (4, 6): the class and its members in document order (operations, attributes, name).
 fn class_window() -> (Window, u32, Vec<u32>) {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_of(&w);
-    let dropped = command(&mut w, "shape.drop", json!({ "master": "uml-class.class", "stencil": "uml-class", "page": page, "x": 4.0, "y": 6.0 }));
+    let dropped =
+        command(&mut w, "shape.drop", json!({ "master": "legacy.uml-class.class", "stencil": "legacy-uml-class", "page": page, "x": 4.0, "y": 6.0 }));
     let class = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     let doc = w.state().session().document().unwrap();
     let at = doc.find_shape(Owner::Page(page), class).unwrap();

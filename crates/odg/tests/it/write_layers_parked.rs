@@ -111,7 +111,7 @@ fn zero() -> Cell {
 
 /// A group whose sheet gains an `Angle`, a `FlipX` or a `FlipY` at 0 (a cell the reader leaves out at 0, which is the same turn) beside another cell that differs is saved: the
 /// cell at 0 is no change of the group's pin, and the other cell is the document file's. The save said the group's pin was changed, and refused, when the cell was in the
-/// change the other cell made (`delta.cells` held the `(None, Some)` entry of the pose cell). A turn that is not 0, and a formula on the cell, are what they were: refused.
+/// change the other cell made (`delta.cells` held the `(None, Some)` entry of the pose cell). A formula on the cell is what it was: refused. A turn that is not 0 is written since.
 fn a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved(save: &Saver) {
     let o = open(&group_drawing());
     let group = o.doc.pages.get(0).and_then(|p| p.shapes.get(0)).cloned().unwrap_or_else(|| panic!("no group"));
@@ -140,12 +140,12 @@ fn a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved(save:
         sheet.cells.insert(CellName::new("Angle"), zero());
     });
     assert!(saved.is_ok_and(|w| !w.edited), "an Angle at 0 alone is no edit");
-    // What was refused still is: a turn that is not 0 (a group's turn is not written), and a formula on the gained cell (the document file has no place for it).
+    // A turn that is not 0 is written (the members turned, the entry's `turn` when the group has a key); a formula on the gained cell is refused (the document file has no place for it).
     let (_, turned) = group_saved(&o, save, &|sheet| {
         sheet.cells.insert(CellName::new("Angle"), Cell::constant(Value::from_number(0.5).unwrap_or_else(|| Value::from_text("0.5"))));
         sheet.cells.insert(CellName::new("Comment"), comment());
     });
-    assert!(matches!(&turned, Err(WriteError::Unsupported(words)) if words.contains("turned or flipped")), "a turn: {:?}", turned.map(|w| w.edited));
+    assert!(turned.as_ref().is_ok_and(|w| w.edited), "a turn: {:?}", turned.map(|w| w.edited));
     let (_, formula) = group_saved(&o, save, &|sheet| {
         sheet.cells.insert(CellName::new("Angle"), Cell::read(Some("0 deg"), Some("0"), Some("DEG"), None, &mut 1_000));
         sheet.cells.insert(CellName::new("Comment"), comment());

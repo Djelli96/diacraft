@@ -164,6 +164,16 @@ pub fn fast_window_at(app: DiacraftApp, size: impl Into<Vec2>, ppp: f32) -> Wind
     Harness::builder().with_size(size).with_pixels_per_point(ppp).with_step_dt(1.0 / 60.0).build_eframe(|_| with_inline_reads(with_test_clock(app)))
 }
 
+/// As [`fast_window_at`], with `renderer` given the textures the window uploads (a test that paints the frame for a person to look at).
+pub fn fast_window_at_with(app: DiacraftApp, size: impl Into<Vec2>, ppp: f32, renderer: impl egui_kittest::TestRenderer + 'static) -> Window {
+    Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(ppp)
+        .with_step_dt(1.0 / 60.0)
+        .renderer(renderer)
+        .build_eframe(|_| with_inline_reads(with_test_clock(app)))
+}
+
 /// As [`fast_window`], with `renderer` given the textures the window uploads (a test that reads the pixels of a picture the window shows).
 pub fn fast_window_with(app: DiacraftApp, size: impl Into<Vec2>, renderer: impl egui_kittest::TestRenderer + 'static) -> Window {
     Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).renderer(renderer).build_eframe(|_| with_inline_reads(with_test_clock(app)))
@@ -212,8 +222,7 @@ pub fn click(window: &mut Window, pos: egui::Pos2) -> Vec<ViewportCommand> {
 
 /// A window of `size` points on a new drawing (pictures inline, as in [`controlled_with`]), drawn until it settles.
 pub fn drawing_window(size: impl Into<Vec2>) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &serde_json::json!({})).unwrap();
+    let session = diacraft_testkit::fixtures::landscape_session();
     let mut window = window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), size);
     window.rest();
     window
@@ -222,8 +231,7 @@ pub fn drawing_window(size: impl Into<Vec2>) -> Window {
 /// A window of `size` points on a new drawing whose first page is named `name` as **a file may name it**: the model holds up to 255 characters, where a command that names a page
 /// takes 31, so no command can make such a page.
 pub fn drawing_window_with_page_name(size: impl Into<Vec2>, name: &str) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &serde_json::json!({})).unwrap();
+    let mut session = diacraft_testkit::fixtures::landscape_session();
     session
         .edit("a name a file held", |doc| {
             doc.rename_page(1, name).map_err(|e| diacraft_engine::EngineError::Internal { cmd: "test".to_owned(), msg: e.to_string() })
@@ -248,6 +256,8 @@ const WORK_BOUND: Duration = Duration::from_secs(30);
 pub fn working(window: &Window) -> bool {
     let app = window.state();
     app.save_dialog_open()
+        || app.wizard_working()
+        || app.choosing_employee_file()
         || app.open_dialog_open()
         || app.stencil_dialog_open()
         || app.picture_dialog_open()
@@ -257,6 +267,8 @@ pub fn working(window: &Window) -> bool {
         || app.fonts_scanning()
         || app.snap_reading()
         || app.print_working()
+        || app.binning_now()
+        || app.opening_address()
         || app.picture_state()["busy"].as_bool().unwrap_or(false)
 }
 

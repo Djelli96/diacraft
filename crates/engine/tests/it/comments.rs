@@ -300,7 +300,7 @@ fn the_list_is_paged_and_capped() {
 
 #[test]
 fn the_commands_need_a_document_and_the_queries_do_not_journal() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     assert!(matches!(s.execute("comment.add", &json!({"text": "t"})), Err(EngineError::Disabled { .. })));
     assert!(matches!(s.execute("comment.list", &json!({})), Err(EngineError::Disabled { .. })));
     let mut s = session();

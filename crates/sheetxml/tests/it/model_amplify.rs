@@ -10,7 +10,7 @@ use std::sync::Arc;
 use diacraft_container::xml::{El, parse_with, to_bytes};
 use diacraft_doc::{Document, Page, Section, Shape, ShapeList, Sheet};
 use diacraft_sheetxml::model::{
-    Budget, CodecError, MemBlobs, OPEN_MODEL_BYTES, PartSource, URN, decode_from, encode, encode_for_save, held_bytes, open_limits, save_parts,
+    Budget, CodecError, MemBlobs, OPEN_MODEL_BYTES, PartSource, URN, decode_from, encode, encode_for_save, held_bytes_of, open_limits, save_parts,
 };
 
 const SCENARIO: &str = "SHEETXML_AMPLIFY_SCENARIO";
@@ -110,7 +110,7 @@ fn amplify_child() {
             let doc =
                 decode_from(&document_text(9), &mut source, &MemBlobs::new(), &mut budget, &mut Vec::new()).expect("a file that says its sheet once");
             let charged = OPEN_MODEL_BYTES - budget.bytes;
-            let held = held_bytes(&doc);
+            let held = held_bytes_of([&doc], u64::MAX);
             println!("AMPLIFY said_once: charged {} MiB, held {} MiB, VmPeak {} MiB", charged >> 20, held >> 20, status_kib("VmPeak") >> 10);
             assert!(charged < 40 << 20, "nine sheets and nine hundred pointers: {} MiB", charged >> 20);
             // And it is saved as what it holds: each page names its sheet once.
@@ -148,7 +148,7 @@ fn amplify_child() {
             let mut doc = decode_from(&document_text(2), &mut source, &MemBlobs::new(), &mut Budget::for_open(&open_limits()), &mut Vec::new())
                 .expect("the file that says its sheet once");
             let sections = unshare_everything(&mut doc);
-            let held = held_bytes(&doc);
+            let held = held_bytes_of([&doc], u64::MAX);
             println!("AMPLIFY edited_everywhere: {sections} sections unshared, held {} MiB, VmPeak {} MiB", held >> 20, status_kib("VmPeak") >> 10);
             assert!(
                 held > OPEN_MODEL_BYTES && held < diacraft_sheetxml::model::EDIT_MODEL_BYTES,

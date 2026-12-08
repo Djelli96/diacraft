@@ -26,10 +26,66 @@ mod label;
 mod lexer;
 
 pub(crate) use css::{first_family, link_of};
+
 pub use css::{html_font_px, legacy_font_size};
 pub use label::{read_html, read_plain};
 
 use std::sync::Arc;
+
+/// What a document of HTML from outside a drawing holds, for a reader of pasted HTML: its body, the first picture it carries itself, and whether it names one elsewhere.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Scan<'a> {
+    /// The text from after `</head>`, or all of it.
+    pub body: &'a str,
+    /// The address of the first `img` that is a `data:` address of a picture in base64, as written.
+    pub picture: Option<&'a str>,
+    /// Whether an `img` names a picture elsewhere.
+    pub elsewhere: bool,
+}
+
+/// Looks through the tags of `text` once. What a `script`, a `style`, a `template` and a `noscript` hold is not looked at. Nothing is fetched.
+pub fn scan_document(text: &str) -> Scan<'_> {
+    let mut scan = Scan { body: text, picture: None, elsewhere: false };
+    let mut lexer = lexer::Lexer::new(text);
+    // The elements open whose content is not the document's.
+    let mut aside = 0usize;
+    while let Some(token) = lexer.next() {
+        match token {
+            lexer::Tok::Start => {
+                let name = lexer.tag().name;
+                if ["script", "style"].iter().any(|raw| name.eq_ignore_ascii_case(raw)) {
+                    lexer.skip_raw_text(name);
+                } else if ["template", "noscript"].iter().any(|nested| name.eq_ignore_ascii_case(nested)) {
+                    aside = aside.saturating_add(1);
+                } else if aside == 0 && name.eq_ignore_ascii_case("img") {
+                    let address = lexer.tag().attr("src").map(str::trim).unwrap_or_default();
+                    if is_picture_data(address) {
+                        if scan.picture.is_none() {
+                            scan.picture = Some(address);
+                        }
+                    } else if !address.is_empty() {
+                        scan.elsewhere = true;
+                    }
+                }
+            }
+            lexer::Tok::End(name) => {
+                if ["template", "noscript"].iter().any(|nested| name.eq_ignore_ascii_case(nested)) {
+                    aside = aside.saturating_sub(1);
+                } else if aside == 0 && name.eq_ignore_ascii_case("head") {
+                    scan.body = lexer.rest();
+                }
+            }
+            lexer::Tok::Text(_) | lexer::Tok::Skip => {}
+        }
+    }
+    scan
+}
+
+/// `data:image/<type>;base64,…`, the only address a picture is read from.
+fn is_picture_data(address: &str) -> bool {
+    let head = address.get(..address.find(',').unwrap_or(0)).unwrap_or_default().to_ascii_lowercase();
+    head.starts_with("data:image/") && head.ends_with(";base64")
+}
 
 /// A line break inside a paragraph: what `br` and, in a plain label, a line feed become. The model reads U+2028 as a break of the line that does not end the paragraph
 /// And a paragraph ends where the text has a line feed.
@@ -178,9 +234,13 @@ impl Label {
         }
     }
 
-    /// Whether the label holds no text at all: no paragraph, or only empty ones.
+    /// Whether the label holds no text at all: no paragraph, or one empty one. Empty paragraphs more than one are the line feeds between them, which are text.
     pub fn is_empty(&self) -> bool {
-        self.paras.iter().all(|p| p.runs.is_empty())
+        match self.paras.as_slice() {
+            [] => true,
+            [only] => only.runs.is_empty(),
+            _ => false,
+        }
     }
 }
 

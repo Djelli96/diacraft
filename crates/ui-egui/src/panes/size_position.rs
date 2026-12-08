@@ -191,7 +191,7 @@ impl DiacraftApp {
                 .iter()
                 .filter_map(|id| {
                     let item = scene.get(*id)?;
-                    Some((*id, Caps { moves: item.moves_by_itself(), turns: item.rotatable() || item.kind == Kind::Connector }))
+                    Some((*id, Caps { moves: item.moves_by_itself(), turns: item.resizable() || item.kind == Kind::Connector }))
                 })
                 .collect()
         };
@@ -471,10 +471,16 @@ impl DiacraftApp {
         }
         let answer = self.execute("shape.place", &params).map_err(|e| e.to_string())?;
         let unplaced = answer.get("unplaced").and_then(Value::as_u64).unwrap_or(0);
-        Ok(match unplaced {
+        let past = match unplaced {
             0 => None,
             1 => Some("1 shape could not be placed: its place is past what the page holds, so it was left where it is.".to_owned()),
             n => Some(format!("{n} shapes could not be placed: their places are past what the page holds, so they were left where they are.")),
+        };
+        // A shape its move locks held: the engine's words, told under the field as a refusal is.
+        let locked = answer.get("says").and_then(Value::as_str).map(str::to_owned);
+        Ok(match (locked, past) {
+            (Some(locked), Some(past)) => Some(format!("{locked}. {past}")),
+            (locked, past) => locked.or(past),
         })
     }
 

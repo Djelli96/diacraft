@@ -9,6 +9,8 @@
 //! * A bare number is read in the unit the cell shows (`3` in a cell showing `50 mm` is 3 mm), stored in the internal unit with the cell's `U`; a number
 //!   typed with a unit keeps it for display; a cell that shows no unit and needs one takes the default unit of its kind (a length in inches, an angle in degrees), and a cell that
 //!   shows none takes the number as it is. A literal whose unit is not of the cell's measure is a formula like any other, and calc fits it.
+//! * What a person enters ([`apply_entered`]: `sheet.set_cell` and `sheet.set_cells`) is kept without the quotes round a shape's name that the formula does not need
+//!   (`entry_names.rs`; owner ruling Q-NAMEQUOTES (a)); [`apply`], for what a command writes of itself, keeps the text as it is given.
 //! * A write goes to a cell the sheet holds or inherits, or that the catalogue lists at that place for that kind of sheet; any other is refused in words.
 //! * A formula is at most [`MAX_FORMULA_BYTES`] bytes, a call at most [`MAX_WRITES`] writes, [`MAX_CALL_BYTES`] bytes of text and [`MAX_CALL_NODES`] parts of
 //!   formulas in all: counts, held whole before anything is written.
@@ -33,7 +35,7 @@ use diacraft_formula::{Expr, Formula, MAX_NODES, Number, ParseErrorKind, UnaryOp
 use diacraft_units::{Unit, parse_unit};
 
 use super::scan::find_named;
-use super::{Problem, settle};
+use super::{Problem, entry_names, settle};
 use crate::sheetview::{self, CellView, Counts, Ctx, Place, Target, cut_text, fault_of};
 
 /// The most bytes of one formula (no limit is published, and a file's formula may be up to 1 MiB and is kept).
@@ -498,8 +500,8 @@ fn local_cell(res: &Resolver<'_>, sheet: &SheetRef, addr: &CellAddr) -> Option<C
     }
 }
 
-/// Plans every write, refusing the call at the first one that cannot be made, with nothing written.
-fn plan(doc: &Document, writes: &[Write], batch: bool) -> Result<Vec<Planned>, Problem> {
+/// Plans every write, refusing the call at the first one that cannot be made, with nothing written. With `entry`, the texts are formulas as a person enters them.
+fn plan(doc: &Document, writes: &[Write], batch: bool, entry: bool) -> Result<Vec<Planned>, Problem> {
     if writes.len() > MAX_WRITES {
         return Err(Problem::bad(format!("`writes` holds at most {MAX_WRITES} writes")));
     }
@@ -520,6 +522,8 @@ fn plan(doc: &Document, writes: &[Write], batch: bool) -> Result<Vec<Planned>, P
     // The cell each earlier write of the call left, so that a write is judged against it.
     let mut left_by: HashMap<(SheetRef, CellAddr), Option<Cell>> = HashMap::new();
     let mut nodes_left = MAX_CALL_NODES;
+    let mut entry_ctx = entry_names::context();
+    let mut entered = entry.then(|| entry_names::Entered::new(doc, &mut entry_ctx));
     let mut planned = Vec::with_capacity(writes.len());
     for (n, (write, found_sheet)) in writes.iter().zip(sheets).enumerate() {
         let said = |problem: Problem| {
@@ -533,7 +537,10 @@ fn plan(doc: &Document, writes: &[Write], batch: bool) -> Result<Vec<Planned>, P
             Some(left) => left.clone(),
             None => local_cell(&res, &sheet, &addr),
         };
-        let typed = read_text(&write.text, found.default.kind, &mut nodes_left).map_err(said)?;
+        let mut typed = read_text(&write.text, found.default.kind, &mut nodes_left).map_err(said)?;
+        if let (Typed::Formula(formula), Some(entered)) = (&mut typed, entered.as_mut()) {
+            *formula = entered.formula(&sheet, Arc::clone(formula), &mut nodes_left);
+        }
         let made = match typed {
             Typed::Clear => clear_cell(was.as_ref(), res.inherits(&sheet, &addr)),
             Typed::Text(text) => {
@@ -713,15 +720,25 @@ pub(super) fn moves_shape(addr: &CellAddr) -> bool {
 /// Makes the writes on `doc` (a copy the caller drops on an error), recalculates what they changed and says what came of them.
 ///
 /// **All or nothing**: every write is planned (parsed, found, checked) before one is made, and an error at any stage leaves nothing the caller keeps. `batch` makes the words of a
-/// refusal name the write (`write 2: ...`).
+/// refusal name the write (`write 2: ...`). The texts are written as given: for a command that makes its own writes ([`apply_entered`] is for what a person enters).
 pub fn apply(doc: &mut Document, writes: &[Write], batch: bool) -> Result<Done, Problem> {
+    call(doc, writes, batch, false)
+}
+
+/// [`apply`] for formulas **a person enters** (`sheet.set_cell` and `sheet.set_cells`, the ShapeSheet window and its formula bar): the quotes a shape's name does not need are
+/// dropped (`entry_names.rs`).
+pub fn apply_entered(doc: &mut Document, writes: &[Write], batch: bool) -> Result<Done, Problem> {
+    call(doc, writes, batch, true)
+}
+
+fn call(doc: &mut Document, writes: &[Write], batch: bool, entry: bool) -> Result<Done, Problem> {
     // The pages the call works out share one budget of the evaluator's steps.
     let _shared = crate::calc_index::SharedSteps::enter(Budget::DEFAULT_STEPS);
     if batch && writes.is_empty() {
         return Err(Problem::bad("`writes` must hold at least one write"));
     }
     let before = doc.clone();
-    let planned = plan(&before, writes, batch)?;
+    let planned = plan(&before, writes, batch, entry)?;
     let made: Vec<usize> = planned.iter().enumerate().filter(|(_, p)| p.make.is_some()).map(|(i, _)| i).collect();
     let batch_writes: Vec<(SheetRef, CellWrite)> = made
         .iter()

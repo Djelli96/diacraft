@@ -34,6 +34,8 @@ pub(crate) const SVG_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-comp
 pub(crate) const FO_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
 /// The URI of ODF's `style` namespace.
 pub(crate) const STYLE_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+/// The URI of ODF's `dr3d` namespace.
+pub(crate) const DR3D_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0";
 /// The URI of ODF's `text` namespace.
 pub(crate) const TEXT_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 /// The URI of ODF's `office` namespace (a shape's `office:event-listeners`).
@@ -41,8 +43,8 @@ pub(crate) const OFFICE_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:offic
 /// The URI of DiaCraft's extension: the scan keeps the least prefix bound to it, as it does for ODF's own, so that an attribute of
 /// the extension is written under the prefix the place already binds.
 pub(crate) const DIACRAFT_URI: &str = diacraft_doc::DIACRAFT_URN;
-/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style` and `text`, and DiaCraft's.
-pub(crate) const ODF_NAMESPACES: usize = 6;
+/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style`, `text` and `dr3d`, and DiaCraft's.
+pub(crate) const ODF_NAMESPACES: usize = 7;
 
 /// The most namespace declarations a scan keeps: a real part declares a few dozen. Past it the part is refused, so that no chain a prefix is
 /// looked up in is long.
@@ -132,7 +134,7 @@ struct Snapshot {
     /// The namespace each prefix stands for, and whether its URI is one of the two W3C ones the reader folds into ODF's:
     /// two attributes in the same folded namespace are one name only when they are in the same URI.
     prefixes: BTreeMap<String, (Ns, bool)>,
-    /// The least prefix in force bound to each of ODF's own namespaces, by [`odf_kind`]: `draw`, `svg`, `fo`, `style`, `text`.
+    /// The least prefix in force bound to each of ODF's own namespaces, by [`odf_kind`]: `draw`, `svg`, `fo`, `style`, `text`, DiaCraft's, `dr3d`.
     odf: [Option<String>; ODF_NAMESPACES],
 }
 
@@ -548,6 +550,24 @@ pub(crate) enum Kid {
     /// `draw:glue-point`, a direct child of the shape (CPDOUBLE.ODG): a glue point the file declares as an element. `open` is its start tag, `lead` where its unit starts (the white space
     /// before it) and `end` where the element ends.
     Glue { open: (usize, usize), lead: usize, end: usize, scope: u32 },
+    /// Any other direct child of a `draw:frame`, for a flip that has to judge what the frame shows: what it is, its start tag, where its unit starts, where its content
+    /// ends and where the element ends (an element written empty ends where its tag does, and its content with it).
+    Child { what: ChildKind, open: (usize, usize), lead: usize, close_start: usize, end: usize },
+}
+
+/// What a child of a `draw:frame` is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChildKind {
+    TextBox,
+    Image,
+    /// An embedded object, an applet, a plug-in, a floating frame or a table.
+    Object,
+    /// `office:event-listeners`.
+    Listeners,
+    /// An element of another namespace than ODF's: an extension, kept wherever it is.
+    Foreign,
+    /// Any other element of ODF's.
+    Schema,
 }
 
 /// An `href` attribute: which page and shape element it is in (the nearest that is numbered; 0 for none), what element holds it, and its
@@ -644,6 +664,9 @@ pub(crate) struct Ask {
     /// The prefixes the element that holds the pages binds to ODF's office namespace, Dublin Core's and ODF's meta namespace are asked for, as a save that writes comments needs them
     /// ([`Scopes::holder_names`]). The model path's scan takes them whatever is asked (it takes the holder's bindings); a save into a file takes none unless this is set.
     pub holder_names: bool,
+    /// The bindings of the element that holds the pages are taken, as the model path's scan takes them whatever is asked: a save into a file that puts a new shape which keeps the markup of its file
+    /// (a callout, a dimension line or a 3-D scene a duplicate was made of) writes that markup against them.
+    pub holder: bool,
 }
 
 /// Which part is scanned: it says where the pages are.
@@ -715,6 +738,7 @@ fn odf_kind(uri: &str) -> Option<usize> {
         STYLE_URI => Some(3),
         TEXT_URI => Some(4),
         DIACRAFT_URI => Some(5),
+        DR3D_URI => Some(6),
         _ => None,
     }
 }
@@ -895,9 +919,10 @@ impl Scanner<'_> {
             let uri = crate::package::unescape(self.bytes.get(a.value.0..a.value.1).unwrap_or_default());
             self.scan.scopes.declared.insert(prefix.clone());
             // The URI is kept only where the holder's bindings are taken (the model path's): a save into a file walks and keeps what it did.
-            let at = if self.work.model_path { u32::try_from(self.uris.len()).unwrap_or(u32::MAX) } else { u32::MAX };
+            let keeps = self.work.model_path || self.ask.holder;
+            let at = if keeps { u32::try_from(self.uris.len()).unwrap_or(u32::MAX) } else { u32::MAX };
             self.bind(&prefix, &uri, at);
-            if self.work.model_path {
+            if keeps {
                 keep(&mut self.uris, uri, "memory for the namespace declarations of a part")?;
             }
             made.push(prefix);
@@ -1040,7 +1065,7 @@ impl Scanner<'_> {
             (_, Role::PageLayerSet, Ns::Draw, "layer") => Role::PageLayer,
             (PartKind::Styles, Role::Root, Ns::Office, "styles") => Role::Common,
             // A line end's marker, and the gradients and hatches of `office:styles`: each is held by its name, to be told from the ones DiaCraft writes and to be taken out.
-            (PartKind::Styles, Role::Common, Ns::Draw, "marker" | "gradient" | "hatch" | "stroke-dash") => Role::Marker,
+            (PartKind::Styles, Role::Common, Ns::Draw, "marker" | "gradient" | "hatch" | "stroke-dash" | "fill-image") => Role::Marker,
             (PartKind::Styles, Role::Common, Ns::Style, "style") => Role::CommonStyle,
             (_, Role::Root, Ns::Office, "font-face-decls") if self.ask.styles => Role::FontFaces,
             (_, Role::FontFaces, Ns::Style, "font-face") => Role::Face,
@@ -1258,7 +1283,7 @@ impl Scanner<'_> {
     /// matched as the reader reads a name, references resolved; at most 45 times 100 are kept.
     fn note_marker_refs(&mut self) {
         // The line ends, the gradient and the hatch a fill names, and the dash a line names: each of DiaCraft's own name is a definition a style may be the last to name.
-        for local in ["marker-start", "marker-end", "fill-gradient-name", "fill-hatch-name", "stroke-dash"] {
+        for local in ["marker-start", "marker-end", "fill-gradient-name", "fill-hatch-name", "stroke-dash", "fill-image-name"] {
             let Some((_, value)) = self.attr(Ns::Draw, local) else { continue };
             if let Some(key) = super::markers::Def::of_name(&value) {
                 self.scan.marker_refs.insert(key);
@@ -1289,10 +1314,10 @@ impl Scanner<'_> {
     }
 
     /// The element that holds the pages (`office:drawing`, `office:master-styles`): the bindings in force on it, for the first one the part has. Each binding taken is
-    /// a step, charged before the next. Taken on the model path only, whose new shapes write the markup they kept against them: a save into a file writes none of it, and its scan
-    /// costs what it did.
+    /// a step, charged before the next. Taken on the model path, whose new shapes write the markup they kept against them, and in a save into a file that asks for it ([`Ask::holder`]); any other
+    /// save into a file writes none of it, and its scan costs what it did.
     fn open_holder(&mut self, frame: &mut Frame) -> Result<(), WriteError> {
-        if self.scan.scopes.holder.is_some() || !self.work.model_path {
+        if self.scan.scopes.holder.is_some() || !(self.work.model_path || self.ask.holder) {
             return Ok(());
         }
         let mut holder = HashMap::new();
@@ -1452,6 +1477,17 @@ impl Scanner<'_> {
                 let lead = self.lead_of(tag);
                 frame.list = Some(self.scan.kids.len());
                 Kid::List { lead, end: tag.end }
+            }
+            _ if self.stack.last().is_some_and(|f| matches!(f.role, Role::Shape(Kind::Frame))) => {
+                let what = match (ns, local) {
+                    (Ns::Draw, "text-box") => ChildKind::TextBox,
+                    (Ns::Draw, "image") => ChildKind::Image,
+                    (Ns::Draw, "object" | "object-ole" | "applet" | "plugin" | "floating-frame") | (Ns::Table, "table") => ChildKind::Object,
+                    (Ns::Office, "event-listeners") => ChildKind::Listeners,
+                    (Ns::Other | Ns::None, _) => ChildKind::Foreign,
+                    _ => ChildKind::Schema,
+                };
+                Kid::Child { what, open: (tag.start, tag.end), lead: self.lead_of(tag), close_start: tag.end, end: tag.end }
             }
             _ => return Ok(()),
         };
@@ -1626,6 +1662,7 @@ impl Scanner<'_> {
             Some(Kid::Geometry { empty: e, end: en, .. }) => (*e, *en) = (empty, end),
             Some(Kid::Para { empty: e, close_start: cs, end: en, .. }) => (*e, *cs, *en) = (empty, close_start, end),
             Some(Kid::Item { end: en, .. } | Kid::List { end: en, .. } | Kid::Break { end: en, .. } | Kid::Glue { end: en, .. }) => *en = end,
+            Some(Kid::Child { close_start: cs, end: en, .. }) => (*cs, *en) = (close_start, end),
             Some(Kid::Alt { plain, end: en, content, .. }) => {
                 *en = end;
                 content.1 = close_start;
@@ -1645,7 +1682,7 @@ impl Scopes {
         let mut scopes = Scopes::default();
         let snapshot = Snapshot {
             prefixes: prefixes.iter().map(|(prefix, ns)| ((*prefix).to_owned(), (*ns, false))).collect(),
-            odf: [draw.map(str::to_owned), svg.map(str::to_owned), None, None, None, None],
+            odf: [draw.map(str::to_owned), svg.map(str::to_owned), None, None, None, None, None],
         };
         scopes.snapshots.push(snapshot);
         (scopes, 0)

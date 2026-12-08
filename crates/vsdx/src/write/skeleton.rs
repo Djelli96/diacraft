@@ -246,9 +246,9 @@ pub(super) fn build(doc: &Document, options: &WriteOptions) -> Result<Vec<u8>, W
     };
     add("/_rels/.rels", &package_rels.tree)?;
     add("/docProps/app.xml", &new_app(&doc.props, page_names, master_names))?;
-    // **The drawing's creation date is its own**: a drawing written as VSDX for the first time from another format (an `.odg`, or a `.diacraft` drawing of one)
-    // says when it was made, as the file it came from did, and only a new document (one made new here, or a copy made from a template) is made now.
-    let created = if options.new_copy { now.as_deref() } else { doc.props.created.as_deref().or(now.as_deref()) };
+    // **The drawing's creation date is its own**: it says when it was made, as the file it came from did or as the drawing holds it from the time it was
+    // made new, and only a drawing that holds none is said to be made at this save.
+    let created = doc.props.created.as_deref().or(now.as_deref());
     // A stencil with no title has no `dc:title`; a drawing keeps its empty one.
     let stencil = options.variant.is_some_and(|v| v.kind == Kind::Stencil);
     let title = (!stencil || !doc.title.is_empty()).then_some(&*doc.title);

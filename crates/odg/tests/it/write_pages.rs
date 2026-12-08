@@ -161,19 +161,7 @@ fn a_second_resize_of_the_page_that_was_split_edits_its_own_layout() {
 }
 
 #[test]
-fn a_split_of_a_master_page_that_holds_shapes_and_the_size_of_a_page_the_file_does_not_describe_are_refused_in_words() {
-    // A master page with a shape reads as a background page: its copy would be another the model lacks.
-    let mut d = two_pages();
-    d.masters = d.masters.replace(
-        r#"<style:master-page style:name="Default" style:page-layout-name="PM1"/>"#,
-        r#"<style:master-page style:name="Default" style:page-layout-name="PM1"><draw:rect svg:x="1cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/></style:master-page>"#,
-    );
-    let mut o = open(&d);
-    set_page_cell(&mut o.doc, 1, "PageHeight", cm(42.0));
-    match real(&o.doc, &o.bytes, &o.index) {
-        Err(WriteError::Unsupported(words)) => assert!(words.contains("holds shapes"), "{words}"),
-        other => panic!("expected a refusal: {other:?}"),
-    }
+fn a_resize_the_file_has_no_place_for_is_refused_in_words() {
     // A page that names no master page.
     let mut d = Drawing::a4().page(&custom("s1", "1cm"));
     d.pages = d.pages.replace(" draw:master-page-name=\"Default\"", "");
@@ -405,24 +393,35 @@ fn background_drawing() -> Drawing {
     d.page(&custom("s1", "1cm"))
 }
 
-/// The background page: the layout of a page whose master page holds shapes is the background page's too. Resizing the page alone is
-/// refused in words (the first save made the background page 40 cm while the model kept it at 29.7, and the second save was refused for a change
-/// the user had not made); resizing the background page alone is refused; resizing both to the same size edits the layout once, and the background
-/// page's shapes are written against the new height.
+/// Reads `saved` and holds it to the model of `o`: each page's width and height, which page it names as its background, and a save of what was read is no edit.
+fn assert_sizes_and_backgrounds(o: &crate::write_core::Open, saved: &diacraft_odg::Written, what: &str) {
+    let back = open_bytes(saved.bytes.clone());
+    assert_eq!(back.doc.pages.len(), o.doc.pages.len(), "{what}");
+    for (p, page) in o.doc.pages.iter().enumerate() {
+        let read = back.doc.pages.get(p).unwrap();
+        assert_eq!((read.background, read.back_page), (page.background, page.back_page), "{what}: page {p}");
+        for cell in ["PageWidth", "PageHeight"] {
+            let (got, wanted) = (number_of(&back.doc, p, cell), number_of(&o.doc, p, cell));
+            assert!((got - wanted).abs() < 1e-9, "{what}: page {p} {cell}: {got} not {wanted}");
+        }
+    }
+    let again = real(&back.doc, &back.bytes, &back.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(!again.edited, "{what}: a save of what was read is no edit");
+}
+
+/// A page and its background page of two sizes are written (the page names a copy of the master page made for its size); of one size they share the master
+/// page, whose layout is edited where it is, the background page's shapes written against the new height.
 #[test]
-fn a_page_whose_master_page_holds_shapes_is_resized_only_with_its_background_page() {
-    let refused = |o: &crate::write_core::Open, words: &str| match real(&o.doc, &o.bytes, &o.index) {
-        Err(WriteError::Unsupported(what)) => assert!(what.contains(words), "{what}"),
-        other => panic!("expected a refusal of {words}: {other:?}"),
-    };
-    let mut o = open(&background_drawing());
-    assert_eq!(o.doc.pages.len(), 2);
-    assert!(o.doc.pages.get(1).unwrap().background, "the master page that holds a shape is a background page");
-    set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
-    refused(&o, "master page holds shapes");
-    let mut o = open(&background_drawing());
-    set_page_cell(&mut o.doc, 1, "PageHeight", cm(40.0));
-    refused(&o, "background page");
+fn a_page_whose_master_page_holds_shapes_is_resized_with_or_without_its_background_page() {
+    for (what, page) in [("the page alone", 0), ("the background page alone", 1)] {
+        let mut o = open(&background_drawing());
+        assert_eq!(o.doc.pages.len(), 2);
+        assert!(o.doc.pages.get(1).unwrap().background, "the master page that holds a shape is a background page");
+        set_page_cell(&mut o.doc, page, "PageHeight", cm(40.0));
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(part(&saved.bytes, "styles.xml").contains("Default_2"), "{what}: a copy for the page's size");
+        assert_sizes_and_backgrounds(&o, &saved, what);
+    }
     // The two together: the layout is edited where it is, and the background page's shape is lower by what the page grew.
     let mut o = open(&background_drawing());
     set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
@@ -432,58 +431,28 @@ fn a_page_whose_master_page_holds_shapes_is_resized_only_with_its_background_pag
     assert_eq!(after.matches("fo:page-height=\"40cm\"").count(), 1, "{after}");
     assert!(!after.contains("PM2") && !after.contains("Default_2"), "no copy: {after}");
     assert!(before.contains("svg:y=\"3cm\"") && after.contains("svg:y=\"13.3cm\""), "the background page's shape: {after}");
-    let back = open_bytes(saved.bytes);
-    for p in 0..2 {
-        assert!((number_of(&back.doc, p, "PageHeight") - cm(40.0)).abs() < 1e-9, "page {p}");
-    }
+    assert_sizes_and_backgrounds(&o, &saved, "both");
 }
 
-/// "the same new size" is the same cells with the same numbers. A background page resized to another height, or in another cell, or in
-/// more cells than the page is, is refused in words (each, since the layout is one: whichever size the file got, the other page would not have it).
+/// A page cell set to a number of centimetres: the page's place, the cell, the number.
+type CellChange = (usize, &'static str, f64);
+
+/// A page and its background page resized each to its own size: each reads back with the size the model gives it.
 #[test]
-fn a_page_and_its_background_page_resized_to_different_sizes_are_refused_each_difference_by_itself() {
-    let refused = |o: &crate::write_core::Open, what: &str| match real(&o.doc, &o.bytes, &o.index) {
-        Err(e @ WriteError::Unsupported(words)) => {
-            assert_eq!(e.class(), "write_unsupported", "{what}");
-            assert!(words.contains("master page holds shapes"), "{what}: {words}");
+fn a_page_and_its_background_page_resized_to_different_sizes_each_keep_their_own() {
+    let cases: [(&str, &[CellChange]); 4] = [
+        ("another height", &[(0, "PageHeight", 40.0), (1, "PageHeight", 50.0)]),
+        ("another cell", &[(0, "PageHeight", 40.0), (1, "PageWidth", 40.0)]),
+        ("one cell more", &[(0, "PageHeight", 40.0), (1, "PageHeight", 40.0), (1, "PageWidth", 30.0)]),
+        ("one cell less", &[(0, "PageHeight", 40.0), (0, "PageWidth", 30.0), (1, "PageHeight", 40.0)]),
+    ];
+    for (what, changes) in cases {
+        let mut o = open(&background_drawing());
+        for &(page, cell, value) in changes {
+            set_page_cell(&mut o.doc, page, cell, cm(value));
         }
-        other => panic!("{what}: expected a refusal: {other:?}"),
-    };
-    // The same cell, another number.
-    let mut o = open(&background_drawing());
-    set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
-    set_page_cell(&mut o.doc, 1, "PageHeight", cm(50.0));
-    refused(&o, "another height");
-    // The same number of cells, but not the same cell.
-    let mut o = open(&background_drawing());
-    set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
-    set_page_cell(&mut o.doc, 1, "PageWidth", cm(40.0));
-    refused(&o, "another cell");
-    // The background page is resized in one cell more than the page.
-    let mut o = open(&background_drawing());
-    set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
-    set_page_cell(&mut o.doc, 1, "PageHeight", cm(40.0));
-    set_page_cell(&mut o.doc, 1, "PageWidth", cm(30.0));
-    refused(&o, "one cell more");
-    // And the page in one cell more than the background page.
-    let mut o = open(&background_drawing());
-    set_page_cell(&mut o.doc, 0, "PageHeight", cm(40.0));
-    set_page_cell(&mut o.doc, 0, "PageWidth", cm(30.0));
-    set_page_cell(&mut o.doc, 1, "PageHeight", cm(40.0));
-    refused(&o, "one cell less");
-    // The same two cells with the same numbers are written.
-    let mut o = open(&background_drawing());
-    for p in 0..2 {
-        set_page_cell(&mut o.doc, p, "PageHeight", cm(40.0));
-        set_page_cell(&mut o.doc, p, "PageWidth", cm(30.0));
-    }
-    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
-    let back = open_bytes(saved.bytes);
-    for p in 0..2 {
-        assert!(
-            (number_of(&back.doc, p, "PageHeight") - cm(40.0)).abs() < 1e-9 && (number_of(&back.doc, p, "PageWidth") - cm(30.0)).abs() < 1e-9,
-            "page {p}"
-        );
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_sizes_and_backgrounds(&o, &saved, what);
     }
 }
 

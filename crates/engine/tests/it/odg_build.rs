@@ -14,6 +14,7 @@ pub const NS: &str = concat!(
     r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
     r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" "#,
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" "#,
+    r#"xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0" "#,
     r#"xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" "#,
     r#"xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" "#,
     r#"xmlns:xlink="http://www.w3.org/1999/xlink" "#,
@@ -204,7 +205,7 @@ pub fn rect_on(style: &str, name: &str, (x, y, width, height): (f64, f64, f64, f
 /// path and the ends LibreOffice's names give it. `from` and `to` name shapes that carry `xml:id` and `draw:id` of those names.
 pub fn glued(name: &str, from: &str, to: &str, (x1, y1, x2, y2): (f64, f64, f64, f64)) -> String {
     format!(
-        "<draw:connector draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"{name}\" draw:start-shape=\"{from}\" draw:start-glue-point=\"3\" draw:end-shape=\"{to}\" draw:end-glue-point=\"1\" svg:x1=\"{x1}cm\" svg:y1=\"{y1}cm\" svg:x2=\"{x2}cm\" svg:y2=\"{y2}cm\" svg:d=\"M {} {} L {} {}\" svg:viewBox=\"0 0 {} {}\"><text:p/></draw:connector>",
+        "<draw:connector draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"{name}\" draw:start-shape=\"{from}\" draw:start-glue-point=\"1\" draw:end-shape=\"{to}\" draw:end-glue-point=\"3\" svg:x1=\"{x1}cm\" svg:y1=\"{y1}cm\" svg:x2=\"{x2}cm\" svg:y2=\"{y2}cm\" svg:d=\"M {} {} L {} {}\" svg:viewBox=\"0 0 {} {}\"><text:p/></draw:connector>",
         x1 * 1000.0,
         y1 * 1000.0,
         x2 * 1000.0,
@@ -232,9 +233,15 @@ impl Dir {
     pub fn new() -> Dir {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("diacraft-engine-odg-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir_all(&dir).unwrap();
-        Dir(dir)
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("diacraft-engine-odg-{}-{}", std::process::id(), n));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => break Dir(dir),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("a scratch folder: {e}"),
+            }
+        }
     }
 
     pub fn path(&self, name: &str) -> String {
@@ -293,7 +300,7 @@ pub fn open_drawing(dir: &Dir, drawing: &Drawing) -> diacraft_engine::Session {
 /// A session that has opened `bytes` as `name` in `dir`.
 pub fn open_bytes_in(dir: &Dir, name: &str, bytes: &[u8]) -> diacraft_engine::Session {
     let path = dir.write(name, bytes);
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     crate::run(&mut s, "file.open", serde_json::json!({ "path": path }));
     s
 }

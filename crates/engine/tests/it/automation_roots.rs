@@ -90,10 +90,10 @@ fn session() -> Session {
 #[test]
 fn file_open_reads_only_inside_a_read_root() {
     let w = World::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = w.confined(|| s.execute("file.open", &json!({"path": w.p("read/drawing.diacraft")}))).unwrap();
     assert_eq!(opened["file"]["variant"], "diacraft", "{opened}");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let words = refused(&w, &mut s, "file.open", json!({"path": w.p("outside/drawing.diacraft")}));
     assert!(words.contains("reading") && words.contains("--automation-read-root"), "{words}");
     // A write root is no place to read.
@@ -109,7 +109,7 @@ fn file_open_reads_only_inside_a_read_root() {
 #[test]
 fn a_refused_open_is_the_kind_of_trouble_that_says_so() {
     let w = World::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let e = w.confined(|| s.execute("file.open", &json!({"path": w.p("outside/drawing.diacraft")}))).unwrap_err();
     let EngineError::CannotOpen { problem, msg, .. } = e else { panic!("{e:?}") };
     assert_eq!(problem, OpenProblem::NotGranted);
@@ -120,10 +120,10 @@ fn a_refused_open_is_the_kind_of_trouble_that_says_so() {
 #[test]
 fn a_template_file_is_read_only_inside_a_read_root() {
     let w = World::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let made = w.confined(|| s.execute("file.new", &json!({"template": w.p("read/template.diacraft-template")}))).unwrap();
     assert!(made.get("template").is_some() || made.get("file").is_some(), "{made}");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     refused(&w, &mut s, "file.new", json!({"template": w.p("outside/template.diacraft-template")}));
 }
 
@@ -186,7 +186,7 @@ fn file_save_as_writes_only_inside_a_write_root() {
 fn file_save_writes_the_drawings_own_file_only_inside_a_write_root() {
     let w = World::new();
     // A drawing opened from a folder that may be read and not written: a save is refused, and the file is as it was.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     w.confined(|| s.execute("file.open", &json!({"path": w.p("read/drawing.diacraft")}))).unwrap();
     run(&mut s, "page.add", json!({"name": "Edited"}));
     let before = w.bytes("read/drawing.diacraft").unwrap();
@@ -194,14 +194,14 @@ fn file_save_writes_the_drawings_own_file_only_inside_a_write_root() {
     assert!(words.contains("writing"), "{words}");
     assert_eq!(w.bytes("read/drawing.diacraft"), Some(before));
     // A drawing the person opened from a folder outside every root is no more written by a program than any other file there.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": w.p("outside/drawing.diacraft")}));
     run(&mut s, "page.add", json!({"name": "Edited"}));
     let before = w.bytes("outside/drawing.diacraft").unwrap();
     refused(&w, &mut s, "file.save", json!({}));
     assert_eq!(w.bytes("outside/drawing.diacraft"), Some(before));
     // Inside a write root it is written.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": w.p("write/drawing.diacraft")}));
     run(&mut s, "page.add", json!({"name": "Edited"}));
     let before = w.bytes("write/drawing.diacraft").unwrap();
@@ -262,12 +262,12 @@ fn a_root_of_one_kind_grants_nothing_of_the_other() {
 #[test]
 fn the_person_is_not_confined() {
     let w = World::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     // What the person does in the window runs `unconfined`, whatever the request in force around it.
     let opened = w.confined(|| file_access::unconfined(|| s.execute("file.open", &json!({"path": w.p("outside/drawing.diacraft")})))).unwrap();
     assert_eq!(opened["file"]["variant"], "diacraft", "{opened}");
     // And with no roots in force nothing is checked: the programs' behaviour with no flag.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": w.p("outside/drawing.diacraft")}));
     run(&mut s, "file.save_as", json!({"path": w.p("outside/again.diacraft")}));
 }
@@ -301,7 +301,7 @@ fn a_link_in_a_root_that_leads_out_is_not_read_and_not_written() {
 fn a_link_that_stays_inside_the_roots_works() {
     let w = World::new();
     std::os::unix::fs::symlink(w.base.join("read/drawing.diacraft"), w.base.join("read/alias.diacraft")).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let opened = w.confined(|| s.execute("file.open", &json!({"path": w.p("read/alias.diacraft")}))).unwrap();
     assert_eq!(opened["file"]["variant"], "diacraft", "{opened}");
 }

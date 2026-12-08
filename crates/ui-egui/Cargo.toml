@@ -16,6 +16,10 @@ unstable = ["stubbing"]
 
 [dependencies]
 diacraft-engine = { workspace = true }
+# The item a host's system clipboard takes (`system_clipboard.rs`, CLIP.LIB): standalone, and it builds for the web, where it has no client.
+diacraft-clipboard = { workspace = true }
+# The PNG of a copy inside its HTML, as a data URI (`system_clipboard/picture.rs`).
+base64 = { workspace = true }
 # A reference as a formula spells it (`Geometry1.X2`) names a cell of a sheet: the ShapeSheet window selects one by it (`sheet/mod.rs`, `window.sheetSelect`).
 diacraft-calc = { workspace = true }
 # What the page paints of a `Geometry` section (`SectionFlags::paint`, the renderer's own rule): the pointer's scene marks the paths a picture of a shape is drawn from with it (`edit/scene.rs`).
@@ -52,7 +56,13 @@ web-time = { workspace = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { workspace = true, features = ["wgpu"] }
 
+# The Mac's bitmap of a copy (`system_clipboard/picture.rs`). The browser build puts no picture on a clipboard of its own, so it takes no encoder.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tiff = { workspace = true }
+
 [dev-dependencies]
+# The synthetic built-in catalogue of thousands of masters and the counts of the catalogue's work (`stencil::synthetic`), for the tests of the Shapes window over it.
+diacraft-engine = { workspace = true, features = ["test-support"] }
 # The counts of the work the model does (`work`), which the test of what reading a page costs reads: a count does not move with the load on the
 # machine, as a time does.
 diacraft-doc = { workspace = true, features = ["test-support"] }

@@ -92,11 +92,11 @@ fn a_language_typed_as_a_string_formula_is_written_into_the_file_as_the_tag_alon
     type_language(&mut s, "fr-CA");
     // In the session the cell is what was typed: a formula that says a string.
     assert!(matches!(second(s.document().unwrap()).formula, FormulaSlot::Local(_)));
-    run(&mut s, "file.save", json!({}));
+    assert_checked_clean(&run(&mut s, "file.save", json!({})));
     assert_eq!(language_tags(&dir.read("a.vsdx")), tags_with_second("fr-CA"));
     // And the next save, with nothing else edited, writes the file as it is.
     let once = dir.read("a.vsdx");
-    run(&mut s, "file.save", json!({}));
+    assert_checked_clean(&run(&mut s, "file.save", json!({})));
     assert_eq!(dir.read("a.vsdx"), once);
     // The file reads back in the language, as the tag.
     let back = opened(&dir, "a.vsdx");
@@ -113,7 +113,7 @@ fn save_as_vsdx_from_a_vsdx_session_writes_the_tag_alone() {
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &drawing()) }));
     type_language(&mut s, "fr-CA");
-    run(&mut s, "file.save_as", json!({ "path": dir.path("b.vsdx") }));
+    assert_checked_clean(&run(&mut s, "file.save_as", json!({ "path": dir.path("b.vsdx") })));
     assert_eq!(language_tags(&dir.read("b.vsdx")), tags_with_second("fr-CA"));
     // The file the first save wrote holds what it held: the person has not saved into it.
     assert_eq!(language_tags(&dir.read("a.vsdx")), tags_with_second("fr-FR"));

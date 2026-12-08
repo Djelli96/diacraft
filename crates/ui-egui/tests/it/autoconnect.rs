@@ -121,11 +121,11 @@ pub fn glued(w: &Window, connector: u32) -> (Option<u32>, Option<u32>) {
     (to("BeginX"), to("EndX"))
 }
 
-fn flyout(w: &Window) -> Option<(String, Vec<String>)> {
+pub fn flyout(w: &Window) -> Option<(String, Vec<String>)> {
     w.state().autoconnect_flyout()
 }
 
-fn flyout_tiles(w: &Window) -> Vec<Rect> {
+pub fn flyout_tiles(w: &Window) -> Vec<Rect> {
     let mut tiles: Vec<(String, Rect)> =
         w.state().elements().iter().filter_map(|e| e.name.strip_prefix("autoconnect.flyout.").map(|n| (n.to_owned(), e.rect))).collect();
     tiles.sort_by(|a, b| a.0.cmp(&b.0));
@@ -794,6 +794,86 @@ fn the_arrows_are_four_blue_triangles_with_no_circle_handle_beside_them_in_eithe
     }
 }
 
+// ----: a drag from an arrow let go on a line the Line tool drew, away from its connection points, joins the whole of that line
+
+/// A window with a rectangle centred at (3, 6) and a line the Line tool draws from `from` to `to`, a two-dimensional open shape with no connection point. → the window, the
+/// rectangle and the line.
+fn rectangle_and_line(from: (f64, f64), to: (f64, f64)) -> (Window, u32, u32) {
+    let mut w = edit_window([1100.0, 800.0]);
+    run_command(&mut w, "window.theme", json!({"theme": "light"}));
+    let a = rectangle_at(&mut w, 3.0, 6.0);
+    let page = page_id(&w);
+    run_command(&mut w, "shape.draw", json!({"page": page, "tool": "line", "points": [[from.0, from.1], [to.0, to.1]]}));
+    let line = *shape_ids(&w).last().unwrap();
+    (w, a, line)
+}
+
+/// The `down` arrow of the rectangle at (3, 6) is dragged to the page point `to`, the button still down. → where the pointer is.
+fn drag_down_arrow(w: &mut Window, to: (f64, f64)) -> Pos2 {
+    let on = at(w, 3.0, 6.0);
+    show_arrows(w, on);
+    let from = arrow(w, "down");
+    let onto = at(w, to.0, to.1);
+    rest_at(w, from);
+    button(w, from, true);
+    glide(w, from, onto);
+    w.step();
+    onto
+}
+
+/// The outlines the last frame painted in the glue colour that egui draws: what is lit as the shape a release would join. A closed path of two points draws nothing (its corners have no
+/// direction), so it is not one.
+fn glue_outlines(w: &Window) -> Vec<Vec<Pos2>> {
+    let glue = egui::epaint::PathStroke::new(2.0, Tokens::light().glue_on);
+    painted(w)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Path(path) if path.stroke == glue && (!path.closed || path.points.len() >= 3) => Some(path.points),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_drag_from_an_arrow_let_go_on_the_middle_of_a_line_the_line_tool_drew_joins_the_whole_line() {
+    let (mut w, a, line) = rectangle_and_line((5.0, 3.0), (8.0, 3.0));
+    let onto = drag_down_arrow(&mut w, (6.5, 3.0));
+    // While the button is down the whole line is the target: it is lit, and no place on it is shown.
+    assert_eq!(w.state().autoconnect_drag_target(), Some(line), "the drag would join the line");
+    let preview = w.state().drag_preview().expect("the drag is on");
+    assert_eq!((preview.end, preview.end_on), (None, None), "no place on the line is shown");
+    let ends = [at(&w, 5.0, 3.0), at(&w, 8.0, 3.0)];
+    let lit = glue_outlines(&w);
+    assert!(lit.iter().any(|path| ends.iter().all(|end| path.iter().any(|p| (*p - *end).length() < 0.5))), "the whole line is lit: {lit:?}");
+    button(&mut w, onto, false);
+    w.rest();
+    let ids = shape_ids(&w);
+    assert_eq!(ids.len(), 3, "a connector was added: {ids:?}");
+    let made = ids[2];
+    assert_eq!(glued(&w, made), (Some(a), Some(line)));
+    assert_eq!(end_glue(&w, made).and_then(|(_, _, part)| part), Some(3), "glued to the whole of the line");
+    // The end of the connector is on the line.
+    let end = w.state().connector_end_point(made, true).expect("the new connector is selected");
+    let (x, y) = w.state().page_point_at(end).unwrap();
+    assert!((y - 3.0).abs() < 0.02 && (4.98..=8.02).contains(&x), "the end is on the line: ({x}, {y})");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn a_drag_from_an_arrow_let_go_on_the_words_of_a_line_away_from_its_path_joins_the_line() {
+    // The text block of a slanting line is its box: (5.5, 3.6) is in it and more than an inch from the path.
+    let (mut w, a, line) = rectangle_and_line((5.0, 2.0), (8.0, 4.0));
+    run_command(&mut w, "shape.set_text", json!({"id": line, "text": "A label"}));
+    let onto = drag_down_arrow(&mut w, (5.5, 3.6));
+    assert_eq!(w.state().autoconnect_drag_target(), Some(line), "the drag would join the line");
+    button(&mut w, onto, false);
+    w.rest();
+    let ids = shape_ids(&w);
+    assert_eq!(ids.len(), 3, "a connector was added: {ids:?}");
+    assert_eq!(glued(&w, ids[2]), (Some(a), Some(line)));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 #[test]
 fn a_drag_that_begins_where_a_circle_handle_used_to_stand_beside_an_arrow_joins_nothing() {
     let mut w = edit_window([1100.0, 800.0]);
@@ -920,8 +1000,8 @@ fn a_shape_whose_layers_allow_no_glue_shows_no_arrows() {
     assert_eq!(sides(&w), ["down", "left", "right", "up"]);
 }
 
-/// A Swimlane let go on an arrow is no shape to join: it is dropped as a drop of it is (on a page with no lanes, the shape it is drawn as), and no
-/// connector is made.
+/// A Swimlane let go on an arrow is no shape to join: it is dropped as a drop of it is (on a page with no lanes, the structure a first lane makes: its
+/// frame, its two lists, the lane and a phase), and no connector is made.
 #[test]
 fn a_swimlane_dragged_onto_an_arrow_is_dropped_as_a_drop_is_and_joined_to_nothing() {
     let mut w = edit_window([1100.0, 800.0]);
@@ -941,7 +1021,7 @@ fn a_swimlane_dragged_onto_an_arrow_is_dropped_as_a_drop_is_and_joined_to_nothin
     button(&mut w, target, false);
     w.rest();
     let ids = shape_ids(&w);
-    assert_eq!(ids.len(), 2, "the rectangle and the swimlane, and no connector: {ids:?}");
+    assert_eq!(ids.len(), 6, "the rectangle and the structure of five parts, and no connector: {ids:?}");
     let doc = w.state().session().document().unwrap();
     let joined = doc.pages.get(0).unwrap().shapes.iter().any(|s| s.sheet.cell("BeginX").is_some());
     assert!(!joined, "no connector was made");

@@ -214,6 +214,13 @@ fn glued_to(doc: &Document, page: u32) -> HashSet<u32> {
 
 /// Gives each shape named the width `width` and the height `height`, whichever of them is given, along the shape's own axes, each shape keeping its
 /// pin, in the page's drawing units. → how many shapes changed: a shape that has the size already is not counted and not written.
+/// What [`size_shapes`] did: how many shapes changed, and the shapes a size lock changed or passed over.
+#[derive(Debug, Default)]
+pub struct SizedShapes {
+    pub sized: usize,
+    pub held: Vec<super::protect::Passed>,
+}
+
 /// A group that [`size_shapes`] changes the size of: where it is, and the size its members are carried from and to.
 struct SizedGroup {
     id: u32,
@@ -226,7 +233,11 @@ struct SizedGroup {
 /// stretch of the group's frame (`draw/scale.rs`), within the members one command carries (`MAX_SCALED_MEMBERS`).
 ///
 /// The shapes are found with one walk of the page, whatever their number.
-pub fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Option<f64>, height: Option<f64>) -> Result<usize, Problem> {
+///
+/// **The size locks** (`draw/protect.rs`): a shape's locked axis keeps its length, `LockAspect` alone sizes both axes by the factor of the one given (each shape
+/// keeping its pin), and a shape a lock leaves nothing to change is passed over; the shapes a lock changed or passed over are listed, and when none is sized and some were passed
+/// over the call is refused in words.
+pub fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Option<f64>, height: Option<f64>) -> Result<SizedShapes, Problem> {
     if width.is_none() && height.is_none() {
         return Err(Problem::bad("give `width`, `height` or both"));
     }
@@ -243,6 +254,7 @@ pub fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Option<f64
     let mut sized: Vec<u32> = Vec::new();
     // The groups that change size: where each is, and the size it goes from and to (its members follow).
     let mut groups: Vec<SizedGroup> = Vec::new();
+    let mut held: Vec<super::protect::Passed> = Vec::new();
     {
         let reader = Reader::new(doc);
         for (id, shape) in &found {
@@ -262,29 +274,40 @@ pub fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Option<f64
                 )));
             }
             let (old_width, old_height) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+            // The size locks make of the size asked for the size the shape takes, or pass it over.
+            let locks = super::protect::SizeLocks::of(&reader, &sheet);
+            let passed = |why| super::protect::Passed { id: *id, name: super::protect::name_of(doc, shape, *id), why };
+            let (new_width, new_height) = match locks.size((old_width, old_height), (width, height)) {
+                super::protect::Sizes::Refused | super::protect::Sizes::Kept => {
+                    held.push(passed(super::protect::Why::Own(locks.named())));
+                    continue;
+                }
+                super::protect::Sizes::To { width: w, height: h, held: changed } => {
+                    if changed {
+                        held.push(passed(super::protect::Why::Own(locks.named())));
+                    }
+                    (w, h)
+                }
+            };
             let planned = plan.len();
-            for (name, wanted) in [("Width", width), ("Height", height)] {
-                if let Some(wanted) = wanted
-                    && (reader.number(&sheet, name) - wanted).abs() > SAME_PLACE
-                {
+            for (name, wanted) in [("Width", new_width), ("Height", new_height)] {
+                if (reader.number(&sheet, name) - wanted).abs() > SAME_PLACE {
                     plan.push((sheet.clone(), name, wanted));
                 }
             }
             if plan.len() > planned {
                 sized.push(*id);
                 if doc.shape(shape).is_some_and(|s| !s.children.is_empty()) {
-                    groups.push(SizedGroup {
-                        id: *id,
-                        at: shape.clone(),
-                        old: (old_width, old_height),
-                        new: (width.unwrap_or(old_width), height.unwrap_or(old_height)),
-                    });
+                    groups.push(SizedGroup { id: *id, at: shape.clone(), old: (old_width, old_height), new: (new_width, new_height) });
                 }
             }
         }
     }
     if sized.is_empty() {
-        return Ok(0);
+        if !held.is_empty() {
+            return Err(super::protect::refusal(&held, "sized"));
+        }
+        return Ok(SizedShapes::default());
     }
     // A group's members follow its size: one on a locked layer is not sized through it.
     if !groups.is_empty() {
@@ -304,7 +327,7 @@ pub fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Option<f64
     let glued = glued_to(doc, page);
     let touched: Vec<u32> = sized.iter().copied().filter(|id| glued.contains(id)).collect();
     settle(doc, &before, page, &touched, &member_lines)?;
-    Ok(sized.len())
+    Ok(SizedShapes { sized: sized.len(), held })
 }
 
 // ---- reading -------------------------------------------------------------------------------------------------------------------------
@@ -575,7 +598,7 @@ mod tests {
         NODES_WALKED.with(|c| c.set(0));
         crate::draw::read::FINDS.with(|c| c.set(0));
         let sized = size_shapes(&mut doc, 1, &ids, Some(3.0), None).unwrap();
-        assert_eq!(sized, 4_096);
+        assert_eq!(sized.sized, 4_096);
         assert_eq!(NODES_WALKED.with(std::cell::Cell::get), n as usize, "one visit to each shape of the page");
         assert_eq!(
             crate::draw::read::FINDS.with(std::cell::Cell::get),

@@ -16,6 +16,7 @@
 
 use kurbo::{Affine, BezPath, Cap, CubicBez, Join, PathEl, Point, QuadBez, Stroke, Vec2};
 
+use crate::dash_styles::DashStyle;
 use crate::limits::{MAX_DASHES, MIN_DASH_PERIOD_PX};
 
 /// The mitre limit: the length of a mitre over the weight, past which a corner is bevelled. Files give 3 on every stroke.
@@ -114,9 +115,21 @@ pub(crate) struct StrokePlan {
 /// of a mark, so each mark is cut by the width the cap adds beyond the one the list counted, and the gap that follows is lengthened by the
 /// same, which keeps the period, and the mark as seen, what the pattern says.
 pub(crate) fn plan(widths: Widths, pattern: i64, line_cap: u8, length: f64, px_per_inch: f64) -> StrokePlan {
+    plan_list(widths, pattern_list(pattern), line_cap, length, px_per_inch)
+}
+
+/// [`plan`] for DiaCraft's dash style `style`, in place of the pattern's list (`dash_styles.rs`): the style's array in the round-cap form the lists take, so that the stroke's own cap draws
+/// the mark as seen at the length the style gives it, and the same cost guards apply.
+pub(crate) fn plan_style(widths: Widths, style: &DashStyle, line_cap: u8, length: f64, px_per_inch: f64) -> StrokePlan {
+    let list: Vec<f64> = style.round_form().collect();
+    plan_list(widths, Some(&list), line_cap, length, px_per_inch)
+}
+
+/// The stroke of a line of `widths` whose marks and gaps are `list` (`None` for a solid line), a list: weights, for a round or projecting cap.
+fn plan_list(widths: Widths, list: Option<&[f64]>, line_cap: u8, length: f64, px_per_inch: f64) -> StrokePlan {
     let (cap, join) = cap_and_join(line_cap);
     let mut stroke = Stroke::new(widths.drawn).with_caps(cap).with_join(join).with_miter_limit(MITRE_LIMIT);
-    let Some(list) = pattern_list(pattern) else {
+    let Some(list) = list else {
         return StrokePlan { stroke, solid_for_count: false, dashes: 0 };
     };
     let unit = widths.unit;

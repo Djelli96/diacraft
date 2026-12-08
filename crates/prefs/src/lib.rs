@@ -17,6 +17,11 @@
 //! ([`diff`]), and keeps what it does not know. The interface language, the tips and search, and CPDOUBLE's minimum distance each add their keys to the window's
 //! type and change nothing here.
 //!
+//! **The list of recent drawings** (`recent.rs` and `recent_disk.rs`) is kept apart from the settings, in `recent.toml` in the platform's folder for state
+//! (`$XDG_STATE_HOME/diacraft/` or `~/.local/state/diacraft/` on Linux, `%LOCALAPPDATA%\diacraft\` on Windows, the folder of `config.toml` on macOS), beside `config.toml` in
+//! portable mode and under `DIACRAFT_CONFIG_DIR`, and not at all under `DIACRAFT_NO_PREFS`. Only the window keeps one ([`RecentStore`]); its paths are the person's own data and
+//! no note names one.
+//!
 //! **Hostile input.** The file, its text and the lists in it are read as hostile: `config.toml` is read only up to [`MAX_CONFIG_BYTES`], a file that is not UTF-8 text or is too big
 //! is moved aside unread, every list is capped and every entry checked ([`EnginePrefs::bring_into_range`]), and the files beside it are named by [`FileName`], a plain name
 //! that cannot leave its folder. What is wrong is said once, in words, in the [`Report`] of opening; the app never stops for it.
@@ -31,6 +36,9 @@ mod files;
 mod host;
 mod locale;
 mod profile;
+pub mod recent;
+#[cfg(not(target_arch = "wasm32"))]
+mod recent_disk;
 mod safe;
 mod sections;
 mod text;
@@ -46,6 +54,9 @@ pub use files::{Edit, FileHost, FileKind, FileName, MAX_STEM_CHARS, PrefsError};
 pub use host::{MEMORY_FILES_BYTES, MemoryHost, PrefsHost};
 pub use locale::{LocaleSource, MAX_TAG_BYTES, canonical_tag, tag_of_locale};
 pub use profile::{Profile, ProfileChange, Report, Tick};
+pub use recent::{RecentEntry, RecentError, RecentStore, RecentTick};
+#[cfg(not(target_arch = "wasm32"))]
+pub use recent_disk::{Os, RecentOptions, RecentPlace, RecentReport, RecentRule, recent_dir};
 pub(crate) use safe::shown;
 pub use sections::{
     ALL_LANGUAGES, AutoCorrectExceptions, AutoCorrectPrefs, DEFAULT_LANGUAGE, DictionaryEntry, EnginePrefs, LanguagePrefs, MAX_DICTIONARIES,

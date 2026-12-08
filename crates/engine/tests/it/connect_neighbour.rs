@@ -25,9 +25,9 @@ fn centre(d: &Document, id: u32) -> (f64, f64) {
 /// Rectangles are 1.5 by 1 inch. Three in a row at the height of 4, 3 inches apart between centres: a gap of 1.5.
 fn row() -> (diacraft_engine::Session, u32, u32, u32) {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
-    let c = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
+    let c = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     (s, a, b, c)
 }
 
@@ -47,18 +47,18 @@ fn the_neighbour_is_the_nearest_shape_beyond_the_side_whose_extent_overlaps_the_
 #[test]
 fn a_shape_out_of_the_lane_is_no_neighbour_and_one_that_overlaps_it_by_a_little_is() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     // Above the lane of a (4 +- 0.5): its lowest edge is 5.5, so it shares no height with a.
-    let off = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let off = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), None, "a diagonal shape is not on the right");
     // Overlapping a's lane by 0.1 inch (its bottom edge is 4.4, a's top edge is 4.5).
-    let partly = drop_shape(&mut s, "rectangle", 7.0, 4.9);
+    let partly = drop_shape(&mut s, "legacy.rectangle", 7.0, 4.9);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(partly));
     // Touching the lane by an edge only (bottom edge 4.5): not overlapping.
-    let touching = drop_shape(&mut s, "rectangle", 5.0, 5.0);
+    let touching = drop_shape(&mut s, "legacy.rectangle", 5.0, 5.0);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(partly), "an edge shared is no overlap, {touching} {off}");
     // Straight up from a: the shape at (3, 6).
-    let above = drop_shape(&mut s, "rectangle", 3.0, 7.0);
+    let above = drop_shape(&mut s, "legacy.rectangle", 3.0, 7.0);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Up), Some(above));
     assert_eq!(neighbour(doc(&s), 1, above, Dir::Down), Some(a));
 }
@@ -66,13 +66,13 @@ fn a_shape_out_of_the_lane_is_no_neighbour_and_one_that_overlaps_it_by_a_little_
 #[test]
 fn the_nearest_wins_and_a_tie_goes_to_the_one_whose_centre_is_nearer_the_line() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     // Both 1.5 beyond the right side: the second is centred on the line, the first 0.4 off it.
-    let high = drop_shape(&mut s, "rectangle", 6.0, 4.4);
-    let level = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let high = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.4);
+    let level = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(level));
     // One nearer wins whatever its offset.
-    let nearer = drop_shape(&mut s, "rectangle", 5.5, 4.45);
+    let nearer = drop_shape(&mut s, "legacy.rectangle", 5.5, 4.45);
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(nearer), "{high}");
 }
 
@@ -83,8 +83,8 @@ fn a_connector_is_no_neighbour_and_a_group_with_no_connection_point_is_one() {
     run(&mut s, "connector.add", json!({"from": {"id": b}, "to": {"id": c}}));
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(b));
     // A group has no connection point, and a connector is glued to the whole of it: it is the neighbour, being nearer than b.
-    let near_one = drop_shape(&mut s, "rectangle", 5.0, 4.0);
-    let far_one = drop_shape(&mut s, "ellipse", 5.2, 4.0);
+    let near_one = drop_shape(&mut s, "legacy.rectangle", 5.0, 4.0);
+    let far_one = drop_shape(&mut s, "legacy.ellipse", 5.2, 4.0);
     let group = run(&mut s, "shape.group", json!({"ids": [near_one, far_one]}))["id"].as_u64().unwrap() as u32;
     assert_eq!(neighbour(doc(&s), 1, a, Dir::Right), Some(group), "the group between them is the nearest shape a connector can be glued to");
 }
@@ -161,13 +161,13 @@ fn a_click_joins_the_nearest_neighbour_and_makes_no_shape() {
 #[test]
 fn a_click_with_no_neighbour_makes_a_copy_as_an_arrow_did_before() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "existing": true}));
     assert_eq!(r["created"], true, "{r}");
     assert!(near(r["x"].as_f64().unwrap(), 5.25) && near(r["y"].as_f64().unwrap(), 4.0), "the same place as without `existing`: {r}");
     let plain = {
         let mut t = blank_session();
-        let a = drop_shape(&mut t, "rectangle", 3.0, 4.0);
+        let a = drop_shape(&mut t, "legacy.rectangle", 3.0, 4.0);
         run(&mut t, "connector.autoconnect", json!({"from": a, "direction": "right"}))
     };
     assert_eq!(plain["created"], true, "a call without `existing` always makes a shape");
@@ -194,7 +194,7 @@ fn a_join_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
     let (mut s, a, b, _) = row();
     let joined = run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
     let connector = joined["id"].as_u64().unwrap() as u32;
-    let fresh = drop_shape(&mut s, "rectangle", 3.0, 8.0);
+    let fresh = drop_shape(&mut s, "legacy.rectangle", 3.0, 8.0);
     let before = snapshot(&s);
     let refuse = |s: &mut diacraft_engine::Session, params: serde_json::Value, words: &[&str]| {
         let e = s.execute("connector.autoconnect", &params).unwrap_err().to_string();
@@ -206,8 +206,8 @@ fn a_join_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
     refuse(&mut s, json!({"from": fresh, "direction": "right", "to": connector}), &["connector"]);
     refuse(&mut s, json!({"from": fresh, "direction": "right", "to": 999}), &["999"]);
     refuse(&mut s, json!({"from": fresh, "direction": "right", "to": b, "to_point": 99}), &["point"]);
-    refuse(&mut s, json!({"from": fresh, "direction": "right", "to": b, "master": "ellipse"}), &["to", "master"]);
-    refuse(&mut s, json!({"from": fresh, "direction": "right", "existing": true, "master": "ellipse"}), &["existing", "master"]);
+    refuse(&mut s, json!({"from": fresh, "direction": "right", "to": b, "master": "legacy.ellipse"}), &["to", "master"]);
+    refuse(&mut s, json!({"from": fresh, "direction": "right", "existing": true, "master": "legacy.ellipse"}), &["existing", "master"]);
     refuse(&mut s, json!({"from": fresh, "direction": "right", "existing": true, "to": b}), &["existing", "to"]);
     refuse(&mut s, json!({"from": fresh, "direction": "right", "existing": "yes"}), &["existing", "true or false"]);
     refuse(&mut s, json!({"from": fresh, "direction": "right", "to_point": 1}), &["to_point", "to"]);
@@ -217,9 +217,9 @@ fn a_join_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
 #[test]
 fn a_group_is_joined_by_a_drag_as_a_whole_and_a_point_named_on_it_is_refused() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
-    let c = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
+    let c = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     let group = run(&mut s, "shape.group", json!({"ids": [b, c]}));
     let group = group["id"].as_u64().unwrap() as u32;
     // It has no connection point, so none can be named: refused in words, nothing changes.

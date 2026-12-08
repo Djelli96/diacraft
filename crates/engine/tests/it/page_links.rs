@@ -97,7 +97,7 @@ fn a_hyperlink_made_in_a_drawing_whose_page_the_save_renames_still_finds_the_pag
     let words =
         out["warnings"].as_array().unwrap().iter().filter_map(|w| w.as_str()).filter(|w| w.contains("hyperlinks that named such a page")).count();
     assert_eq!(words, 1, "{out}");
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({ "path": dir.path("links.vsdx") }));
     for (what, session) in [("the drawing the save left", &mut s), ("the file", &mut reopened)] {
         let (first, to) = {

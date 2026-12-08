@@ -13,6 +13,8 @@
 //!
 //! **Past the figure, the history makes room.** The oldest undo steps are let go of, one after another, until the drawing and what is left of its history are within the
 //! figure; an edit is refused in words only when the drawing alone, as the edit leaves it, is past the figure and larger than it was. Nothing is changed by a refusal.
+//!
+//! **A drawing that saves as `.diacraft` has a second guard** ([`super::saveable`]): this figure is not what that save is held to.
 
 use std::sync::Arc;
 
@@ -40,7 +42,18 @@ pub(crate) struct Held {
 impl Held {
     /// The count of `docs` whole.
     pub fn of<'a>(docs: impl IntoIterator<Item = &'a Document>) -> Held {
-        Held { bytes: held_bytes_of(docs, u64::MAX), drifted: false, slack: 0 }
+        // The PNG stand-ins of pictures are no content, and are held all the same: each cache is counted once.
+        let (mut pngs, mut seen) = (0u64, Vec::new());
+        let docs = docs.into_iter().inspect(|doc| {
+            if let Some(address) = doc.stand_ins.address()
+                && !seen.contains(&address)
+            {
+                seen.push(address);
+                pngs = pngs.saturating_add(doc.stand_ins.bytes());
+            }
+        });
+        let bytes = held_bytes_of(docs, u64::MAX);
+        Held { bytes: bytes.saturating_add(pngs), drifted: false, slack: 0 }
     }
 
     /// Whether the count may be more than what is held, by anything.
@@ -52,6 +65,8 @@ impl Held {
 /// What an edit that is made is to do to the session beside putting its document in: the count to keep, and how many of the oldest undo steps to let go of.
 pub(crate) struct Plan {
     pub held: Held,
+    /// What the edit added ([`grown`]): what the guard of a `.diacraft` drawing counts toward its next check ([`super::saveable`]).
+    pub added: Added,
     pub drop_undo: usize,
     /// How many of those the limit of steps forces (the rest make room for the model, and the history is then **cut**: it says so, [`crate::history::History::cut_for_memory`]).
     pub forced: usize,
@@ -142,7 +157,9 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
     // What the edit added: only the allocations it copied.
     let added = grown(e.before, e.next, u64::MAX);
     let mut released = Released::new();
-    let mut bytes = e.held.bytes.saturating_add(added.bytes);
+    // The stand-ins an edit drew (a paste of SVG pictures) are held too.
+    let drawn = e.next.stand_ins.bytes().saturating_sub(e.before.stand_ins.bytes());
+    let mut bytes = e.held.bytes.saturating_add(added.bytes).saturating_add(drawn);
     let mut drifted = e.held.drifted;
     let mut slack = e.held.slack.saturating_add(added.doubt_bytes);
     let mut drop_undo = 0usize;
@@ -157,7 +174,7 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
         drifted |= held_by_another;
     }
     if bytes <= most {
-        return Ok(Plan { held: Held { bytes, drifted, slack }, drop_undo, forced });
+        return Ok(Plan { held: Held { bytes, drifted, slack }, added, drop_undo, forced });
     }
     // Past the figure. A count that may be more than what is held, **and may be so by what passes the figure**, is made again, whole: the documents that are held once the edit is put in.
     if drifted || (slack > 0 && bytes.saturating_sub(slack) <= most) {
@@ -170,7 +187,7 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
             live.extend(e.history.redo_documents().map(|d| &**d));
         }
         live.extend(e.kept.iter().chain(e.command).chain(e.baseline.iter()).map(|d| &***d));
-        bytes = held_bytes_of(live, u64::MAX);
+        bytes = Held::of(live).bytes;
         // What the running command's snapshot holds is counted, and is freed when the command ends: the count is then more than what is held.
         drifted = !e.command.is_empty();
         slack = 0;
@@ -202,7 +219,7 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
             format!("the edit would make the drawing hold more than {} MiB {words}. Nothing was changed", most >> 20),
         ));
     }
-    Ok(Plan { held: Held { bytes, drifted, slack }, drop_undo, forced })
+    Ok(Plan { held: Held { bytes, drifted, slack }, added, drop_undo, forced })
 }
 
 /// How many bytes of characters an edit may add to a drawing that is past the figure beyond what it takes away, and still not make it larger (a hundredth of the figure): the strings of
@@ -212,7 +229,7 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
 const CHAR_SLACK: u64 = 16 << 20;
 
 /// What an edit adds that the drawing alone is the larger for.
-enum Larger {
+pub(super) enum Larger {
     /// Elements and the nodes of maps that it does not take away.
     Structure,
     /// Characters, past what it takes away and [`CHAR_SLACK`].
@@ -229,7 +246,7 @@ const DOUBT_MOST: u64 = 4 << 20;
 /// that an allocation that the older steps and the saved drawing also hold is still counted as taken. What an edit counted that may have been counted already (a sheet that a new shape
 /// shares with one that is held) is taken from what it added; an edit that counted more than [`DOUBT_MOST`] of it is judged by the two drawings counted whole, which is a walk of the
 /// drawing only for a drawing past the figure and an edit that adds a great deal that is shared.
-fn enlarges(e: &Edit<'_>, added: Added) -> Option<Larger> {
+pub(super) fn enlarges(e: &Edit<'_>, added: Added) -> Option<Larger> {
     if added.doubt_bytes > DOUBT_MOST {
         let (next, before) = (held_bytes_of([e.next], u64::MAX), held_bytes_of([&**e.before], u64::MAX));
         return (next > before.saturating_add(CHAR_SLACK)).then_some(Larger::Structure);

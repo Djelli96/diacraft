@@ -304,11 +304,17 @@ fn an_edit_drops_the_kept_read_and_one_that_changes_nothing_keeps_it() {
 mod guard_of_an_edit {
     use std::sync::Arc;
 
-    use diacraft_doc::{Cell, CellName, Document, Page, Section, Shape, ShapeList, Sheet, Value};
-    use diacraft_sheetxml::model::{allocations_walked, held_bytes_of, whole_walks};
+    use diacraft_doc::{
+        Cell, CellName, Document, ForeignData, Format, MAX_CELLS_PER_CONTAINER, MAX_NAME_BYTES, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET,
+        MAX_STYLES, Media, Page, Part, PartRole, RawAttrs, Row, Section, Shape, ShapeList, ShapeType, Sheet, Style, Text, TextPart, Value,
+    };
+    use diacraft_sheetxml::model::{
+        OPEN_POOL_BYTES, SaveCaps, allocations_walked, held_bytes_of, save_check, save_check_within, save_figures, whole_walks,
+    };
     use serde_json::json;
 
     use super::super::Session;
+    use super::super::saveable::{CHARGE_PER_HELD, Room};
     use super::spec;
     use crate::error::{EngineError, Result};
     use crate::history::History;
@@ -1229,6 +1235,723 @@ mod guard_of_an_edit {
         }
         assert_eq!(whole_walks(), walks);
     }
+
+    // ----------------------------------------------------------------------------------------------------------- the guard of a drawing that saves as `.diacraft`
+
+    /// The least room of an open's pool that the save's check of `doc` passes in: what the check charges at its most.
+    fn least_pool(doc: &Document) -> u64 {
+        let (mut low, mut high) = (0u64, 256 << 20);
+        while low < high {
+            let mid = (low + high) / 2;
+            if save_check(doc, OPEN_POOL_BYTES - mid).is_ok() { high = mid } else { low = mid + 1 }
+        }
+        low
+    }
+
+    /// The edit that puts one more shape, equal to none, on the page.
+    fn add_shape(s: &mut Session, id: u32) -> Result<()> {
+        s.edit("add", |doc| {
+            Arc::make_mut(doc.pages.get_mut(0).expect("the page")).shapes.push(Arc::new(shape(id)));
+            Ok(())
+        })
+    }
+
+    /// The figures of the guard made small: judged from the first edit, and an open's pool of `pool` bytes that a check may spend.
+    fn small(step: u64, pool: u64) -> Room {
+        Room { threshold: 1, step, margin: OPEN_POOL_BYTES - pool, ..Room::default() }
+    }
+
+    #[test]
+    fn a_drawing_the_edits_allow_is_one_the_save_writes_and_the_edit_past_it_is_refused_in_words_with_nothing_changed() {
+        // The figures of the edit's count allow far more than this: only the save's own check, made small, ends the adding.
+        let mut s = opened(unshared(20));
+        let pool = least_pool(&unshared(60));
+        s.save_room = small(1, pool);
+        let mut refused = None;
+        for id in 21..200 {
+            let before = s.document().expect("a document").clone();
+            let undo = s.history().expect("a history").undo_len();
+            match add_shape(&mut s, id) {
+                Ok(()) => assert!(save_check(s.document().expect("a document"), s.save_room.margin).is_ok(), "admitted, so saved: shape {id}"),
+                Err(why) => {
+                    assert_eq!(s.document(), Some(&before), "a refusal changes nothing");
+                    assert_eq!(s.history().expect("a history").undo_len(), undo, "and records no step");
+                    refused = Some((id, why.to_string()));
+                    break;
+                }
+            }
+        }
+        let (id, words) = refused.expect("the adding is ended by the check");
+        assert!((40..=62).contains(&id), "near the room of the sixty shapes: {id}");
+        assert!(
+            words.contains("too large to save as a DiaCraft file") && words.contains(".vsdx") && words.contains("Nothing was changed"),
+            "{words}"
+        );
+    }
+
+    #[test]
+    fn at_the_end_of_the_room_an_edit_that_makes_the_drawing_no_larger_is_made() {
+        let mut s = opened(unshared(20));
+        s.save_room = small(1, least_pool(&unshared(40)));
+        let mut id = 21;
+        while add_shape(&mut s, id).is_ok() {
+            id += 1;
+            assert!(id < 200, "the room ends");
+        }
+        write(&mut s, 0, "b").expect("an edit of a value");
+        remove_a_shape(&mut s, 3).expect("a shape taken away");
+        assert!(add_shape(&mut s, id).is_ok(), "and what it made room for is added again");
+        assert!(save_check(s.document().expect("a document"), 0).is_ok());
+    }
+
+    #[test]
+    fn the_saves_check_is_made_once_past_the_figure_and_again_only_when_the_edits_have_added_a_step() {
+        let mut s = opened(unshared(200));
+        s.save_room = small(256 << 10, 64 << 20);
+        assert_eq!(s.save_checks, 0, "an open makes none");
+        write(&mut s, 0, "b").unwrap();
+        assert_eq!(s.save_checks, 1, "the first edit past the figure");
+        for i in 1..4 {
+            write(&mut s, i, "c").unwrap();
+        }
+        assert_eq!(s.save_checks, 1, "edits of one shape each, within the step");
+        let mut edits = 0;
+        while s.save_checks == 1 {
+            add_shape(&mut s, 1_000 + edits).unwrap();
+            edits += 1;
+            assert!(edits < 500, "a step is passed");
+        }
+        assert!(edits > 3, "a step is many edits: {edits}");
+        assert_eq!(s.save_checks, 2);
+        write(&mut s, 5, "d").unwrap();
+        assert_eq!(s.save_checks, 2, "and the step after it begins again");
+    }
+
+    #[test]
+    fn an_edit_after_an_undo_is_judged_again_and_one_after_a_setting_is_not() {
+        let mut s = opened(unshared(100));
+        s.save_room = small(1 << 20, 64 << 20);
+        write(&mut s, 0, "b").unwrap();
+        write(&mut s, 1, "c").unwrap();
+        assert_eq!(s.save_checks, 1);
+        s.execute("edit.undo", &json!({})).unwrap();
+        write(&mut s, 2, "d").unwrap();
+        assert_eq!(s.save_checks, 2, "the drawing is another than the one judged");
+        s.execute("window.settings.set", &json!({"grid": false})).unwrap();
+        write(&mut s, 3, "e").unwrap();
+        assert_eq!(s.save_checks, 2, "a view setting adds nothing to what was judged");
+    }
+
+    #[test]
+    fn a_history_past_the_figure_with_a_drawing_below_it_costs_no_check() {
+        let mut s = opened(unshared(100));
+        let held = held_bytes_of([s.document().expect("a document")], u64::MAX);
+        s.save_room = Room { threshold: held * 2, step: 1 << 20, margin: 0, ..Room::default() };
+        for i in 0..100 {
+            unshare(&mut s, i).unwrap();
+        }
+        assert!(s.model_held().expect("held") > s.save_room.threshold, "the history is past the figure");
+        assert_eq!(s.save_checks, 0, "the drawing alone is not");
+    }
+
+    #[test]
+    fn below_the_figure_no_check_is_made_and_nothing_is_refused() {
+        let mut s = opened(unshared(50));
+        for id in 51..80 {
+            add_shape(&mut s, id).unwrap();
+        }
+        assert_eq!(s.save_checks, 0);
+        assert_eq!(s.save_room, Room::default(), "the session has the figures of the guard");
+    }
+
+    #[test]
+    fn a_drawing_saved_as_vsdx_is_not_judged_by_the_diacraft_save_and_one_saved_as_diacraft_is() {
+        crate::memfs::use_on_this_thread(true);
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.execute("file.save_as", &json!({"path": "/web/judged.vsdx"})).unwrap();
+        s.save_room = small(1, 1);
+        s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}))
+            .expect("a pool of nothing does not judge a VSDX drawing");
+        assert_eq!(s.save_checks, 0);
+        s.save_room = Room::default();
+        s.execute("file.save_as", &json!({"path": "/web/judged.diacraft"})).unwrap();
+        s.save_room = small(1, 64 << 20);
+        s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 2.0})).unwrap();
+        assert_eq!(s.save_checks, 1, "a `.diacraft` drawing is judged");
+        s.save_room = small(1, 1);
+        let refused = s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 2.0})).unwrap_err().to_string();
+        assert!(refused.contains("too large to save as a DiaCraft file"), "{refused}");
+        crate::memfs::use_on_this_thread(false);
+    }
+
+    #[test]
+    fn a_new_drawing_is_judged_as_it_saves_as_diacraft() {
+        let mut s = new_drawing();
+        s.save_room = small(1, 64 << 20);
+        drop_rectangle(&mut s).unwrap();
+        assert_eq!(s.save_checks, 1);
+    }
+
+    /// A new drawing, made at a pinned time, so that two of them hold the same one.
+    fn new_drawing() -> Session {
+        let mut s = Session::new();
+        s.pin_clock(Some(1_720_000_000));
+        s.execute("file.new", &json!({})).unwrap();
+        s
+    }
+
+    fn drop_rectangle(s: &mut Session) -> Result<serde_json::Value> {
+        s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}))
+    }
+
+    #[test]
+    fn a_preview_makes_no_check_and_the_commit_does() {
+        let mut s = new_drawing();
+        s.save_room = small(1, 64 << 20);
+        // What the window draws while the words of a new box are typed, or a shape is dragged, is made on a copy by the engine's reads: no edit, whatever the keys and the pointer.
+        for text in ["h", "he", "hello"] {
+            assert!(s.preview_text_box(1, (2.0, 2.0), (None, None), text).is_some());
+        }
+        assert_eq!(s.save_checks, 0);
+        s.execute("text.box", &json!({"page": 1, "x": 2.0, "y": 2.0, "text": "hello"})).unwrap();
+        assert_eq!(s.save_checks, 1, "the commit");
+    }
+
+    #[test]
+    fn a_commit_the_check_lets_by_answers_as_one_that_makes_no_check() {
+        let (mut judged, mut plain) = (new_drawing(), new_drawing());
+        judged.save_room = small(1, 64 << 20);
+        assert_eq!(drop_rectangle(&mut judged).unwrap(), drop_rectangle(&mut plain).unwrap(), "nothing extra is said");
+        assert_eq!((judged.save_checks, plain.save_checks), (1, 0));
+        assert_eq!(judged.document(), plain.document(), "and the drawing is the same");
+    }
+
+    #[test]
+    fn a_working_copy_of_a_drawing_which_nobody_saves_is_not_judged() {
+        let mut s = Session::working_copy();
+        s.execute("file.new", &json!({})).unwrap();
+        s.save_room = small(1, 1);
+        drop_rectangle(&mut s).expect("a pool of nothing does not judge a copy");
+        assert_eq!(s.save_checks, 0);
+    }
+
+    // ----------------------------------------------------------------------------------------------- the other limits of the save, far below the guard's figure
+
+    /// The edit `f` is refused, nothing changes, **and the drawing it would have made is one the save refuses**. Gives the words.
+    fn refused_edit(s: &mut Session, f: impl Fn(&mut Document)) -> String {
+        let before = s.document().expect("a document").clone();
+        let undo = s.history().expect("a history").undo_len();
+        let mut made = before.clone();
+        f(&mut made);
+        assert!(save_check_within(&made, &s.save_room.caps).is_err(), "the save refuses the drawing this edit makes");
+        let words = s
+            .edit("grow", |doc| {
+                f(doc);
+                Ok(())
+            })
+            .expect_err("the edit is refused")
+            .to_string();
+        assert_eq!(s.document(), Some(&before), "a refusal changes nothing");
+        assert_eq!(s.history().expect("a history").undo_len(), undo, "and records no step");
+        words
+    }
+
+    /// Writes into the sheet of shape `i` of the page.
+    fn on_sheet(doc: &mut Document, i: usize, f: impl FnOnce(&mut Sheet)) {
+        let page = Arc::make_mut(doc.pages.get_mut(0).expect("the page"));
+        let shape = Arc::make_mut(page.shapes.get_mut(i).expect("the shape"));
+        f(Arc::make_mut(&mut shape.sheet));
+    }
+
+    fn put_shape(doc: &mut Document, shape: Shape) {
+        Arc::make_mut(doc.pages.get_mut(0).expect("the page")).shapes.push(Arc::new(shape));
+    }
+
+    fn many_cells(sheet: &mut Sheet, n: usize) {
+        for k in 0..n {
+            sheet.cells.insert(CellName::new(&format!("c{k}")), Cell::constant(Value::from_text("1")));
+        }
+    }
+
+    #[test]
+    fn an_edit_past_a_cap_of_a_sheet_is_refused_in_words_and_not_at_the_save() {
+        let mut s = opened(unshared(3));
+        assert!(s.model_held().expect("held") < s.save_room.threshold, "far below the figure the check of the pool is made at");
+        let words = refused_edit(&mut s, |doc| on_sheet(doc, 1, |sheet| many_cells(sheet, MAX_CELLS_PER_CONTAINER + 1)));
+        assert!(
+            words.contains("cells in one place") && words.contains(&MAX_CELLS_PER_CONTAINER.to_string()) && words.contains("Nothing was changed"),
+            "{words}"
+        );
+        let words = refused_edit(&mut s, |doc| {
+            on_sheet(doc, 1, |sheet| {
+                for k in 0..=MAX_SECTIONS_PER_SHEET {
+                    sheet.sections.push(Arc::new(Section::new(&format!("x{k}"), None)));
+                }
+            });
+        });
+        assert!(words.contains("sections in a sheet"), "{words}");
+        let words = refused_edit(&mut s, |doc| {
+            on_sheet(doc, 1, |sheet| {
+                let mut section = Section::new("Many", None);
+                let row = Arc::new(Row::default());
+                section.rows = vec![row; MAX_ROWS_PER_SECTION + 1].into();
+                sheet.sections.push(Arc::new(section));
+            });
+        });
+        assert!(words.contains("rows in a section") && words.contains(&MAX_ROWS_PER_SECTION.to_string()), "{words}");
+        let words = refused_edit(&mut s, |doc| {
+            on_sheet(doc, 1, |sheet| {
+                let mut section = Section::new("User", None);
+                section.rows.push(Arc::new(Row { name: Some(Arc::from("n".repeat(MAX_NAME_BYTES + 1))), ..Row::default() }));
+                sheet.sections.push(Arc::new(section));
+            });
+        });
+        assert!(words.contains("name"), "{words}");
+        // The cells of a row as well, and a cell name.
+        let words = refused_edit(&mut s, |doc| {
+            on_sheet(doc, 1, |sheet| {
+                let mut section = Section::new("User", None);
+                let mut row = Row::default();
+                for k in 0..=MAX_CELLS_PER_CONTAINER {
+                    row.cells.insert(CellName::new(&format!("c{k}")), Cell::new());
+                }
+                section.rows.push(Arc::new(row));
+                sheet.sections.push(Arc::new(section));
+            });
+        });
+        assert!(words.contains("cells in one place"), "{words}");
+        assert_eq!(s.save_checks, 0, "no check of the pool was made: the caps are read off what the edit made");
+    }
+
+    #[test]
+    fn an_edit_past_a_cap_of_the_drawing_is_refused_too() {
+        let mut s = opened(unshared(3));
+        let words = refused_edit(&mut s, |doc| {
+            for id in 2..=1_001 {
+                doc.pages.push(Arc::new(Page::new(id, &format!("P{id}"))));
+            }
+        });
+        assert!(words.contains("pages") && words.contains("1000"), "{words}");
+        let style = Arc::new(Style::default());
+        let words = refused_edit(&mut s, |doc| {
+            for _ in 0..=MAX_STYLES {
+                doc.styles.push(Arc::clone(&style));
+            }
+        });
+        assert!(words.contains("styles"), "{words}");
+    }
+
+    #[test]
+    fn an_edit_of_a_drawing_that_is_past_a_cap_already_is_made_so_that_it_can_be_put_right() {
+        let mut doc = unshared(3);
+        on_sheet(&mut doc, 1, |sheet| many_cells(sheet, MAX_CELLS_PER_CONTAINER + 1));
+        let mut s = opened(doc);
+        write(&mut s, 0, "b").expect("an edit of another shape");
+        s.edit("remove", |doc| {
+            Arc::make_mut(doc.pages.get_mut(0).expect("the page")).shapes.remove(1);
+            Ok(())
+        })
+        .expect("and the one that is past it is taken out");
+        assert!(save_check(s.document().expect("a document"), 0).is_ok());
+    }
+
+    /// A shape that shows the picture `media`.
+    fn picture_shape(id: u32, media: &Arc<Media>) -> Shape {
+        let mut shape = Shape::new(id);
+        shape.kind = ShapeType::Foreign;
+        shape.foreign = Some(Arc::new(ForeignData { picture: Some(Arc::clone(media)), ..ForeignData::default() }));
+        shape
+    }
+
+    fn media(n: u8, len: usize) -> Arc<Media> {
+        Arc::new(Media { part: Arc::from("/pictures/image1.png"), content_type: Arc::from("image/png"), bytes: Arc::from(vec![n; len]) })
+    }
+
+    /// The caps of a save with the blobs made small.
+    fn blob_room(bytes: u64) -> Room {
+        Room { caps: SaveCaps { blob_bytes: bytes, ..SaveCaps::open() }, ..Room::default() }
+    }
+
+    #[test]
+    fn pictures_past_what_a_save_takes_are_refused_by_the_edit_that_adds_them_and_one_picture_counts_once() {
+        let mut s = opened(unshared(3));
+        s.save_room = blob_room(4_096);
+        let one = media(1, 3_000);
+        s.edit("insert", |doc| {
+            put_shape(doc, picture_shape(100, &one));
+            Ok(())
+        })
+        .expect("within the pictures a save takes");
+        s.edit("copy", |doc| {
+            put_shape(doc, picture_shape(101, &one));
+            Ok(())
+        })
+        .expect("a copy shows the same picture");
+        assert_eq!(s.save_checks, 0, "far below the cap nothing is checked");
+        let two = media(2, 3_000);
+        let words = refused_edit(&mut s, |doc| put_shape(doc, picture_shape(102, &two)));
+        assert!(
+            words.contains("too large to save as a DiaCraft file") && words.contains("pictures") && words.contains("Nothing was changed"),
+            "{words}"
+        );
+        // The same bytes in an allocation of their own are one picture in the file: the save's check says so, and the edit is made.
+        let again = media(1, 3_000);
+        s.edit("again", |doc| {
+            put_shape(doc, picture_shape(103, &again));
+            Ok(())
+        })
+        .expect("equal bytes are one blob");
+        // A picture taken away makes room.
+        s.edit("remove", |doc| {
+            let shapes = &mut Arc::make_mut(doc.pages.get_mut(0).expect("the page")).shapes;
+            while shapes.len() > 3 {
+                shapes.remove(shapes.len() - 1);
+            }
+            Ok(())
+        })
+        .expect("an edit that takes pictures away");
+        s.edit("insert", |doc| {
+            put_shape(doc, picture_shape(104, &two));
+            Ok(())
+        })
+        .expect("and what it made room for is added");
+    }
+
+    #[test]
+    fn the_parts_a_drawing_keeps_are_counted_with_its_pictures() {
+        let mut s = opened(unshared(3));
+        s.save_room = blob_room(4_096);
+        let words = refused_edit(&mut s, |doc| {
+            doc.parts.push(Arc::new(Part {
+                format: Format::Vsdx,
+                name: Arc::from("/pictures/big.bin"),
+                media_type: Arc::from("application/octet-stream"),
+                role: PartRole::Other,
+                manifest: RawAttrs::default(),
+                rels: Arc::new(Vec::new()),
+                bytes: Arc::from(vec![3u8; 5_000]),
+            }));
+        });
+        assert!(words.contains("pictures"), "{words}");
+    }
+
+    /// The caps of a save with the bytes of one part made small.
+    fn part_room(bytes: u64) -> Room {
+        Room { caps: SaveCaps { part_bytes: bytes, ..SaveCaps::open() }, ..Room::default() }
+    }
+
+    fn worded_shape(id: u32, words: &Arc<str>) -> Shape {
+        let mut shape = shape(id);
+        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::clone(words))], ..Text::default() }));
+        shape
+    }
+
+    #[test]
+    fn a_page_whose_part_would_pass_what_a_save_writes_is_refused_by_the_edit_that_makes_it_so() {
+        let mut s = opened(unshared(3));
+        s.save_room = part_room(128 << 10);
+        let mut refused = None;
+        for id in 10..60 {
+            let words: Arc<str> = Arc::from("w".repeat(10_000));
+            let before = s.document().expect("a document").clone();
+            let result = s.edit("add", |doc| {
+                put_shape(doc, worded_shape(id, &words));
+                Ok(())
+            });
+            match result {
+                Ok(()) => assert!(save_check_within(s.document().expect("a document"), &s.save_room.caps).is_ok(), "admitted, so saved: shape {id}"),
+                Err(why) => {
+                    assert_eq!(s.document(), Some(&before));
+                    refused = Some((id, why.to_string()));
+                    break;
+                }
+            }
+        }
+        let (id, words) = refused.expect("the part is ended by its cap");
+        assert!((17..=23).contains(&id), "near the part of about a dozen shapes of ten thousand characters: {id}");
+        assert!(words.contains("too large to save as a DiaCraft file") && words.contains("part"), "{words}");
+    }
+
+    #[test]
+    fn copies_that_share_their_words_are_counted_by_every_place_the_file_says_them() {
+        // One paste of many copies shares the words' allocation, which the count of memory holds once and the part says in full for each shape.
+        let mut s = opened(unshared(3));
+        s.save_room = part_room(128 << 10);
+        let words: Arc<str> = Arc::from("w".repeat(20_000));
+        s.edit("add", |doc| {
+            put_shape(doc, worded_shape(10, &words));
+            Ok(())
+        })
+        .expect("one is well within");
+        let said = refused_edit(&mut s, |doc| {
+            for id in 11..20 {
+                put_shape(doc, worded_shape(id, &words));
+            }
+        });
+        assert!(said.contains("part"), "{said}");
+    }
+
+    #[test]
+    fn a_page_duplicated_is_charged_for_each_copy_of_its_shapes() {
+        // The copy holds the very shapes of the page it was made from: the count of memory holds them once, and an open of the file charges each page its own.
+        let mut s = opened(unshared(100));
+        let base = held_bytes_of([s.document().expect("a document")], u64::MAX);
+        s.save_room = Room { threshold: 3 * base, step: 1 << 20, margin: 0, ..Room::default() };
+        for _ in 0..6 {
+            s.execute("page.duplicate", &json!({"id": 1})).expect("a copy of the page");
+        }
+        let held = held_bytes_of([s.document().expect("a document")], u64::MAX);
+        assert!(held < s.save_room.threshold, "the count of memory is far below the figure: {held} of {}", s.save_room.threshold);
+        assert!(s.save_checks > 0, "the drawing is past the figure by what the file says of it");
+    }
+
+    #[test]
+    fn formulas_are_counted_by_the_nodes_an_open_parses() {
+        let mut s = opened(unshared(1));
+        let source = format!("SUM({})", vec!["1"; 400].join(","));
+        assert!(diacraft_formula::parse(&source).node_count() > 400, "a formula that parses");
+        let edit = |doc: &mut Document| {
+            on_sheet(doc, 0, |sheet| {
+                for k in 0..40 {
+                    sheet.cells.insert(CellName::new(&format!("f{k}")), Cell::with_formula(&format!("{source}+{k}"), None));
+                }
+            });
+        };
+        let mut made = s.document().expect("a document").clone();
+        edit(&mut made);
+        // The figure counts the nodes of each tree (the count of memory does and says as much): half of it is a threshold the check is made at.
+        let figure = save_figures(&made).charge;
+        assert!(figure >= 40 * 400 * diacraft_sheetxml::model::FORMULA_NODE_BYTES, "a formula is charged its parsed tree: {figure}");
+        s.save_room = Room { threshold: figure / 2, step: 1 << 20, margin: 0, ..Room::default() };
+        s.edit("formulas", |doc| {
+            edit(doc);
+            Ok(())
+        })
+        .expect("within what a save takes");
+        assert_eq!(s.save_checks, 1, "the figure is past the threshold, and the save's own check is made once");
+    }
+
+    #[test]
+    fn two_pages_that_one_edit_copies_are_charged_for_each() {
+        // The copies hold the very shapes of the page they were made from, and the file says them in each part. A threshold that the page and one copy of it do not
+        // pass and the page and two copies do: the edit that makes the two copies is one the save's own check is made for.
+        let mut s = opened(unshared(100));
+        let base = save_figures(s.document().expect("a document")).charge;
+        s.save_room = Room { threshold: base * 5 / 2, step: 1 << 20, margin: 0, ..Room::default() };
+        // The first edit after an open measures the drawing whole, and the edit after it is judged by what it copied: the edit of two copies is the second.
+        write(&mut s, 0, "measured").expect("an edit within the figure");
+        assert_eq!(s.save_checks, 0, "the drawing is far from what a save holds");
+        s.edit("two copies", |doc| {
+            for id in [2, 3] {
+                let mut copy = Page::clone(doc.pages.get(0).expect("the page"));
+                copy.id = id;
+                copy.name = Arc::from(format!("P{id}"));
+                doc.pages.push(Arc::new(copy));
+            }
+            Ok(())
+        })
+        .expect("within what a save takes");
+        assert!(s.save_checks > 0, "the figure counts a page in each copy of it, and is past the threshold");
+    }
+
+    #[test]
+    fn a_drawing_of_formulas_is_held_to_the_figure_by_the_nodes_of_their_trees() {
+        // Forty formulas of 400 terms are some 35,000 characters and two megabytes of tree, which the model holds and the open of a file is charged for.
+        let mut s = opened(unshared(3));
+        let held = s.model_held().expect("a count");
+        s.model_most = held + (1 << 20);
+        let source = format!("SUM({})", vec!["1"; 400].join(","));
+        let formulas = |doc: &mut Document, n: usize| {
+            on_sheet(doc, 0, |sheet| {
+                for k in 0..n {
+                    sheet.cells.insert(CellName::new(&format!("f{k}")), Cell::with_formula(&format!("{source}+{k}"), None));
+                }
+            });
+        };
+        let before = s.document().expect("a document").clone();
+        let words = s
+            .edit("formulas", |doc| {
+                formulas(doc, 40);
+                Ok(())
+            })
+            .expect_err("the trees pass the figure, which their characters do not")
+            .to_string();
+        assert!(words.contains("hold more than"), "{words}");
+        assert_eq!(s.document(), Some(&before), "a refusal changes nothing");
+        // A few fit, and the count the session keeps is the count of the drawing whole.
+        s.edit("a few formulas", |doc| {
+            formulas(doc, 4);
+            Ok(())
+        })
+        .expect("four trees fit");
+        held_as_whole(&s, "after four formulas");
+    }
+
+    #[test]
+    fn an_edit_that_takes_the_room_of_a_save_beside_what_the_process_holds_is_refused_and_a_drawing_with_none_is_let_be() {
+        // A save asks `Limits::for_save` for the room it has beside everything the process holds (another drawing, a stencil, the file this drawing was read from). The edit
+        // knows that figure without a walk of the others (`crate::memory::held`), and is refused when it is the edit that takes the room away. The figure of the count is raised here so
+        // that what refuses is the room of the save and not the count.
+        let mut s = opened(unshared(20));
+        s.model_most = 3 << 30;
+        // The most a process may hold for a save to have room.
+        let (mut ok, mut no) = (0u64, 1u64 << 40);
+        while no - ok > 1 {
+            let mid = ok + (no - ok) / 2;
+            if diacraft_native::Limits::for_save(mid).is_ok() { ok = mid } else { no = mid }
+        }
+        let others = crate::memory::Hold::new(ok - s.held_memory().total() - 1_000);
+        assert!(diacraft_native::Limits::for_save(s.held_memory().total()).is_ok(), "a save has the room, to the last thousand bytes");
+        let before = s.document().expect("a document").clone();
+        let words = s
+            .edit("grow", |doc| {
+                put_shape(doc, shape(900));
+                Ok(())
+            })
+            .expect_err("the edit takes the room of the save")
+            .to_string();
+        assert!(words.contains("too large to save as a DiaCraft file") && words.contains("leave no room"), "{words}");
+        assert_eq!(s.document(), Some(&before), "a refusal changes nothing");
+        // With a little less held beside it, the same edit is made.
+        drop(others);
+        s.edit("grow", |doc| {
+            put_shape(doc, shape(901));
+            Ok(())
+        })
+        .expect("room again when what was held is let go");
+        // A drawing that has no room already is let be edited, as the figure of the count holds it: the save says what it needs.
+        let _beyond = crate::memory::Hold::new(no + (1 << 20));
+        s.edit("grow", |doc| {
+            put_shape(doc, shape(902));
+            Ok(())
+        })
+        .expect("a drawing with no room for a save is edited");
+    }
+
+    #[test]
+    fn a_group_of_more_items_than_one_child_of_a_part_may_have_is_refused() {
+        let mut s = opened(unshared(3));
+        s.save_room = Room { caps: SaveCaps { child_items: 2_000, ..SaveCaps::open() }, ..Room::default() };
+        let words = refused_edit(&mut s, |doc| {
+            let mut group = Shape::new(500);
+            group.kind = ShapeType::Group;
+            group.children = ShapeList::from_vec((1_000..1_080).map(|id| Arc::new(shape(id))).collect());
+            put_shape(doc, group);
+        });
+        assert!(words.contains("element"), "{words}");
+    }
+
+    #[test]
+    fn edits_below_every_figure_measure_the_drawing_once() {
+        let mut s = opened(unshared(200));
+        write(&mut s, 0, "b").expect("the first edit measures");
+        let walked = s.save_walks;
+        assert!(walked >= 1);
+        for k in 1..100 {
+            write(&mut s, k % 200, "c").expect("an edit");
+        }
+        s.execute("edit.undo", &json!({})).expect("an undo");
+        write(&mut s, 7, "d").expect("an edit after an undo");
+        assert_eq!(s.save_walks, walked, "the figures are kept from edit to edit, through an undo");
+        assert_eq!(s.save_checks, 0);
+    }
+
+    // --------------------------------------------------------------------------------------------- the figures of the guard against what the save makes
+
+    /// The save of `doc` is within its figures, and what an open of its file is charged within the guard's factor of the figure's charge.
+    fn within_its_figures(doc: &Document, what: &str) {
+        let f = save_figures(doc);
+        let charge = CHARGE_PER_HELD * f.charge;
+        let pool = SaveCaps { held_back: OPEN_POOL_BYTES.saturating_sub(charge), ..SaveCaps::open() };
+        assert!(
+            save_check_within(doc, &pool).is_ok(),
+            "{what}: the open is charged more than {CHARGE_PER_HELD} times the figure's charge of {}",
+            f.charge
+        );
+        let caps = SaveCaps {
+            part_bytes: f.part_bytes,
+            package_bytes: f.package_bytes + f.blob_bytes,
+            blob_bytes: f.blob_bytes,
+            items: f.items,
+            part_items: f.part_items,
+            child_items: f.child_items,
+            document_items: f.document_items,
+            parts: f.parts + f.blobs,
+            ..SaveCaps::open()
+        };
+        assert_eq!(save_check_within(doc, &caps), Ok(()), "{what}: {f:?}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures() {
+        let mut dropped = 0;
+        for master in crate::stencil::all_masters() {
+            let mut s = new_drawing();
+            let drop = |s: &mut Session, x: f64| s.execute("shape.drop", &json!({"master": master.id, "page": 1, "x": x, "y": 3.0}));
+            if drop(&mut s, 3.0).is_err() {
+                continue;
+            }
+            dropped += 1;
+            within_its_figures(s.document().expect("a document"), master.id);
+            for k in 0..3 {
+                // A master whose drop is refused over another shape is dropped once.
+                let _ = drop(&mut s, 5.0 + f64::from(k));
+            }
+            within_its_figures(s.document().expect("a document"), master.id);
+        }
+        assert!(dropped > 400, "the masters were dropped: {dropped}");
+    }
+
+    /// The figures the guard kept of the session's drawing are never under those of a walk of it.
+    fn kept_covers_whole(s: &Session, after: &str) {
+        let doc = &s.state.as_ref().expect("a document").doc;
+        let (kept, whole) = (s.judged.figures(doc).unwrap_or_else(|| panic!("{after}: the guard keeps the figures")), save_figures(doc));
+        for (name, kept, whole) in [
+            ("charge", kept.charge, whole.charge),
+            ("part bytes", kept.part_bytes, whole.part_bytes),
+            ("package bytes", kept.package_bytes, whole.package_bytes),
+            ("items", kept.items, whole.items),
+            ("part items", kept.part_items, whole.part_items),
+            ("child items", kept.child_items, whole.child_items),
+            ("document items", kept.document_items, whole.document_items),
+            ("blob bytes", kept.blob_bytes, whole.blob_bytes),
+            ("blobs", kept.blobs, whole.blobs),
+        ] {
+            assert!(kept >= whole, "{after}: {name} {kept} under {whole}");
+        }
+        assert_eq!(kept.parts, whole.parts, "{after}");
+        within_its_figures(doc, after);
+    }
+
+    #[test]
+    fn the_figures_kept_through_the_commands_of_a_person_cover_the_drawing_they_made() {
+        let mut s = new_drawing();
+        let run = |s: &mut Session, id: &str, params: serde_json::Value| s.execute(id, &params).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let mut ids = Vec::new();
+        for (i, master) in ["rectangle", "ellipse", "network.ring-network", "rectangle"].iter().enumerate() {
+            let made = run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": 1.0 + i as f64, "y": 2.0}));
+            ids.push(made["id"].as_u64().expect("an id"));
+            kept_covers_whole(&s, master);
+        }
+        run(&mut s, "shape.set_text", json!({"page": 1, "id": ids[0], "text": "words \"quoted\" & more\n".repeat(200)}));
+        kept_covers_whole(&s, "text");
+        run(&mut s, "shape.duplicate", json!({"page": 1, "ids": [ids[0], ids[1]]}));
+        kept_covers_whole(&s, "duplicate");
+        run(&mut s, "shape.group", json!({"page": 1, "ids": [ids[1], ids[3]]}));
+        kept_covers_whole(&s, "group");
+        run(&mut s, "page.duplicate", json!({"id": 1}));
+        kept_covers_whole(&s, "page duplicated");
+        run(&mut s, "page.duplicate", json!({"id": 1}));
+        kept_covers_whole(&s, "page duplicated again");
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 6.0}));
+        kept_covers_whole(&s, "a drop after an undo");
+        run(&mut s, "window.settings.set", json!({"grid": false}));
+        kept_covers_whole(&s, "a setting");
+        run(&mut s, "shape.delete", json!({"page": 1, "ids": [ids[0]]}));
+        kept_covers_whole(&s, "a delete");
+    }
 }
 
 /// (b), as the blocker of the re-review changed it: **a save does not make the stamp, and the stamp does not depend on the baseline the save replaces**. The stamp pending
@@ -1269,9 +1992,7 @@ fn mark_saved_makes_no_pass_and_the_pending_stamp_is_still_that_of_the_document_
 
 /// A new drawing: nothing is edited, so it is clean.
 fn fresh() -> Session {
-    let mut s = Session::new();
-    s.execute("file.new", &json!({})).unwrap();
-    s
+    Session::with_test_document(crate::snap::blank_drawing()).unwrap()
 }
 
 /// Turns the grid off in `doc`, as `window.settings.set` does.
@@ -1404,4 +2125,37 @@ fn a_view_edit_in_a_group_is_no_step_of_the_group_and_goes_with_a_group_that_fai
     assert!(s.run_spec(&spec("test.view_fails", view_then_fail_in_a_group), &json!({})).is_err());
     assert_eq!(snap(&s), before);
     assert!(!s.is_dirty());
+}
+
+// ---------- a rule that follows an edit and puts the drawing back ----------
+
+/// A rule that puts the drawing back as it was and says so with no words (`Followed::put_back`) leaves no undo step. One that puts it back and says nothing of it keeps the step it
+/// had, and a rule that says it put the drawing back while the edit changed it keeps the step too.
+#[test]
+fn a_follow_that_puts_the_drawing_back_with_no_words_makes_no_undo_step() {
+    let mut s = session();
+    let before = snap(&s);
+    s.set_follow_double(Some(|after, before| {
+        *after = before.clone();
+        Ok(Vec::new())
+    }));
+    s.set_follow_put_back(true);
+    add_page(&mut s, "Add a", "A").unwrap();
+    assert_eq!(snap(&s), before, "no step, no revision, the drawing as it was");
+
+    // Without the word, a put-back drawing is the step it always was.
+    s.set_follow_put_back(false);
+    add_page(&mut s, "Add b", "B").unwrap();
+    let after = snap(&s);
+    assert_eq!((after.document.as_ref(), after.undo_steps, after.revision), (before.document.as_ref(), before.undo_steps + 1, before.revision + 1));
+
+    // A rule that says it put the drawing back while the edit still changes it keeps the step.
+    let mut s = session();
+    let before = snap(&s);
+    s.set_follow_double(Some(|_after, _before| Ok(Vec::new())));
+    s.set_follow_put_back(true);
+    add_page(&mut s, "Add c", "C").unwrap();
+    let after = snap(&s);
+    assert_ne!(after.document, before.document);
+    assert_eq!((after.undo_steps, after.revision), (before.undo_steps + 1, before.revision + 1));
 }

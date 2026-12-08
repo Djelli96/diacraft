@@ -208,6 +208,21 @@ pub(crate) fn sheet_key(s: &Sheet, sections: &[usize]) -> u64 {
     h.finish()
 }
 
+/// The key of a sheet by itself, from the keys of its sections: **equal sheets have equal keys**, as equal sections have equal [`section_key`]s. The floor of a model counts
+/// each key once ([`super::weigh::floor_of`]); nothing is shared on a key.
+pub(super) fn sheet_floor_key(s: &Sheet) -> u64 {
+    let mut h = DefaultHasher::new();
+    s.links.line.hash(&mut h);
+    s.links.fill.hash(&mut h);
+    s.links.text.hash(&mut h);
+    hash_cells(&s.cells, &mut h);
+    s.sections.len().hash(&mut h);
+    for section in &s.sections {
+        section_key(section).hash(&mut h);
+    }
+    h.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use diacraft_doc::{Cell, Value};

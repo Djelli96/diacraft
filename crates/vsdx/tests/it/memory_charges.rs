@@ -46,7 +46,8 @@ fn the_figures_the_prices_are_made_of_are_these_where_a_word_is_eight_bytes() {
         assert_eq!((POINTER_BYTES, PLACED_BYTES, price::PAIR_BYTES, price::RAW_NODE_BYTES), (8, 56, 32, 48));
         assert_eq!(MEDIA_BYTES, 80 + 192);
         assert_eq!((cost::TEXT_BYTES, cost::FOREIGN_BYTES), (64, 96));
-        assert_eq!((cost::STYLE_BYTES, cost::MASTER_BYTES, cost::PAGE_BYTES), (392, 584, 360));
+        // The page is priced at what the engine's count gives it and its sheet, a page row with no part being charged under it at 360.
+        assert_eq!((cost::STYLE_BYTES, cost::MASTER_BYTES, cost::PAGE_BYTES), (392, 584, 655));
         assert_eq!((cost::PARSED_BYTES, cost::REL_ROW_BYTES, cost::TABLE_ROW_BYTES), (256, 512, 128));
         assert_eq!(price::SEEN_ENTRY_BYTES, 64);
         assert_eq!(price::INTERN_ENTRY_BYTES, 160);
@@ -62,13 +63,17 @@ fn the_figures_the_prices_are_made_of_are_these_where_a_word_is_eight_bytes() {
 
 #[test]
 fn a_map_of_cells_is_priced_at_the_leaf_of_eleven_and_at_five_a_leaf_past_it() {
+    // A leaf is priced at the law's figure for it, 1,344 bytes, so that its charge with the margin is that (glibc's chunk, 1,168, made 1,314).
+    let (leaf, inner) = (1_195, 1_280);
+    assert_eq!((price::CELLS_LEAF_PRICE, price::CELLS_INNER_PRICE), (leaf, inner));
+    assert_eq!((taken(leaf), taken(inner)), (1_345, 1_440));
     let bytes: Vec<u64> = (0..=40).map(price::cells_map_bytes).collect();
     assert_eq!(bytes[0], 0);
     // The first leaf holds eleven, however few there are.
     assert!(bytes[1..=11].iter().all(|b| *b == bytes[1]), "{bytes:?}");
-    assert_eq!(bytes[1], 1168);
+    assert_eq!(bytes[1], leaf);
     // The twelfth makes a split: two leaves and the inner node over them, at the worst three leaves.
-    assert_eq!(bytes[12], 3 * 1168 + 1264);
+    assert_eq!(bytes[12], 3 * leaf + inner);
     // And never goes down.
     assert!(bytes.windows(2).all(|w| w[0] <= w[1]), "{bytes:?}");
     // What one more costs adds up to what the map costs.
@@ -97,7 +102,8 @@ fn a_cell_is_charged_its_place_in_the_nodes_of_its_map_its_name_and_its_value() 
 fn a_cell_with_a_name_the_catalogue_lists_holds_no_allocation_for_it() {
     let listed = extra(&shape(1, ""), &shape(1, &cell("PinX", "1")));
     let unlisted = extra(&shape(1, ""), &shape(1, &cell("PinZ", "1")));
-    assert_eq!((listed, unlisted), (taken(cell_node_bytes(0) + arc_str(1)), taken(cell_node_bytes(0) + arc_str(1) + arc_str(4))));
+    // A listed name holds no allocation, and the cell is charged at least the engine's count of its element and its characters (the name and the value: five).
+    assert_eq!((listed, unlisted), (taken(cell_node_bytes(0) + price::cell_floor(5)), taken(cell_node_bytes(0) + arc_str(1) + arc_str(4))));
 }
 
 #[test]
@@ -105,18 +111,19 @@ fn a_unit_and_an_error_word_are_charged_once_and_a_second_cell_that_says_the_sam
     let table = price::INTERN_ENTRY_BYTES;
     let with = |u: &str, e: &str| shape(1, &format!("<Cell N=\"PinX\" V=\"1\" U=\"{u}\" E=\"{e}\"/>"));
     let first = extra(&shape(1, "<Cell N=\"PinX\" V=\"1\"/>"), &with("IN", "#N/A"));
-    assert_eq!(first, taken(cell_node_bytes(0) + arc_str(1) + arc_str(2) + table + arc_str(4) + table) - taken(cell_node_bytes(0) + arc_str(1)));
+    let alone = cell_node_bytes(0) + price::cell_floor(5);
+    assert_eq!(first, taken(cell_node_bytes(0) + arc_str(1) + arc_str(2) + table + arc_str(4) + table) - taken(alone));
     // The same words in the next cell cost nothing: the difference of the second cell is that of a cell with a value alone.
     let two = |second: &str| shape(1, &format!("<Cell N=\"PinX\" V=\"1\" U=\"IN\" E=\"#N/A\"/>{second}"));
     let again = extra(&two("<Cell N=\"PinY\" V=\"1\"/>"), &two("<Cell N=\"PinY\" V=\"1\" U=\"IN\" E=\"#N/A\"/>"));
     assert_eq!(again, 0);
     // A different word is charged again.
     let other = extra(&two("<Cell N=\"PinY\" V=\"1\"/>"), &two("<Cell N=\"PinY\" V=\"1\" U=\"MM\"/>"));
-    assert_eq!(other, taken(cell_node_bytes(1) + arc_str(1) + arc_str(2) + table) - taken(cell_node_bytes(1) + arc_str(1)));
+    assert_eq!(other, taken(cell_node_bytes(1) + arc_str(1) + arc_str(2) + table) - taken(cell_node_bytes(1) + price::cell_floor(5)));
     // A word over 32 bytes is no word of the table (it is kept by the cell and held by no table): its own bytes, and no entry.
     let long = "u".repeat(40);
     let held = extra(&shape(1, "<Cell N=\"PinX\" V=\"1\"/>"), &shape(1, &format!("<Cell N=\"PinX\" V=\"1\" U=\"{long}\"/>")));
-    assert_eq!(held, taken(cell_node_bytes(0) + arc_str(1) + arc_str(40)) - taken(cell_node_bytes(0) + arc_str(1)));
+    assert_eq!(held, taken(cell_node_bytes(0) + arc_str(1) + arc_str(40)) - taken(alone));
 }
 
 #[test]
@@ -124,11 +131,13 @@ fn a_cell_that_keeps_attributes_is_charged_the_list_that_holds_them_and_each_nam
     let bare = shape(1, "<Cell N=\"PinX\"/>");
     let more = |attrs: &str| shape(1, &format!("<Cell N=\"PinX\"{attrs}/>"));
     let one = extra(&bare, &more(" a=\"x\""));
-    assert_eq!(one, taken(cell_node_bytes(0) + raw_attr_bytes(0, 1, 1)) - taken(cell_node_bytes(0)));
+    // The bare cell holds what the engine's count gives it (its element and its name), which the attribute's list is over.
+    let bare_cell = cell_node_bytes(0) + price::cell_floor(4);
+    assert_eq!(one, taken(cell_node_bytes(0) + raw_attr_bytes(0, 1, 1)) - taken(bare_cell));
     // The list has room for four at its first, and doubles at the fifth.
     let five = extra(&bare, &more(" a=\"x\" b=\"yy\" c=\"zzz\" d=\"w\" e=\"vvvvv\""));
     let sum: u64 = [(1, 1), (1, 2), (1, 3), (1, 1), (1, 5)].iter().enumerate().map(|(have, (k, v))| raw_attr_bytes(have, *k, *v)).sum();
-    assert_eq!(five, taken(cell_node_bytes(0) + sum) - taken(cell_node_bytes(0)));
+    assert_eq!(five, taken(cell_node_bytes(0) + sum) - taken(bare_cell));
 }
 
 #[test]
@@ -136,12 +145,15 @@ fn a_formula_is_charged_its_text_its_formula_and_each_node_of_its_tree() {
     let plain = shape(1, "<Cell N=\"PinX\" V=\"1\"/>");
     let formula = |f: &str| shape(1, &format!("<Cell N=\"PinX\" V=\"1\" F=\"{f}\"/>"));
     let base = cell_node_bytes(0) + arc_str(1);
+    // The plain cell holds a listed name and a value of one byte: what the engine's count gives it, five characters and its element.
+    let plain_cell = cell_node_bytes(0) + price::cell_floor(5);
     for f in ["Width*2", "(Width+Height)*(PinX-PinY)+1", "1"] {
         let nodes = report_of(&VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&formula(f))).build()).stats.formula_nodes as u64;
         assert!(nodes >= 1, "{f}");
         // The text, the formula and the strings its tree holds (no more than the text) go with the cell, in its one charge; the nodes of the tree are charged when it
         // is made, a charge of their own.
-        let expected = taken(base + price::FORMULA_BYTES + arc_str(f.len()) + heap(f.len())) - taken(base) + taken(nodes * price::FORMULA_NODE_BYTES);
+        let expected =
+            taken(base + price::FORMULA_BYTES + arc_str(f.len()) + heap(f.len())) - taken(plain_cell) + taken(nodes * price::FORMULA_NODE_BYTES);
         assert_eq!(extra(&plain, &formula(f)), expected, "{f}");
     }
 }
@@ -258,7 +270,9 @@ fn a_row_that_keeps_a_type_a_local_name_and_attributes_is_charged_for_each() {
 fn an_unknown_element_is_charged_its_place_in_the_list_of_kept_nodes_and_the_markup_it_holds() {
     let kept = |n: usize, one: &str| shape(1, &one.repeat(n));
     let attrs = price::block(16 + 24) + heap(price::PAIR_BYTES) + arc_str(1) + arc_str(1);
-    for (one, inside) in [("<z/>", arc_str(1)), ("<zz a=\"1\"/>", arc_str(2) + attrs), ("<z>text</z>", arc_str(1) + heap(48) + arc_str(4))] {
+    for (one, inside) in
+        [("<z/>", arc_str(1)), ("<zz a=\"1\"/>", arc_str(2) + attrs), ("<z>text</z>", arc_str(1) + price::children_bytes(1) + arc_str(4))]
+    {
         for have in [0usize, 1, 3, 4] {
             assert_eq!(extra(&kept(have, one), &kept(have + 1, one)), taken(push_bytes(have, PLACED_BYTES) + inside), "{one} after {have}");
         }
@@ -318,7 +332,7 @@ fn the_text_of_a_shape_is_charged_the_text_the_list_of_its_parts_and_each_part()
     assert_eq!(at("<!--c-->"), list + taken(cost::text_part_bytes(1)));
     assert_eq!(at("<?t d?>"), list + taken(cost::text_part_bytes(1) + cost::text_part_bytes(1)));
     // An element that is no marker is kept whole.
-    assert_eq!(at("<b>x</b>"), list + taken(arc_str(1) + heap(48) + arc_str(1)));
+    assert_eq!(at("<b>x</b>"), list + taken(arc_str(1) + price::children_bytes(1) + arc_str(1)));
 }
 
 #[test]
@@ -583,8 +597,11 @@ fn what_a_small_file_is_charged_is_pinned_where_a_word_is_eight_bytes() {
         // it, and a shape that holds kept nodes in its own element and in its sheet's holds the order they came in (`KeptOrder`: the key, the entry and the slot's record).
         // merged from main adds 540 to the seed: the reader's table of the sections and sheets it has met (4,923 and 36,376 on main).
         // Prices every string and buffer at the law of the counted memory tests, 24 bytes over what is asked and not glibc's 8 (`price::block`), and a
-        // face's attributes as the list they are pushed into: 9,189 and 43,522 before it.
-        assert_eq!((bare, seed), (9_819, 45_932));
+        // face's attributes as the list they are pushed into: 9,189 and 43,522 before it. A `Connect` says whether it is derived, 72 bytes to
+        // 80, and the room of the seed's list of one `Connect` row grows by 36 (45,932 before it); the seed holds no glue formula, so nothing is derived.
+        // A page is priced at what the engine's count gives it and its sheet (655, where it was 360), a node of cells at the law's figure, a cell of the first leaf and the
+        // children of a kept element at what the count gives them: 9,819 and 45,968 before it.
+        assert_eq!((bare, seed), (10_098, 47_154));
     }
 }
 

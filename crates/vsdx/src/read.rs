@@ -441,7 +441,29 @@ impl<'p> Reader<'p> {
         // After DiaCraft's record has been judged: a file with none is read by its anchors (`comments.rs`).
         crate::comments::finish_threads(&mut doc.comments);
         self.read_held(&mut doc)?;
+        self.derive_glue(&mut doc)?;
         Ok(doc)
+    }
+
+    /// **The connections a page's glue formulas make with no `Connect` element**: worked
+    /// out once the model is whole (a target's rows may come from its master) and added to each page's connections as derived records, which no writer stores
+    /// ([`diacraft_doc::formula_glue`]). Each record, its names and the page's list made again are charged to the budget before they are kept.
+    fn derive_glue(&mut self, doc: &mut Document) -> Result<(), VsdxError> {
+        let found = diacraft_doc::formula_glue::derived_by_page(doc);
+        for (at, records) in &found {
+            let have = doc.pages.get(*at).map_or(0, |p| p.connects.len());
+            self.take_items(records.len())?;
+            let mut bytes = 0u64;
+            for (i, c) in records.iter().enumerate() {
+                bytes = bytes
+                    .saturating_add(crate::cost::connect_bytes(have.saturating_add(i)))
+                    .saturating_add(diacraft_sheetxml::price::arc_str(c.from_cell.as_deref().map_or(0, str::len)))
+                    .saturating_add(diacraft_sheetxml::price::arc_str(c.to_cell.as_deref().map_or(0, str::len)));
+            }
+            self.take_bytes(bytes)?;
+        }
+        diacraft_doc::formula_glue::put_derived(doc, found);
+        Ok(())
     }
 
     /// The children of `VisioDocument`: the tables, the styles and the document sheet are typed; the rest is passthrough.

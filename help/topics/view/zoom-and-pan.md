@@ -44,7 +44,7 @@ The magnifier never selects a shape, and its right click opens no menu.
 
 ## Fit the page {#fit}
 
-- [Fit to Window](ctl:ZoomFitToWindow) ([Cmd+Shift+W](key:Cmd+Shift+W), or Command+0 on a Mac, and the status bar's fit button) shows the whole page in the drawing area, centred, with a little room round it. The page stays fitted as the window is resized, until you zoom or move it.
+- [Fit to Window](ctl:ZoomFitToWindow) ([Cmd+Shift+W](key:Cmd+Shift+W), or Command+0 on a Mac, and the status bar's Zoom to Fit button) shows the whole page in the drawing area, centred, with a little room round it. The page stays fitted as the window is resized, until you zoom or move it.
 - [Page Width](ctl:ZoomPageWidth) makes the page as wide as the drawing area, from its top.
 
 A very large page can be fitted below 10%, and a small one past 1,000%.

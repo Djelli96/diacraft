@@ -8,11 +8,11 @@
 //!    that names the master's group (`Sheet.5!DropOnPageScale`, `Sheet.5!Prop.BpmnLoopType`, `Sheet.5!Prop.Abstract`) names a shape of the master's part, not of the page: read again it named the
 //!    page's shape 5, so after a resize the factor read 1 and the markers followed another shape.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use diacraft_doc::{CellAddr, Document, Member, Owner, Resolved, Resolver, RowKey, ShapeRef, SheetRef};
 use diacraft_engine::Session;
-use diacraft_engine::stencil::all_masters;
+use diacraft_engine::stencil::{all_masters, find_stencil, stencils};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder};
 use serde_json::{Value, json};
 
@@ -121,7 +121,7 @@ fn first_shape(s: &Session) -> u32 {
 fn reopened(s: &mut Session, dir: &Dir, file: &str) -> Session {
     let path = dir.path(file);
     run(s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     t
 }
@@ -136,28 +136,43 @@ fn resize_wider(s: &mut Session, id: u32, k: f64) -> bool {
 
 // ---- 1. a one-dimensional shape's text block in an `.odg` -------------------------------------------------------------------------------------
 
-/// Every master of the built-in stencils that is a line (a connector, or a figure along a line), dropped at the scale `k`: its lengths, by the master's id, all of them.
-fn one_d_lengths(k: f64) -> BTreeMap<&'static str, (Session, u32)> {
+/// Every one-dimensional master of the shipped stencil `stencil` (a line, or a figure drawn along a line, that does not follow another), dropped at the scale `k`: its lengths, by
+/// the master's id, all of them.
+fn one_d_lengths(stencil: &str, k: f64) -> BTreeMap<&'static str, (Session, u32)> {
+    let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
     let mut out = BTreeMap::new();
-    for spec in all_masters().filter(|spec| spec.is_connector()) {
+    for master in spec.masters().iter().filter(|spec| spec.is_connector() && !diacraft_engine::schedule::follows_another(spec.id)) {
         let mut s = page_at(k);
-        let r = drop_on(&mut s, spec.id);
+        let r = drop_on(&mut s, master.id);
         if !r["master"].is_null() {
             let id = id_of(&r);
-            out.insert(spec.id, (s, id));
+            out.insert(master.id, (s, id));
         }
     }
     out
 }
 
-/// **The first bug.** A line dropped at 1:100 holds its text block in drawing units (`TxtWidth` 150 for a line 150 long); read from an `.odg` it held the master's numbers (1.5). Every line
-/// master of every built-in stencil, dropped at 1:100, 1:20, 1:8 and 1:2, has the same text block after a save as `.odg` and a read, and the same lengths in every other cell.
-#[test]
-fn a_one_dimensional_shape_read_from_an_odg_holds_its_text_block_in_drawing_units() {
+/// The one-dimensional masters the stencil `stencil` holds, by id: the sweep's coverage, and the guard's idea of which stencils have one.
+fn one_d_masters(stencil: &str) -> Vec<&'static str> {
+    let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
+    spec.masters().iter().filter(|spec| spec.is_connector() && !diacraft_engine::schedule::follows_another(spec.id)).map(|spec| spec.id).collect()
+}
+
+/// **The first bug, one stencil.** A line dropped at 1:100 holds its text block in drawing units (`TxtWidth` 150 for a line 150 long); read from an `.odg` it held the master's numbers (1.5).
+/// Every line master of the stencil, dropped at 1:100, 1:20, 1:8 and 1:2, has the same text block after a save as `.odg` and a read, and the same lengths in every other cell.
+fn sweep(stencil: &str) {
+    let lines = one_d_masters(stencil);
+    assert!(!lines.is_empty(), "{stencil}: the sweep covers the stencil: {} one-dimensional masters", lines.len());
     let mut failed: Vec<String> = Vec::new();
-    let mut counted = 0;
+    let (mut counted, mut refused) = (0, 0);
     for k in [100.0, 20.0, 8.0, 2.0, 0.05] {
-        for (id, (mut s, shape)) in one_d_lengths(k) {
+        for (id, (mut s, shape)) in one_d_lengths(stencil, k) {
+            // A one-dimensional group is refused by an `.odg` save in words, with nothing lost (`odg_limits`).
+            if crate::odg_limits::LINE_GROUPS.contains(&id) {
+                crate::odg_limits::assert_refused_without_loss(id, crate::odg_limits::LINE_GROUP);
+                refused += 1;
+                continue;
+            }
             counted += 1;
             let before = lengths_of(doc(&s), shape);
             assert!(before.contains_key("TxtWidth"), "{id} at 1:{k}: the dropped line holds a text block");
@@ -178,8 +193,164 @@ fn a_one_dimensional_shape_read_from_an_odg_holds_its_text_block_in_drawing_unit
             }
         }
     }
-    assert!(counted > 20, "the sweep covers the lines of the catalogue: {counted} drops");
-    assert!(failed.is_empty(), "{} drops differ after a trip through an .odg:\n{}", failed.len(), failed.join("\n"));
+    assert!(counted + refused > 0, "{stencil}: the sweep covers the stencil's lines: {counted} checked and {refused} refused");
+    assert!(failed.is_empty(), "{stencil}: {} drops differ after a trip through an .odg:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// One test for each shipped stencil that holds a one-dimensional master, so that nextest runs the sweep in parallel and each test stays well under the 120-second limit. The guard below holds
+/// the list to the catalogue: a stencil that holds such a master without a line here fails, a stencil with none is not listed, and so does an id here that the catalogue no longer ships.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                sweep($stencil);
+            }
+        )*
+
+        /// The stencils the sweep covers: today's shipped catalogue that holds a one-dimensional master, one line (and one test) each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_scale_follow_sweep_covers_every_shipped_stencil_with_a_one_dimensional_master() {
+            let listed: BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let swept: BTreeSet<&str> = stencils()
+                .iter()
+                .filter(|s| s.masters().iter().any(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id)))
+                .map(|s| s.id)
+                .collect();
+            let missing: Vec<&str> = swept.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with one-dimensional masters and no scale_follow sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&swept).copied().collect();
+            assert!(stale.is_empty(), "the scale_follow sweep names stencils with no one-dimensional master or that the catalogue does not ship: {stale:?}");
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_arrows => "arrows",
+    sweep_audit => "audit",
+    sweep_basic => "basic",
+    sweep_blocks => "blocks",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_bpmn => "bpmn",
+    sweep_brainstorming => "brainstorming",
+    sweep_c4 => "c4",
+    sweep_callouts => "callouts",
+    sweep_cause_effect => "cause-effect",
+    sweep_charting => "charting",
+    sweep_chen => "chen",
+    sweep_com_ole => "com-ole",
+    sweep_computers => "computers",
+    sweep_computers_3d => "computers-3d",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_connectors => "connectors",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_crows_foot => "crows-foot",
+    sweep_cubicles => "cubicles",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_data_flow => "data-flow",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_drill_down => "drill-down",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_gantt => "gantt",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_graph_math => "graph-math",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_idef0 => "idef0",
+    sweep_idef1x => "idef1x",
+    sweep_irrigation => "irrigation",
+    sweep_language_level => "language-level",
+    sweep_ldap => "ldap",
+    sweep_marketing => "marketing",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_gdt => "me-gdt",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_memory_objects => "memory-objects",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_network => "network",
+    sweep_network_3d => "network-3d",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_object_relational => "object-relational",
+    sweep_parking_roads => "parking-roads",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pert => "pert",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_planting => "planting",
+    sweep_planting_classic => "planting-classic",
+    sweep_plumbing => "plumbing",
+    sweep_process_improvement => "process-improvement",
+    sweep_process_steps => "process-steps",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_road_shapes => "road-shapes",
+    sweep_sdl => "sdl",
+    sweep_servers_3d => "servers-3d",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_timeline => "timeline",
+    sweep_tqm => "tqm",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_uml_class => "uml-class",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_component => "uml-component",
+    sweep_uml_database => "uml-database",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_value_stream => "value-stream",
+    sweep_valves_2 => "valves-2",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_web_site_map => "web-site-map",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    // The Drawing Aids stencils with one-dimensional masters.
+    sweep_annotations => "annotations",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    // The Statistical Infographic Pie Slice, a one-dimensional wedge.
+    sweep_statistical_infographic => "statistical-infographic",
+    // The org chart stencils, whose reporting lines are one-dimensional.
+    sweep_orgchart => "orgchart",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
 }
 
 /// What a cell of a shape of the first page is, by inheritance.
@@ -223,15 +394,16 @@ fn a_line_read_from_an_odg_has_its_text_block_worked_out_by_the_line_it_is() {
 /// (1:16, 1:100, 20:1, the least and the greatest a page may have).
 const POOL_SCALES: [f64; 14] = [1.0, 2.0, 4.0, 6.0, 7.0, 8.0, 16.0, 100.0, 90_000.0, 0.5, 0.125, 0.05, 0.001, 8.000_000_004];
 
-/// **The second bug.** The Pool is a structure made by code, and its size is the range of eight's: the master's 8 by 2 drawing units within the range (1 by a quarter inch on paper at 1:8), and
-/// 8 by 2 inches of paper beyond it. A page at 1:6, 1:7 or 1:8 refused it with "`height` must be at least 0.4 inch", the least of a lane held to a drawing size in the page's units.
+/// **The second bug.** The Pool is a structure made by code, and its size is the range of eight's: the master's size in drawing units within the range (an eighth of it on paper at 1:8), and
+/// its size in inches of paper beyond it (7.5677 by 1.25: its lane, M5, and the name strip). A page at 1:6, 1:7 or 1:8 refused it with "`height` must be at least 0.4 inch", the least of a lane held to a drawing size in the page's units.
 #[test]
 fn bpmn_pool_is_dropped_at_every_scale_at_the_size_the_range_of_eight_gives() {
     for k in POOL_SCALES {
         let mut s = page_at(k);
         let dropped = run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25}));
         let within = (0.125..=8.0 + 1e-8).contains(&k);
-        let (width, height) = if within { (8.0 / k, 2.0 / k) } else { (8.0, 2.0) };
+        let pool = (7.2677 + 0.3, 1.25);
+        let (width, height) = if within { (pool.0 / k, pool.1 / k) } else { pool };
         let reported = (dropped["width"].as_f64().unwrap_or(f64::NAN), dropped["height"].as_f64().unwrap_or(f64::NAN));
         assert!(near(reported.0, width) && near(reported.1, height), "at 1:{k} the pool is {width} by {height} inches on paper: {dropped}");
         let found = run(&mut s, "swimlane.info", json!({}));
@@ -252,7 +424,15 @@ fn bpmn_pool_is_dropped_at_every_scale_at_the_size_the_range_of_eight_gives() {
 fn every_master_is_dropped_at_the_scales_round_the_edge_of_the_range() {
     let mut failed: Vec<String> = Vec::new();
     for k in [6.0, 7.0, 8.0, 8.000_000_004, 0.125] {
-        for spec in all_masters() {
+        // A Separator on a bare page is refused.
+        // A report master places no shape of its own but a report's table.
+        for spec in all_masters().filter(|spec| {
+            !spec.id.starts_with("xfunc.separator")
+                && spec.report().is_none()
+                && spec.built().is_none()
+                && !spec.is_pattern_only()
+                && !diacraft_engine::schedule::follows_another(spec.id)
+        }) {
             let mut s = page_at(k);
             match s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 5.3, "y": 4.1})) {
                 Err(e) => failed.push(format!("{} at 1:{k}: {e}", spec.id)),
@@ -391,7 +571,7 @@ fn name_styles(d: &Document, id: u32) -> Vec<Option<f64>> {
 /// reopen (`IF(Sheet.5!Prop.Abstract,3,1)` in the name's `Character` row named the page's shape 5, and the name was never italic).
 #[test]
 fn a_uml_class_read_from_an_odg_keeps_its_lengths_and_its_abstract_name_by_the_group_it_is_in() {
-    let (mut s, id, mut t, read, _dir) = trip_group("uml-class.class", &[]);
+    let (mut s, id, mut t, read, _dir) = trip_group("legacy.uml-class.class", &[]);
     assert_same("the class after the reopen", &snap_of(doc(&s), id), &snap_of(doc(&t), read), |_| true);
     assert!(resize_wider(&mut s, id, 100.0) && resize_wider(&mut t, read, 100.0), "the class is resized");
     assert_same("the class after a resize", &snap_of(doc(&s), id), &snap_of(doc(&t), read), |_| true);
@@ -501,7 +681,7 @@ fn lacking_member_drawing() -> Vec<u8> {
 #[test]
 fn a_master_formula_that_names_a_shape_the_instance_lacks_is_the_constant_of_its_value() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("lacking.vsdx", &lacking_member_drawing())}));
     let mut t = reopened(&mut s, &dir, "lacking.odg");
     assert_eq!(check_session(&t), Ok(()));
@@ -528,7 +708,7 @@ fn a_master_formula_that_names_a_shape_the_instance_lacks_is_the_constant_of_its
 fn every_group_master_read_from_an_odg_names_its_own_group_in_the_formulas_it_holds() {
     let mut groups = 0;
     let mut failed: Vec<String> = Vec::new();
-    for spec in all_masters().filter(|spec| spec.is_group()) {
+    for spec in all_masters().filter(|spec| spec.is_group() && !diacraft_engine::schedule::follows_another(spec.id)) {
         let dir = Dir::new();
         let mut s = page_at(100.0);
         let r = drop_on(&mut s, spec.id);
@@ -537,6 +717,8 @@ fn every_group_master_read_from_an_odg_names_its_own_group_in_the_formulas_it_ho
         }
         groups += 1;
         let id = id_of(&r);
+        let page = first_page(doc(&s));
+        crate::embellishments::upright_odg_group(&mut s, page, id, spec.id);
         let t = reopened(&mut s, &dir, "sweep.odg");
         let read = first_shape(&t);
         let bad = differences(&snap_of(doc(&s), id), &snap_of(doc(&t), read));
@@ -553,6 +735,8 @@ fn every_group_master_read_from_an_odg_names_its_own_group_in_the_formulas_it_ho
         formulas_of(top, &mut ids, &mut formulas);
         let stray: Vec<String> = formulas
             .iter()
+            // The ties of a list to its items name shapes of the page by design (a classifier's three).
+            .filter(|(_, place, _)| place != "Relationships")
             .filter(|(_, _, f)| named_ids(f).iter().any(|named| !ids.contains(named)))
             .map(|(shape, place, f)| format!("shape {shape} {place}: {f}"))
             .collect();
@@ -678,8 +862,8 @@ fn a_bpmn_task_read_from_an_odg_keeps_its_markers_size_when_it_is_made_twice_as_
     // The drawing never saved, and two drops the same, one saved as `.odg` and one as `.diacraft`, each read again.
     let (mut s, id) = task();
     let before = member_frames(doc(&s), id);
-    // The type marker is the second member, the name's block the last.
-    let marker = cell_of(&before, "m1.Width");
+    // The type marker is the third member, after the thin and the thick body; the name's block is the last.
+    let marker = cell_of(&before, "m2.Width");
     assert!(marker.value.is_some_and(|w| near(w, 0.2)), "the marker is 0.2 inch wide: {marker:?}");
     let mut from_odg = reopened(&mut task().0, &dir, "task.odg");
     let mut from_diacraft = reopened(&mut task().0, &dir, "task.diacraft");
@@ -690,8 +874,9 @@ fn a_bpmn_task_read_from_an_odg_keeps_its_markers_size_when_it_is_made_twice_as_
     twice_as_wide(&mut from_odg, odg_id);
     twice_as_wide(&mut from_diacraft, diacraft_id);
     let (never, odg, native) = (member_frames(doc(&s), id), member_frames(doc(&from_odg), odg_id), member_frames(doc(&from_diacraft), diacraft_id));
-    // The drawing never saved: the marker keeps its size and its place from the top left corner, and the name's block is the new width less 0.1 inch.
-    for (key, want) in [("m1.Width", 0.2), ("m1.Height", 0.2), ("m1.PinX", 0.17), ("m1.PinY", 0.9 - 0.17), ("m5.Width", 2.8 - 0.1), ("m0.Width", 2.8)]
+    // The drawing never saved: the marker keeps its size and its place from the top left corner, and the name's block is the new width less 0.1 inch (a task is 1 by 0.75 inch, M5).
+    for (key, want) in
+        [("m2.Width", 0.2), ("m2.Height", 0.2), ("m2.PinX", 0.17), ("m2.PinY", 0.75 - 0.17), ("m6.Width", 2.0 - 0.1), ("m0.Width", 2.0)]
     {
         let got = cell_of(&never, key);
         assert!(got.value.is_some_and(|v| near(v, want)), "never saved, after the resize: {key} is {want}: {got:?}");
@@ -703,7 +888,7 @@ fn a_bpmn_task_read_from_an_odg_keeps_its_markers_size_when_it_is_made_twice_as_
         frames_differ(&never, &odg)
     );
     // The formulas are the master's, naming the shapes of the instance.
-    for key in ["m1.Width", "m1.PinY", "m5.Width"] {
+    for key in ["m2.Width", "m2.PinY", "m6.Width"] {
         let (a, b) = (cell_of(&never, key), cell_of(&odg, key));
         assert_eq!(a.formula, b.formula, "{key}: the formula of the drawing never saved and of the one read from the .odg");
     }
@@ -716,16 +901,16 @@ fn member_id(d: &Document, id: u32, k: usize) -> u32 {
     d.shape(&at).and_then(|g| g.children.get(k)).map(|m| m.id).unwrap_or_else(|| panic!("no member {k} of {id}"))
 }
 
-/// **A UML class read from an `.odg` holds its size, and its compartments stay inside it**. A class is as tall as its compartments by a formula of its
-/// master, and a compartment as tall as its text needs; the file reads the class back as the box of its compartments, with no formula of its own, so the compartments
-/// keep the frames they had as values. Given six lines of attributes after the reopen, the drawing never saved grows the compartment and the class, and the one read from the `.odg` keeps both:
-/// had the compartments taken the formulas that name the class's height, the class would have stayed and the compartment under the attributes would have stood below it.
+/// **A UML class read from an `.odg` grows with its compartments, and they stay inside it**. A class is as tall as its compartments
+/// by a formula of its master, and a compartment as tall as its text needs. The class's own formulas ride in its entry of DiaCraft's document file and the compartments keep theirs,
+/// so given six lines of attributes after the reopen the compartment and the class grow as they do in the drawing never saved. (Before, the file held the compartments' frames as values and the
+/// class held its size, so both stayed.)
 #[test]
-fn a_uml_class_read_from_an_odg_holds_its_size_and_its_compartments_stay_inside_it_when_a_text_grows() {
+fn a_uml_class_read_from_an_odg_grows_with_its_compartments_and_they_stay_inside_it_when_a_text_grows() {
     let dir = Dir::new();
     let class = || {
         let mut s = page_at(1.0);
-        let id = id_of(&drop_on(&mut s, "uml-class.class"));
+        let id = id_of(&drop_on(&mut s, "legacy.uml-class.class"));
         (s, id)
     };
     let (mut s, id) = class();
@@ -741,7 +926,8 @@ fn a_uml_class_read_from_an_odg_holds_its_size_and_its_compartments_stay_inside_
     let (never, odg) = (member_frames(doc(&s), id), member_frames(doc(&t), read));
     let grew = cell_of(&never, "m1.Height");
     assert!(grew.value.is_some_and(|h| h > 0.6), "never saved: six lines make the compartment taller than its least: {grew:?}");
-    assert!(frames_differ(&before, &odg).is_empty(), "read from an .odg: the compartments keep their frames: {:#?}", frames_differ(&before, &odg));
+    assert!(!frames_differ(&before, &odg).is_empty(), "read from an .odg: the compartment grew with its text");
+    assert!(frames_differ(&never, &odg).is_empty(), "read from an .odg: as the drawing never saved: {:#?}", frames_differ(&never, &odg));
     let page = first_page(doc(&t));
     let group = diacraft_engine::draw::shape_frame(doc(&t), page, read).unwrap();
     for k in 0..3 {
@@ -757,7 +943,7 @@ fn a_uml_class_read_from_an_odg_holds_its_size_and_its_compartments_stay_inside_
 fn every_group_master_read_from_an_odg_and_made_twice_as_wide_has_the_member_frames_of_the_drawing_never_saved() {
     let mut groups = 0;
     let mut failed: Vec<String> = Vec::new();
-    for spec in all_masters().filter(|spec| spec.is_group()) {
+    for spec in all_masters().filter(|spec| spec.is_group() && !diacraft_engine::schedule::follows_another(spec.id)) {
         let dir = Dir::new();
         let mut s = page_at(1.0);
         let r = drop_on(&mut s, spec.id);
@@ -766,7 +952,11 @@ fn every_group_master_read_from_an_odg_and_made_twice_as_wide_has_the_member_fra
         }
         let id = id_of(&r);
         let mut saved = page_at(1.0);
-        drop_on(&mut saved, spec.id);
+        let saved_id = id_of(&drop_on(&mut saved, spec.id));
+        let page = first_page(doc(&s));
+        crate::embellishments::upright_odg_group(&mut s, page, id, spec.id);
+        let saved_page = first_page(doc(&saved));
+        crate::embellishments::upright_odg_group(&mut saved, saved_page, saved_id, spec.id);
         let mut t = reopened(&mut saved, &dir, "sweep.odg");
         let read = first_shape(&t);
         let page = first_page(doc(&s));
@@ -796,4 +986,74 @@ fn every_group_master_read_from_an_odg_and_made_twice_as_wide_has_the_member_fra
     }
     assert!(groups >= 20, "the sweep covers the group masters: {groups}");
     assert!(failed.is_empty(), "{} group masters differ:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// **A guarded drop-scale dimension is no member dependence.** The Silt Chain's group height is
+/// `GUARD(17.5*IF(DropOnPageScale>0,DropOnPageScale,1))`, a fixed length on the page's drop scale alone, and its terminals'
+/// frames are formulas of the group. Read from an `.odg`, the group's size was taken for its members' sum, so the terminals
+/// held values and were stretched when the group was made twice as wide; they keep their formulas now. **The contrast** is a
+/// UML class, whose height is the sum of its compartments (`GUARD(Sheet.6!Height+...)`): its members kept the values the file gave
+/// them until a later change, which carries the group's own formulas in its entry, so they keep their formulas too.
+#[test]
+fn a_guarded_drop_scale_dimension_and_a_compartment_sum_both_keep_their_members_formulas() {
+    let dir = Dir::new();
+    let chain = || {
+        let mut s = page_at(1.0);
+        let id = id_of(&drop_on(&mut s, "embellishments.silt-chain"));
+        let page = first_page(doc(&s));
+        crate::embellishments::upright_odg_group(&mut s, page, id, "embellishments.silt-chain");
+        (s, id)
+    };
+    let (mut never, id) = chain();
+    let before = member_frames(doc(&never), id);
+    let mut controls: Vec<(&str, Session, u32)> =
+        [("the .diacraft file", "chain.diacraft"), ("the VSDX file", "chain.vsdx"), ("the .odg file", "chain.odg")]
+            .into_iter()
+            .map(|(label, file)| {
+                let t = reopened(&mut chain().0, &dir, file);
+                let read = first_shape(&t);
+                (label, t, read)
+            })
+            .collect();
+    for (label, t, read) in controls.iter_mut() {
+        let read = *read;
+        let reread = member_frames(doc(t), read);
+        assert!(frames_differ(&before, &reread).is_empty(), "{label}: the frames read: {:#?}", frames_differ(&before, &reread));
+        twice_as_wide(t, read);
+    }
+    twice_as_wide(&mut never, id);
+    let wanted = member_frames(doc(&never), id);
+    for (label, t, read) in controls.iter() {
+        let resized = member_frames(doc(t), *read);
+        assert!(frames_differ(&wanted, &resized).is_empty(), "{label}: after a width doubling: {:#?}", frames_differ(&wanted, &resized));
+        for key in ["m0.Width", "m0.PinX", "m2.Width", "m2.PinX"] {
+            let (a, b) = (cell_of(&wanted, key), cell_of(&resized, key));
+            assert_eq!(a.formula, b.formula, "{label}: {key}: the master's formula came back");
+            assert!(a.formula.as_deref().is_some_and(|f| f.contains("Sheet.G!")), "{label}: {key}: the terminal's frame names the group: {a:?}");
+        }
+        assert_eq!(check_session(t), Ok(()));
+    }
+    assert_eq!(check_session(&never), Ok(()));
+
+    // The class, whose height is its members' sum, keeps those formulas too now: the group's own formulas ride in its entry.
+    let class = || {
+        let mut s = page_at(1.0);
+        let id = id_of(&drop_on(&mut s, "legacy.uml-class.class"));
+        (s, id)
+    };
+    let (never, class_id) = class();
+    let from_odg = reopened(&mut class().0, &dir, "class.odg");
+    let read = first_shape(&from_odg);
+    let kept = member_frames(doc(&from_odg), read);
+    assert!(
+        frames_differ(&member_frames(doc(&never), class_id), &kept).is_empty(),
+        "the compartments keep their frames: {:#?}",
+        frames_differ(&member_frames(doc(&never), class_id), &kept)
+    );
+    let compartment = cell_of(&kept, "m1.Height");
+    assert_eq!(
+        compartment.formula,
+        cell_of(&member_frames(doc(&never), class_id), "m1.Height").formula,
+        "a compartment's height is the master's formula, as in the drawing never saved"
+    );
 }

@@ -1,0 +1,33 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-transformers-windings.transformer" => draw::transformer,
+        "ee-transformers-windings.transformer-2" => draw::transformer_2,
+        "ee-transformers-windings.adjustable-transformer" => draw::adjustable_transformer,
+        "ee-transformers-windings.saturating-transformer" => draw::saturating_transformer,
+        "ee-transformers-windings.current-transformer-1" => draw::current_transformer_1,
+        "ee-transformers-windings.current-transformer-2" => draw::current_transformer_2,
+        "ee-transformers-windings.current-transformer-3" => draw::current_transformer_3,
+        "ee-transformers-windings.potential-transformer" => draw::potential_transformer,
+        "ee-transformers-windings.potential-transformer-2" => draw::potential_transformer_2,
+        "ee-transformers-windings.potential-transformer-3-windings" => draw::potential_transformer_3_windings,
+        "ee-transformers-windings.outdoor-metering-device" => draw::outdoor_metering_device,
+        "ee-transformers-windings.linear-coupler" => draw::linear_coupler,
+        "ee-transformers-windings.inductor" => draw::inductor,
+        "ee-transformers-windings.choke" => draw::choke,
+        "ee-transformers-windings.coaxial-choke" => draw::coaxial_choke,
+        "ee-transformers-windings.magnetic-core" => draw::magnetic_core,
+        "ee-transformers-windings.variometer" => draw::variometer,
+        "ee-transformers-windings.transductor" => draw::transductor,
+        "ee-transformers-windings.1-phase-induction-voltage-regulator" => draw::m_1_phase_induction_voltage_regulator,
+        "ee-transformers-windings.triplex-induction-voltage-regulator" => draw::triplex_induction_voltage_regulator,
+        "ee-transformers-windings.induction-voltage-regulator" => draw::induction_voltage_regulator,
+        _ => return None,
+    })
+}

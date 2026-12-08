@@ -1,7 +1,8 @@
-//! Exporting a page as a picture from the window: Export in the File view and in the View tab's Export group.
+//! Exporting from the window: a page as a picture, or the drawing as a draw.io diagram, with Export in the File view and in the View tab's Export group.
 //!
-//! The person chooses a file with the app's native Save dialog (`ExportPicker`, filtered to the three kinds the engine writes: PNG, SVG and
-//! PDF), and the window runs the engine's `file.export {path, page}` for the page on view. **The export is made off the UI thread**: it
+//! The person chooses a file with the app's native Save dialog (`ExportPicker`, filtered to the kinds the engine writes: PNG, SVG, PDF, a
+//! draw.io diagram and a diagram inside an SVG or a PNG), and the window runs the engine's `file.export {path, page}` for the page on view. A diagram holds every page, so no `page` is passed for it (`/
+//! `), and what it could not keep is shown in the save note's card, in the engine's words (`save_note.rs`). **The export is made off the UI thread**: it
 //! scans the machine's fonts and draws the whole page, which can take seconds on a crowded one. The thread works in a session of its own
 //! that holds a copy of the document (cheap: pages are shared), so the drawing in the window is never touched, locked or waited for; the
 //! command changes nothing in a drawing in any case ("an export is not an undo step, does not mark the drawing saved").
@@ -20,13 +21,15 @@ use egui::Context;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::save_kinds::{is_drawio, stem_of};
 
-/// What chooses the file to export to: the desktop app's native Save dialog, with the three kinds as its filters. It is given the name to
+/// What chooses the file to export to: the desktop app's native Save dialog, with the kinds as its filters. It is given the name to
 /// suggest (the drawing's, with `.png`), blocks until the person chooses or cancels, and answers the path or `None`.
 pub type ExportPicker = Arc<dyn Fn(String) -> Option<PathBuf> + Send + Sync>;
 
-/// The kinds of picture the engine writes, by extension. The Save dialog's filters and the window's check of a chosen name are these.
-pub const EXPORT_EXTENSIONS: [&str; 3] = ["png", "svg", "pdf"];
+/// The kinds of file the engine writes an export as, by extension: the pictures of a page, and a diagram of the drawing. The Save dialog's filters and the window's check of a chosen name are
+/// these (a diagram called `.dio` is taken too).
+pub const EXPORT_EXTENSIONS: [&str; 4] = ["png", "svg", "pdf", "drawio"];
 
 /// The extension a name chosen without one gets: a picture of the page the people can open anywhere.
 pub const DEFAULT_EXTENSION: &str = "png";
@@ -91,7 +94,7 @@ impl DiacraftApp {
         // With a host (the browser) the page names the file, or the window's own card does (`file_host.rs`).
         if self.has_file_host() {
             if self.export_dialog_available() {
-                let request = crate::save_kinds::SaveRequest { name: suggestion, kinds: DiacraftApp::export_kinds(), directory: None };
+                let request = crate::save_kinds::SaveRequest { name: suggestion, kinds: self.export_kinds(), directory: None };
                 self.exporting.pick = self.ask_for_name(ctx, crate::file_host::Purpose::Export, request);
             }
             return;
@@ -111,11 +114,10 @@ impl DiacraftApp {
         }
     }
 
-    /// The name the dialog starts with: the drawing's name without its extension, and `.png`.
+    /// The name the dialog starts with: the drawing's name without its type (`flow` of `flow.drawio.svg`), and `.png`.
     fn suggested_picture_name(&self) -> String {
         let name = self.display_name();
-        let stem = Path::new(&name).file_stem().map_or_else(|| name.clone(), |s| s.to_string_lossy().into_owned());
-        format!("{stem}.{DEFAULT_EXTENSION}")
+        format!("{}.{DEFAULT_EXTENSION}", stem_of(&name))
     }
 
     /// Takes the dialog's answer and the export's when they come. Runs before every frame.
@@ -148,6 +150,8 @@ impl DiacraftApp {
                 self.opening.banner = None;
                 let said = exported_text(&name, &done);
                 self.set_notice(&said);
+                // What a diagram could not keep, in the engine's words. A picture's export leaves the card of a save as it is.
+                self.set_export_note(&done, &name);
                 // In the browser the engine wrote the picture in memory: it is handed to the person now.
                 let head = format!("Exported {name}.");
                 let tail = said.strip_prefix(&head).unwrap_or_default().trim().to_owned();
@@ -198,11 +202,10 @@ impl DiacraftApp {
         let name = shown(&Path::new(text).file_name().map_or_else(|| "the picture".to_owned(), |n| n.to_string_lossy().into_owned()), 64);
         // The picture is of the drawing with the label being typed in it (M1).
         self.commit_pending_text();
-        let Some(page) = self.current_page() else { return };
+        let Some(params) = export_params(text, self.current_page()) else { return };
         let Some(document) = self.session().document().cloned() else { return };
         let (tx, rx) = channel();
         let wake = ctx.clone();
-        let params = json!({ "path": text, "page": page });
         let spawned = self.run_in_background("diacraft-export", move || {
             let outcome = guard::catch_panic(|| export_in_new_session(document, &params))
                 .unwrap_or_else(|msg| Err(EngineError::Internal { cmd: "file.export".to_owned(), msg }));
@@ -220,10 +223,19 @@ impl DiacraftApp {
     }
 }
 
+/// The parameters of the export to `text`. **A diagram holds every page, so it is given none**; a picture is of the page on view, and with no page there is nothing to export.
+fn export_params(text: &str, page: Option<u32>) -> Option<Value> {
+    if Path::new(text).extension().and_then(|e| e.to_str()).is_some_and(is_drawio) {
+        return Some(json!({ "path": text }));
+    }
+    page.map(|page| json!({ "path": text, "page": page }))
+}
+
 /// Runs `file.export` with `params` on a copy of the drawing, in a session of its own: the engine's command, and nothing else, makes the
 /// file. The session has no file of its own, so a link named like a picture that leads to the drawing's file is refused as any link is.
 fn export_in_new_session(document: diacraft_engine::doc::Document, params: &Value) -> Result<Value, EngineError> {
-    let mut session = Session::new();
+    // A copy that nobody saves: it is not held to what a save of the drawing writes.
+    let mut session = Session::working_copy();
     session.execute("file.new", &json!({}))?;
     session.edit("Copy of the drawing", |doc| {
         *doc = document;
@@ -247,7 +259,7 @@ pub(crate) fn own_file_text(name: &str) -> String {
 /// What the name the person chose ends in.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Chosen {
-    /// `.png`, `.svg` or `.pdf`, in any case.
+    /// `.png`, `.svg`, `.pdf`, `.drawio` or `.dio`, in any case.
     Kind,
     /// No extension: the window adds the default.
     None,
@@ -258,13 +270,14 @@ pub(crate) enum Chosen {
 pub(crate) fn chosen_extension(path: &Path) -> Chosen {
     let Some(extension) = path.extension() else { return Chosen::None };
     let extension = extension.to_string_lossy();
-    if EXPORT_EXTENSIONS.iter().any(|k| k.eq_ignore_ascii_case(&extension)) { Chosen::Kind } else { Chosen::Other(shown(&extension, 16)) }
+    let known = EXPORT_EXTENSIONS.iter().any(|k| k.eq_ignore_ascii_case(&extension)) || is_drawio(&extension);
+    if known { Chosen::Kind } else { Chosen::Other(shown(&extension, 16)) }
 }
 
-/// What a person is told when the name they chose ends in something a picture cannot be written as.
+/// What a person is told when the name they chose ends in something an export is not written as.
 pub(crate) fn other_extension_text(name: &str, extension: &str) -> String {
     format!(
-        "{name} was not exported: a picture of a page is saved as PNG, SVG or PDF, and \".{extension}\" is none of them. Name the file with .png, .svg or .pdf."
+        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, or a .drawio copy of the drawing, and \".{extension}\" is none of them. Name the file with .png, .svg, .pdf or .drawio."
     )
 }
 
@@ -312,6 +325,8 @@ mod tests {
         assert_eq!(chosen_extension(Path::new("/a/b.PNG")), Chosen::Kind);
         assert_eq!(chosen_extension(Path::new("plan.Svg")), Chosen::Kind);
         assert_eq!(chosen_extension(Path::new("plan.pdf")), Chosen::Kind);
+        assert_eq!(chosen_extension(Path::new("plan.drawio")), Chosen::Kind);
+        assert_eq!(chosen_extension(Path::new("plan.DIO")), Chosen::Kind);
         assert_eq!(chosen_extension(Path::new("plan")), Chosen::None);
         assert_eq!(chosen_extension(Path::new("plan.vsdx")), Chosen::Other("vsdx".to_owned()));
         assert_eq!(chosen_extension(Path::new("plan.jpg")), Chosen::Other("jpg".to_owned()));
@@ -350,7 +365,18 @@ mod tests {
         let bug = export_failure_text("a.pdf", &EngineError::Internal { cmd: "file.export".into(), msg: "index out of bounds: secret".into() });
         assert!(bug.contains("internal problem") && !bug.contains("secret"), "{bug}");
         let other = other_extension_text("plan.jpg", "jpg");
-        assert!(other.contains(".png, .svg or .pdf") && other.contains("plan.jpg"), "{other}");
+        assert!(other.contains(".png, .svg, .pdf or .drawio") && other.contains("plan.jpg"), "{other}");
+    }
+
+    /// A diagram holds every page and is given none; a picture is of the page on view, and with no page there is nothing to export.
+    #[test]
+    fn a_diagram_export_is_given_no_page() {
+        for name in ["a.drawio", "a.DIO", "x/y.Drawio"] {
+            assert_eq!(export_params(name, Some(3)), Some(json!({ "path": name })), "{name}");
+            assert_eq!(export_params(name, None), Some(json!({ "path": name })), "a drawing with no page on view exports its diagram too: {name}");
+        }
+        assert_eq!(export_params("a.png", Some(3)), Some(json!({ "path": "a.png", "page": 3 })));
+        assert_eq!(export_params("a.png", None), None);
     }
 
     #[test]

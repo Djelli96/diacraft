@@ -30,13 +30,10 @@ pub fn begin_with(scan: impl FnOnce() -> FontDb + Send + 'static) -> SharedFonts
     measure::scan_fonts_with(scan)
 }
 
-/// `eframe`'s creator, up to the window: the session with its first drawing. It does not wait for the faces: a new drawing measures no text.
+/// `eframe`'s creator, up to the window: the session with its first drawing, the one the browser app starts on too (`diacraft_ui_egui::start_session`, and -2). It does not
+/// wait for the faces: a new drawing measures no text.
 pub fn start(fonts: SharedFonts) -> Started {
-    let mut session = Session::new();
-    if let Err(e) = session.execute("file.new", &serde_json::json!({})) {
-        log::warn!("could not start a new drawing: {e}");
-    }
-    Started { session, fonts }
+    Started { session: diacraft_ui_egui::start_session(), fonts }
 }
 
 #[cfg(test)]
@@ -70,6 +67,21 @@ mod tests {
         let found = fonts.get();
         assert_eq!(found.face_count(), FontDb::empty().face_count(), "the scan's own database");
         assert!(Arc::ptr_eq(&measure::measure_fonts().unwrap(), &found), "the engine's commits have it too");
+        measure::set_measure_fonts(None);
+    }
+
+    /// And -2: the desktop's start gives the drawing the browser's does, `start_session`'s: one `file.new` with no parameters, nothing to save.
+    #[test]
+    fn the_desktops_start_gives_the_shared_blank_drawing() {
+        let started = start(begin_with(FontDb::empty));
+        let shared = diacraft_ui_egui::start_session();
+        for session in [&started.session, &shared] {
+            assert_eq!(session.journal().to_vec(), [("file.new".to_owned(), serde_json::json!({}))]);
+            assert!(session.path().is_none() && !session.is_dirty());
+        }
+        let pages = |s: &Session| s.document().map(|d| d.pages.iter().map(|p| p.name.to_string()).collect::<Vec<_>>());
+        assert_eq!(pages(&started.session), pages(&shared));
+        assert_eq!(started.session.stencils().open_builtins(), shared.stencils().open_builtins());
         measure::set_measure_fonts(None);
     }
 

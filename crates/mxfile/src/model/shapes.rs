@@ -6,8 +6,9 @@
 //! * **Its look**: [`fill`](super::fill) (fill, line, shadow), [`outlines`](super::outlines) (the `Geometry` sections and the corner), [`protect`](super::protect) (the locks).
 //! * **A hidden cell** (`visible="0"`) is kept hidden: `NoShow` 1 on each of its sections and `HideText` 1, unless it is a child of a container that was folded.
 //! * **A stand-in** (S-R13): a shape the table does not name is the box, counted by its name (`drawio_shape_approximated`), with the name kept in a `User` row `drawio_shape` and the
-//!   icon it names (`resIcon`, `prIcon`, `grIcon`) in `drawio_icon` (M-KEEP).
+//!   icon it names (`resIcon`, `prIcon`, `grIcon`) in `drawio_icon`, with the key it came from in `drawio_icon_key` (M-KEEP).
 //! * The effects that have no place (`glass`, `sketch`, `comic`, `rough`) are counted, one for each a cell turns on, and the shape is drawn plain.
+//! * **A picture** (M-IMAGE, [`images`](super::images)): a `shape=image` is a `Foreign` shape, and an `image` on another shape makes it a group of itself and the picture.
 //!
 //! Each shape is charged to the model after it is made, by what its sheet holds, before the next is begun: the read goes past its budget of memory by one shape at the most.
 
@@ -19,7 +20,7 @@ use super::fill::{self, Opts};
 use super::groups::{self, Frame};
 use super::kit::{self, angle, length, plain, put, round9, text};
 use super::outlines::{self, Box2, Ctx, Family, Marks};
-use super::points::{self, Added, Base};
+use super::points::{self, Added};
 use super::text::{self, Block, TextIn};
 use super::walk::Place;
 use super::{Builder, PageFacts, ShapeOut, cost, data, images, protect, stencil};
@@ -74,8 +75,12 @@ fn kept(text: &str) -> String {
 impl Builder {
     /// Makes the shape of `input` (M-GEO, M-FILL, M-PROTECT), charges it and its place to the model, and gives it.
     pub(super) fn make_shape(&mut self, reading: &mut Reading<'_>, input: Input<'_>, page: &PageFacts<'_>) -> Result<Arc<Shape>, DrawioError> {
-        let Input { cell, cid, style, paints, place, parent, members, connectors, added } = input;
-        let group = !members.is_empty() || connectors;
+        let Input { cell, cid, style, paints, place, parent, mut members, connectors, added } = input;
+        let inner = !members.is_empty() || connectors;
+        let picture = images::plan(self, reading, cell, style, page.defs)?;
+        // A picture shape that holds nothing is the picture itself; any other cell with a picture is a group of itself and the picture.
+        let whole = picture.is_some() && !inner && Family::of(style.text(Key::Shape)) == Family::Image;
+        let group = inner || (picture.is_some() && !whole);
         let hidden = page.hidden_sole_layer || (!cell.visible && !place.shown);
         let cx = Cx { cell, style, paints, place, parent, page, group, hidden };
         let mut out = ShapeOut {
@@ -96,16 +101,26 @@ impl Builder {
             put(&mut out.sheet.cells, "HideText", plain(1.0));
         }
         self.count_effects(style);
-        // The data, then the text, whose fields read the rows the data made; what a later task reads of the cell is counted until it does.
+        // The data, then the picture, whose address joins the data's link, and the text, whose fields read the rows the data made.
         data::write(self, reading, &mut out, page, (cell, cid))?;
-        images::write(self, &mut out, cell, style);
+        if let Some(picture) = picture {
+            let size = (round9(place.rect.width / PX_PER_IN), round9(place.rect.height / PX_PER_IN));
+            let how = images::Placing { whole, hidden, layer: page.layered.then_some(place.layer) };
+            images::apply(self, reading, &mut out, picture, style, size, how, &mut members)?;
+        }
         self.write_text(reading, &mut out, page, &cx, cid)?;
         // A text a cell holds says `STR`, as every cell the engine writes does (a program that reads the unit takes a text with none for a number).
         out.sheet.fit_string_units();
         let (bytes, items) = cost::sheet(&out.sheet);
         reading.charge(Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
-        self.tally.charge(bytes.saturating_add(cost::shape(members.len())))?;
-        let kind = if group { ShapeType::Group } else { ShapeType::Shape };
+        let paid = std::mem::take(&mut self.paid);
+        self.tally.charge(bytes.saturating_sub(paid).saturating_add(cost::shape(members.len())))?;
+        self.let_go(&mut out.sheet, bytes, false)?;
+        let kind = match (&out.foreign, group) {
+            (Some(_), _) => ShapeType::Foreign,
+            (None, true) => ShapeType::Group,
+            (None, false) => ShapeType::Shape,
+        };
         Ok(Arc::new(Shape {
             kind,
             sheet: Arc::new(out.sheet),
@@ -134,7 +149,7 @@ impl Builder {
     /// The `Connection` section: the four standard rows, or a row for each point of `points`, or none, and the rows the connectors add. A shape of more rows than the model's budget
     /// has room for is refused before its rows are made.
     fn connection_points(&mut self, reading: &mut Reading<'_>, sheet: &mut Sheet, cx: &Cx<'_>, added: &[Added]) -> Result<(), DrawioError> {
-        let base = Base::of(cx.style, cx.cell.connectable);
+        let base = stencil::base(self, reading, cx.style, cx.cell.connectable)?;
         let rows = base.count().saturating_add(added.len());
         if rows == 0 {
             return Ok(());
@@ -185,17 +200,17 @@ impl Builder {
     /// Fill, line and shadow, the outline and the corner of the shape (M-GEO, M-FILL).
     fn look(&mut self, reading: &mut Reading<'_>, sheet: &mut Sheet, cx: &Cx<'_>) -> Result<(), DrawioError> {
         let (style, rect) = (cx.style, cx.place.rect);
-        let family = Family::of(style.text(Key::Shape));
+        let family = stencil::family(self, style);
         let look = fill::write(sheet, style, &cx.paints, Opts { page_shadow: cx.page.shadow, dot: family == Family::Waypoint });
         let (w_in, h_in) = (round9(rect.width / PX_PER_IN), round9(rect.height / PX_PER_IN));
-        let paths = self.paths(reading, cx, family, look)?;
+        let (paths, drawn_as) = self.paths(reading, cx, family, look)?;
         if paths.is_empty() {
             return Ok(());
         }
         let marks = Marks { no_fill: !look.fill, no_line: !look.line, hidden: cx.hidden };
         let size = Box2 { w: w_in, h: h_in, quarter: matches!(style.direction(), Direction::South | Direction::North) };
         sheet.sections.extend(outlines::sections(&mut self.forms(), &paths, size, marks)?);
-        if let Some(rounding) = outlines::rounding(&mut self.forms(), family, style, w_in, h_in)? {
+        if let Some(rounding) = outlines::rounding(&mut self.forms(), drawn_as, style, w_in, h_in)? {
             put(&mut sheet.cells, "Rounding", rounding);
         }
         if family == Family::Stand {
@@ -204,9 +219,16 @@ impl Builder {
         Ok(())
     }
 
-    /// The paths of the shape: the table's for its name, the box for a stand-in, a picture and an inline stencil that is not read yet; none for a group that draws nothing, which has
-    /// no `Geometry` section. A swimlane whose body has a colour of its own loses it, and says so.
-    fn paths(&mut self, reading: &mut Reading<'_>, cx: &Cx<'_>, family: Family, look: fill::Look) -> Result<Vec<outlines::Path>, DrawioError> {
+    /// The paths of the shape: the table's for its name or its stencil's (M-STENCIL), the box for a stand-in, a picture's frame and a stencil that cannot be drawn; none for a group that draws nothing, which has
+    /// no `Geometry` section. A swimlane whose body has a colour of its own loses it, and says so. Beside them, the family whose corners the outline has: a
+    /// stencil that cannot be drawn is the default shape (S-R14), which `rounded=1` rounds as a stand-in's box.
+    fn paths(
+        &mut self,
+        reading: &mut Reading<'_>,
+        cx: &Cx<'_>,
+        family: Family,
+        look: fill::Look,
+    ) -> Result<(Vec<outlines::Path>, Family), DrawioError> {
         let (style, rect) = (cx.style, cx.place.rect);
         let body_filled = family == Family::Swimlane && cx.paints.swimlane_fill.is_some() && cx.paints.swimlane_fill == cx.paints.fill;
         if family == Family::Swimlane && cx.paints.swimlane_fill.is_some() && !body_filled {
@@ -215,13 +237,14 @@ impl Builder {
         }
         let ctx = Ctx { style, w: rect.width, h: rect.height, direction: style.direction(), body_filled };
         let flip = if cx.group { (style.flag(Key::FlipH), style.flag(Key::FlipV)) } else { (false, false) };
-        let drawn = if family == Family::Stencil { stencil::outline(self, style) } else { None };
+        let drawn = if family == Family::Stencil { stencil::outline(self, reading, cx.cell, &ctx, flip)? } else { None };
+        let drawn_as = if family == Family::Stencil && drawn.is_none() { Family::Stand } else { family };
         let paths = drawn.unwrap_or_else(|| outlines::paths(family, &ctx, flip));
         // A group whose style removes fill and line draws nothing: it has no Geometry section.
         if cx.group && family == Family::Box && !look.fill && !look.line {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), drawn_as));
         }
-        Ok(paths)
+        Ok((paths, drawn_as))
     }
 
     /// Keeps the name of a stand-in beside it (M-KEEP) and counts it (S-R13).
@@ -229,8 +252,9 @@ impl Builder {
         let Some(name) = style.text(Key::Shape) else { return };
         self.approx.add(name);
         kit::user_row(sheet, "drawio_shape", &kept(name));
-        if let Some(icon) = [Key::ResIcon, Key::PrIcon, Key::GrIcon].iter().find_map(|k| style.text(*k)) {
+        if let Some((key, icon)) = [Key::ResIcon, Key::PrIcon, Key::GrIcon].iter().find_map(|k| style.text(*k).map(|icon| (*k, icon))) {
             kit::user_row(sheet, "drawio_icon", &kept(icon));
+            kit::user_row(sheet, "drawio_icon_key", key.name());
         }
     }
 

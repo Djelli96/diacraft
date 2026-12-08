@@ -68,7 +68,9 @@ mod clip;
 mod clock;
 mod corners;
 mod custom_end;
+mod custom_pattern;
 mod dash;
+mod dash_styles;
 mod ends;
 pub mod export;
 mod face;
@@ -108,16 +110,33 @@ use diacraft_fonts::FontDb;
 use kurbo::Affine;
 
 pub use clock::Clock;
+pub use custom_end::{END_PAINT_OWN, END_PAINT_ROW, END_ROW};
+pub use custom_pattern::{MAX_TILE_PICTURE_PX, TilePicture, TileRepeat, fill_tile_picture};
+pub use dash_styles::{BUTT, DASH_ROW, DASH_STYLES, DashStyle, ROUND, dash_style};
 pub use diacraft_fonts::Face;
 pub use diacraft_text::{GlyphRun, Laid, Line, PlacedGlyph};
 pub use face::{FaceReader, with_face_reader};
 pub use geometry::{geom_rows, geom_rows_worked};
+
+/// `path` with every corner between two straight segments rounded to `radius` (`Rounding`), as a frame draws it: for a caller that builds a shape's outline from its rows
+/// (the draw.io file's stencils).
+#[must_use]
+pub fn round_corners(path: &diacraft_geom::kurbo::BezPath, radius: f64) -> diacraft_geom::kurbo::BezPath {
+    corners::round(path, radius)
+}
+
+/// The marks and gaps of `LinePattern` `number` in line weights, alternating mark, gap; `None` for a number the table does not hold.
+#[must_use]
+pub fn line_pattern_lengths(number: i64) -> Option<&'static [f64]> {
+    dash::pattern_list(number)
+}
 pub use limits::{Cancel, Limits};
 pub use par::{MAX_THREADS, ParStats, Parallel, default_threads, threads_from};
 pub use read::{UNSAVED_STEPS, Val as CellValue, read_cell, read_cell_within};
 pub use shape_text::ShapeText;
 pub use skips::{SkipKind, Skipped};
 pub use target::{Gradient, GradientKind, GradientStop, Paint, Refused, ShapeLabel, Target, TextRun, TextSource};
+pub use text::{TextFit, TextMeasurer, with_text_measurer};
 pub use vello_cpu::Pixmap;
 pub use worked::{MAX_KEPT_ANSWERS, MAX_STEPS_PER_DOCUMENT, WorkedCache};
 
@@ -225,6 +244,9 @@ pub struct Renderer {
     snap_strokes: bool,
     /// How the sheets of a print show their colours (`print.rs`, `gray.rs`): a page drawn for the screen or an export never reads it.
     print_color: print::PrintColor,
+    /// The top shapes (by `ID`, sorted) a sheet of a print of a selection draws (`print.rs`, `Sheet::shapes`): the walk leaves the page's other
+    /// shapes and its background pages off. `None` draws them all; set only while a sheet is drawn.
+    only: Option<Arc<[u32]>>,
     /// How many threads a frame is drawn on (`par.rs`): one until the caller says.
     par: Parallel,
     /// What each share of a walk shared out keeps between frames (`share.rs`).
@@ -270,6 +292,7 @@ impl Renderer {
             print: false,
             snap_strokes: true,
             print_color: print::PrintColor::Color,
+            only: None,
             par: Parallel::SINGLE,
             share_caches: Vec::new(),
             stats: ParStats::default(),
@@ -460,7 +483,8 @@ impl Renderer {
         // The frame's time is its own, however many times the walk is started: a walk done in order after one that was shared out has what the
         // first left.
         let started = self.clock.now();
-        if threads > 1 && self.shapes_of(doc, page) >= self.par.min_shapes {
+        // A print of a selection is walked in order: its shapes are few, and the shares would walk the page's others to leave them off.
+        if threads > 1 && self.only.is_none() && self.shapes_of(doc, page) >= self.par.min_shapes {
             let mut recorder = record::Recorder::new(w, h, to_px);
             if let Some(clip) = clip {
                 recorder.push_clip(clip);
@@ -532,11 +556,13 @@ impl Renderer {
         frame.snap_strokes = self.snap_strokes;
         frame.omit_text = self.omit_text;
         frame.split_at_text = split;
+        frame.only = self.only.clone();
         if let Some(paper) = self.paper {
             frame.paper(page, paper);
         }
         // Background pages first, the farthest first, each with its own scale and layers; the page itself last.
-        let chain = doc.background_chain(page);
+        // A print of a selection leaves the background pages off (`print.rs`).
+        let chain = if self.only.is_some() { Vec::new() } else { doc.background_chain(page) };
         for background in chain.iter().take(MAX_BACKGROUNDS).rev() {
             frame.draw_page(background.id);
         }

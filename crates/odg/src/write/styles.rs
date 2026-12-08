@@ -733,6 +733,17 @@ impl Editor<'_, '_> {
         self.book.as_ref().and_then(|b| b.defs.get(i)).cloned().ok_or(WriteError::Mismatch("a style that is not in the part"))
     }
 
+    /// Whether the shape's own automatic graphic style states `style:mirror`.
+    pub(crate) fn own_style_mirrors(&mut self, shape: &ScanShape) -> Result<bool, WriteError> {
+        let tag = TagEdit::new(self.bytes, shape.open, shape.scope, self.work)?;
+        let name = tag.find(&mut self.scopes, Ns::Draw, "style-name", self.work).map(|at| tag.text(at));
+        let held = name.as_deref().and_then(|n| self.book.as_ref().and_then(|b| b.graphic(n)));
+        let Some(i) = held else { return Ok(false) };
+        let Some(props) = self.def_of(i)?.props.first().copied().flatten() else { return Ok(false) };
+        let style = TagEdit::untracked(self.bytes, props.open, props.scope, self.work)?;
+        Ok(style.find(&mut self.scopes, Ns::Style, "mirror", self.work).is_some())
+    }
+
     /// Restyles the shape whose element is `shape` (see the module documentation).
     ///
     /// `grow`: the shape is a custom shape that holds text after a retext, and its style gets `draw:auto-grow-height="false"` when it has none, so
@@ -745,8 +756,13 @@ impl Editor<'_, '_> {
         edit: &StyleEdit,
         grow: bool,
         tier2: Option<&super::own::Tier2Edit>,
+        page_at: usize,
+        mirror: Option<Op>,
     ) -> Result<Option<std::sync::Arc<crate::ext::payload::Tier2>>, WriteError> {
         let mut ops = ops_of(edit)?;
+        // A flipped picture's `style:mirror`.
+        let mirrors = mirror.is_some();
+        ops.extend(mirror);
         // The parent the shape's automatic style names after the edit, when its links changed: the name of the style sheet the links name, or none for the root.
         let parent: Option<Option<String>> = match edit.parent {
             None => None,
@@ -774,7 +790,7 @@ impl Editor<'_, '_> {
         };
         // What DiaCraft's extension carries of the shape after this edit, when it is not what the style carries now.
         let merged = match tier2 {
-            Some(t) => self.merged_dia(held, t)?,
+            Some(t) => self.merged_dia(held, t, page_at)?,
             None => None,
         };
         let (dia, carried) = match merged {
@@ -808,7 +824,7 @@ impl Editor<'_, '_> {
         };
         if grow && !has_grow {
             ops.push(Op { prop: GRAPHIC, ns: Ns::Draw, local: "auto-grow-height", val: Val::Text("false".to_owned()) });
-        } else if edit.is_empty() && dia.is_none() {
+        } else if edit.is_empty() && dia.is_none() && !mirrors {
             return Ok(None);
         }
         let mut wrote: Vec<(Ns, &'static str)> = Vec::new();
@@ -904,7 +920,7 @@ impl Editor<'_, '_> {
     /// The work is linear in what the style, the model and the edit hold: the sections of each are indexed by their keys once and looked up in the index, the
     /// removals are taken out in one pass over a set, and every loop is charged to the save's steps before it runs (the security review: a `find` or an `any` in a
     /// loop was a pass for each turn of it, and was not counted).
-    fn merged_dia(&mut self, held: Option<usize>, t: &super::own::Tier2Edit) -> Result<Option<MergedDia>, WriteError> {
+    fn merged_dia(&mut self, held: Option<usize>, t: &super::own::Tier2Edit, page_at: usize) -> Result<Option<MergedDia>, WriteError> {
         // A copy holds none of what its style carries: that is the data of the shape it is a copy of, and its `ID`. What it is given is its own: the edit's
         // additions and its own `ID`, in a style of its own (or none, when it adds nothing, so that it no longer repeats the other shape's `ID`).
         let was = if t.copy {
@@ -912,7 +928,7 @@ impl Editor<'_, '_> {
         } else {
             self.held_dia(held)?
         };
-        if was.pairs.is_empty() && t.delta.is_empty() {
+        if was.pairs.is_empty() && t.delta.is_empty() && !t.stamp {
             return Ok(None);
         }
         let mut t1 = was.tier2.clone();
@@ -931,6 +947,16 @@ impl Editor<'_, '_> {
         let (put, taken) = (d.cells.len().saturating_add(d.removed_cells.len()), d.sections.len().saturating_add(d.removed_sections.len()));
         self.work.charge_steps(put.saturating_add(taken).saturating_add(t1.sections.len()).saturating_add(t1.gone.len().saturating_mul(2)))?;
         add_edit(&mut t1, d);
+        // A 1-D element whose style carried none of DiaCraft's data was read with the page-level default of its label's angle where it is an ordinary connector, and the
+        // reader gives that default to no style that carries data: data made for it now carries the angle the shape holds, so that the label stays as it was read.
+        if (t.copy || was.pairs.is_empty())
+            && m.sheet.cell("BeginX").is_some()
+            && let Some(angle) = m.sheet.cells.get("TxtAngle")
+            && !t1.cells.contains_key("TxtAngle")
+        {
+            self.work.charge_steps(1)?;
+            t1.cells.insert(diacraft_doc::CellName::new("TxtAngle"), angle.clone());
+        }
         // The cells of a connector's ends that the file's glue rebuilds are carried by nothing: the model's copy `follow_model` made of one the style held is let go.
         if !t.rebuilt.is_empty() {
             self.work.charge_steps(t1.cells.len().saturating_add(t1.gone.len()))?;
@@ -944,10 +970,30 @@ impl Editor<'_, '_> {
         t1.gone.sort_by_cached_key(crate::ext::names::Gone::token);
         t1.gone.dedup();
         give_id(&mut t1, t.id);
+        // A shape something names carries its `ID` whatever else it holds.
+        if t.stamp {
+            t1.id = Some(t.id);
+        }
         // The fingerprints of tier 3 follow the items and the outputs: the file's own where the save leaves an output as it is (a missing one is stamped), made again
         // where the save writes the output from the model, taken out where what it writes is not known.
-        let outline = self.outline_now(m, t)?;
+        let outline = Self::outline_now(t);
         crate::ext::tier3::restamp(&mut t1, &was.tier2, t.natives.as_ref(), outline);
+        // **The words the save writes are not those the file's fingerprint of their formatting counted**. Kept, it judged the rows of the text stale at the next read: a formula of
+        // a run was lost without a word, or the save was refused as not read back. So it is taken out. Where the file held one, it is made again from what a read of the file this save makes
+        // gives, so that a change another program makes later is still seen: the first pass leaves it out (the rows are then taken as they are) and asks for a second, which writes what that
+        // read says (`write_counted`), as the model writer does for a new shape's text. Rows the file held no fingerprint for get none, as before, and cost no second pass.
+        if t.retext && t1.carries_text_rows() {
+            let format = crate::ext::fingerprint::Key::Format.attr();
+            t1.fps.remove(&format);
+            if was.tier2.fps.contains_key(&format) {
+                match self.work.formats.get(&(page_at, t.id)) {
+                    Some(made) => {
+                        t1.fps.insert(format, made.text());
+                    }
+                    None => self.work.words_unstamped = true,
+                }
+            }
+        }
         // An inherited style cell the save writes is judged by what it writes, so that a value another program changes afterwards stands.
         self.work.charge_steps(d.inherited_written.len())?;
         for name in &d.inherited_written {
@@ -969,29 +1015,28 @@ impl Editor<'_, '_> {
         if before == attrs {
             return Ok(None);
         }
-        Ok(crate::ext::payload::encode(&t1).ok().flatten().map(|written| (written, t1)))
+        let Some(written) = crate::ext::payload::encode(&t1).ok().flatten() else { return Ok(None) };
+        // What the check of the file made compares is what a read gives, where that is not what is written (a member of a turned or flipped group, `Tier2Delta::read_as`).
+        if !d.read_as.is_empty() {
+            add_edit(&mut t1, &super::own::Tier2Delta { cells: d.read_as.clone(), ..Default::default() });
+        }
+        Ok(Some((written, t1)))
     }
 
-    /// What the save does to the native outline the fingerprints of the outline stand for: nothing, the path of a custom shape (the text the writer makes from the
-    /// model's sheet, whose fingerprint is made here), or something whose output is not known here.
-    fn outline_now(&mut self, model: &diacraft_doc::Shape, t: &super::own::Tier2Edit) -> Result<crate::ext::tier3::OutlineNow, WriteError> {
+    /// What the save does to the native outline the fingerprints of the outline stand for: nothing, the path of a custom shape (as the plan wrote it), or something whose
+    /// output is not known here.
+    fn outline_now(t: &super::own::Tier2Edit) -> crate::ext::tier3::OutlineNow {
         use crate::ext::tier3::OutlineNow;
         match t.outline {
-            super::own::OutlineWrite::No => Ok(OutlineNow::File),
-            super::own::OutlineWrite::Other => Ok(OutlineNow::Unknown),
-            super::own::OutlineWrite::Whole(fp) => Ok(OutlineNow::Whole(fp)),
-            super::own::OutlineWrite::Path => {
-                // Only a custom shape's path is made from the sheet by this function; any other kind of element is written in another way.
-                if !t.natives.as_ref().and_then(|n| n.outline).is_some_and(|o| o.kind == crate::ext::fingerprint::OutlineKind::Custom) {
-                    return Ok(OutlineNow::Unknown);
-                }
-                self.work.charge_steps(model.sheet.sections.len())?;
-                match super::geometry::enhanced_path(&model.sheet) {
-                    Ok(text) => {
-                        self.work.charge_copy(text.len(), self.limits)?;
-                        Ok(OutlineNow::Path(crate::ext::fingerprint::path_part(&text)))
-                    }
-                    Err(_) => Ok(OutlineNow::Unknown),
+            super::own::OutlineWrite::No => OutlineNow::File,
+            super::own::OutlineWrite::Path | super::own::OutlineWrite::Other => OutlineNow::Unknown,
+            super::own::OutlineWrite::Whole(fp) => OutlineNow::Whole(fp),
+            // Only a custom shape's path is a part of an outline whose other parts are the file's.
+            super::own::OutlineWrite::Written(path) => {
+                if t.natives.as_ref().and_then(|n| n.outline).is_some_and(|o| o.kind == crate::ext::fingerprint::OutlineKind::Custom) {
+                    OutlineNow::Path(path)
+                } else {
+                    OutlineNow::Unknown
                 }
             }
         }
@@ -1056,8 +1101,11 @@ impl Editor<'_, '_> {
     pub(crate) fn note_markers(&mut self, ops: &[Op]) {
         for o in ops {
             // The line ends, the gradient and the hatch a fill names and the dash a line names: each of DiaCraft's own name is added to `office:styles` when the file lacks it.
-            if let (Ns::Draw, "marker-start" | "marker-end" | "fill-gradient-name" | "fill-hatch-name" | "stroke-dash", Val::Text(t)) =
-                (o.ns, o.local, &o.val)
+            if let (
+                Ns::Draw,
+                "marker-start" | "marker-end" | "fill-gradient-name" | "fill-hatch-name" | "stroke-dash" | "fill-image-name",
+                Val::Text(t),
+            ) = (o.ns, o.local, &o.val)
                 && let Some(def) = super::markers::Def::of_name(t)
             {
                 self.markers.insert(def);
@@ -1556,6 +1604,12 @@ fn follow_model(t1: &mut crate::ext::payload::Tier2, m: &diacraft_doc::Shape) {
         }
     }
     t1.sections = sections;
+    // **An outline section the model holds is none of what is gone** (a save that wrote the outline as more subpaths than sections took the rest out, and the model may hold a section of such a
+    // number since): left, a read would take the model's own section out.
+    let carried: std::collections::BTreeSet<Option<u32>> = t1.sections.iter().filter(|s| s.name.as_str() == "Geometry").map(|s| s.ix).collect();
+    t1.gone.retain(
+        |g| !matches!(g, Gone::Section(k) if k.name.as_str() == "Geometry" && !carried.contains(&k.ix) && in_model.contains_key(&("Geometry", k.ix))),
+    );
     if t1.text.is_some() {
         match &m.text {
             Some(text) => t1.text = Some((**text).clone()),

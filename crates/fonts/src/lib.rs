@@ -31,9 +31,9 @@ pub mod work;
 #[cfg(feature = "test-support")]
 pub mod synth;
 
-pub use catalog::Origin;
-pub use db::{AddReport, Cover, FontDb, FontStyle, MatchKind, Resolved, is_ignorable};
-pub use face::{Face, Outline, ScriptBox, ShapeParams, ShapedGlyph, Stroke};
+pub use catalog::{Hint, Origin};
+pub use db::{AddReport, Cover, CoverStep, CoverTrace, FontDb, FontStyle, MatchKind, Resolved, Verdict, is_ignorable};
+pub use face::{Face, MAX_LISTED_TABLES, Outline, ScriptBox, ShapeParams, ShapedGlyph, Stroke};
 pub use kurbo::BezPath;
 pub use script::{FontSlot, ScriptTag};
 pub use standin::GenericClass;

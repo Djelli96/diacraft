@@ -23,9 +23,10 @@ use diacraft_sheetxml::model::{MemBlobs, encode_master, stamp_of_bytes};
 use super::MasterSpec;
 
 impl MasterSpec {
-    /// The `UniqueID` a drawing gives this master (see the module documentation): the same text in every drawing.
+    /// The `UniqueID` a drawing of US units gives this master (see the module documentation): the same text in every drawing. A master with a US and a metric size has another in a metric
+    /// drawing, for it holds another size; 0.2.3, whose masters [`repair_old_ids`] repairs, had the US one only.
     pub fn unique_id(&self) -> String {
-        super::build_master(self, 1).unique_id.as_deref().map(str::to_owned).unwrap_or_default()
+        super::build_master_in(self, 1, super::Units::Us).unique_id.as_deref().map(str::to_owned).unwrap_or_default()
     }
 }
 
@@ -52,9 +53,17 @@ fn content_stamp(master: &Master) -> Option<u64> {
 
 /// The `UniqueID` of `master`, which is what `spec` builds (see the module documentation).
 pub(crate) fn unique_id_of(spec: &MasterSpec, master: &Master) -> String {
-    let (series, at) = spec.identity;
+    let (series, at) = spec.written_identity();
+    unique_id_for(series, at, master)
+}
+
+/// The `UniqueID` of `master`, which has the identity `series` and `at` (a master DiaCraft makes without a [`MasterSpec`], as a line-end design's is): the rule is the module's.
+pub(crate) fn unique_id_for(series: u16, at: u16, master: &Master) -> String {
     let content = content_stamp(master).unwrap_or(0);
-    let hashed = |domain: &str| Digest::new(domain).bytes(&[series]).bytes(&at.to_le_bytes()).bytes(&content.to_le_bytes()).finish().0;
+    // A series up to 255 is hashed as the one byte 0.2.5 hashed, so that a master keeps the `UniqueID` that build gave it; a series past it (0.2.6's catalogue, `MasterSpec::guid`) as its two
+    // bytes, which no one-byte series' input is as long as.
+    let series_bytes: Vec<u8> = u8::try_from(series).map_or_else(|_| series.to_le_bytes().to_vec(), |one| vec![one]);
+    let hashed = |domain: &str| Digest::new(domain).bytes(&series_bytes).bytes(&at.to_le_bytes()).bytes(&content.to_le_bytes()).finish().0;
     guid_text(mix64(hashed("master-unique-id-1")), mix64(hashed("master-unique-id-2")))
 }
 
@@ -93,6 +102,8 @@ pub(crate) fn guid_text(hi: u64, lo: u64) -> String {
 /// other of its series by the application that opens the file) gets the `UniqueID` that master has today ([`MasterSpec::unique_id`]), and keeps its `BaseID`. **Every other master is left as it
 /// is**: one that has the text as its `UniqueID` and another `BaseID`, one in another spelling, one that went through the application that opens the file, and every master of another program's file.
 ///
+/// A master of an identity a built-in master has left (the old Class, Interface and Enumeration) is repaired to a `UniqueID` hashed from its own old text.
+///
 /// A repaired `UniqueID` is told from every other master's of the drawing in its first three groups: one that the drawing holds already (a master of another kind that holds the one of today, or a
 /// second master of the old form of one built-in master, which a file may hold) is replaced by a hashed one ([`renewed`]). → the drawing repaired, or `None` when no master is of the old form, which
 /// is nearly always: the drawing is then not copied. One pass over the masters, and a look at the text of each that is no more than its length and its start; the drawing it is given is not changed.
@@ -114,14 +125,18 @@ pub(crate) fn repair_old_ids(doc: &Document) -> Option<Document> {
     let repaired: HashSet<usize> = old.iter().map(|(at, _)| *at).collect();
     let mut taken: HashSet<String> =
         doc.masters.iter().enumerate().filter(|(at, _)| !repaired.contains(at)).filter_map(|(_, m)| m.unique_id.as_deref()).map(prefix_key).collect();
-    // For each built-in master met: the `UniqueID` it has today, and the number of the next try. A try is the one of today (0) or a hashed one ([`renewed`], 1 and up). **The count goes on from one
+    // For each built-in master met (and, apart, each old identity of one): the `UniqueID` it gets, and the number of the next try. A try is the one of today (0) or a hashed one ([`renewed`], 1 and up). **The count goes on from one
     // master of the old form of a built-in master to the next**, so that the tries of all of them together are at most the masters of the drawing and a few more: a drawing that holds one master many
     // times, and masters that hold the ids the tries would take, cannot make the work the product of the two.
-    let mut today: HashMap<&'static str, (String, u64)> = HashMap::new();
+    let mut today: HashMap<String, (String, u64)> = HashMap::new();
     let limit = u64::try_from(taken.len().saturating_add(old.len())).unwrap_or(u64::MAX).saturating_add(64);
     let mut copy = Document::clone(doc);
     for (at, spec) in old {
-        let (wanted, next) = today.entry(spec.id).or_insert_with(|| (spec.unique_id(), 0));
+        let was = doc.masters.get(at).and_then(|m| m.unique_id.clone()).unwrap_or_default();
+        // A master of an identity the built-in one has left is not the master of today: its `UniqueID` comes from its own old text, never from that one's.
+        let left = spec.guid() != *was;
+        let key = if left { was.to_string() } else { spec.id.to_string() };
+        let (wanted, next) = today.entry(key).or_insert_with(|| (if left { renewed(&was, 0) } else { spec.unique_id() }, 0));
         let mut free = None;
         while *next <= limit && free.is_none() {
             let candidate = if *next == 0 { wanted.clone() } else { renewed(wanted, *next) };

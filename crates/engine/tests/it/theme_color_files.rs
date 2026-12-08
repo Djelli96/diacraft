@@ -10,7 +10,7 @@ use crate::odg_build::Dir;
 use crate::{blank_session, run};
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -190,7 +190,7 @@ fn formula_in_text(s: &Session, id: u32) -> Option<String> {
 }
 
 #[test]
-fn a_theme_text_colour_in_a_drawing_opened_from_an_odg_is_refused_by_save_in_words_and_save_as_keeps_it() {
+fn a_theme_text_colour_in_a_drawing_opened_from_an_odg_is_saved_into_it_and_save_as_keeps_it() {
     let mut plain = blank_session();
     let id = run(&mut plain, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}))["id"].as_u64().unwrap();
     run(&mut plain, "shape.set_text", json!({"id": id, "text": "Colour"}));
@@ -200,8 +200,12 @@ fn a_theme_text_colour_in_a_drawing_opened_from_an_odg_is_refused_by_save_in_wor
     let mut s = reopened(&source);
     let (page, ids) = (page_id(&s), shape_ids(&s));
     run(&mut s, "text.format", json!({"ids": [ids[0]], "page": page, "color": "theme:accent3"}));
-    let e = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(e.contains("a run's or a paragraph's cell that holds a formula") && e.contains("Save As"), "{e}");
+    // A save into the file writes the colour the formula gives, and the formula rides in DiaCraft's data (ORG.GROUPS.ODG: it was refused in words, "a run's or a paragraph's cell that holds a
+    // formula").
+    run(&mut s, "file.save", json!({}));
+    let into = reopened(&source);
+    let ids_into = shape_ids(&into);
+    assert_eq!(formula_in_text(&into, ids_into[0]).as_deref(), Some(r#"THEMEGUARD(THEMEVAL("AccentColor3"))"#), "saved into the file, read again");
     // A save as a `.diacraft` file holds it, and the colour still follows a theme there.
     let path = dir.path("kept.diacraft");
     run(&mut s, "file.save_as", json!({ "path": path }));

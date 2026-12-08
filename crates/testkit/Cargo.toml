@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 diacraft-doc = { workspace = true }
-diacraft-engine = { workspace = true }
+diacraft-engine = { workspace = true, features = ["test-support"] }
 # The hostile-file sweeps (`door`): the drawing a reader made is written as a `.diacraft` file before it goes through the engine's open (`door/pipeline.rs`).
 diacraft-native = { workspace = true }
 diacraft-vsdx = { workspace = true }

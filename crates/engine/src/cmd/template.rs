@@ -1,58 +1,61 @@
-//! Template commands: the list File > New shows. A drawing is started from a template by `file.new {template}` (`cmd/file.rs`); the rules
-//! are in `template/` and `docs/editing-commands.md`, "Templates".
-
-use serde_json::{Value, json};
-
+//! File > New and command clients share the same inventory and default units.
 use super::{CommandSpec, always};
-use crate::Session;
 use crate::draw::paper::{Orientation, size_preset};
 use crate::error::Result;
-use crate::stencil;
-use crate::template::{self, TemplateSpec};
-use crate::theme;
+use crate::template::{self, PageSpec, Start, TemplateSpec};
+use crate::{Session, stencil, theme};
+use serde_json::{Value, json};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![cmd!(query "template.list", "Templates", ["File", "New"], None, "none", always, list)]
 }
 
-/// The template as File > New shows it: its names, its page, its theme and the stencils it opens.
-fn template_json(t: &TemplateSpec) -> Value {
-    let size = size_preset(t.size);
-    // The preset is portrait, in paper inches; the page is turned to the template's orientation.
-    let (short, long) = size.map_or((0.0, 0.0), |s| (s.width, s.height));
-    let (width, height) = if t.orientation == Orientation::Landscape { (long, short) } else { (short, long) };
-    let theme = t.theme.and_then(|(id, variant)| theme::find(id).map(|th| json!({ "id": th.id, "name": th.name, "variant": variant })));
-    let stencils: Vec<Value> =
-        t.stencils.iter().filter_map(|id| stencil::builtin_stencil(id)).map(|s| json!({ "id": s.id, "name": s.name })).collect();
+fn page_json(page: &PageSpec) -> Value {
+    let (width, height) = page.paper_inches();
     json!({
-        "id": t.id,
-        "name": t.name,
-        "category": t.category,
-        "description": t.description,
-        "page": {
-            "size": t.size,
-            "size_name": size.map(|s| s.name),
-            "orientation": t.orientation.name(),
-            "width": width,
-            "height": height,
-        },
-        "theme": theme,
-        "stencils": stencils,
+        "name": page.name, "size": page.size, "size_name": size_preset(page.size).map(|s| s.name),
+        "orientation": Orientation::of(width,height).name(), "width": width, "height": height,
+        "drawing_width": page.extent.0.internal(), "drawing_height": page.extent.1.internal(),
     })
 }
 
-/// → `{templates: [{id, name, category, description, page: {size, size_name, orientation, width, height}, theme: {id, name, variant} | null,
-/// stencils: [{id, name}]}], categories}`: the templates DiaCraft ships, in the order File > New lists them, with the page each starts (its size and
-/// the page's width and height in inches), the theme it applies and the built-in stencils it opens, first shown first. `categories` is the distinct
-/// categories, in the order they first appear. It needs no document. There is no thumbnail: a template's page is empty, so the window draws its card
-/// from `page`, `theme` and `stencils`.
+fn start_json(start: &Start) -> Value {
+    let theme = start
+        .page
+        .theme
+        .and_then(|(id, colour, style)| theme::find(id).map(|th| json!({ "id": th.id, "name": th.name, "variant": colour, "style_variant": style })));
+    // A bundled stencil is named by its row.
+    let stencils: Vec<Value> = start
+        .stencils
+        .iter()
+        .filter_map(|id| match stencil::builtin_stencil(id) {
+            Some(s) => Some(json!({"id":s.id,"name":s.name})),
+            None => stencil::bundled::find(id).map(|row| json!({"id":row.id,"name":row.title})),
+        })
+        .collect();
+    json!({ "units":start.units.word(), "page":page_json(&start.page), "pages":start.pages().map(page_json).collect::<Vec<_>>(), "theme":theme, "stencils":stencils })
+}
+
+fn template_json(t: &TemplateSpec, units: stencil::Units) -> Value {
+    let mut entry = start_json(t.start(units));
+    entry["id"] = json!(t.id);
+    entry["name"] = json!(t.name);
+    entry["category"] = json!(t.category);
+    entry["description"] = json!(t.description);
+    entry["variants"] = json!(t.variants().map(|v| v.units.word()).collect::<Vec<_>>());
+    entry["starts"] = json!(t.variants().map(start_json).collect::<Vec<_>>());
+    entry
+}
+
 fn list(_: &mut Session, _: &Value) -> Result<Value> {
     let templates = template::templates();
-    let mut categories: Vec<&str> = Vec::new();
+    let units = template::system_units();
+    let mut categories = Vec::new();
     for t in templates {
         if !categories.contains(&t.category) {
             categories.push(t.category);
         }
     }
-    Ok(json!({ "templates": templates.iter().map(template_json).collect::<Vec<_>>(), "categories": categories }))
+    let featured: Vec<_> = template::FEATURED.iter().filter(|id| templates.iter().any(|t| t.id == **id)).collect();
+    Ok(json!({ "templates": templates.iter().map(|t| template_json(t,units)).collect::<Vec<_>>(), "categories":categories, "featured":featured }))
 }

@@ -23,13 +23,13 @@ fn other_order() -> Vec<u8> {
 
 fn opened(dir: &Dir) -> (Session, String) {
     let path = dir.write("source.vsdx", &other_order());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (s, path)
 }
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }

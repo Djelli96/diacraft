@@ -14,11 +14,11 @@ fn a_trip_through_a_diacraft_drawing_writes_a_groups_members_with_the_lengths_th
     let group = format!("<draw:g>{}{}</draw:g>", rect("g1", (1.0, 14.0, 2.0, 2.0), "One"), rect("g2", (4.0, 14.0, 2.0, 2.0), ""));
     let d = Drawing::new().page(&format!("{}{group}", rect("a", (2.0, 3.0, 4.0, 2.0), "Alpha")));
     let source = dir.write("source.odg", &d.bytes());
-    let mut first = diacraft_engine::Session::new();
+    let mut first = diacraft_engine::Session::isolated();
     run(&mut first, "file.open", json!({ "path": source }));
     let native = dir.path("visit.diacraft");
     run(&mut first, "file.save_as", json!({ "path": native }));
-    let mut second = diacraft_engine::Session::new();
+    let mut second = diacraft_engine::Session::isolated();
     run(&mut second, "file.open", json!({ "path": native }));
     let out = dir.path("back.odg");
     run(&mut second, "file.save_as", json!({ "path": out }));

@@ -133,7 +133,7 @@ fn document() -> Option<JsValue> {
 }
 
 /// The property `name` of `target`, when it is there (not `undefined` or `null`).
-fn property(target: &JsValue, name: &str) -> Option<JsValue> {
+pub(crate) fn property(target: &JsValue, name: &str) -> Option<JsValue> {
     Reflect::get(target, &JsValue::from_str(name)).ok().filter(|v| !v.is_undefined() && !v.is_null())
 }
 
@@ -158,7 +158,7 @@ fn in_full_screen() -> bool {
 }
 
 /// Calls `handler` for each `event` that reaches `target`, in the capture phase when `capture`.
-fn listen(target: &JsValue, event: &str, capture: bool, handler: impl FnMut(JsValue) + 'static) {
+pub(crate) fn listen(target: &JsValue, event: &str, capture: bool, handler: impl FnMut(JsValue) + 'static) {
     let closure = Closure::<dyn FnMut(JsValue)>::new(handler);
     if let Err(e) = call(target, "addEventListener", &[JsValue::from_str(event), closure.as_ref().clone(), JsValue::from_bool(capture)]) {
         log::error!("diacraft-web: could not listen for {event}: {}", describe(&e));

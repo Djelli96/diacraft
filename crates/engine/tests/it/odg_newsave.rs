@@ -40,7 +40,7 @@ fn masters_of(doc: &Document) -> Vec<(u32, String)> {
 }
 
 fn reopened(dir: &Dir, name: &str) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path(name) }));
     again
 }

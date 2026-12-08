@@ -1,6 +1,8 @@
 //! The owner's ruling of 2026-11-26: **a connector or a one-dimensional shape DiaCraft makes has No Fill** (`FillPattern` 0 on the shape it makes), so that the hollow end the
 //! inside of which takes the shape's fill stays see-through until a person picks a fill colour. Files from other apps keep their own fills and show them as the file says.
 //!
+//! The owner's later ruling excepts the Extras stencils' one-dimensional masters that have a closed filled body.
+//!
 //! Every way a connector is made is tried: `connector.add` (which the Connector tool and a drag from a connection point send), AutoConnect, the Organization Chart's connectors, each
 //! one-dimensional master of the stencils, and a connector made in each template (a theme applied later changes no fill that the connector holds). The inside of the connector's hollow
 //! end is **drawn**, over a coloured box, and Home > Fill's commands then colour it.
@@ -14,6 +16,7 @@ use serde_json::json;
 
 use crate::endfill_roundtrip::{is, px, render, reopened};
 use crate::odg_build::Dir;
+use crate::stencil_extras::FILLED_BODIES;
 use crate::{blank_session, run};
 
 /// The blue of the boxes a connector is drawn over: a hollow end that is see-through shows it, one with a white fill shows white.
@@ -28,11 +31,15 @@ fn pattern(s: &Session, id: u32) -> Option<f64> {
 }
 
 /// Two boxes with a blue fill, at (2, 4) and (7, 4): the ids 1 and 2.
-fn two_boxes(s: &mut Session) {
-    for x in [2.0, 7.0] {
-        run(s, "shape.drop", json!({"master": "rectangle", "stencil": "basic", "page": 1, "x": x, "y": 4.0}));
-    }
+fn two_boxes(s: &mut Session) -> [u32; 2] {
+    // The boxes' own `ID`s: a template may seed a chart first, whose positions are groups that take several.
+    let ids = [2.0, 7.0].map(|x| {
+        let made = run(s, "shape.drop", json!({"master": "rectangle", "stencil": "basic", "page": 1, "x": x, "y": 4.0}));
+        u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+    });
     run(s, "shape.format", json!({"ids": [1, 2], "fill": "#3366CC"}));
+    run(s, "shape.format", json!({"ids": ids, "fill": "#3366CC"}));
+    ids
 }
 
 /// The ids of the connectors the engine's connector command made on page 1 (they are named `Connector.<id>`).
@@ -148,22 +155,75 @@ fn the_connectors_of_an_organization_chart_have_no_fill() {
     }
 }
 
+/// The one-dimensional site and map masters of that drop with their body filled.
+const SITE_FILLED_LINES: [&str; 13] = [
+    "parking-roads.end-island-1",
+    "parking-roads.end-island-2",
+    "parking-roads-classic.end-island-1",
+    "parking-roads-classic.end-island-2",
+    "metro-shapes.transfer-station",
+    "transportation-shapes.junction-number",
+    "transportation-shapes.alignment-road",
+    "transportation-shapes.smart-junction-1",
+    "transportation-shapes.smart-junction-2",
+    "transportation-shapes.smart-road-1",
+    "transportation-shapes.smart-road-2",
+    "transportation-shapes.smart-road-3",
+    "transportation-shapes.smart-road-distance",
+];
+
 #[test]
 fn every_one_dimensional_master_of_the_stencils_drops_with_no_fill() {
     // The connectors and the lines drawn along a line (the Data Flow, the Comm-link, UML's associations and messages, BPMN's flows, the crow's foot's relationships, the self message).
     let mut checked = 0;
     for st in stencil::stencils() {
-        for master in st.masters().iter().filter(|m| m.is_connector()) {
+        // The expanded timeline follows a timeline and refuses a bare page.
+        for master in st.masters().iter().filter(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id)) {
             let mut s = blank_session();
             let made = run(&mut s, "shape.drop", json!({"master": master.id, "stencil": st.id, "page": 1, "x": 5.5, "y": 4.25}));
             let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+            // The Extras masters with a closed filled body are the owner's exception: their colours are held in `stencil_extras.rs`.
+            if FILLED_BODIES.iter().any(|(name, _)| *name == master.id) {
+                assert_eq!(pattern(&s, id), Some(1.0), "{}/{} keeps its body filled", st.id, master.id);
+                continue;
+            }
+            // The rack's equipment is a front panel whose ends are its lower corners, a filled body, as `stencil::drops_filled` declares.
+            if st.id == "rack-equipment" && !master.id.contains("dimensioning") {
+                assert_eq!(pattern(&s, id), Some(1.0), "{}/{} keeps its panel filled", st.id, master.id);
+                continue;
+            }
+            // The site and map lines whose spec records a filled body (a smart road's band, a transfer station's rings, an end island's cap, a junction number's square), as
+            // `stencil::drops_filled` declares.
+            if SITE_FILLED_LINES.contains(&master.id) {
+                assert_eq!(pattern(&s, id), Some(1.0), "{}/{} keeps its body filled", st.id, master.id);
+                continue;
+            }
+            // Pie Slice is a wedge whose M13 records `FillPattern` 1, as `stencil::drops_filled` declares.
+            if master.id == "statistical-infographic.pie-slice" {
+                assert_eq!(pattern(&s, id), Some(1.0), "{}/{} keeps its wedge filled", st.id, master.id);
+                continue;
+            }
             assert_eq!(pattern(&s, id), Some(0.0), "{}/{} drops with `FillPattern` 0", st.id, master.id);
             let doc = s.document().unwrap();
+            // A one-dimensional group's look is its members', which are two-dimensional faces with fills of their own (GEN-1D-2): No Fill is the line's.
+            if doc.pages.get(0).unwrap().shapes.iter().any(|shape| shape.id == id && !shape.children.is_empty()) {
+                checked += 1;
+                continue;
+            }
             assert_eq!(look_of(doc, 1, &[id]).unwrap().remove(0).fill, None, "{}/{}", st.id, master.id);
             checked += 1;
         }
     }
     assert!(checked >= 10, "the stencils have more than a few one-dimensional masters: {checked}");
+}
+
+/// Whether the one-dimensional master `master` of the stencil `stencil` drops with a filled body, as `stencil::drops_filled` declares: the Extras' closed bodies, the rack's
+/// equipment, the site and map lines of [`SITE_FILLED_LINES`] and the Pie Slice.
+pub(crate) fn drops_a_filled_body(stencil: &str, master: &str) -> bool {
+    FILLED_BODIES.iter().any(|(name, _)| *name == master)
+        || (stencil == "rack-equipment" && !master.contains("dimensioning"))
+        || SITE_FILLED_LINES.contains(&master)
+        || master == "statistical-infographic.pie-slice"
 }
 
 /// What `FillPattern` resolves to on the one shape of master `master` of the document (its own cell, else its styles).
@@ -174,6 +234,30 @@ fn master_pattern(s: &Session, master: u32) -> Option<f64> {
     found.value.cell.and_then(|c| c.value.as_ref().and_then(|v| v.number()))
 }
 
+/// The built-in stencils 0.2.5 shipped.
+const STENCILS_OF_0_2_5: [&str; 20] = [
+    "basic",
+    "flowchart",
+    "decorative",
+    "arrows",
+    "gane-sarson",
+    "cross-functional",
+    "orgchart",
+    "uml-class",
+    "uml-usecase",
+    "uml-sequence",
+    "uml-activity",
+    "uml-state",
+    "uml-component",
+    "bpmn",
+    "c4",
+    "network",
+    "computers",
+    "cloud",
+    "crows-foot",
+    "chen",
+];
+
 #[test]
 fn every_connector_master_has_no_fill_and_a_dropped_instances_hollow_end_draws_empty() {
     // The owner's ruling of 2026-11-27: a connector's fill is fully transparent by default, so that a hollow line end draws empty, as the reference application draws it; a fill a person
@@ -181,7 +265,10 @@ fn every_connector_master_has_no_fill_and_a_dropped_instances_hollow_end_draws_e
     // inside the square the box shows through.
     let mut checked = 0;
     for st in stencil::stencils() {
-        for master in st.masters().iter().filter(|m| m.is_connector()) {
+        // The expanded timeline follows a timeline and refuses a bare page; the masters that drop with a filled body keep it (`drops_a_filled_body`).
+        for master in
+            st.masters().iter().filter(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id) && !drops_a_filled_body(st.id, m.id))
+        {
             let what = format!("{}/{}", st.id, master.id);
             let mut s = blank_session();
             let made = run(&mut s, "shape.drop", json!({"master": "rectangle", "stencil": "basic", "page": 1, "x": 5.5, "y": 4.25}));
@@ -190,18 +277,48 @@ fn every_connector_master_has_no_fill_and_a_dropped_instances_hollow_end_draws_e
             run(&mut s, "shape.format", json!({"ids": [box_id], "fill": "#3366CC"}));
             let made = run(&mut s, "shape.drop", json!({"master": master.id, "stencil": st.id, "page": 1, "x": 5.5, "y": 4.25}));
             let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-            let in_doc = u32::try_from(made["master"].as_u64().unwrap()).unwrap();
-            assert_eq!(master_pattern(&s, in_doc), Some(0.0), "{what}: the master's own `FillPattern` is 0");
-            assert_eq!(pattern(&s, id), Some(0.0), "{what}: the instance reads the master's");
+            // A one-dimensional group (its look is its members', GEN-1D-2) and a figure of a fixed geometry that is routed by no one (0.2.6's stencils: no route to end in a hollow end)
+            // are held to No Fill by `every_one_dimensional_master_of_the_stencils_drops_with_no_fill`; this test looks at the connectors.
             let doc = s.document().unwrap();
-            assert!(
-                doc.shape(&doc.find_shape(Owner::Page(1), id).unwrap()).unwrap().sheet.cell("FillPattern").is_none(),
-                "{what}: and holds none of its own"
-            );
+            let group = doc.pages.get(0).unwrap().shapes.iter().any(|shape| shape.id == id && !shape.children.is_empty());
+            if group || connector_path(doc, 1, id).is_none() {
+                continue;
+            }
+            let in_doc = u32::try_from(made["master"].as_u64().unwrap()).unwrap();
+            assert_eq!(pattern(&s, id), Some(0.0), "{what}: the instance has No Fill");
+            // 0.2.6's drop rule gives the instance No Fill of its own over a master that holds another fill (`master_line_cells::OWN_NO_FILL`); every other reads the master's.
+            if !crate::master_line_cells::OWN_NO_FILL.contains(&master.id) {
+                assert_eq!(master_pattern(&s, in_doc), Some(0.0), "{what}: the master's own `FillPattern` is 0");
+                let doc = s.document().unwrap();
+                assert!(
+                    doc.shape(&doc.find_shape(Owner::Page(1), id).unwrap()).unwrap().sheet.cell("FillPattern").is_none(),
+                    "{what}: and holds none of its own"
+                );
+            }
+            // The inside of the hollow end is looked at on the stencils of 0.2.5's catalogue, where the owner's ruling and this check were made: 0.2.6's figures drawn along a line (dimension
+            // lines, fluid power symbols) draw ink of their own about their ends, and their No Fill is held above and by `every_one_dimensional_master_of_the_stencils_drops_with_no_fill`.
+            if !STENCILS_OF_0_2_5.contains(&st.id) {
+                checked += 1;
+                continue;
+            }
+            let points = connector_path(s.document().unwrap(), 1, id).expect("a line").points;
+            let end = points.last().copied().expect("a vertex");
+            // 0.08 inch back along the axis of the last leg (a line that runs left to right, or the leg a figure of 0.2.6 ends with): inside the square (0.4 inch across at size 6 and
+            // 1.5 points), clear of the shaft (it stops at the square's edge).
+            let from = points.iter().rev().copied().find(|p| (p.0 - end.0).hypot(p.1 - end.1) > 1e-6).unwrap_or((end.0 - 1.0, end.1));
+            let length = (end.0 - from.0).hypot(end.1 - from.1);
+            let (x, y) = (end.0 - 0.08 * (end.0 - from.0) / length, end.1 - 0.08 * (end.1 - from.1) / length);
+            // A one-dimensional figure with a body of its own (0.2.6's block arrows; UML's activation bar) covers that place with no line end on: no hollow
+            // end can show the box there.
+            // A master locked against formatting (0.2.6's link lines hold `LockFormat`) takes no line end: nothing to look into.
+            if let Err(refused) = s.execute("shape.format", &json!({"ids": [id], "begin_arrow": 0, "end_arrow": 0, "weight": 1.5})) {
+                assert!(refused.to_string().contains("locked against formatting"), "{what}: {refused}");
+                continue;
+            }
+            if !is(px(&render(&s), x, y), BLUE) {
+                continue;
+            }
             hollow(&mut s, id);
-            let end = connector_path(s.document().unwrap(), 1, id).expect("a line").points.last().copied().expect("a vertex");
-            // 0.08 inch back along the axis of a line that runs left to right: inside the square (0.4 inch across at size 6 and 1.5 points), clear of the shaft (it stops at the square's edge).
-            let (x, y) = (end.0 - 0.08, end.1);
             let r = render(&s);
             assert!(is(px(&r, x, y), BLUE), "{what}: the box shows inside the hollow end at ({x}, {y}): {:?}", px(&r, x, y));
             checked += 1;
@@ -218,8 +335,13 @@ fn a_connector_made_in_each_template_has_no_fill_and_keeps_it_when_a_theme_is_ap
     for template in ids {
         let mut s = blank_session();
         run(&mut s, "file.new", json!({"template": template}));
-        two_boxes(&mut s);
-        let made = run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}));
+        // A template drawn to scale (the floor plans' 1:25 to 1:100, listed ships their stencils) is given 1:1, so that the boxes and the end are the sizes the look is
+        // read at: the fill is the template's styles', whatever its scale.
+        run(&mut s, "page.scale", json!({"page": 1, "paper": 1.0, "drawing": 1.0}));
+        let boxes = two_boxes(&mut s);
+        // The Organization Chart template seeds a chart whose positions are groups, whose members take the `ID`s after theirs: the boxes' own are used there.
+        let [a, b] = if template.starts_with("organization_chart") { boxes } else { [1, 2] };
+        let made = run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
         let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
         assert_see_through(&mut s, id, &format!("a connector made in the {template} template"));
         // A theme given to the page afterwards follows by the shapes' links and selectors and changes no cell the shape holds.

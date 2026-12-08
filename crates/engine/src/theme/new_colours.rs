@@ -3,8 +3,11 @@
 //! A built-in master whose fill is a formula of `THEMEVAL` (a C4 element's accent: `THEMEVAL("AccentColor", RGB(58,127,192))`) is built with no theme, so its cached colour is the default.
 //! A shape dropped from it into a drawing whose page has a theme inherits that colour, and **follows the theme** only once it is linked to the `Theme` style
 //! ([`super::apply::follow_page_theme`]): the theme then answers the formula, and the instance must be given what it answers or it shows the default until something recalculated it. So after the
-//! links are made, the cells of the shape's masters that call `THEMEVAL` are worked out for the instance and the members it lists (and nothing else is), and each result that differs from the
+//! links are made, the cells of the shape's masters that ask the theme are worked out for the instance and the members it lists (and nothing else is), and each result that differs from the
 //! master's cached colour is written to the instance as the result of an evaluation (`Inh`), as a recalculation writes it.
+//!
+//! **What is not a colour** (a line pattern, a line weight: the UML classifier's parts) is worked out by the recalculation of the cells themselves, which writes a unit and leaves a `Themed` value
+//! as the file's, as it does after any edit. A cell that asks the theme by `THEMEPROP` alone (the Embellishment picks a branch) is worked out as one that calls `THEMEVAL`.
 //!
 //! **Bounded.** At most [`MAX_SHAPES`] shapes (the instance and its members) and [`MAX_CELLS`] cells of each master shape are looked at, one evaluator with the default budget does the work, and a
 //! budget that runs out refuses the drop in words and leaves the document as it was (the edit is rolled back by the command).
@@ -20,12 +23,12 @@ use crate::draw::Problem;
 /// The most shapes (an instance and the members it lists) whose masters' colours are worked out for one new shape.
 const MAX_SHAPES: usize = 256;
 
-/// The most cells of one master shape that call `THEMEVAL` and are worked out.
+/// The most cells of one master shape that ask the theme and are worked out.
 const MAX_CELLS: usize = 64;
 
-/// The cells of a sheet whose formula calls `THEMEVAL`: the sheet's own, and those of the rows of its sections, at most [`MAX_CELLS`].
+/// The cells of a sheet whose formula asks the theme (`THEMEVAL`, `THEMEPROP`): the sheet's own, and those of the rows of its sections, at most [`MAX_CELLS`].
 fn cells_that_read_the_theme(sheet: &Sheet) -> Vec<CellAddr> {
-    let reads = |cell: &Cell| matches!(&cell.formula, FormulaSlot::Local(f) if f.source.contains("THEMEVAL"));
+    let reads = |cell: &Cell| matches!(&cell.formula, FormulaSlot::Local(f) if f.source.contains("THEMEVAL") || f.source.contains("THEMEPROP"));
     let mut found: Vec<CellAddr> = sheet.cells.iter().filter(|(_, cell)| reads(cell)).map(|(name, _)| CellAddr::direct(name.as_str())).collect();
     for section in &sheet.sections {
         let name = section.name.as_str();
@@ -69,7 +72,7 @@ fn places(at: &ShapeRef, shape: &Shape) -> Vec<ShapeRef> {
     out
 }
 
-/// Works out for the new shape `id` of `page`, and the members it lists, the colours its masters give by a formula of `THEMEVAL`, now that the shape follows the page's theme.
+/// Works out for the new shape `id` of `page`, and the members it lists, what its masters give by a formula that asks the theme, now that the shape follows the page's theme.
 pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
     let Some(top) = crate::draw::page_index::find_shape(doc, page, id) else { return Ok(()) };
     let Some(shape) = doc.shape(&top) else { return Ok(()) };
@@ -89,18 +92,24 @@ pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Probl
         return Ok(());
     }
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
+    // The cells whose result is no colour, which the recalculation works out.
+    let mut others: Vec<(SheetRef, CellAddr)> = Vec::new();
     let mut ctx = EvalCtx::new(crate::measure::eval_options(), Budget::default());
     {
         let res = Resolver::new(doc);
         let mut ev = Evaluator::new(doc, &mut ctx);
         for (at, source, cells) in reading {
             for addr in cells {
-                let Calc::Color(rgb) = ev.evaluate(&CellAddress::new(SheetRef::Shape(at.clone()), addr.clone())) else { continue };
+                let held = res.resolve(&SheetRef::Shape(source.clone()), &addr).and_then(|found| found.value.cell?.value.clone());
+                let Calc::Color(rgb) = ev.evaluate(&CellAddress::new(SheetRef::Shape(at.clone()), addr.clone())) else {
+                    // A number saved as the theme's marker stays the file's: whatever draws the cell works it out.
+                    if !held.is_some_and(|held| held.is_themed()) {
+                        others.push((SheetRef::Shape(at.clone()), addr));
+                    }
+                    continue;
+                };
                 let text = format!("#{:02x}{:02x}{:02x}", rgb.r, rgb.g, rgb.b);
-                let held = res
-                    .resolve(&SheetRef::Shape(source.clone()), &addr)
-                    .and_then(|found| found.value.cell?.value.as_ref().map(|v| v.text().to_owned()));
-                if held.is_some_and(|held| held.eq_ignore_ascii_case(&text)) {
+                if held.is_some_and(|held| held.text().eq_ignore_ascii_case(&text)) {
                     continue;
                 }
                 let edit = CellEdit::Cached { value: Value::from_text(&text), error: None, unit: None };
@@ -111,10 +120,10 @@ pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Probl
     if ctx.stats.budget_exhausted || ctx.stats.memory_exhausted {
         return Err(Problem::failed("the page is too large to work out the new shape's theme colours"));
     }
-    if writes.is_empty() {
-        return Ok(());
+    if !writes.is_empty() {
+        doc.write_batch(writes).map(|_| ()).map_err(|e| Problem::failed(e.to_string()))?;
     }
-    doc.write_batch(writes).map(|_| ()).map_err(|e| Problem::failed(e.to_string()))
+    crate::draw::drop_scale::recalculate(doc, page, others)
 }
 
 #[cfg(test)]

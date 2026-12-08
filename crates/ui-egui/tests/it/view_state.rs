@@ -12,7 +12,7 @@ use crate::support::{Rest, Window, call, controlled, send};
 /// A controlled window on a new drawing, at rest.
 fn drawing() -> (Window, std::sync::mpsc::Sender<diacraft_ui_egui::ControlRequest>) {
     let (mut w, tx) = controlled();
-    call(&mut w, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
+    call(&mut w, &tx, "engine.execute", json!({"command": "file.new", "params": {"template":"c4_diagram"}})).unwrap();
     w.rest();
     (w, tx)
 }

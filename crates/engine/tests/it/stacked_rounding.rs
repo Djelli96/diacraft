@@ -22,13 +22,13 @@ use crate::{blank_session, run};
 
 /// The masters made of compartments: UML Class's five and Crow's Foot's two.
 const STACKS: [&str; 7] = [
-    "uml-class.class",
-    "uml-class.interface",
-    "uml-class.enumeration",
+    "legacy.uml-class.class",
+    "legacy.uml-class.interface",
+    "legacy.uml-class.enumeration",
     "uml-class.data-type",
     "uml-class.object",
-    "crows-foot.entity",
-    "crows-foot.entity-with-keys",
+    "legacy.crows-foot.entity",
+    "legacy.crows-foot.entity-with-keys",
 ];
 
 /// The themes whose corners are rounded (`theme/catalogue.rs`: the looks `SOFT` and `ROUNDER`).
@@ -159,7 +159,7 @@ fn a_rectangle_under_a_theme_with_rounded_corners_is_still_rounded() {
 fn a_package_is_not_rounded_tab_by_body_by_a_theme() {
     // A package is one shape of two paths, a tab standing on a body: each path rounded all four of its corners and left a notch where the tab meets the body.
     for theme in ROUNDED {
-        let (mut s, id) = scene("uml-class.package", Some((theme, 0)));
+        let (mut s, id) = scene("legacy.uml-class.package", Some((theme, 0)));
         assert_eq!(found_number(doc(&s), id, "Rounding"), Some(0.0), "the package under {theme} holds a rounding of its own");
         let as_is = picture(&s);
         square_everything(&mut s);

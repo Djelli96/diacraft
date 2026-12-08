@@ -31,8 +31,8 @@ fn assert_route(got: &[P], want: &[P]) {
 /// Box A at (3, 4) and box B at (9, 4), joined from A's right point to B's left point: one level leg.
 fn level_pair() -> (diacraft_engine::Session, u32, u32, u32) {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     (s, a, b, c)
 }
@@ -83,7 +83,7 @@ fn a_shape_that_is_no_connector_a_shape_that_is_not_there_and_a_page_that_is_not
 #[test]
 fn several_connectors_take_the_setting_together_and_a_refusal_changes_none() {
     let (mut s, a, _, c) = z_pair();
-    let d = drop_shape(&mut s, "rectangle", 3.0, 8.0);
+    let d = drop_shape(&mut s, "legacy.rectangle", 3.0, 8.0);
     let e = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 0}, "to": {"id": d, "point": 2}})));
     let r = run(&mut s, "connector.reroute", json!({"ids": [c, e], "mode": "on_crossover", "page": 1}));
     assert_eq!(r["changed"], json!(2));

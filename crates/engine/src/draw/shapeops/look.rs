@@ -87,16 +87,17 @@ fn effective_links(res: &Resolver<'_>, at: &ShapeRef) -> Links {
     Links { line: own.line.or(master.line), fill: own.fill.or(master.fill), text: own.text.or(master.text) }
 }
 
-/// The text the shape shows: its own, or when it has none its master shape's.
+/// The text the shape shows: its own, or when it has none its master shape's, whose fields show the shape's own rows.
 fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
     let shape = res.shape(at)?;
     if let Some(own) = &shape.text {
         return Some(Arc::clone(own));
     }
-    match res.master_step(at) {
+    let master = match res.master_step(at) {
         Ok(Some(step)) => res.shape(&step.shape).and_then(|m| m.text.clone()),
         _ => None,
-    }
+    }?;
+    Some(diacraft_calc::inherited_text(res, at, &master))
 }
 
 /// The text with each field replaced by the text it shows at that moment: the runs and markers stay.

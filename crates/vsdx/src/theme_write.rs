@@ -174,14 +174,18 @@ fn fill_el(f: &FillEntry) -> R<El> {
                         Vec::new(),
                     ));
                 }
-                GradientKind::Circle | GradientKind::Rect | GradientKind::Shape => {
+                GradientKind::Circle { focus } | GradientKind::Rect { focus } | GradientKind::Shape { focus } => {
                     let path = match g.kind {
-                        GradientKind::Circle => "circle",
-                        GradientKind::Rect => "rect",
+                        GradientKind::Circle { .. } => "circle",
+                        GradientKind::Rect { .. } => "rect",
                         _ => "shape",
                     };
-                    let centre = ["l", "t", "r", "b"].map(|side| (side, "50000".to_owned())).to_vec();
-                    kids.push(el("a:path", vec![("path", path.to_owned())], vec![el("a:fillToRect", centre, Vec::new())]));
+                    // The focus rectangle the entry holds, which picks the origin: the one the part was read with, and none where it had none.
+                    let rect = focus.map(|f| {
+                        let sides = [("l", f.l), ("t", f.t), ("r", f.r), ("b", f.b)].map(|(side, inset)| (side, inset.to_string())).to_vec();
+                        el("a:fillToRect", sides, Vec::new())
+                    });
+                    kids.push(el("a:path", vec![("path", path.to_owned())], rect.into_iter().collect()));
                 }
                 GradientKind::Unstated => {}
             }
@@ -228,9 +232,16 @@ fn effect_el(e: &EffectEntry) -> R<El> {
 fn shadow_el(s: &ShadowEntry) -> R<El> {
     let mut attrs = vec![("blurRad", s.blur_emu.to_string()), ("dist", s.dist_emu.to_string()), ("dir", s.dir.to_string())];
     for (name, scale) in [("sx", s.scale_x), ("sy", s.scale_y)] {
-        // The reader reads a scale it is not given as 1.
+        // The reader reads a scale it is not given as 1. A negative scale flips the shadow, and the vertical one says how an oblique shadow stands
+        // So it is written with its sign.
         if (scale - 1.0).abs() > f64::EPSILON {
-            attrs.push((name, scaled(scale, 100_000.0, 0.0, 1.0e9).to_string()));
+            attrs.push((name, scaled(scale, 100_000.0, -1.0e9, 1.0e9).to_string()));
+        }
+    }
+    // The skews, which make the shadow an oblique one; the reader reads a skew it is not given as 0.
+    for (name, skew) in [("kx", s.skew_x), ("ky", s.skew_y)] {
+        if skew != 0 {
+            attrs.push((name, skew.to_string()));
         }
     }
     attrs.push(("algn", "ctr".to_owned()));

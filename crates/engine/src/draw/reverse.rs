@@ -20,7 +20,11 @@
 //!   as it is, formulas and all. Line ends (`BeginArrow`, `EndArrow`, their sizes and every other format cell) stay on their own cells: the renderer puts them on the path's first
 //!   and last vertex, so **the arrow ends up at the other end**, as the documentation says.
 //! * **The label.** The text block keeps its place on the page and its direction there: `TxtPinX` and `TxtPinY` are carried through the frame, and `TxtAngle` is worked out
-//!   so that the block lies as it did (a label the connector keeps upright stays upright). A cell already right is not written.
+//!   so that the block lies as it did (a label the connector keeps upright stays upright). A cell already right is not written. A pin that a formula drives keeps the
+//!   formula, as on a reroute: the number goes to the cell a `SETATREF` names or to the control a plain reference reads, and any other formula
+//!   places the text in the new frame. The place a dragged label keeps for the next reroute is turned over with the ends, and so is an imported label's
+//!   anchor: the fraction `f` of the route becomes `1 - f` and the offset changes its side. The station a collapsed bend keeps, measured from the begin
+//!   too, becomes `1 - f`.
 //! * **Many shapes** are one edit. A shape that has no begin and end is left alone and listed, one whose `LockBegin` or `LockEnd` is on (acts on the shapes it can, and
 //!   lists the locked ones) and one with a cell that `GUARD` protects likewise; a shape on a locked layer is refused by the registry (`cmd/locked.rs`).
 //! * **A path this command cannot read** (a row of a kind it does not carry over, a section of more rows than a call reads) is left as it is, and the shape is listed in
@@ -42,6 +46,8 @@ use diacraft_geom::GeomRow;
 use kurbo::{Affine, Point};
 
 use super::connectors::write_section;
+use super::hand;
+use super::label;
 use super::read::{Pose, Reader};
 use super::route::P;
 use super::rows::{BOW_UNIT, length, plain, polyline_text, put};
@@ -640,7 +646,8 @@ fn reversed_path(plan: &Plan, sections: &[OldSection], map: Affine) -> Option<Ve
     Some(out)
 }
 
-/// The cells that keep the label where it is on the page and the way it lies there, for the frame the shape has now (`new`) and the one it had (`plan.pose`).
+/// The cells that keep the label where it is on the page and the way it lies there, for the frame the shape has now (`new`) and the one it had (`plan.pose`). A pin that a
+/// formula drives keeps it, and its number goes where [`label::pin_cell`] says, as a reroute writes it.
 fn label_writes(plan: &Plan, label: &Label, map: Affine, new: &Pose, reader: &Reader<'_>) -> Vec<(SheetRef, CellWrite)> {
     let at = map * Point::new(label.pin.0, label.pin.1);
     let flipped = plan.pose.flip_x != plan.pose.flip_y;
@@ -648,15 +655,19 @@ fn label_writes(plan: &Plan, label: &Label, map: Affine, new: &Pose, reader: &Re
     let net = if flipped { plan.pose.angle - label.angle } else { plan.pose.angle + label.angle };
     let turn = if flipped { new.angle - net } else { net - new.angle };
     let mut writes = Vec::new();
-    for (name, want) in [("TxtPinX", at.x), ("TxtPinY", at.y), ("TxtAngle", wrapped(turn))] {
-        let held = reader.number(&plan.sheet, name);
-        let differs = if name == "TxtAngle" { wrapped(held - want).abs() > SAME } else { (held - want).abs() > SAME };
-        if want.is_finite() && differs {
-            writes.push((
-                plan.sheet.clone(),
-                CellWrite { addr: CellAddr::direct(name), edit: CellEdit::Value(Value::from_text(&number_text(want))), origin: WriteOrigin::Drawing },
-            ));
+    let mut put = |addr: CellAddr, want: f64| {
+        let edit = CellEdit::Value(Value::from_text(&number_text(want)));
+        writes.push((plan.sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing }));
+    };
+    for ((name, creation), want) in label::PINS.into_iter().zip([at.x, at.y]) {
+        let Some(addr) = label::pin_cell(reader, &plan.sheet, name, creation) else { continue };
+        if want.is_finite() && (reader.addr_number(&plan.sheet, &addr) - want).abs() > SAME {
+            put(addr, want);
         }
+    }
+    let want = wrapped(turn);
+    if want.is_finite() && wrapped(reader.number(&plan.sheet, "TxtAngle") - want).abs() > SAME {
+        put(CellAddr::direct("TxtAngle"), want);
     }
     writes
 }
@@ -719,8 +730,13 @@ pub fn reverse_ends(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Revers
                     },
                     Path::Kept => (Vec::new(), true),
                 };
-                let label =
+                let mut label =
                     if kept { Vec::new() } else { plan.label.as_ref().map(|l| label_writes(plan, l, map, &new, &reader)).unwrap_or_default() };
+                // The saved places of a label go with the ends, and so does the station of a collapsed bend.
+                if let Some(shape) = reader.doc().shape(&plan.at) {
+                    label.extend(label::turned_over(&plan.sheet, &shape.sheet));
+                }
+                label.extend(hand::bend_write(&reader, &plan.at, hand::bend_fraction(&reader, &plan.at).map(|station| 1.0 - station)));
                 Written { path: plan.at.path.clone(), sections, label, kept }
             })
             .collect()
@@ -803,6 +819,11 @@ fn swapped_part(part: u32) -> u32 {
 /// A connector glued to a connection point of a shape that was reversed follows the point where the swap put it (the recalculation has moved its end): it is routed again
 /// where it moved, as a connector is when the shape it is glued to moves. Only the connectors glued to a reversed shape are looked at, in one pass over the page's rows.
 fn follow_connectors_glued_to_them(doc: &mut Document, before: &Document, page: u32, reversed: &HashSet<u32>, plans: &[Plan]) -> Result<(), Problem> {
+    // The rows of plain values that ends are glued to are placed again on the reversed path, so that a glued end stays where it is on the page (the project rule).
+    let rows = super::connector_glue::place_again(doc, before, page, &reversed.iter().copied().collect())?;
+    if !rows.is_empty() {
+        settle_kept(doc, page, &super::connector_glue::changes_of(rows))?;
+    }
     let followers: BTreeSet<u32> = {
         let Some(p) = doc.page(page) else { return Ok(()) };
         p.connects.iter().filter(|c| reversed.contains(&c.to_sheet) && c.to_sheet != c.from_sheet).map(|c| c.from_sheet).collect()

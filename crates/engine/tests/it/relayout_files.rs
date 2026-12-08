@@ -16,7 +16,7 @@ use crate::relayout::page_cell;
 use crate::{blank_session, run};
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s

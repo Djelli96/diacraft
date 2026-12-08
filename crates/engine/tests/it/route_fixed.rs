@@ -40,8 +40,8 @@ fn square(route: &[P]) -> bool {
 /// Its corners are (3.75, 4), (4, 4), (4, 3), (8, 3), (8, 4), (8.25, 4); the two in the middle, (4, 3) and (8, 3), are no end's neighbour. It holds `ConFixedCode` 3.
 fn hand_pair() -> (Session, u32, u32, u32) {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 3.0}));
     assert_route("the path edited by hand", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 4.0), (8.25, 4.0)]);
@@ -133,8 +133,8 @@ fn a_z_moves_both_corners_across_their_end_legs() {
 #[test]
 fn a_route_of_two_legs_puts_its_corner_where_the_two_end_legs_meet() {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 7.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 7.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 2}})));
     assert_route("an L", &route(doc(&s), c), &[(3.75, 4.0), (9.0, 4.0), (9.0, 6.5)]);
     set(&mut s, c, "never");
@@ -151,8 +151,8 @@ fn a_route_of_two_legs_puts_its_corner_where_the_two_end_legs_meet() {
 #[test]
 fn a_route_of_one_leg_stays_one_leg_and_slants_when_an_end_moves_off_its_line() {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     assert_route("one level leg", &route(doc(&s), c), &[(3.75, 4.0), (8.25, 4.0)]);
     set(&mut s, c, "never");
@@ -240,7 +240,7 @@ fn the_rows_of_a_fixed_route_nobody_moved_are_the_same_arcs() {
     for word in ["never", "as_needed", "on_crossover"] {
         let (mut s, _, b, c) = hand_pair();
         set(&mut s, c, word);
-        let other = drop_shape(&mut s, "rectangle", 6.0, 9.0);
+        let other = drop_shape(&mut s, "legacy.rectangle", 6.0, 9.0);
         let kept = route_section(doc(&s), c);
         mv(&mut s, other, 1.0, 1.0);
         assert!(Arc::ptr_eq(&kept, &route_section(doc(&s), c)), "{word}: a shape no end is glued to moved");

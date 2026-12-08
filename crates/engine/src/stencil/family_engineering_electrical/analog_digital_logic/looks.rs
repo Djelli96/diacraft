@@ -1,0 +1,38 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-analog-digital-logic.logic-gate-1" => draw::logic_gate_1,
+        "ee-analog-digital-logic.logic-gate-2" => draw::logic_gate_2,
+        "ee-analog-digital-logic.inverter" => draw::inverter,
+        "ee-analog-digital-logic.buffer" => draw::buffer,
+        "ee-analog-digital-logic.three-state-buffer" => draw::three_state_buffer,
+        "ee-analog-digital-logic.negative-logic-dot" => draw::negative_logic_dot,
+        "ee-analog-digital-logic.flip-flop" => draw::flip_flop,
+        "ee-analog-digital-logic.clock" => draw::clock,
+        "ee-analog-digital-logic.i-o-port" => draw::i_o_port,
+        "ee-analog-digital-logic.signal-waveforms" => draw::signal_waveforms,
+        "ee-analog-digital-logic.analog-symbol" => draw::analog_symbol,
+        "ee-analog-digital-logic.digital-symbol" => draw::digital_symbol,
+        "ee-analog-digital-logic.amplifier" => draw::amplifier,
+        "ee-analog-digital-logic.operational-amplifier" => draw::operational_amplifier,
+        "ee-analog-digital-logic.operational-amplifier-2" => draw::operational_amplifier_2,
+        "ee-analog-digital-logic.summing-amplifier" => draw::summing_amplifier,
+        "ee-analog-digital-logic.integrator" => draw::integrator,
+        "ee-analog-digital-logic.generalized-integrator" => draw::generalized_integrator,
+        "ee-analog-digital-logic.function-generator" => draw::function_generator,
+        "ee-analog-digital-logic.function-generator-2" => draw::function_generator_2,
+        "ee-analog-digital-logic.multiplier" => draw::multiplier,
+        "ee-analog-digital-logic.divider" => draw::divider,
+        "ee-analog-digital-logic.converter" => draw::converter,
+        "ee-analog-digital-logic.function-potentiometer" => draw::function_potentiometer,
+        "ee-analog-digital-logic.positional-servo" => draw::positional_servo,
+        "ee-analog-digital-logic.delay-element" => draw::delay_element,
+        _ => return None,
+    })
+}

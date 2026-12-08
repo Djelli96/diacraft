@@ -12,8 +12,8 @@ use serde_json::json;
 use crate::editing::{edit_window_with, key};
 use crate::fixture;
 use crate::saving::ctrl;
-use crate::stencil_files::{picker, rows};
-use crate::support::{Rest, TempDir, Watchdog, controlled_with, send};
+use crate::stencil_files::{picker, rows, tile_names};
+use crate::support::{Rest, TempDir, Watchdog, Window, controlled_with, send};
 
 const WIDE: [f32; 2] = [1280.0, 900.0];
 
@@ -33,55 +33,64 @@ fn template_file(dir: &TempDir, id: &str) -> std::path::PathBuf {
 #[test]
 fn a_new_drawing_from_a_template_lists_the_stencils_the_template_opened() {
     let mut w = edit_window_with(WIDE, |app| app);
-    assert_eq!(
-        rows(&mut w),
-        [BASIC, FLOWCHART, "Decorative Shapes", "Arrow Shapes", "Gane-Sarson", "Cross-Functional Flowchart Shapes", "Organization Chart Shapes"],
-        "a blank drawing has all of them"
-    );
-    w.state_mut().execute("file.new", &json!({"template": "basic_diagram"})).unwrap();
+    w.state_mut().execute("file.new", &json!({})).unwrap();
+    assert_eq!(rows(&mut w), [BASIC]);
+    w.state_mut().execute("file.new", &json!({"template": "c4_diagram"})).unwrap();
     w.rest();
-    assert_eq!(rows(&mut w), [BASIC, "Arrow Shapes"], "Basic Diagram opens the basic shapes and the arrows");
+    assert_eq!(rows(&mut w), ["C4 Model", BASIC], "C4 opens its own stencil and Basic Shapes");
     w.state_mut().execute("file.new", &json!({"template": "basic_flowchart"})).unwrap();
     w.rest();
-    assert_eq!(rows(&mut w), [FLOWCHART, BASIC], "Basic Flowchart opens the flowchart shapes first");
+    assert_eq!(rows(&mut w), [FLOWCHART, "Cross-Functional Flowchart Shapes"], "Basic Flowchart opens the flowchart shapes first");
     w.state_mut().execute("file.new", &json!({})).unwrap();
     w.rest();
-    assert_eq!(
-        rows(&mut w),
-        [BASIC, FLOWCHART, "Decorative Shapes", "Arrow Shapes", "Gane-Sarson", "Cross-Functional Flowchart Shapes", "Organization Chart Shapes"],
-        "and a blank drawing has both again"
-    );
+    assert_eq!(rows(&mut w), [BASIC]);
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// The reviewer's second case: a template file opened through the window narrows the list, and a new blank drawing (Ctrl+N) widens it again.
+/// The reviewer's second case: a template file opened through the window opens its own list, and a new blank drawing (Ctrl+N) has Basic Shapes again and nothing else built in.
 #[test]
-fn a_new_blank_drawing_after_a_template_file_was_opened_lists_both_stencils_again() {
+fn a_new_blank_drawing_after_a_template_file_was_opened_has_basic_shapes_alone() {
     let dir = TempDir::new("template-then-new");
-    let file = template_file(&dir, "basic_diagram");
+    let file = template_file(&dir, "c4_diagram");
     let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(file.clone())));
-    assert_eq!(
-        rows(&mut w),
-        [BASIC, FLOWCHART, "Decorative Shapes", "Arrow Shapes", "Gane-Sarson", "Cross-Functional Flowchart Shapes", "Organization Chart Shapes"]
-    );
-    key(&mut w, Key::O, ctrl());
+    w.state_mut().execute("file.new", &json!({})).unwrap();
+    assert_eq!(rows(&mut w), [BASIC]);
+    key(&mut w, Key::F12, ctrl());
     w.rest();
-    assert_eq!(rows(&mut w), [BASIC, "Arrow Shapes"], "the template file opened its stencils");
-    assert_eq!(w.state().session().stencils().open_builtins(), ["basic", "arrows"]);
+    assert_eq!(rows(&mut w), ["C4 Model", BASIC], "the template file opened its stencils");
+    assert_eq!(w.state().session().stencils().open_builtins(), ["c4", "basic"]);
     // Ctrl+N: the drawing from the template is clean, so nothing is asked.
     key(&mut w, Key::N, ctrl());
     assert!(!w.state().prompt_open());
-    assert_eq!(
-        w.state().session().stencils().open_builtins(),
-        ["basic", "flowchart", "decorative", "arrows", "gane-sarson", "cross-functional", "orgchart"],
-        "the engine has all"
-    );
-    assert_eq!(
-        rows(&mut w),
-        [BASIC, FLOWCHART, "Decorative Shapes", "Arrow Shapes", "Gane-Sarson", "Cross-Functional Flowchart Shapes", "Organization Chart Shapes"],
-        "and so does the window"
-    );
+    assert_eq!(w.state().session().stencils().open_builtins(), ["basic"]);
+    assert_eq!(rows(&mut w), [BASIC]);
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// On a blank drawing the Shapes window holds Basic Shapes alone beside Quick Shapes, with its tiles on view and not the words of
+/// the empty window. So after Ctrl+N in a drawing made from a template file too.
+#[test]
+fn a_blank_drawing_shows_basic_shapes_with_its_tiles() {
+    let dir = TempDir::new("blank-basic");
+    let file = template_file(&dir, "c4_diagram");
+    let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(file.clone())));
+    w.state_mut().execute("file.new", &json!({})).unwrap();
+    assert_basic_shapes_alone(&mut w);
+    key(&mut w, Key::F12, ctrl());
+    w.rest();
+    assert_eq!(rows(&mut w), ["C4 Model", BASIC]);
+    key(&mut w, Key::N, ctrl());
+    assert!(!w.state().prompt_open());
+    assert_basic_shapes_alone(&mut w);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+fn assert_basic_shapes_alone(w: &mut Window) {
+    w.rest();
+    assert_eq!(rows(w), [BASIC]);
+    let tiles = tile_names(w);
+    assert!(tiles.iter().any(|t| t == "Rectangle"), "{tiles:?}");
+    assert!(w.query_by_label("Open a stencil from More Shapes.").is_none());
 }
 
 /// A template given by its id is small and made at once; one given as a file is read on a thread, so a large one never holds the window: frames are drawn
@@ -123,10 +132,10 @@ fn a_template_file_given_to_file_new_is_read_while_the_window_goes_on() {
     assert!(window.state().session().path().is_none(), "no file of its own");
     assert_ne!(window.state().window_title(), before, "it is another drawing");
     // A template that is an id, in the same channel, is answered at once with no reading state.
-    let again = send(&tx, "engine.execute", json!({"command": "file.new", "params": {"template": "basic_diagram"}}));
+    let again = send(&tx, "engine.execute", json!({"command": "file.new", "params": {"template": "c4_diagram"}}));
     window.step();
     assert!(window.state().opening_now().is_none());
-    assert_eq!(again.try_recv().unwrap().unwrap()["template"]["id"], "basic_diagram");
+    assert_eq!(again.try_recv().unwrap().unwrap()["template"]["id"], "c4_diagram");
     assert_eq!(window.state().ui_panics(), 0);
 }
 
@@ -166,13 +175,15 @@ fn a_template_file_that_is_refused_leaves_the_window_as_it_was() {
 
 /// N1 of the re-review: a template's answer carries the stencils it opened, and the Shapes window then shows the first of them and not the stencil the
 /// drawing before it showed; a blank drawing and a file that is not a template leave the stencil shown alone.
+/// A blank drawing opens Basic Shapes, so a Basic Shapes that was shown stays on view.
 #[test]
-fn a_template_shows_its_first_stencil_and_a_plain_file_or_a_blank_drawing_leaves_the_one_shown() {
+fn a_template_shows_its_first_stencil_and_a_blank_drawing_keeps_basic_shapes_on_view() {
     let dir = TempDir::new("shown-stencil");
     let plain = dir.file("plain.vsdx");
     std::fs::write(&plain, fixture::crowded_vsdx(5)).unwrap();
     let flowchart_file = template_file(&dir, "basic_flowchart");
     let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(plain.clone())));
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
     assert!(w.state_mut().show_stencil("basic"));
     assert_eq!(w.state_mut().current_stencil().as_deref(), Some("basic"));
     // Click Basic Shapes, start Basic Flowchart: the flowchart stencil is shown.
@@ -180,19 +191,24 @@ fn a_template_shows_its_first_stencil_and_a_plain_file_or_a_blank_drawing_leaves
     w.rest();
     assert_eq!(w.state_mut().current_stencil().as_deref(), Some("flowchart"), "the template's first stencil");
     // A blank drawing and a plain file leave what is shown alone.
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
     assert!(w.state_mut().show_stencil("basic"));
     w.state_mut().execute("file.new", &json!({})).unwrap();
     w.rest();
-    assert_eq!(w.state_mut().current_stencil().as_deref(), Some("basic"), "a blank drawing does not change it");
-    key(&mut w, Key::O, ctrl());
+    assert_eq!(w.state_mut().current_stencil().as_deref(), Some("basic"), "a blank drawing has Basic Shapes, so what was shown stays");
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
+    assert!(w.state_mut().show_stencil("basic"));
+    key(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "plain.vsdx - DiaCraft", "the plain file was read");
     assert_eq!(w.state_mut().current_stencil().as_deref(), Some("basic"), "nor does a file that is not a template");
     // A template file opened through the window shows its first stencil too.
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
     assert!(w.state_mut().show_stencil("basic"));
     let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(flowchart_file.clone())));
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
     assert!(w.state_mut().show_stencil("basic"));
-    key(&mut w, Key::O, ctrl());
+    key(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state_mut().current_stencil().as_deref(), Some("flowchart"));
     assert_eq!(w.state().ui_panics(), 0);
@@ -202,15 +218,15 @@ fn a_template_shows_its_first_stencil_and_a_plain_file_or_a_blank_drawing_leaves
 #[test]
 fn a_template_file_opened_is_counted_as_another_drawing_and_a_plain_file_is_not() {
     let dir = TempDir::new("counted");
-    let file = template_file(&dir, "basic_diagram");
+    let file = template_file(&dir, "c4_diagram");
     let plain = dir.file("plain.vsdx");
     std::fs::write(&plain, fixture::crowded_vsdx(5)).unwrap();
     let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(file.clone())));
     assert_eq!(w.state().window_title(), "Drawing1 - DiaCraft");
-    key(&mut w, Key::O, ctrl());
+    key(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft", "the template made a new drawing");
-    key(&mut w, Key::O, ctrl());
+    key(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "Drawing3 - DiaCraft", "and again");
     // The same through the control channel, a template file for `file.new` included.
@@ -279,13 +295,14 @@ fn a_drawing_saved_from_the_network_template_opens_again_with_its_stencils_and_w
     made.execute("shape.drop", &json!({"master": "network.router", "page": 1, "x": 3.0, "y": 4.0})).unwrap();
     made.execute("file.save_as", &json!({"path": file.to_str().unwrap()})).unwrap();
     let mut w = edit_window_with(WIDE, |app| app.with_file_picker(picker(file.clone())));
-    assert!(w.state_mut().show_stencil("basic"), "the window shows Basic Shapes, as a new drawing does");
-    key(&mut w, Key::O, ctrl());
+    w.state_mut().execute("stencil.open", &json!({"id":"basic"})).unwrap();
+    assert!(w.state_mut().show_stencil("basic"));
+    key(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "office-network.diacraft - DiaCraft");
-    assert_eq!(w.state().session().stencils().open_builtins(), ["network", "computers", "basic"]);
-    assert_eq!(rows(&mut w), ["Network Devices", "Computers and Devices", BASIC], "the Shapes window lists the stencils the drawing had open");
-    assert_eq!(w.state_mut().current_stencil().as_deref(), Some("network"), "and shows the first of them");
+    assert_eq!(w.state().session().stencils().open_builtins(), ["computers", "network"]);
+    assert_eq!(rows(&mut w), ["Computers and Monitors", "Network and Peripherals"], "the Shapes window lists the stencils the drawing had open");
+    assert_eq!(w.state_mut().current_stencil().as_deref(), Some("computers"), "and shows the first of them");
     crate::support::run_command(&mut w, "window.stencil", json!({"stencil": "computers"}));
     crate::support::run_command(&mut w, "window.stencil", json!({"stencil": "network"}));
     assert_eq!(w.state_mut().current_stencil().as_deref(), Some("network"));

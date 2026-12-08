@@ -15,7 +15,7 @@
 //! `LocPinX` and `LocPinY` half the size, and the members stay where they are on the page: their cells are carried into the new frame by a move of
 //! minus the box's lower-left corner in the group's frame (as `shape.group` does), a member's tie to the group's size
 //! is written again for the group's new size, so that the member keeps its own, and **the group's own constant content** (the constant
-//! points of its `Geometry` rows, its `TxtPinX` and `TxtPinY`, the `X` and `Y` of its `Connection` and `Controls` rows) is moved by the same amount, so that it
+//! points of its `Geometry` rows, its `TxtPinX` and `TxtPinY`, the `X` and `Y` of its `Connection` and `Control` rows) is moved by the same amount, so that it
 //! stays where it was on the page (a formula cell, which follows `Width` and `Height`, is left as it is: **an assumption to check**). A turned or flipped group
 //! is refitted the same way: the box is in the group's own frame, and the new pin is where the group's pose carries the middle of the new box. Groups are taken
 //! innermost first, so that a group holding a group sees its member's new frame. **The box is one rule: a one-dimensional member counts by its two ends and
@@ -96,7 +96,7 @@ pub const MAX_REFIT_MEMBERS: usize = 10_000;
 /// The most groups left as they were (and connectors not routed again) that an answer lists one by one: the others are counted.
 pub const MAX_LEFT_LISTED: usize = 100;
 
-/// The most rows of the groups' own `Geometry`, `Connection` and `Controls` sections that **one edit** carries, **in all**: 20,000. A group a `.odg` is read into
+/// The most rows of the groups' own `Geometry`, `Connection` and `Control` sections that **one edit** carries, **in all**: 20,000. A group a `.odg` is read into
 /// has four of them, so this is the own points of 5,000 groups (a group with a shape of its own has a few dozen). A row counts for the points it holds (a line for
 /// one, an ellipse for three), because a point is two writes: the most an edit writes for them is 40,000 cells, about half a second at the rate measured (13 us a
 /// write). A group with more than what is left of the allowance is left as it was, and said, **before any of its rows is read or written**: a sheet of 100,000
@@ -461,11 +461,17 @@ enum Outcome {
     Left { group: u32, why: String },
 }
 
+/// Whether a section of a group's own sheet holds points in its frame: `Geometry`, `Connection`, and the handles' `Control` section (the model's name; a
+/// drawing saved before it spells the section `Controls`, and both are recognized).
+fn own_point_section(section: &str) -> bool {
+    matches!(section, "Geometry" | "Connection" | "Control" | "Controls")
+}
+
 /// The pairs of cells of a row that are points in the frame of the group that holds the section: by the section, and for a `Geometry` row by its type. A
 /// relative row (`RelMoveTo`, ...) has no point of its own and moves with what it is relative to.
 fn point_cells(section: &str, row_type: &str) -> &'static [(&'static str, &'static str)] {
     match section {
-        "Connection" | "Controls" => &[("X", "Y")],
+        "Connection" | "Control" | "Controls" => &[("X", "Y")],
         "Geometry" => match row_type {
             "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo" | "SplineStart" | "SplineKnot" | "NURBSTo" => &[("X", "Y")],
             "EllipticalArcTo" | "InfiniteLine" => &[("X", "Y"), ("A", "B")],
@@ -476,29 +482,21 @@ fn point_cells(section: &str, row_type: &str) -> &'static [(&'static str, &'stat
     }
 }
 
-/// How many rows the sections of a group's own sheet that hold points (`Geometry`, `Connection`, `Controls`) have: a count, with no row read.
+/// How many rows the sections of a group's own sheet that hold points (`Geometry`, `Connection`, `Control`) have: a count, with no row read.
 fn own_point_rows(group: &Shape) -> usize {
-    group
-        .sheet
-        .sections
-        .iter()
-        .filter(|s| !s.del && matches!(s.name.as_str(), "Geometry" | "Connection" | "Controls"))
-        .fold(0_usize, |sum, s| sum.saturating_add(s.rows.len()))
+    group.sheet.sections.iter().filter(|s| !s.del && own_point_section(s.name.as_str())).fold(0_usize, |sum, s| sum.saturating_add(s.rows.len()))
 }
 
 /// What carrying the group's own points weighs: each non-deleted row counts for the points it holds (one for a line, three for an ellipse, at least one), which is
 /// what writing it comes to (two cells for each point). The caller has counted the rows against what is left of the edit's allowance, so this reads that many.
 fn own_point_weight(group: &Shape) -> usize {
-    group.sheet.sections.iter().filter(|s| !s.del && matches!(s.name.as_str(), "Geometry" | "Connection" | "Controls")).fold(
-        0_usize,
-        |sum, section| {
-            section
-                .rows
-                .iter()
-                .filter(|r| !r.del)
-                .fold(sum, |sum, row| sum.saturating_add(point_cells(section.name.as_str(), row.row_type.as_deref().unwrap_or("")).len().max(1)))
-        },
-    )
+    group.sheet.sections.iter().filter(|s| !s.del && own_point_section(s.name.as_str())).fold(0_usize, |sum, section| {
+        section
+            .rows
+            .iter()
+            .filter(|r| !r.del)
+            .fold(sum, |sum, row| sum.saturating_add(point_cells(section.name.as_str(), row.row_type.as_deref().unwrap_or("")).len().max(1)))
+    })
 }
 
 /// The group's own constant points, carried by `by`: the cells of its own sheet that say where something is in its frame (the constant
@@ -774,7 +772,7 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Result
                     // routing that cannot be finished leaves the refits as they are (the frames are right and the ends follow them), and says every connector it
                     // did not route.
                     let mut routed = Document::clone(doc);
-                    let routing = Routing { steps: &mut remaining, limit: allowance.rerouted, strict: true, anchors: None };
+                    let routing = Routing { steps: &mut remaining, limit: allowance.rerouted, strict: true, anchors: None, follow: &[] };
                     match route_after_within(&mut routed, &post_edit, new.id, &done, &[], &[], routing) {
                         Ok(Rerouted { left: not_routed, attempted, .. }) => {
                             *doc = routed;
@@ -1735,8 +1733,8 @@ mod findings {
         RowKey::Ix(k)
     }
 
-    /// A group with a shape of its own: constant points in `Geometry`, `Connection` and `Controls` rows and in `TxtPinX` and `TxtPinY`, and a point that follows the
-    /// group's width by a formula.
+    /// A group with a shape of its own: constant points in `Geometry`, `Connection` and `Control` sections (the model's name; a formula and a drawing saved
+    /// before it spell the handles `Controls`) and in `TxtPinX` and `TxtPinY`, and a point that follows the group's width by a formula.
     fn group_with_its_own_content() -> Document {
         let g = group(20, "5", "5")
             .child(leaf(21, "1"))
@@ -1764,7 +1762,11 @@ mod findings {
             .row_formula("Connection", None, row("Connection", 1), "X", "Width*0.5", "2")
             .row_cell("Connection", None, row("Connection", 1), "Y", "0")
             .row_cell("Controls", None, row("Controls", 0), "X", "2")
-            .row_cell("Controls", None, row("Controls", 0), "Y", "1");
+            .row_cell("Controls", None, row("Controls", 0), "Y", "1")
+            .row_cell("Control", None, RowKey::name("Row_1"), "X", "2")
+            .row_cell("Control", None, RowKey::name("Row_1"), "Y", "1")
+            .row_formula("Control", None, RowKey::name("Row_2"), "X", "Width*0.5", "2")
+            .row_cell("Control", None, RowKey::name("Row_2"), "Y", "0");
         DocBuilder::new().page(1, PageBuilder::new().shape(g)).build()
     }
 
@@ -1788,6 +1790,7 @@ mod findings {
             CellAddr::in_row("Geometry", Some(0), RowKey::Ix(4), "A"),
             CellAddr::in_row("Connection", None, RowKey::Ix(0), "X"),
             CellAddr::in_row("Controls", None, RowKey::Ix(0), "X"),
+            CellAddr::in_row("Control", None, RowKey::name("Row_1"), "X"),
         ];
         for addr in &constants {
             let (was, now) = (number(&before, &at, addr), number(&after, &at, addr));
@@ -1811,12 +1814,26 @@ mod findings {
             let (was, now) = (at_row(&before, k, section, ix), at_row(&after, k, section, ix));
             assert!((was.0 - now.0).abs() < 1e-9 && (was.1 - now.1).abs() < 1e-9, "row {k} of {section} was at {was:?} and is at {now:?}");
         }
+        // The handles' section is `Control` in the model (a formula spells it `Controls`): its named row's constant point stays on the page too.
+        {
+            let x = CellAddr::in_row("Control", None, RowKey::name("Row_1"), "X");
+            let y = CellAddr::in_row("Control", None, RowKey::name("Row_1"), "Y");
+            let was = on_page(&before, &at, (number(&before, &at, &x), number(&before, &at, &y)));
+            let now = on_page(&after, &at, (number(&after, &at, &x), number(&after, &at, &y)));
+            assert!((was.0 - now.0).abs() < 1e-9 && (was.1 - now.1).abs() < 1e-9, "the control point was at {was:?} and is at {now:?}");
+        }
         // A point that follows the width by its formula keeps the formula and follows: the width is 6 now.
         let follows = CellAddr::in_row("Geometry", Some(0), RowKey::Ix(3), "X");
         assert!((number(&after, &at, &follows) - 3.0).abs() < 1e-9, "Width*0.5 of a group 6 wide");
         let shape = after.shape(&at).unwrap();
         let section = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry").unwrap();
         assert_eq!(section.rows.get(2).and_then(|r| r.cells.get("X")).and_then(|c| c.formula.text()), Some("Width*0.5"));
+        // A control point that is a constant moves with the others; one whose `X` is a formula follows the new width and keeps its formula.
+        let handle = CellAddr::in_row("Control", None, RowKey::name("Row_2"), "X");
+        assert!((number(&after, &at, &handle) - 3.0).abs() < 1e-9, "Width*0.5 of a group 6 wide, in the handles' section");
+        let handles = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Control").unwrap();
+        let row = handles.rows.iter().find(|r| r.name.as_deref() == Some("Row_2")).unwrap();
+        assert_eq!(row.cells.get("X").and_then(|c| c.formula.text()), Some("Width*0.5"));
         // The same edit with no refit moves them all on the page: the test of the test.
         let was = on_page(&before, &at, (number(&before, &at, &CellAddr::direct("TxtPinX")), 1.0));
         let stale = on_page(&moved, &at, (number(&moved, &at, &CellAddr::direct("TxtPinX")), 1.0));
@@ -1831,6 +1848,19 @@ mod findings {
             cells.insert(diacraft_doc::CellName::new("X"), Cell::constant(Value::from_text("1")));
             cells.insert(diacraft_doc::CellName::new("Y"), Cell::constant(Value::from_text("1")));
             section.rows.push(Arc::new(Row { ix: Some(u32::try_from(k).unwrap()), row_type: Some(Arc::from(row_type)), cells, ..Row::default() }));
+        }
+        section
+    }
+
+    /// A `Control` section of `rows` named rows of constant `X` and `Y`, as a reader builds the handles' section (the model's name; a formula spells it
+    /// `Controls`), built directly so that the named row is the section's key.
+    fn control_rows_section(rows: usize) -> Section {
+        let mut section = Section::new("Control", None);
+        for k in 0..rows {
+            let mut cells = diacraft_doc::Cells::new();
+            cells.insert(diacraft_doc::CellName::new("X"), Cell::constant(Value::from_text("1")));
+            cells.insert(diacraft_doc::CellName::new("Y"), Cell::constant(Value::from_text("1")));
+            section.rows.push(Arc::new(Row { name: Some(Arc::from(format!("Row_{k}"))), cells, ..Row::default() }));
         }
         section
     }
@@ -1855,6 +1885,7 @@ mod findings {
             (geometry(4, "A"), geometry(4, "B")),
             (CellAddr::in_row("Connection", None, RowKey::Ix(0), "X"), CellAddr::in_row("Connection", None, RowKey::Ix(0), "Y")),
             (CellAddr::in_row("Controls", None, RowKey::Ix(0), "X"), CellAddr::in_row("Controls", None, RowKey::Ix(0), "Y")),
+            (CellAddr::in_row("Control", None, RowKey::name("Row_1"), "X"), CellAddr::in_row("Control", None, RowKey::name("Row_1"), "Y")),
         ];
         for (x, y) in &pairs {
             let place = |doc: &Document| on_page(doc, &at, (number(doc, &at, x), number(doc, &at, y)));
@@ -1873,6 +1904,14 @@ mod findings {
         let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(g)).build();
         let shape = shape_mut(&mut doc, 1, &[0]).unwrap();
         Arc::make_mut(&mut shape.sheet).sections.push(Arc::new(rows_section(rows, row_type)));
+        doc
+    }
+
+    /// A group whose own points are `rows` `Geometry` rows and `controls` rows of the handles' canonical `Control` section.
+    fn group_with_rows_and_controls(rows: usize, controls: usize) -> Document {
+        let mut doc = group_with_rows(rows);
+        let shape = shape_mut(&mut doc, 1, &[0]).unwrap();
+        Arc::make_mut(&mut shape.sheet).sections.push(Arc::new(control_rows_section(controls)));
         doc
     }
 
@@ -1959,6 +1998,24 @@ mod findings {
         assert_eq!(OWN_POINTS.with(|c| c.get()), 0, "not a row read, not a cell written");
         assert_eq!(report.left.len(), 1);
         assert_eq!((report.left[0].id, report.left[0].kind), (20, "group"));
+        assert!(
+            report.left[0].why.contains(&format!(
+                "it has {} rows of its own geometry, connection points and controls, and an edit may carry {MAX_OWN_POINT_ROWS} of them in all, of which {MAX_OWN_POINT_ROWS} remain",
+                MAX_OWN_POINT_ROWS + 1
+            )),
+            "{}",
+            report.left[0].why
+        );
+    }
+
+    #[test]
+    fn the_handles_control_section_counts_its_rows_against_the_allowance_of_the_edit() {
+        // The model's `Control` section (a formula spells it `Controls`) is one of the sections of a group's own points: its row counts in the 20,000 rows of the
+        // edit, so a group of the most rows plus one handle is left before a row is read. Without it in the count, the handle is passed over and the group is written.
+        let (report, _) = after_a_member_moved_out(&group_with_rows_and_controls(MAX_OWN_POINT_ROWS, 1));
+        assert_eq!(report.written, 0);
+        assert_eq!(OWN_POINTS.with(|c| c.get()), 0, "not a row read, not a cell written");
+        assert_eq!(report.left.len(), 1);
         assert!(
             report.left[0].why.contains(&format!(
                 "it has {} rows of its own geometry, connection points and controls, and an edit may carry {MAX_OWN_POINT_ROWS} of them in all, of which {MAX_OWN_POINT_ROWS} remain",

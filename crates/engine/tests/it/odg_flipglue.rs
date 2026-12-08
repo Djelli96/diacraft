@@ -21,7 +21,7 @@ const PAGE_H: f64 = 29.7 / 2.54;
 
 /// A right triangle dropped with its centre at (3, 8) inches, 1 by 0.5, flipped as `flips` says (`h`, `v`, in that order) and turned `angle` degrees: its `ID`.
 fn triangle(s: &mut Session, flips: &str, angle: f64) -> u64 {
-    dropped(s, "right_triangle", flips, angle)
+    dropped(s, "legacy.right_triangle", flips, angle)
 }
 
 /// A shape of the master `master` dropped and made as [`triangle`] makes one.
@@ -139,8 +139,9 @@ const FLIPS: [&str; 4] = ["", "h", "v", "hv"];
 #[test]
 fn flipglue_new_connectors_glued_to_a_new_flipped_triangle_save_and_end_where_libreoffice_ends_them() {
     let mut hops = 0;
-    for (master, flips, angle) in
-        ["right_triangle", "rectangle"].into_iter().flat_map(|m| FLIPS.into_iter().flat_map(move |f| [0.0, 30.0, 135.0].map(|a| (m, f, a))))
+    for (master, flips, angle) in ["legacy.right_triangle", "legacy.rectangle"]
+        .into_iter()
+        .flat_map(|m| FLIPS.into_iter().flat_map(move |f| [0.0, 30.0, 135.0].map(|a| (m, f, a))))
     {
         {
             let what = format!("a {master} flipped {flips:?} and turned {angle} degrees");
@@ -150,7 +151,7 @@ fn flipglue_new_connectors_glued_to_a_new_flipped_triangle_save_and_end_where_li
             let mut connectors = Vec::new();
             for k in 0..4u32 {
                 let x = 2.0 + f64::from(k);
-                let sq = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": x, "y": 6.0 }))["id"].as_u64().unwrap();
+                let sq = run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": x, "y": 6.0 }))["id"].as_u64().unwrap();
                 run(&mut s, "shape.resize", json!({ "id": sq, "x": x - 0.05, "y": 5.95, "width": 0.1, "height": 0.1 }));
                 let c = run(&mut s, "connector.add", json!({ "from": { "id": sq }, "to": { "id": t, "point": k } }))["id"].as_u64().unwrap();
                 run(&mut s, "connector.style", json!({ "style": "straight", "ids": [c] }));
@@ -175,7 +176,7 @@ fn flipglue_new_connectors_glued_to_a_new_flipped_triangle_save_and_end_where_li
             for (k, element) in elements(&content, "draw:connector").into_iter().enumerate() {
                 let path = attr(element, "svg:d").expect("a path");
                 assert!(path.chars().all(|ch| "Mhvl -0123456789".contains(ch)), "{what}: connector {k}'s path is lines: {path}");
-                if master != "rectangle" {
+                if master != "legacy.rectangle" {
                     continue;
                 }
                 let id: u32 = attr(element, "draw:end-glue-point").expect("glued to a point").parse().unwrap();
@@ -189,7 +190,7 @@ fn flipglue_new_connectors_glued_to_a_new_flipped_triangle_save_and_end_where_li
                 );
             }
             // The routes come back as the session had them (the hops from DiaCraft's own data), and saving again is no edit.
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
             for c in &connectors {
                 assert_eq!(rows(again.document().unwrap(), *c), rows(&session, *c), "{what}: connector {c}'s rows");
@@ -222,7 +223,7 @@ fn flipglue_the_text_of_a_new_vertically_flipped_shape_is_written_to_read_as_the
             let (a, txt) = (n(session, "Angle").to_degrees(), n(session, "TxtAngle").to_degrees());
             let net = if flipped == 1 { a - txt } else { a + txt };
             same_turn(written(&element).text_turn(own.map_or(0.0, |o| o.parse().unwrap())), net, &what);
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
             assert!(shape(again.document().unwrap(), t).sheet.cell("TxtAngle").is_none(), "{what}: no TxtAngle read back");
             assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
@@ -240,10 +241,10 @@ fn flipglue_a_new_connector_to_a_side_of_a_new_shape_flipped_once_names_the_poin
             let what = format!("flipped {flips:?} and turned {angle} degrees");
             let dir = Dir::new();
             let mut s = open_drawing(&dir, &Drawing::new().page(""));
-            let t = dropped(&mut s, "rectangle", flips, angle);
+            let t = dropped(&mut s, "legacy.rectangle", flips, angle);
             let mut connectors = Vec::new();
             for (x, point) in [(5.0, 3u32), (1.0, 1)] {
-                let sq = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": x, "y": 8.0 }))["id"].as_u64().unwrap();
+                let sq = run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": x, "y": 8.0 }))["id"].as_u64().unwrap();
                 run(&mut s, "shape.resize", json!({ "id": sq, "x": x - 0.05, "y": 7.95, "width": 0.1, "height": 0.1 }));
                 let c = run(&mut s, "connector.add", json!({ "from": { "id": sq }, "to": { "id": t, "point": point } }))["id"].as_u64().unwrap();
                 run(&mut s, "connector.style", json!({ "style": "straight", "ids": [c] }));

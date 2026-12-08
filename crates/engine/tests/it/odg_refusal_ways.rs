@@ -148,7 +148,7 @@ fn setting_the_pages_connector_style_on_an_odg_is_saved_in_the_document_file() {
     assert_eq!(own["default_changed"], false);
     assert!(warnings(&own).is_empty(), "{own}");
     // A drawing that is not an `.odg` writes the page's cells, and is told nothing.
-    let mut blank = Session::new();
+    let mut blank = Session::isolated();
     run(&mut blank, "file.new", json!({}));
     let style = run(&mut blank, "connector.style", json!({ "style": "straight" }));
     assert!(warnings(&style).is_empty(), "{style}");
@@ -199,7 +199,7 @@ fn a_file_changed_on_the_disk_after_a_save_is_not_replaced_without_force() {
 /// its order): the Basic Flowchart template opens the flowchart stencil first, and an `.odg` opened after it has them as a drawing has them, Basic Shapes first.
 #[test]
 fn opening_an_odg_after_a_template_has_the_built_in_stencils_as_a_drawing_has_them() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({ "template": "Basic Flowchart" }));
     let after_template: Vec<&str> = s.stencils().open_builtins().to_vec();
     let default: Vec<&str> = diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open).map(|st| st.id).collect();
@@ -240,7 +240,7 @@ fn a_vsdx_drawing_called_odg_is_refused_by_file_save_as_a_failure_with_a_way_out
 #[test]
 fn the_type_of_the_file_a_drawing_has_is_the_type_it_was_read_as_or_last_saved_as() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     assert!(s.source().is_none());
     run(&mut s, "file.new", json!({}));
     assert_eq!(s.source().and_then(|f| f.extension()), None, "a new drawing has no file of a type");
@@ -251,7 +251,7 @@ fn the_type_of_the_file_a_drawing_has_is_the_type_it_was_read_as_or_last_saved_a
     // Read by what the package is, whatever the file is called.
     let stencil = std::fs::read(dir.path("made.vssx")).unwrap();
     for (name, bytes, wanted) in [("v.odg", &stencil, "vssx"), ("a.dat", &four().bytes(), "odg"), ("b.vsdx", &four().bytes(), "odg")] {
-        let mut other = Session::new();
+        let mut other = Session::isolated();
         let path = dir.write(name, bytes);
         run(&mut other, "file.open", json!({ "path": path }));
         assert_eq!(other.source().and_then(|f| f.extension()), Some(wanted), "{name}");

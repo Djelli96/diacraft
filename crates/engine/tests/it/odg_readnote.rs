@@ -96,7 +96,7 @@ fn visit(source: &[u8]) -> (Vec<u8>, Value) {
 fn open_says(source: &[u8]) -> (Vec<String>, u64) {
     let dir = Dir::new();
     let path = dir.write("a.odg", source);
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     let result = s.execute("file.open", &json!({ "path": path })).unwrap();
     let file = &result["file"];
     let warnings = file["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap().to_owned()).collect();
@@ -271,7 +271,8 @@ fn a_font_family_held_beside_its_cell_goes_when_the_font_is_changed() {
 // ---------------------------------------------------------------------------------------------------------------------- what the open names
 
 /// **The open names what the drawing does not hold, a line for each class with its count**, first among its warnings, and a drawing that holds all of its file is told
-/// nothing: shapes of the kinds kept only as placeholders (a dimension line, a callout, a form control, a 3-D scene: a copy writes each as a plain shape), a font declaration that repeats a
+/// nothing: a shape of the kind kept only as a placeholder (a form control: a copy writes it as a plain shape; a dimension line, a callout and a 3-D scene are written again as their own
+/// elements, and are not counted), a font declaration that repeats a
 /// name the other part declares otherwise, and a default tab distance (no copy writes `DefaultTabStop`). A frame that holds an object is a frame still, and is not counted. Red on main
 /// (770a162c): the open lists no such line.
 #[test]
@@ -295,7 +296,7 @@ fn the_open_names_what_the_drawing_does_not_hold_a_line_for_each_class() {
         warnings[..4],
         [
             diacraft_odg::NOT_KEPT_HEAD.to_owned(),
-            "4 shapes of kinds DiaCraft keeps only as placeholders (dimension lines, callouts, form controls or 3-D scenes), which a copy writes as plain shapes".to_owned(),
+            "1 form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape".to_owned(),
             "1 font declaration that repeats a name, which DiaCraft's one table of fonts holds once".to_owned(),
             "1 style property that no copy writes (a default tab distance)".to_owned(),
         ],
@@ -310,7 +311,7 @@ fn the_open_names_what_the_drawing_does_not_hold_a_line_for_each_class() {
     assert!(!clean.iter().any(|w| w == diacraft_odg::NOT_KEPT_HEAD), "{clean:?}");
 }
 
-/// **What the open names is what a copy is without** (the note's words are true): after the plain visit the dimension line and the callout are no longer elements of their kinds, the
+/// **What the open names is what a copy is without** (the note's words are true): after the plain visit the form control is no longer an element of its kind, the
 /// default tab distance is gone and the shape in a hyperlink is over the shape that was over it, while a save into the file itself keeps them all.
 #[test]
 fn what_the_open_names_is_what_a_copy_is_without_and_a_save_into_the_file_keeps() {
@@ -318,15 +319,13 @@ fn what_the_open_names_is_what_a_copy_is_without_and_a_save_into_the_file_keeps(
     d.common =
         r#"<style:style style:name="Tabbed" style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="1.25cm"/></style:style>"#
             .to_owned();
-    let objects = concat!(
-        r#"<draw:measure draw:style-name="gr1" draw:layer="layout" svg:x1="1cm" svg:y1="5cm" svg:x2="6cm" svg:y2="5cm"><text:p/></draw:measure>"#,
-        r#"<draw:caption draw:style-name="gr1" draw:layer="layout" svg:x="1cm" svg:y="7cm" svg:width="3cm" svg:height="2cm" draw:caption-point-x="-1cm" draw:caption-point-y="3cm"><text:p>a callout</text:p></draw:caption>"#
-    );
+    let objects =
+        r#"<draw:control draw:style-name="gr1" draw:control="c1" draw:layer="controls" svg:x="1cm" svg:y="7cm" svg:width="3cm" svg:height="1cm"/>"#;
     let link = r#"<draw:a xlink:href="https://example.org/" xlink:type="simple"><draw:rect draw:style-name="gr1" draw:layer="layout" draw:name="L" svg:x="5cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/></draw:a>"#;
     let source = d.page("Default", &format!("{link}{}{objects}", rect("A", 1.0))).bytes();
     let (back, _) = visit(&source);
     let all = format!("{}{}", crate::odg_build::content_of(&back), crate::odg_build::part_of(&back, "styles.xml"));
-    assert!(!all.contains("<draw:measure") && !all.contains("<draw:caption") && !all.contains("tab-stop-distance"), "the copy is without them");
+    assert!(!all.contains("<draw:control") && !all.contains("tab-stop-distance"), "the copy is without them");
     // The hyperlink's shape, first on the page, is written after the shapes the model holds: over them.
     let content = crate::odg_build::content_of(&back);
     assert!(content.find("<draw:a ").unwrap() > content.find(r#"draw:name="A""#).unwrap(), "{content}");
@@ -352,10 +351,7 @@ fn what_the_open_names_is_what_a_copy_is_without_and_a_save_into_the_file_keeps(
     s.execute("file.save", &json!({})).unwrap();
     let saved = dir.read("a.odg");
     let all = format!("{}{}", crate::odg_build::content_of(&saved), crate::odg_build::part_of(&saved, "styles.xml"));
-    assert!(
-        all.contains("<draw:measure") && all.contains("<draw:caption") && all.contains(r#"style:tab-stop-distance="1.25cm""#),
-        "a save into the file keeps them"
-    );
+    assert!(all.contains("<draw:control") && all.contains(r#"style:tab-stop-distance="1.25cm""#), "a save into the file keeps them");
     let content = crate::odg_build::content_of(&saved);
     assert!(content.find("<draw:a ").unwrap() < content.find(r#"draw:name="A""#).unwrap(), "and the hyperlink's place: {content}");
 }

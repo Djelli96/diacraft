@@ -7,7 +7,9 @@
 //!
 //! the decisions the specification leaves, ours; each has a row in the check list.
 //! - **A built-in stencil with nothing set has the first four masters that are not connectors and not hidden** ([`DEFAULT_QUICK`]): the first four of the stencil are what the strip offers by
-//!   default, and AutoConnect's quick shapes offered the same. **A stencil file with nothing set has an empty group** (
+//!   default, and AutoConnect's quick shapes offered the same. **A stencil may name its own default** (
+//!   `StencilSpec::quick`, the reference's masters above its divider, connectors among them where it has them, none where it says none): its masters in the order named, the hidden ones left
+//!   out. **What a person set wins over either default** and stays as it is when the default changes. A saved name of a master a stencil no longer lists is read by its aliases. **A stencil file with nothing set has an empty group** (
 //!   the reference's window shows one for a file that sets none, and DiaCraft reads no such setting from a file). Where a person has set the group, it is as they set it, **empty if they took every
 //!   master away**. An empty group leaves the strip the stencil's first four masters it may offer, so that a stencil is never one the arrows cannot use.
 //! - **They are the drawing's** (like the AutoConnect box): the choice is kept in DiaCraft's own extension data of the drawing (a child called `quick_shapes`), so every format carries
@@ -39,7 +41,7 @@ use diacraft_doc::Document;
 use serde_json::{Value, json};
 
 use super::opened::{MasterEntry, OpenedStencil, OpenedStencils};
-use super::{MasterSpec, StencilSpec, builtin_stencil, find_master_in, master_json};
+use super::{MasterSpec, StencilSpec, builtin_stencil, find_master_in, find_stencil, master_json_in};
 
 /// The child of DiaCraft's extension data that holds the choice, and its attribute.
 pub const CHILD: &str = "quick_shapes";
@@ -320,28 +322,32 @@ impl<'a> View<'a> {
         if let Some(file) = opened.get(id) {
             return Some(View::File(file));
         }
-        builtin_stencil(id.trim().to_ascii_lowercase().as_str()).map(View::Builtin)
+        find_stencil(id).map(View::Builtin)
     }
 
     /// The stencils whose Quick Shapes the window gathers: the built-in ones that are open, then the files, in the order the window lists them.
     pub fn open(opened: &'a OpenedStencils) -> Vec<View<'a>> {
-        let mut views: Vec<View<'a>> = opened.open_builtins().iter().filter_map(|id| builtin_stencil(id)).map(View::Builtin).collect();
-        views.extend(opened.iter().map(|s| View::File(s)));
+        let mut views: Vec<View<'a>> = opened
+            .open_builtins()
+            .iter()
+            .filter_map(|id| builtin_stencil(id).map(View::Builtin).or_else(|| opened.bundled_open(id).map(|s| View::File(s))))
+            .collect();
+        views.extend(opened.iter().filter(|s| s.bundled().is_none()).map(|s| View::File(s)));
         views
     }
 
-    fn builtin_item(m: &MasterSpec) -> Item {
-        Item { key: m.id.to_owned(), one_d: m.is_connector(), feeds: m.on_strip(), json: with_stencil(master_json(m), None) }
+    fn builtin_item(stencil: &StencilSpec, m: &MasterSpec) -> Item {
+        Item { key: m.id.to_owned(), one_d: m.is_connector(), feeds: m.on_strip(), json: with_stencil(master_json_in(stencil, m), None) }
     }
 
     fn file_item(&self, e: &MasterEntry) -> Item {
         Item { key: e.id.to_string(), one_d: e.one_d, feeds: !e.one_d && !e.part, json: with_stencil(e.to_json(), Some(self.id())) }
     }
 
-    /// The master `key` names in this stencil (its id), if there is one that is shown.
+    /// The master `key` names in this stencil (its id, or a name an alias keeps for it), if there is one.
     fn item(&self, key: &str) -> Option<Item> {
         match self {
-            View::Builtin(s) => s.masters().iter().find(|m| m.id == key).map(View::builtin_item),
+            View::Builtin(s) => s.listed().find(|m| m.id == key).or_else(|| find_master_in(s, key)).map(|m| View::builtin_item(s, m)),
             View::File(s) => {
                 let entry = s.entry_by_id(key.parse::<u32>().ok()?).filter(|e| !e.hidden)?;
                 Some(self.file_item(entry))
@@ -360,18 +366,51 @@ impl<'a> View<'a> {
     /// What a stencil has above its divider when nothing was set: a built-in one its first [`DEFAULT_QUICK`] masters that are not connectors, a stencil file none.
     fn default_group(&self) -> Vec<Item> {
         match self {
-            View::Builtin(s) => s.masters().iter().filter(|m| !m.is_connector()).take(DEFAULT_QUICK).map(View::builtin_item).collect(),
+            View::Builtin(s) => match s.default_quick() {
+                Some(ids) => ids
+                    .iter()
+                    .take(MAX_QUICK_PER_STENCIL)
+                    .filter_map(|id| s.listed().find(|m| m.id == *id && !m.is_hidden()))
+                    .map(|m| View::builtin_item(s, m))
+                    .collect(),
+                None => s.listed().filter(|m| !m.is_connector() && !m.is_hidden()).take(DEFAULT_QUICK).map(|m| View::builtin_item(s, m)).collect(),
+            },
             View::File(_) => Vec::new(),
         }
     }
 
-    /// The group of this stencil, and whether the drawing set it: the masters the data names that are there, in its order, or the default.
+    /// The group of this stencil, and whether the drawing set it: the masters the data names that are there, in its order and each once (a former name and the present one are one
+    /// master), or the default.
     pub fn group(&self, held: &Held) -> (Vec<Item>, bool) {
         let own = held.entry(self.is_builtin(), &self.key());
         match own.or_else(|| self.earlier_key().and_then(|key| held.entry(false, &key))) {
-            Some(entry) => (entry.masters.iter().filter_map(|k| self.item(k)).collect(), true),
+            Some(entry) => {
+                let mut items: Vec<Item> = Vec::with_capacity(entry.masters.len());
+                for item in entry.masters.iter().filter_map(|k| self.item(k)) {
+                    if !items.iter().any(|known| known.key == item.key) {
+                        items.push(item);
+                    }
+                }
+                (items, true)
+            }
             None => (self.default_group(), false),
         }
+    }
+
+    /// The names `held` of a group as the masters are named now, each once, for changing them: a former name a built-in stencil reads is the master's id; a name nothing holds,
+    /// and every name of a file's group, stays as it is.
+    fn present_names(&self, held: &[String]) -> Vec<String> {
+        let mut names: Vec<String> = Vec::with_capacity(held.len());
+        for name in held {
+            let present = match self {
+                View::Builtin(_) => self.item(name).map_or_else(|| name.clone(), |item| item.key),
+                View::File(_) => name.clone(),
+            };
+            if !names.contains(&present) {
+                names.push(present);
+            }
+        }
+        names
     }
 
     /// The first [`OFFERED`] masters of the stencil's group that the strip may offer; **the first of the stencil that it may when the group has none**; none for a stencil that
@@ -385,7 +424,7 @@ impl<'a> View<'a> {
     /// The first [`OFFERED`] masters of the stencil that the strip may offer and that are not hidden, in the stencil's own order: one pass that stops at the fourth.
     fn first_offered(&self) -> Vec<Item> {
         match self {
-            View::Builtin(s) => s.masters().iter().filter(|m| m.on_strip()).take(OFFERED).map(View::builtin_item).collect(),
+            View::Builtin(s) => s.listed().filter(|m| m.on_strip() && !m.is_hidden()).take(OFFERED).map(|m| View::builtin_item(s, m)).collect(),
             View::File(s) => s.entries().iter().filter(|e| !e.one_d && !e.part && !e.hidden).take(OFFERED).map(|e| self.file_item(e)).collect(),
         }
     }
@@ -447,7 +486,7 @@ pub fn add(held: &mut Held, view: &View<'_>, key: &str, at: Option<usize>) -> Re
     }
     let current = view.keys(held);
     let entry = held.entry_mut(view.is_builtin(), &view.key(), current)?;
-    let mut keys: Vec<String> = entry.masters.iter().filter(|k| k.as_str() != key).cloned().collect();
+    let mut keys: Vec<String> = view.present_names(&entry.masters).into_iter().filter(|k| k != key).collect();
     if keys.len() >= MAX_QUICK_PER_STENCIL {
         return Err(Problem::TooMany);
     }
@@ -468,6 +507,7 @@ pub fn remove(held: &mut Held, view: &View<'_>, key: &str) -> Result<bool, Probl
         return Ok(false);
     }
     let entry = held.entry_mut(view.is_builtin(), &stencil, current)?;
+    entry.masters = view.present_names(&entry.masters);
     entry.masters.retain(|k| k != key);
     Ok(true)
 }

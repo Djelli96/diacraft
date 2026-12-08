@@ -39,6 +39,8 @@ mod plan;
 mod settings;
 pub(super) mod sheets;
 
+pub(super) use self::document::slot_pages;
+
 #[cfg(kani)]
 pub(crate) use document::Left;
 #[cfg(kani)]
@@ -250,7 +252,7 @@ fn made_error(e: OdgError) -> WriteError {
 
 /// **What the model writer refuses of a drawing before it writes a byte, and what a save across to a VSDX type of a drawing that holds an `.odg`'s data refuses too** (the crossing
 /// refuses what the plain visit refuses, **by this one rule, which both call**, so that the two cannot drift again): **a picture the drawing shows whose bytes are in no format the `.odg` reader
-/// draws** (PNG, JPEG, GIF, BMP and EMF, by their first bytes: [`super::picture::picture_type`]), on a page, in a group or not. A save of such a drawing as an `.odg` writes every picture as a new
+/// holds** (PNG, JPEG, GIF, BMP, EMF, SVG and WebP, by their first bytes: [`super::picture::media_type_of`]; WMF, TIFF and bytes of no kind are none), on a page, in a group or not. A save of such a drawing as an `.odg` writes every picture as a new
 /// one and refuses it ([`super::picture::WORDS_NOT_DRAWN`], which `picture_text` says of the frame it is writing too). An evidence run found that the crossing finished where the plain visit refused, and
 /// lost what it could not say: a table, an embedded object (whose replacement picture LibreOffice writes in its own metafile format) or a picture of another format went through a VSDX file as a
 /// plain rectangle with its data in DiaCraft's, so the `.odg` written at the end of the trip had fewer frames, images, tables and objects, and lost the paragraphs of the tables' cells, with no word.
@@ -264,7 +266,7 @@ pub fn model_refusal(doc: &Document) -> Option<&'static str> {
                 continue;
             }
             let undrawn = super::shapes::is_new_picture(shape)
-                && shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|media| super::picture::picture_type(&media.bytes).is_none());
+                && shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|media| super::picture::media_type_of(media).is_none());
             if undrawn {
                 return Some(super::picture::WORDS_NOT_DRAWN);
             }
@@ -286,6 +288,9 @@ pub fn without_carried_objects(doc: &Document) -> Result<Option<Document>, Write
 
 /// Writes the drawing `doc` from the model alone: see the [module documentation](self).
 pub(super) fn write(doc: &Document, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
+    // The pages in the order a file reads them, the background pages after the others, which the index this save gives is in.
+    let ordered = crate::write::structure::file_order(doc);
+    let doc = ordered.as_ref().unwrap_or(doc);
     // The drawing as the caller gave it: what the index this save gives holds as the pages saved (`ShapeIndex::hold_pages_of`), whatever copy of it the splice below is handed.
     let given = doc;
     let limits: &Limits = &options.limits;
@@ -357,6 +362,10 @@ pub(super) fn write(doc: &Document, options: &WriteOptions, work: &mut WriteWork
         form: None,
         content_unchanged: false,
         limits: limits.clone(),
+        pattern_tiles: options.pattern_tiles.clone(),
+        group_figures: std::sync::Arc::clone(&options.group_figures),
+        hidden_text: std::sync::Arc::clone(&options.hidden_text),
+        group_sides: std::sync::Arc::clone(&options.group_sides),
     };
     work.keep_meta = stamped;
     work.model_path = true;
@@ -367,11 +376,24 @@ pub(super) fn write(doc: &Document, options: &WriteOptions, work: &mut WriteWork
     // first pass's file, which has no `fp-format`: the carried text is then judged by its characters alone, as it was.
     if let Ok(first) = &spliced
         && work.carried_texts > 0
-        && let Some(formats) = formats_of(&first.bytes, &model, limits)
+        && let Some(formats) = formats_of(&first.bytes, &model, limits, work)
     {
+        // The second pass is of the same drawing: the shapes the first chose to write as rectangles are its too, with no second measure. It starts with what the first took of the caps (CodeRabbit
+        // s3-05 #12), may hold less memory by the first file held beside it, and one the caps no longer hold keeps the first pass's file, with what it took counted.
+        let chosen = std::sync::Arc::clone(&work.outline_over);
+        let second = super::beside_first(&splice, first.bytes.len());
+        let after_first = work.clone();
         *work = first_work;
+        work.carry_consumed(&after_first);
         work.formats = formats;
-        spliced = write_counted(&model, Some(&OriginalPackage { bytes: &base, index: &index }), &splice, work);
+        work.outline_known = Some(chosen);
+        match write_counted(&model, Some(&OriginalPackage { bytes: &base, index: &index }), &second, work) {
+            Err(e) if super::budget::past_what_a_save_may_take(&e) => {
+                let attempt = std::mem::replace(work, after_first);
+                work.carry_consumed(&attempt);
+            }
+            result => spliced = result,
+        }
     }
     work.formats = std::collections::HashMap::new();
     work.keep_meta = false;
@@ -418,14 +440,38 @@ pub(super) fn write(doc: &Document, options: &WriteOptions, work: &mut WriteWork
     Ok(written)
 }
 
-/// The fingerprint of the formatting of the text of each shape of the package `bytes` that carries its text in DiaCraft's data, as a read of it gives (`fingerprint::format_fp`), by the place of the
-/// shape's page in `model` and the shape's `ID`. `None` when the package is too large to read beside what a save holds, or does not read (the save keeps the file it has).
-fn formats_of(bytes: &[u8], model: &Document, limits: &Limits) -> Option<std::collections::HashMap<(usize, u32), crate::ext::fingerprint::Fp>> {
+// The next read of a first pass, for the formatting it wrote, gives nothing on the calling test's thread, as a file too large to read beside the save does.
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static REFUSE_NEXT_FORMATS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The fingerprint of the formatting of the text of each shape of the package `bytes` that carries its text, or the rows of it, in DiaCraft's data, as a read of it gives (`fingerprint::format_fp`),
+/// by the place of the shape's page in `model` and the shape's `ID`. `None` when the package is too large to read beside what a save holds, or does not read (the save keeps the file it has). The read
+/// is charged to the bytes the save may scan before it starts, and it is not started when the files it inflates beside its parts are past the memory it may hold.
+pub(super) fn formats_of(
+    bytes: &[u8],
+    model: &Document,
+    limits: &Limits,
+    work: &mut WriteWork,
+) -> Option<std::collections::HashMap<(usize, u32), crate::ext::fingerprint::Fp>> {
+    #[cfg(test)]
+    if REFUSE_NEXT_FORMATS.replace(false) {
+        return None;
+    }
     // The read holds the file's model beside the save's: the figure the plan's gate holds a package to.
     if u64::try_from(bytes.len()).ok()?.saturating_mul(5) > limits.max_write_memory {
         return None;
     }
-    let (_, report) = read(bytes, limits).ok()?;
+    work.charge_scan(bytes.len(), limits).ok()?;
+    // A read inflates every picture the drawing names before it looks at its media budget: they must fit the memory the read may hold at the sizes the package states.
+    if Form::of(bytes) != Form::Flat && crate::package::open(bytes, limits, &mut work.package).ok()?.media_inflated() > limits.max_write_memory {
+        return None;
+    }
+    work.format_reads = work.format_reads.saturating_add(1);
+    let (result, report) = crate::read::read_partial(bytes, limits);
+    work.reread_inflated = work.reread_inflated.saturating_add(report.work.package.inflated);
+    result.ok()?;
     let mut out = std::collections::HashMap::new();
     for at in 0..report.index.pages() {
         let page = report.index.page(at)?;

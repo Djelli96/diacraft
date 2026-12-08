@@ -376,8 +376,9 @@ fn a_new_drawing_writes_its_language_in_dc_language_and_on_the_default_graphic_s
     assert!(meta_of(&written.bytes).contains("<dc:language>fr-FR</dc:language>"), "{}", meta_of(&written.bytes));
     let styles = part(&written.bytes, "styles.xml");
     assert!(
+        // The language is said beside the root's text defaults (centred, 1.2 lines to a line; before, the default style held the language alone).
         styles.contains(
-            r#"<style:default-style style:family="graphic"><style:text-properties fo:language="fr" fo:country="FR"/></style:default-style>"#
+            r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:language="fr" fo:country="FR"/></style:default-style>"#
         ),
         "{styles}"
     );
@@ -388,9 +389,9 @@ fn a_new_drawing_writes_its_language_in_dc_language_and_on_the_default_graphic_s
     let doc = with_language("de-DE", true, false);
     let written = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
     assert!(meta_of(&written.bytes).contains("<dc:language>de-DE</dc:language>"), "{}", meta_of(&written.bytes));
-    // A drawing in no language writes none, as before.
+    // A drawing in no language writes none, as before: its default graphic style (the root's text defaults; before, none was made) holds no language.
     let written = write_with(&crate::model_write::blank(1), None, &WriteOptions::default()).unwrap();
-    assert!(!meta_of(&written.bytes).contains("dc:language") && !part(&written.bytes, "styles.xml").contains("default-style"));
+    assert!(!meta_of(&written.bytes).contains("dc:language") && !part(&written.bytes, "styles.xml").contains("fo:language"));
 }
 
 /// A drawing that has a default graphic style of its own keeps it: no second one is written for the drawing's language.

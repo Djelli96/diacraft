@@ -20,7 +20,10 @@ fn drawing() -> (Session, u32) {
     (s, page)
 }
 
+/// A drop; a `rectangle` or an `ellipse` is the legacy one (`synthetic::legacy`), whose box these tests are about.
 fn dropped(s: &mut Session, page: u32, master: &str, x: f64, y: f64) -> u32 {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+    let master = if matches!(master, "rectangle" | "ellipse") { format!("legacy.{master}") } else { master.to_owned() };
     let made = s.execute("shape.drop", &json!({"master": master, "page": page, "x": x, "y": y})).unwrap();
     u32::try_from(made["id"].as_u64().unwrap()).unwrap()
 }
@@ -105,6 +108,60 @@ fn a_shape_with_no_text_is_passed_over_when_its_geometry_is_hidden_and_met_when_
     assert_eq!(scene_of(&s, page).hit((5.0, 2.0), 0.02).map(|i| i.id), Some(hidden));
 }
 
+/// A picture inserted at (`x`, `y`) on page `page`, from a small PNG written to a folder of the test's own. → its `ID`.
+fn picture_at(s: &mut Session, page: u32, x: f64, y: f64, name: &str) -> u32 {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 8, 8);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().unwrap().write_image_data(&[90u8; 8 * 8 * 4]).unwrap();
+    let dir = std::env::temp_dir().join(format!("diacraft-scene-picture-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.png");
+    std::fs::write(&file, &bytes).unwrap();
+    let made = s.execute("insert.picture", &json!({"path": file.to_str().unwrap(), "page": page, "x": x, "y": y})).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+}
+
+/// **A picture is met inside the box it is drawn in, even where its shape's geometry is hidden** (`NoShow`): the pointer does not pass over what the page shows. An org chart
+/// position's picture member draws no frame of its own (after census CM11), and an inserted picture given a hidden outline is the same case. The box is the one the
+/// renderer draws in (`ImgOffsetX`, `ImgOffsetY`, `ImgWidth`, `ImgHeight`), cut to the shape's frame; a picture of no size is passed over, as a shape with hidden geometry and no
+/// picture is.
+#[test]
+fn a_picture_whose_geometry_is_hidden_is_met_inside_the_box_it_is_drawn_in() {
+    let (mut s, page) = drawing();
+    let id = picture_at(&mut s, page, 4.0, 4.0, "hidden");
+    s.execute("sheet.add_section", &json!({"id": id, "page": page, "section": "Geometry"})).unwrap();
+    set_cell(&mut s, page, id, "Geometry1.NoShow", "1");
+    let frame = scene_of(&s, page).get(id).unwrap().frame;
+    let middle = ((frame.0.0 + frame.1.0) / 2.0, (frame.0.1 + frame.1.1) / 2.0);
+    assert_eq!(
+        scene_of(&s, page).hit(middle, 0.0).map(|i| i.id),
+        Some(id),
+        "the picture is met in its middle though its geometry is hidden: {frame:?}"
+    );
+    // The picture drawn in the left half of the frame: met there, passed over in the right half.
+    set_cell(&mut s, page, id, "ImgWidth", "Width*0.5");
+    set_cell(&mut s, page, id, "ImgOffsetX", "0");
+    let width = frame.1.0 - frame.0.0;
+    let (left, right) = ((frame.0.0 + width * 0.25, middle.1), (frame.0.0 + width * 0.75, middle.1));
+    let scene = scene_of(&s, page);
+    assert_eq!(scene.hit(left, 0.0).map(|i| i.id), Some(id), "where the picture is drawn");
+    assert_eq!(scene.hit(right, 0.0).map(|i| i.id), None, "and not where it is not");
+    // A picture of no size draws nothing, and is passed over.
+    set_cell(&mut s, page, id, "ImgWidth", "0");
+    assert_eq!(scene_of(&s, page).hit(left, 0.0).map(|i| i.id), None, "a picture of no size");
+    // An inserted picture with no geometry of its own is met in its box, as before.
+    let shown = picture_at(&mut s, page, 8.0, 4.0, "shown");
+    let item = scene_of(&s, page).get(shown).unwrap().clone();
+    assert_eq!(
+        scene_of(&s, page).hit(item.centre(), 0.0).map(|i| i.id),
+        Some(shown),
+        "an inserted picture with no geometry of its own is met in its box"
+    );
+}
+
 /// The ids of the shapes under `id` (itself too) that show text, at every depth, as the document holds them.
 fn text_holders(doc: &diacraft_engine::doc::Document, page: u32, id: u32) -> Vec<u32> {
     fn walk(doc: &diacraft_engine::doc::Document, page: u32, shape: &diacraft_engine::doc::Shape, out: &mut Vec<u32>) {
@@ -126,7 +183,11 @@ fn text_holders(doc: &diacraft_engine::doc::Document, page: u32, id: u32) -> Vec
 
 /// What is wrong, in words, with clicking the labels of `master` dropped on a drawing. Every shape and member that can show a label is given one, and the places looked at are the middle of each
 /// label's text block and a quarter of its width to each side, **wherever the block lies**: inside its shape or outside it (the name under a BPMN event or a network device). A click there must
-/// meet the shape that was dropped (the group, for a group master), and with the group selected a second click must go to a member that shows text. `Ok` with how many clicks were made.
+/// meet the shape that was dropped (the group, for a group master). With the group selected, **each further click selects the front-most member one level down under the pointer**
+/// ("a second, separate click selects the direct member under the pointer"), so a label `n` levels down is reached by `n` more clicks, each
+/// through the next group of its branch, and the clicks must end at a member that shows text. **One exception, by the same rule:** a group that draws its own figure and stands in front
+/// of the label's branch (an org chart position's band, which holds the name elsewhere) takes the click where its drawing is under the pointer, and the clicks end at it. Every label
+/// must still be reached, at one of its places at least, by clicks that end at a member that shows text. `Ok` with how many clicks were made.
 fn label_problem(master: &crate::stencils::MasterInfo) -> Result<usize, String> {
     let (mut s, page) = drawing();
     let id = dropped(&mut s, page, &master.id, 5.0, 4.0);
@@ -143,41 +204,95 @@ fn label_problem(master: &crate::stencils::MasterInfo) -> Result<usize, String> 
     let mut clicks = 0;
     for holder in &holders {
         let corners = block(&mut s, page, *holder);
+        let entered = *holder != id && top.select_mode != 0 && top.kind == Kind::Group;
+        let mut ended_at_text = !entered;
         for p in along(&corners) {
             clicks += 1;
             let found = scene.hit(p, 0.02).map(|i| i.id);
             if found != Some(id) {
                 return Err(format!("a click at ({:.2}, {:.2}) on the label of shape {holder} meets {found:?}, not shape {id}", p.0, p.1));
             }
-            if *holder == id || top.select_mode == 0 || top.kind != Kind::Group {
+            if !entered {
                 continue;
             }
-            // The group is selected: a second click goes in, one level at a time, to a member that shows text.
-            let mut at = id;
+            // The group is selected: each further click goes one level down, to the front-most member under the pointer, and stops at a member that is no group.
+            let (mut at, mut levels) = (id, 0_usize);
             while let Some(member) = scene.hit_child(at, p, 0.02) {
-                at = member.id;
+                (at, levels) = (member.id, levels + 1);
                 if member.kind != Kind::Group {
                     break;
                 }
             }
-            if at == id || !holders.contains(&at) {
+            if at != id && holders.contains(&at) {
+                // One click for each level: as many as the member is deep.
+                let depth = branch_of(&scene, id, at).map(|b| b.len());
+                if depth != Some(levels) {
+                    return Err(format!("the clicks on the label of shape {holder} reach shape {at} in {levels} levels, and it is {depth:?} deep"));
+                }
+                ended_at_text = true;
+                continue;
+            }
+            if !drawn_group_in_front(&scene, id, at, *holder, p) {
                 return Err(format!(
-                    "a second click at ({:.2}, {:.2}) on the label of shape {holder} goes to shape {at}, which shows no text",
+                    "a click at ({:.2}, {:.2}) on the label of shape {holder}, after {levels} more, selects shape {at}, which shows no text",
                     p.0, p.1
                 ));
             }
+        }
+        if !ended_at_text {
+            return Err(format!("no place on the label of shape {holder} is reached by clicks that end at a member that shows text"));
         }
     }
     Ok(clicks)
 }
 
-/// Every master the engine has, dropped: a click on its label, wherever the label lies, selects the shape, and for a group a second click selects the member that holds the text. The BPMN, UML and
+/// The groups between the top-level shape `top` and the member `id`, and `id` itself, outermost first: the shapes the clicks after the first select, one for each level
+/// `None` when `id` is not a member the scene offers under `top`.
+fn branch_of(scene: &Scene, top: u32, id: u32) -> Option<Vec<u32>> {
+    let mut branch = vec![id];
+    let mut at = scene.get(id)?;
+    for _ in 0..=MAX_GROUP_DEPTH {
+        match at.parent {
+            Some(parent) if parent == top => {
+                branch.reverse();
+                return Some(branch);
+            }
+            Some(parent) => {
+                branch.push(parent);
+                at = scene.get(parent)?;
+            }
+            None => return None,
+        }
+    }
+    None
+}
+
+/// Whether the clicks at `p` rightly end at the group `at` of the top-level group `top`: it is a group met by its own drawing at `p`, and it stands in front of (later in the list
+/// than) the member of the same group that leads to the label's `holder`, so that it is the front-most member under the pointer at its level.
+fn drawn_group_in_front(scene: &Scene, top: u32, at: u32, holder: u32, p: P) -> bool {
+    let Some(group) = scene.get(at).filter(|g| g.kind == Kind::Group && g.hit(p, 0.02)) else { return false };
+    let (Some(parent), Some(branch)) = (group.parent, branch_of(scene, top, holder)) else { return false };
+    // The member of `parent` on the label's branch: the branch's shape whose parent is `parent`.
+    let Some(wanted) = branch.iter().copied().find(|b| scene.get(*b).and_then(|m| m.parent) == Some(parent)) else { return false };
+    let order: Vec<u32> = scene.children_of(parent).map(|m| m.id).collect();
+    matches!((order.iter().position(|m| *m == at), order.iter().position(|m| *m == wanted)), (Some(a), Some(b)) if a > b)
+}
+
+/// Every master the engine has, dropped: a click on its label, wherever the label lies, selects the shape, and for a group the clicks after it reach the member that holds the text, one
+/// level for each click (a band that holds the name of an org chart position takes one more click). The BPMN, UML and
 /// C4 groups put their names in a member with no line and no fill, which is what a click must find; a label that sits outside its shape's frame is found by its text block.
 #[test]
-fn every_label_of_every_master_is_met_in_its_text_block_and_a_second_click_goes_to_the_member_that_holds_it() {
+fn every_label_of_every_master_is_met_in_its_text_block_and_the_clicks_after_it_reach_the_member_that_holds_it_level_by_level() {
     let masters = crate::stencils::render_agreement::every_builtin_master();
     let (mut failed, mut looked) = (Vec::new(), 0);
-    for master in &masters {
+    // A Separator on a bare page is refused: it has no drop to click on.
+    // A report master places no shape of its own but a report's table.
+    for master in masters.iter().filter(|m| {
+        !m.id.starts_with("xfunc.separator")
+            && !crate::stencils::runs_report(m)
+            && !diacraft_engine::schedule::follows_another(&m.id)
+            && !diacraft_engine::schedule::builds_on_drop(&m.id)
+    }) {
         match label_problem(master) {
             Ok(n) => looked += n,
             Err(why) => failed.push(format!("{}: {why}", master.id)),

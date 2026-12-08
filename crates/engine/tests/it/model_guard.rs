@@ -1,14 +1,17 @@
 //! The scan's finding 1: **what an edit unshares is charged by the edit.** A drawing of many shapes that hold one sheet is a sheet and a pointer for
 //! each shape, and an open counts what a file holds; the edit of a shape makes the shape's own copy of what it changes, and the edit of every shape makes a copy for
 //! each. `Session::edit_if` refuses an edit that would make the drawing hold more than an open takes, in words, and puts nothing of it into the document. Each case runs
-//! in a child under `ulimit -v 3000000`, where the loop that unshares every shape of the drawing below is 12 GB and aborts the process without the guard.
+//! in a child under `ulimit -v 3000000`, where the loop that unshares every shape of the drawing below is 12 GB and aborts the process without the guard. The drawings that
+//! these cases make large are the kind another program's file made ([`foreign_session`]): a drawing that saves as `.diacraft` is held to what that save writes as well
+//! (the engine's `session/saveable.rs`), and could not be this large.
 #[cfg(target_os = "linux")]
 use std::process::Command;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Page, Row, Section, Shape, ShapeList, Sheet, Value};
+use diacraft_engine::memory::Budget;
 use diacraft_engine::{EngineError, Session};
-use diacraft_sheetxml::model::{EDIT_MODEL_BYTES, held_bytes};
+use diacraft_sheetxml::model::{EDIT_MODEL_BYTES, held_bytes_of};
 
 use crate::blank_session;
 
@@ -21,6 +24,22 @@ fn status_kib(key: &str) -> u64 {
         .find_map(|l| l.strip_prefix(key))
         .and_then(|r| r.trim_start_matches(':').split_whitespace().next().and_then(|x| x.parse().ok()))
         .unwrap_or(0)
+}
+
+/// A session whose drawing is a `.vsdx` file's (the blank drawing saved as one), which keeps the edit's own figure alone: `tag` names its folder.
+pub(crate) fn foreign_session(tag: &str) -> Session {
+    foreign_session_on(&Budget::private(), tag)
+}
+
+/// [`foreign_session`] on `budget`: the sessions of a case that holds them beside each other (the figure is the process's) share one.
+pub(crate) fn foreign_session_on(budget: &Budget, tag: &str) -> Session {
+    let mut s = Session::with_budget(budget.clone());
+    s.execute("file.new", &serde_json::json!({})).expect("a new drawing");
+    let dir = std::env::temp_dir().join(format!("diacraft-guard-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    s.execute("file.save_as", &serde_json::json!({ "path": dir.join("blank.vsdx").to_string_lossy() })).expect("a blank drawing saved");
+    let _ = std::fs::remove_dir_all(&dir);
+    s
 }
 
 /// A drawing of one page of `shapes` shapes that all hold one `Arc` of a sheet of 8,192 sections of a cell each: 14 MB of model once a shape has a copy of its own, and
@@ -171,7 +190,7 @@ fn unshare(s: &mut Session, i: usize) -> Result<(), EngineError> {
 /// The most-shared drawing there is, in a session, and an edit loop that unshares every shape of it: refused, in words, once the drawing would hold more than an
 /// open takes; the drawing is then as the last edit that passed left it.
 fn scenario_edit_loop() {
-    let mut s = blank_session();
+    let mut s = foreign_session("edit-loop");
     s.edit("install", |doc| {
         *doc = most_shared(900);
         Ok(())
@@ -206,7 +225,8 @@ fn scenario_edit_loop() {
     let doc = s.document().expect("the document");
     let shapes = &doc.pages.get(0).expect("the page").shapes;
     assert!(Arc::ptr_eq(&shapes.get(at).unwrap().sheet, &shapes.get(899).unwrap().sheet), "the refused edit left its shape as it was");
-    assert!(held_bytes(doc) <= EDIT_MODEL_BYTES + (EDIT_MODEL_BYTES >> 3), "{} MiB", held_bytes(doc) >> 20);
+    let held = held_bytes_of([doc], u64::MAX);
+    assert!(held <= EDIT_MODEL_BYTES + (EDIT_MODEL_BYTES >> 3), "{} MiB", held >> 20);
     // An edit that makes the drawing no larger is still made: a name on a shape that has its own copy.
     s.edit("name a shape", |doc| {
         let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
@@ -265,7 +285,7 @@ fn scenario_save_vsdx(scenario: &str) {
 /// What an undo and a redo do to the count the guard keeps: nothing. The drawing and its history are the same documents after them, and the count is of all of them, so no
 /// place that gives the session another document has to remember to reset it, and the edit after them is counted from what the session holds.
 fn scenario_undo_redo() {
-    let mut s = blank_session();
+    let mut s = foreign_session("undo-redo");
     s.edit("install", |doc| {
         *doc = most_shared(900);
         Ok(())
@@ -326,14 +346,14 @@ fn scenario_undo_redo() {
 /// are two copies of each sheet, one in the drawing and one in the step before the edit. The guard of the drawing alone let that grow to the address space and the process
 /// aborted at the 85th edit; the count of the session's documents lets the oldest steps go before it refuses.
 fn scenario_reedit() {
-    let mut s = blank_session();
+    let mut s = foreign_session("reedit");
     s.edit("install", |doc| {
         *doc = most_shared(900);
         Ok(())
     })
     .expect("a drawing that holds one sheet is small as it is held");
     let mut k = 0usize;
-    while held_bytes(s.document().expect("the document")) < (1 << 30) {
+    while held_bytes_of([s.document().expect("the document")], u64::MAX) < (1 << 30) {
         unshare(&mut s, k).expect("an unshare under the figure");
         k += 1;
     }
@@ -362,7 +382,7 @@ fn scenario_reedit() {
 /// A select-all and a nudge of a drawing of 100,000 shapes that each have a sheet of their own: each is a copy of every shape and sheet, and the step before it holds the
 /// other. The process aborted at the 12th edit.
 fn scenario_nudge() {
-    let mut s = blank_session();
+    let mut s = foreign_session("nudge");
     s.edit("install", |doc| {
         *doc = diagram(100_000);
         Ok(())
@@ -418,7 +438,10 @@ fn scenario_values() {
 /// the read-back that refuses a part past the reader's caps came after the tree of ten thousand shapes of a thousand rows (100 million items) was made, and the process aborted.
 /// The writer is held to the caps of the read-back while it makes each part, and refuses in words.
 fn scenario_save_vsdx_duplicates(scenario: &str) {
-    let mut s = blank_session();
+    // The kept trees make a part past what a `.diacraft` save writes, so the guard of refuses an edit that builds them in a drawing that saves so: the drawing
+    // stands in a working copy, which nobody saves as a `.diacraft` file and the guard does not judge.
+    let mut s = Session::working_copy();
+    s.execute("file.new", &serde_json::json!({})).expect("a new drawing");
     s.edit("install", |doc| {
         *doc = match scenario {
             "save_vsdx_900" => most_shared(900),
@@ -474,14 +497,15 @@ fn scenario_save_odg_duplicates() {
 /// **The figure is the process's**: two sessions in one process, each with a drawing of 100,000 shapes (986 MiB as it is counted, a gigabyte and a half as it
 /// is held), are 2.8 GB with the third each edit makes, and a process of 3,000,000 KiB aborts. Each session held to its own 1.5 GiB passed; the second is held to what the first leaves.
 fn scenario_two_sessions() {
-    let mut first = blank_session();
+    let budget = Budget::private();
+    let mut first = foreign_session_on(&budget, "first");
     first
         .edit("install", |doc| {
             *doc = diagram(100_000);
             Ok(())
         })
         .expect("the first drawing");
-    let mut second = blank_session();
+    let mut second = foreign_session_on(&budget, "second");
     let refused = second
         .edit("install", |doc| {
             *doc = diagram(100_000);
@@ -510,11 +534,7 @@ fn scenario_two_sessions() {
         })
         .expect("an edit of one shape of the first drawing");
     let (a, b) = (first.model_held().unwrap() >> 20, second.model_held().unwrap() >> 20);
-    println!(
-        "GUARD two_sessions: held {a} MiB and {b} MiB, process {} MiB, VmPeak {} MiB",
-        diacraft_engine::memory::held() >> 20,
-        status_kib("VmPeak") >> 10
-    );
+    println!("GUARD two_sessions: held {a} MiB and {b} MiB, process {} MiB, VmPeak {} MiB", budget.held() >> 20, status_kib("VmPeak") >> 10);
     assert!(a + b <= EDIT_MODEL_BYTES >> 20, "the two sessions hold {} MiB", a + b);
 }
 

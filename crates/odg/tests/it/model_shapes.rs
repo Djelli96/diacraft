@@ -122,3 +122,68 @@ fn a_new_connector_whose_route_is_a_curve_is_written_as_a_path_and_its_own_rows_
     assert_eq!(rows(was), rows(now));
     assert!((number(was, "EndX") - number(now, "EndX")).abs() < 1e-3);
 }
+
+/// A `Connection` row: its `IX`, and each cell's name, formula and number, in name order.
+type Point = (Option<u32>, Vec<(String, Option<String>, Option<f64>)>);
+
+/// Each `Connection` row of `shape`.
+fn points_of(shape: &Shape) -> Vec<Point> {
+    shape
+        .sheet
+        .sections
+        .iter()
+        .filter(|s| s.name.as_str() == "Connection")
+        .flat_map(|s| s.rows.iter())
+        .map(|r| {
+            let mut cells: Vec<_> = r
+                .cells
+                .iter()
+                .map(|(n, c)| (n.as_str().to_owned(), c.formula.text().map(str::to_owned), c.value.as_ref().and_then(Value::number)))
+                .collect();
+            cells.sort_by(|a, b| a.0.cmp(&b.0));
+            (r.ix, cells)
+        })
+        .collect()
+}
+
+/// **The writer's half of **: a new line's own `Connection` rows (by formula and by number, with a way out and a type) and a rectangle's `Angle` formula that comes to 0
+/// ride in DiaCraft's data on the shapes' styles and come back as they were; the `draw:line` is still a line, with no glue point of its own for other programs.
+#[test]
+fn a_new_line_s_connection_rows_and_an_angle_formula_of_0_come_back_as_they_were() {
+    let mut doc = blank(0);
+    let mut line = crate::write_new::a_line(5);
+    let c = |f: Option<&str>, v: &str| Cell::read(f, Some(v), None, None, &mut 1_000);
+    let row = |ix: u32, cells: Vec<(&str, Cell)>| {
+        let mut r = Row { ix: Some(ix), ..Row::default() };
+        for (name, cell) in cells {
+            r.cells.insert(CellName::new(name), cell);
+        }
+        Arc::new(r)
+    };
+    let mut section = Section::new("Connection", None);
+    section.rows = vec![
+        row(
+            0,
+            vec![("X", c(Some("Width*0.25"), "0.39")), ("Y", c(None, "0")), ("DirX", c(None, "0")), ("DirY", c(None, "1")), ("Type", c(None, "0"))],
+        ),
+        row(1, vec![("X", c(None, "1")), ("Y", c(None, "0")), ("DirX", c(None, "-1")), ("DirY", c(None, "0")), ("Type", c(None, "1"))]),
+        row(2, vec![("X", c(Some("Width"), "1.57")), ("Y", c(Some("Height*0.5"), "0")), ("Type", c(None, "2"))]),
+    ]
+    .into();
+    Arc::make_mut(&mut line.sheet).sections.push(Arc::new(section));
+    let points = points_of(&line);
+    push_shape(&mut doc, line);
+    let angle = "ANGLETOPAR(0 deg,Sheet.5!EventXFMod,EventXFMod)";
+    let mut turned = crate::write_new::rectangle(1, "Rectangle.1", (2.0, 3.0, 2.0, 2.0));
+    Arc::make_mut(&mut turned.sheet).cells.insert(CellName::new("Angle"), c(Some(angle), "0"));
+    push_shape(&mut doc, turned);
+    let (back, bytes, _) = round(&doc);
+    let xml = content(&bytes);
+    assert!(xml.contains("<draw:line ") && !xml.contains("draw:glue-point "), "a line with no glue point of its own: {xml}");
+    let page = back.pages.get(0).unwrap();
+    let shape = |id: u32| page.shapes.iter().find(|s| s.id == id).unwrap_or_else(|| panic!("no shape {id}"));
+    assert_eq!(points_of(shape(5)), points, "every row of the line comes back");
+    let read = shape(1).sheet.cell("Angle").unwrap_or_else(|| panic!("the rectangle has no Angle"));
+    assert_eq!(read.formula.text(), Some(angle), "the formula of the 0 angle comes back");
+    assert_eq!(read.value.as_ref().and_then(Value::number), Some(0.0));
+}

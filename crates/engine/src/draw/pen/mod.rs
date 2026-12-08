@@ -52,7 +52,7 @@ pub const LEAST_SIDE: f64 = 1.0e-3;
 pub const DEFAULT_TOLERANCE: f64 = 1.0 / 32.0;
 
 /// How much a Freeform stroke is smoothed when the caller gives none, from 0 (the curve fitted as it is) to 1.
-pub const DEFAULT_SMOOTHING: f64 = 0.4;
+pub const DEFAULT_SMOOTHING: f64 = 0.5;
 
 /// A tool of Home, Tools, Drawing Tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

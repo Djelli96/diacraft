@@ -197,6 +197,46 @@ fn every_submenu_of_the_ribbon_opens_beside_its_parent_in_every_size_of_window()
     );
 }
 
+/// A window whose target (a shape, a connector or a lane) sits at the screen point `(cx, cy)` of its drawing area: → the window, the rows of
+/// its menu and the point to right-click. A right click on no shape opens the short menu of the page now, so the target is put where
+/// the pointer is, and the menu opens at the left edge, the right edge, the bottom or the middle of the window.
+fn window_at(kind: &str, size: [f32; 2], (cx, cy): (f32, f32)) -> (Window, &'static [Ctl], Pos2) {
+    let mut w = edit_window(size);
+    let area = rect_of(&w, "canvas").expect("the drawing area is drawn");
+    let wanted = Pos2::new(area.left() + area.width() * cx, area.top() + area.height() * cy);
+    let (px, py) = w.state().page_point_at(wanted).expect("the page is drawn");
+    let drop = |w: &mut Window, x: f64, y: f64| {
+        w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": x, "y": y})).unwrap()["id"].as_u64().unwrap()
+    };
+    match kind {
+        "shape" => {
+            let id = drop(&mut w, px, py);
+            run_command(&mut w, "edit.select", json!({"ids": [id]}));
+            let at = w.state().screen_point_at((px, py)).expect("the page is drawn");
+            (w, CANVAS_MENU, at)
+        }
+        "connector" => {
+            let a = drop(&mut w, px - 1.5, py);
+            let b = drop(&mut w, px + 1.5, py);
+            let made = w.state_mut().execute("connector.add", &json!({"from": {"id": a}, "to": {"id": b}})).unwrap();
+            let c = made["id"].as_u64().unwrap();
+            run_command(&mut w, "edit.select", json!({"ids": [c]}));
+            let at = w.state().screen_point_at((px, py)).expect("the page is drawn");
+            (w, CONNECTOR_MENU, at)
+        }
+        _ => {
+            // A structure wider and taller than the page, so that the right click anywhere on the drawing lands in one of its lanes.
+            let made = w
+                .state_mut()
+                .execute("swimlane.create", &json!({"x": -6.0, "y": 16.0, "length": 30.0, "thickness": 28.0, "lanes": 2, "phases": 2}))
+                .unwrap();
+            let lane = made["lanes"][0].as_u64().unwrap() as u32;
+            run_command(&mut w, "edit.select", json!({"ids": [lane]}));
+            (w, LANE_MENU, wanted)
+        }
+    }
+}
+
 /// The menus of a right click: on a shape, on a connector and on a lane, at the left edge, the right edge, the bottom and the middle of windows of each size.
 #[test]
 fn every_submenu_of_a_right_click_menu_opens_beside_its_parent() {
@@ -204,9 +244,7 @@ fn every_submenu_of_a_right_click_menu_opens_beside_its_parent() {
     for size in SIZES {
         for kind in ["shape", "connector", "lane"] {
             for (cx, cy) in [(0.12, 0.35), (0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.92)] {
-                let (mut w, rows) = window_with(kind, size);
-                let area = rect_of(&w, "canvas").expect("the drawing area is drawn");
-                let at = Pos2::new(area.left() + area.width() * cx, area.top() + area.height() * cy);
+                let (mut w, rows, at) = window_at(kind, size, (cx, cy));
                 for pressed in [true, false] {
                     for _ in 0..3 {
                         move_to(&mut w, at);
@@ -221,6 +259,16 @@ fn every_submenu_of_a_right_click_menu_opens_beside_its_parent() {
                 }
                 w.rest();
                 assert!(menu_is_open(&w), "{kind}: the right click at {at:?} in a window {size:?} opened no menu");
+                let marker = match kind {
+                    "shape" => "menu.CanvasGroupMenu",
+                    "connector" => "menu.ConnectorResetConnector",
+                    _ => "menu.CanvasSwimlane",
+                };
+                assert!(
+                    rect_of(&w, marker).is_some(),
+                    "{kind}: the right click at {at:?} in a window {size:?} hit no {kind}: {:?}",
+                    elements_named(&w, "menu.")
+                );
                 let (n, off) = check_menu(&mut w, size, &format!("right click on a {kind} at {at:?}"), rows);
                 (checked, scrolled) = (checked + n, scrolled + off);
                 assert_eq!(w.state().ui_panics(), 0);

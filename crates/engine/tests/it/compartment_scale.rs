@@ -13,7 +13,6 @@
 use diacraft_doc::{CellAddr, CellName, Document, FormulaSlot, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::snap::{DropMaster, drop_preview};
-use diacraft_engine::stencil::find_master;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use serde_json::{Value, json};
 
@@ -21,15 +20,20 @@ use crate::edit::{doc, id_of};
 use crate::stencil_open::Dir;
 use crate::{blank_session, check_session, run};
 
+/// The master `id`: a shipped one, or a test-only legacy one (`legacy.<old id>`, moved the classifiers' compartments there).
+fn find_master(id: &str) -> Option<&'static diacraft_engine::stencil::MasterSpec> {
+    diacraft_engine::stencil::synthetic::legacy::master(id).or_else(|| diacraft_engine::stencil::find_master(id))
+}
+
 /// The seven masters of compartments.
 const SEVEN: [&str; 7] = [
-    "uml-class.class",
-    "uml-class.interface",
-    "uml-class.enumeration",
+    "legacy.uml-class.class",
+    "legacy.uml-class.interface",
+    "legacy.uml-class.enumeration",
     "uml-class.data-type",
     "uml-class.object",
-    "crows-foot.entity",
-    "crows-foot.entity-with-keys",
+    "legacy.crows-foot.entity",
+    "legacy.crows-foot.entity-with-keys",
 ];
 
 /// The scales, as drawing inches to paper inch: the master's own, and two beyond the range of eight.
@@ -140,9 +144,13 @@ fn each_of_the_seven_is_as_tall_on_paper_at_1_to_20_and_1_to_100_as_at_1_to_1() 
 fn a_drop_within_the_range_keeps_the_least_heights_in_drawing_units() {
     for k in [2.0, 4.0, 8.0] {
         let mut s = page_at(k);
-        let id = id_of(&drop_on(&mut s, "uml-class.class", (5.0, 4.0)));
+        let id = id_of(&drop_on(&mut s, "legacy.uml-class.class", (5.0, 4.0)));
         let (_, height, _) = on_paper(doc(&s), id, 1.0);
-        assert_near(&format!("1:{k}: the class is as tall in drawing units as the master"), height, find_master("uml-class.class").unwrap().height);
+        assert_near(
+            &format!("1:{k}: the class is as tall in drawing units as the master"),
+            height,
+            find_master("legacy.uml-class.class").unwrap().height,
+        );
         let group = doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), id).unwrap()).unwrap().clone();
         assert!(!group.sheet.cells.contains_key(&CellName::new("DropOnPageScale")), "1:{k}: nothing written");
     }
@@ -152,7 +160,7 @@ fn a_drop_within_the_range_keeps_the_least_heights_in_drawing_units() {
 /// nothing there and the scale changes nothing.
 #[test]
 fn a_text_taller_than_the_least_is_as_tall_on_paper_at_every_scale() {
-    for master in ["uml-class.class", "crows-foot.entity"] {
+    for master in ["legacy.uml-class.class", "legacy.crows-foot.entity"] {
         let mut heights = Vec::new();
         for k in SCALES {
             let mut s = page_at(k);
@@ -185,7 +193,7 @@ fn old_root_session(k: f64) -> (Session, Dir) {
     let root = r#"<StyleSheet ID="0" NameU="No Style" Name="No Style"><Cell N="EnableFillProps" V="1"/><Cell N="EnableLineProps" V="1"/><Cell N="EnableTextProps" V="1"/></StyleSheet>"#;
     let sheet = format!(r#"<Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="{k}"/>"#);
     let drawing = VsdxBuilder::new().styles(root).page(PageSpec::new(1, "Page-1").sheet(&sheet)).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.write("old.vsdx", &drawing)}));
     (s, dir)
 }
@@ -196,14 +204,14 @@ fn a_drawing_whose_root_has_no_factor_keeps_the_heights_it_had() {
     for k in [1.0, 4.0] {
         let (mut s, _dir) = old_root_session(k);
         assert!(doc(&s).styles.iter().find(|st| st.id == 0).unwrap().sheet.cell("DropOnPageScale").is_none(), "the root has no factor");
-        let id = id_of(&drop_on(&mut s, "uml-class.class", (5.0, 4.0)));
+        let id = id_of(&drop_on(&mut s, "legacy.uml-class.class", (5.0, 4.0)));
         let (_, height, parts) = on_paper(doc(&s), id, 1.0);
         assert_near(&format!("1:{k}: the class's height (the least heights, 3 times 0.4)"), height, 1.2);
         assert!(parts.iter().all(|h| (h - 0.4).abs() < 1.0e-9), "1:{k}: each compartment is at its least: {parts:?}");
     }
     // Beyond the range the drop writes the factor on the group, so the least heights follow it as in any drawing.
     let (mut s, _dir) = old_root_session(100.0);
-    let id = id_of(&drop_on(&mut s, "uml-class.class", (5.0, 4.0)));
+    let id = id_of(&drop_on(&mut s, "legacy.uml-class.class", (5.0, 4.0)));
     assert_near("1:100: the class's height on paper", on_paper(doc(&s), id, 100.0).1, 1.2);
 }
 
@@ -211,7 +219,7 @@ fn a_drawing_whose_root_has_no_factor_keeps_the_heights_it_had() {
 #[test]
 fn the_least_height_names_the_groups_factor_and_reads_one_where_it_has_none() {
     let mut s = blank_session();
-    let class = id_of(&drop_on(&mut s, "uml-class.interface", (5.0, 4.0)));
+    let class = id_of(&drop_on(&mut s, "legacy.uml-class.interface", (5.0, 4.0)));
     let members = members_of(doc(&s), class);
     let least = ["0.34", "0.34", "0.3", "0.26"];
     assert_eq!(members.len(), least.len());
@@ -256,7 +264,7 @@ fn trip(file: &str, master: &str, through_master: bool) {
     );
     let path = dir.path(file);
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let read = doc(&t).pages.get(0).unwrap().shapes.get(0).unwrap().id;
     let after = on_paper(doc(&t), read, 100.0);
@@ -274,7 +282,7 @@ fn trip(file: &str, master: &str, through_master: bool) {
     // A second save of what was read, and a read of that: the same master, the same heights.
     let again = dir.path(&format!("again-{file}"));
     run(&mut t, "file.save_as", json!({"path": again}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": again}));
     let second = doc(&u).pages.get(0).unwrap().shapes.get(0).unwrap().id;
     assert_eq!(master_formulas(doc(&u), second), held, "{file} {master}: a second trip keeps the master's formulas");
@@ -294,14 +302,14 @@ fn trip(file: &str, master: &str, through_master: bool) {
 
 #[test]
 fn the_least_heights_survive_a_save_and_a_reopen_in_vsdx() {
-    for master in ["uml-class.class", "crows-foot.entity"] {
+    for master in ["legacy.uml-class.class", "legacy.crows-foot.entity"] {
         trip("class.vsdx", master, true);
     }
 }
 
 #[test]
 fn the_least_heights_survive_a_save_and_a_reopen_in_diacraft() {
-    for master in ["uml-class.class", "crows-foot.entity"] {
+    for master in ["legacy.uml-class.class", "legacy.crows-foot.entity"] {
         trip("class.diacraft", master, true);
     }
 }
@@ -309,7 +317,7 @@ fn the_least_heights_survive_a_save_and_a_reopen_in_diacraft() {
 /// An `.odg` keeps the formula in its second tier: the master with its body is in the document file, and the group holds the factor on its own style.
 #[test]
 fn the_least_heights_survive_a_save_and_a_reopen_in_odg() {
-    for master in ["uml-class.class", "crows-foot.entity"] {
+    for master in ["legacy.uml-class.class", "legacy.crows-foot.entity"] {
         trip("class.odg", master, false);
     }
 }

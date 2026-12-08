@@ -26,12 +26,12 @@ fn new_window(answer: PathBuf) -> Window {
     edit_window_with([1600.0, 900.0], |app| app.with_save_picker(save_picker(answer)))
 }
 
-/// A window whose Open dialog answers `file`, with `file` opened by Ctrl+O.
+/// A window whose Open dialog answers `file`, with `file` opened by Ctrl+F12, the Open dialog.
 fn window_on(file: &Path) -> Window {
     let path = file.to_path_buf();
     let open: FilePicker = Arc::new(move || Some(path.clone()));
     let mut w = edit_window_with([1600.0, 900.0], |app| app.with_file_picker(open));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().open_error().is_none(), "{} did not open: {:?}", file.display(), w.state().open_error());
     w

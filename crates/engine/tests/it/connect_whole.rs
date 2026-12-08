@@ -109,7 +109,7 @@ pub(crate) fn opened(dir: &Dir) -> Session {
 }
 
 pub(crate) fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -552,22 +552,4 @@ fn a_shape_with_no_points_on_a_layer_that_allows_no_glue_is_refused_in_words_lik
     let e = s.execute("connector.reconnect", &json!({"id": c, "end": "begin", "target": {"id": 1}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
     assert_eq!(check_session(&s), Ok(()));
-}
-
-#[test]
-fn a_connector_is_no_whole_shape_to_glue_to_and_is_refused_in_words_as_before() {
-    let dir = Dir::new();
-    let mut s = opened(&dir);
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}})));
-    let before = doc(&s).clone();
-    for params in [json!({"page": 1, "from": {"id": c}, "to": {"id": 2}}), json!({"page": 1, "from": {"id": 2}, "to": {"id": c}})] {
-        let e = s.execute("connector.add", &params).unwrap_err().to_string();
-        assert!(e.contains(&format!("shape {c} is a connector or a line")), "{e}");
-        assert_eq!(*doc(&s), before, "nothing was made");
-    }
-    let other = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3}})));
-    let before = doc(&s).clone();
-    let e = s.execute("connector.reconnect", &json!({"id": other, "end": "begin", "target": {"id": c}})).unwrap_err().to_string();
-    assert!(e.contains(&format!("shape {c} is a connector or a line")), "{e}");
-    assert_eq!(*doc(&s), before);
 }

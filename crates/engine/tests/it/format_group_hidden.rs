@@ -23,7 +23,7 @@ const GATEWAY: (f64, f64) = (4.0, 6.0);
 const TASK: (f64, f64) = (6.5, 6.0);
 
 fn new_session() -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     s
 }
@@ -128,14 +128,16 @@ fn is_red(p: [u8; 3]) -> bool {
     p[0] > 150 && p[1] < 80 && p[2] < 80
 }
 
-/// The places on the edges of the boxes the names of the three shapes have, which no outline of the figure passes through: the square of the event's box, the gateway's box and the
-/// inner rectangle of the task's name (0.05 inch in from the body).
+/// The places on the edges of the boxes the names of the three shapes have, which no outline of the figure passes through: the square of the event's box, the gateway's 1 by 0.75 inch box
+/// and the inner rectangle of the task's name (0.05 inch in from the body of the 1 by 0.75 inch task).
 fn box_edges() -> [(f64, f64); 3] {
-    [(EVENT.0 - 0.2, EVENT.1 + 0.15), (GATEWAY.0 - 0.3, GATEWAY.1 + 0.25), (TASK.0 - 0.7 + 0.05, TASK.1 - 0.1)]
+    [(EVENT.0 - RADIUS, EVENT.1 + 0.12), (GATEWAY.0 - 0.5, GATEWAY.1 + 0.3), (TASK.0 - 0.5 + 0.05, TASK.1 - 0.1)]
 }
 
-/// The lower part of the envelope in the corner of a send task: 0.2 inch wide, 0.07 inch in from the corner.
-const ENVELOPE: (f64, f64) = (TASK.0 - 0.53, TASK.1 + 0.224);
+/// The lower part of the envelope in the corner of a send task: 0.2 inch wide, 0.07 inch in from the corner of the 1 by 0.75 inch task (M5).
+const ENVELOPE: (f64, f64) = (TASK.0 - 0.33, TASK.1 + 0.149);
+/// The radius of the 0.3125 inch start event (M5).
+const RADIUS: f64 = 0.15625;
 
 #[test]
 fn a_line_colour_put_on_a_bpmn_figure_leaves_the_boxes_of_its_names_hidden() {
@@ -151,7 +153,7 @@ fn a_line_colour_put_on_a_bpmn_figure_leaves_the_boxes_of_its_names_hidden() {
         assert!(!ink_near(&r, at), "a box is drawn at {at:?}: {:?}", pixel(&r, at));
     }
     // The outlines did change colour: the ring of the event, on its left side.
-    assert!(is_red(pixel(&r, (EVENT.0 - 0.2, EVENT.1))) || ink_near(&r, (EVENT.0 - 0.2, EVENT.1)), "the ring is drawn");
+    assert!(is_red(pixel(&r, (EVENT.0 - RADIUS, EVENT.1))) || ink_near(&r, (EVENT.0 - RADIUS, EVENT.1)), "the ring is drawn");
 }
 
 #[test]
@@ -172,7 +174,7 @@ fn a_fill_put_on_a_bpmn_figure_fills_the_figure_and_no_box_and_the_dark_envelope
     run(&mut s, "shape.format", json!({ "ids": ids, "fill": "#ffe699" }));
     assert_hidden_stay_hidden(&before, &patterns(doc(&s), &ids), "a fill colour");
     let r = picture(&s);
-    for at in [(EVENT.0 - 0.18, EVENT.1 + 0.18), (GATEWAY.0 - 0.28, GATEWAY.1 + 0.28)] {
+    for at in [(EVENT.0 - 0.14, EVENT.1 + 0.14), (GATEWAY.0 - 0.45, GATEWAY.1 + 0.33)] {
         assert_eq!(pixel(&r, at), [255, 255, 255], "a filled box is drawn at {at:?}");
     }
     assert_eq!(pixel(&r, (TASK.0, TASK.1 - 0.3)), [255, 230, 153], "the task's body is filled");
@@ -189,8 +191,8 @@ fn a_fill_or_a_line_put_on_a_member_named_directly_replaces_what_it_held() {
     run(&mut s, "shape.format", json!({ "ids": [name], "line": "#c00000" }));
     let at = doc(&s).find_shape(Owner::Page(1), name).unwrap();
     assert_eq!(read(doc(&s), &at, "LinePattern"), Some(1.0), "a line colour on a shape named shows its line");
-    // The task's members are its body, the type marker, the dark type marker (the send envelope), the loop and compensation markers and the name.
-    let envelope = id_of(doc(&s), &leaves(doc(&s), task)[2]);
+    // The task's members are its body, its thick body, the type marker, the dark type marker (the send envelope), the loop and compensation markers and the name.
+    let envelope = id_of(doc(&s), &leaves(doc(&s), task)[3]);
     run(&mut s, "shape.format", json!({ "ids": [envelope], "fill": "#00ff00" }));
     assert!(pixel(&picture(&s), ENVELOPE)[1] > 200, "a fill put on the envelope itself is its fill: {:?}", pixel(&picture(&s), ENVELOPE));
 }
@@ -297,13 +299,14 @@ fn id_of_drop(s: &mut Session, master: &str, at: (f64, f64)) -> u32 {
 }
 
 /// Every stencil that is made of group masters.
-const STENCILS: [&str; 13] = [
+const STENCILS: [&str; 14] = [
     "bpmn",
     "c4",
     "chen",
     "cloud",
     "computers",
     "crows-foot",
+    "embellishments",
     "network",
     "uml-activity",
     "uml-class",

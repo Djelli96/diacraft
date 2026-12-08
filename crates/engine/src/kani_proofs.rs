@@ -454,10 +454,10 @@ fn an_alignment_reaches_at_least_its_own_reach_and_is_never_a_nan() {
     kani::cover!(reach.is_infinite() & (overhang < f64::MAX) & takes_zoom(zoom), "an overhang near the largest number at a zoom a snap takes");
 }
 
-/// `save_peak`, the arithmetic of `check_save_peak`, for **every** hold of the session and copy: the peak is eight sevenths of the two together
-/// (rounded down to a multiple of eight sevenths' steps) and 350 MiB, or the largest number where that passes it, so it is never less than the two; a save is given what the peak
-/// leaves beside the hold, never more than the peak, exactly when the peak is within the address space less its sixty-fourth, and is refused with the figures the words give
-/// otherwise. The quotient by 7 is stated by products (`7 (p - 350 MiB) <= 8 n < 7 (p - 350 MiB) + 56`), so the harness has no divider of its own.
+/// `save_peak`, the arithmetic of `check_save_peak`, for **every** hold of the session and copy: the peak is exactly the two together and
+/// 350 MiB, or the largest number where that passes it, so it is never less than the two (the count holds the trees of the formulas, so the sum is the estimate with no factor);
+/// a save is given what the peak leaves beside the hold, never more than the peak, exactly when the peak is within the address space less its sixty-fourth, and is refused with
+/// the figures the words give otherwise.
 #[kani::proof]
 fn a_save_is_given_what_its_peak_leaves_beside_the_hold_or_is_refused_past_the_address_space() {
     use crate::cmd::save_peak;
@@ -466,7 +466,7 @@ fn a_save_is_given_what_its_peak_leaves_beside_the_hold_or_is_refused_past_the_a
     let space = u128::from(diacraft_sheetxml::model::ADDRESS_SPACE_BYTES);
     let most = space - space / 64;
     let fixed: u128 = 350 << 20;
-    let peak_law = |p: u128| p == u128::from(u64::MAX) || (p >= fixed && 7 * (p - fixed) <= 8 * need && 8 * need < 7 * (p - fixed) + 56);
+    let peak_law = |p: u128| p == (need + fixed).min(u128::from(u64::MAX));
     match save_peak(held, copy) {
         Ok(beside) => {
             let peak = u128::from(beside) + u128::from(held);
@@ -1146,28 +1146,31 @@ fn a_glued_end_names_a_connection_point_row_exactly_from_part_one_hundred() {
     std::mem::forget(c);
 }
 
-/// `stencil::CalloutStyle::default_tip` (where a free callout's leader ends) for **every** one of the fourteen styles, every width of the callout from 0 to half the
-/// largest number and every count of drawing units to an inch up to it: a point below the box (never above its bottom), off its right side for the right bracket and its left for
-/// every other, never no number. One style only has its leader leave by the right (the right bracket).
+/// `stencil::CalloutStyle::default_tip` (where a free callout's leader ends) for **every** one of the fourteen styles in US and metric drawings, every width of the callout
+/// from 0 to half the largest number and every count of drawing units to an inch up to it: a point below the box (never above its bottom), off its right side for the right bracket and
+/// no further right than the box's first quarter for every other, never no number. One style only has its leader leave by the right (the right bracket).
 #[kani::proof]
 #[kani::unwind(15)]
 fn a_free_callouts_leader_ends_below_its_box_off_the_side_it_leaves_by() {
-    use crate::stencil::CALLOUT_STYLES;
+    use crate::stencil::{CALLOUT_STYLES, Units};
+    let units = if kani::any() { Units::Us } else { Units::Metric };
     let (width, k): (f64, f64) = (kani::any(), kani::any());
     kani::assume((0.0..=f64::MAX / 2.0).contains(&width) && (0.0..=f64::MAX / 2.0).contains(&k));
     let i: usize = kani::any();
     kani::assume(i < CALLOUT_STYLES.len());
     let style = &CALLOUT_STYLES[i];
-    let (x, y) = style.default_tip(width, k);
+    let (x, y) = style.default_tip(width, k, units);
     assert!(x.is_finite() && y.is_finite() && y <= 0.0);
     if style.faces_right() {
         assert!(x >= width);
     } else {
-        assert!(x <= 0.0);
+        // Off the box to the left, or under its first quarter (the plain, filled and oval styles).
+        assert!(x <= 0.25 * width);
     }
     assert!(CALLOUT_STYLES.iter().filter(|s| s.faces_right()).count() == 1);
     kani::cover!(style.faces_right() & (x > width), "a tip off the right side");
     kani::cover!(!style.faces_right() & (y < 0.0) & (x < 0.0), "a tip below and to the left");
+    kani::cover!(!style.faces_right() & (x > 0.0), "a tip under the box");
 }
 
 /// `snap::Glue::shape` (the shape a glued end landed on, which a layer that allows no glue bars) for **every** kind of glue and every shape and point: the shape it

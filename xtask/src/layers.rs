@@ -51,6 +51,9 @@ pub const TABLE: &[(&str, Class)] = &[
     ("prefs", Class::Standalone),
     // The help layer: the format of the in-app help, its parser, catalogs, ranking and tables, with no DiaCraft type, so that it can move to craft-libs as `craft-help`.
     ("help", Class::Standalone),
+    // The desktop's system clipboard (CLIP.LIB): one item in several formats, with each system's client behind a safe API, no DiaCraft type, so that it can move to craft-libs. The window takes
+    // the item through a trait of its own and the desktop app hands it the client.
+    ("clipboard", Class::Standalone),
     // L1: the document model and the font database
     ("doc", Class::Layer(1)),
     ("fonts", Class::Layer(1)),
@@ -113,13 +116,17 @@ pub const TABLE: &[(&str, Class)] = &[
 /// `render` before `svg` and before `pdf`: the walk of a page is written once, in `render`, and an export writer implements its `Target`
 /// trait. The two writers do not use each other.
 ///
+/// `render` before `emf`: the EMF writer of a copy's picture (CLIP.EMF) is one more `Target` of the same walk, as the SVG and PDF writers are, and
+/// uses neither of them.
+///
 /// `text` before `calc`: `TEXTWIDTH` and `TEXTHEIGHT` are the size of the text laid out, so the evaluator lays it out with the text crate and does
 /// not write a second layout. The text crate does not use `calc`.
 ///
 /// `container` before `opc`: the bounded ZIP reader and writer and the bounded XML tree are shared by the VSDX package and the OpenDocument
 /// package, so they live in one standalone crate that `opc` reads and writes its archives through. The container
-/// crate knows nothing of OPC.
-pub const INTRA_LAYER_ORDER: &[&[&str]] = &[&["units", "formula"], &["render", "svg"], &["render", "pdf"], &["text", "calc"], &["container", "opc"]];
+/// crate knows nothing of OPC. The tabular input crate reads workbook parts and relationships through OPC.
+pub const INTRA_LAYER_ORDER: &[&[&str]] =
+    &[&["units", "formula"], &["render", "svg"], &["render", "pdf"], &["render", "emf"], &["text", "calc"], &["container", "opc", "data"]];
 
 fn intra_layer_allowed(from: &str, to: &str, chains: &[&[&str]]) -> bool {
     let (from, to) = (short_name(from), short_name(to));

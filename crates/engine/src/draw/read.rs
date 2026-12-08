@@ -15,6 +15,8 @@ thread_local! {
     pub(crate) static FINDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many poses were read (each is eight cells found by inheritance), for the tests that hold a command to reading each group above its shapes once.
     pub(crate) static POSES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many times the connection points of a shape were read, for the tests that hold a command to reading each shape's once.
+    pub(crate) static POINT_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The cells that set a shape's frame, with the page's `x` right and `y` up.
@@ -196,6 +198,12 @@ impl<'a> Reader<'a> {
         self.groups_down(at).iter().fold(v, |v, pose| pose.down_vector(v))
     }
 
+    /// A direction of the shape's parent's frame (a distance its pin moves by), carried up through the groups it is in to the page: the inverse of
+    /// [`Reader::vector_from_page`].
+    pub fn parent_vector_to_page(&self, at: &ShapeRef, v: P) -> P {
+        self.poses_up(at).iter().skip(1).fold(v, |v, pose| pose.up_vector(v))
+    }
+
     /// A point of the page, as the shape's parent has it.
     pub fn point_from_page(&self, at: &ShapeRef, p: P) -> P {
         self.groups_down(at).iter().fold(p, |p, pose| pose.down(p))
@@ -280,6 +288,8 @@ impl<'a> Reader<'a> {
     }
 
     fn points_of_rows(&self, at: &ShapeRef, section: &SectionKey, rows: &[diacraft_doc::EffectiveRow<'_>]) -> Vec<ConnectionPoint> {
+        #[cfg(test)]
+        POINT_READS.with(|n| n.set(n.get().saturating_add(1)));
         let sheet = SheetRef::Shape(at.clone());
         rows.iter()
             .enumerate()

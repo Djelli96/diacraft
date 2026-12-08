@@ -88,15 +88,18 @@ fn three() -> (Window, Vec<u32>) {
 
 // ---- the controls follow the selection --------------------------------------------------------------------------------------------------------
 
-/// A control that acts on the selection is quiet with nothing selected and works with a shape selected; Align wants two shapes, as it moves the
-/// others to the first. The words of a quiet one say why.
+/// An arrange control is quiet with nothing selected and works with a shape selected; Align wants two shapes, as it moves the others to the first. The format controls work
+/// with nothing selected too, on the next shapes drawn (`next_shape.rs`). The words of a quiet one say why.
 #[test]
 fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
     let mut w = edit_window(WIDE);
     let controls = ["Bold", "Italic", "Font", "FontSize", "FontSizeIncrease", "FontColorGallery", "AlignLeft", "TextAlignTop", "FillColorGallery"];
     let arrange = ["PositionMenu", "ObjectBringToFrontMenu", "ObjectSendToBackMenu"];
-    for c in controls.iter().chain(arrange.iter()).chain(["AlignGallery"].iter()) {
+    for c in arrange.iter().chain(["AlignGallery"].iter()) {
         assert!(!enabled(&w, c), "{c} has nothing to act on");
+    }
+    for c in &controls {
+        assert!(enabled(&w, c), "{c} acts on the next shapes drawn");
     }
     let ids = three_shapes(&mut w);
     assert_eq!(w.state().selection(), &ids[2..], "the shape dropped last is selected");
@@ -108,7 +111,7 @@ fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
     assert_eq!(w.state().selection().len(), 2);
     assert!(enabled(&w, "AlignGallery"), "two shapes can be aligned");
     key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(!enabled(&w, "Bold") && !enabled(&w, "AlignGallery"), "and Escape leaves them nothing again");
+    assert!(enabled(&w, "Bold") && !enabled(&w, "AlignGallery"), "and Escape leaves Align nothing again, and Bold the next shapes");
     // Groups the controls hold are still there, and the commands that wait for others stay quiet (Group, Paste).
     assert!(!enabled(&w, "ObjectsGroupMenu"), "Group waits for its command");
     assert!(!w.state().element("ribbon.Home.PasteMenu").unwrap().enabled, "and so does Paste");
@@ -119,10 +122,15 @@ fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
 fn the_window_lists_its_format_and_arrange_commands_and_says_why_one_cannot_run() {
     let mut w = edit_window(WIDE);
     let state = w.state();
-    for id in ["format.shape", "format.text", "format.toggle", "format.size", "arrange.rotate", "arrange.flip", "arrange.order", "arrange.align"] {
+    for id in ["arrange.rotate", "arrange.flip", "arrange.order", "arrange.align"] {
         assert!(diacraft_ui_egui::commands::known(id), "{id}");
         let reason = if id == "arrange.align" { "select two shapes or more: the others move to the first" } else { "nothing is selected" };
         assert_eq!(state.command_enabled(id), Err(reason.to_owned()), "{id}");
+    }
+    // The format commands set the next shapes drawn with nothing selected.
+    for id in ["format.shape", "format.text", "format.toggle", "format.size"] {
+        assert!(diacraft_ui_egui::commands::known(id), "{id}");
+        assert_eq!(state.command_enabled(id), Ok(()), "{id}");
     }
     three_shapes(&mut w);
     assert!(w.state().command_enabled("format.text").is_ok());
@@ -130,7 +138,7 @@ fn the_window_lists_its_format_and_arrange_commands_and_says_why_one_cannot_run(
     // A command that cannot run is refused with its reason, and nothing changes.
     key(&mut w, Key::Escape, Modifiers::NONE);
     let before = w.state().session().revision();
-    let refused = w.state_mut().execute("format.text", &json!({"bold": true}));
+    let refused = w.state_mut().execute("arrange.rotate", &json!({"by": 90}));
     assert!(refused.is_err());
     assert_eq!(w.state().session().revision(), before);
 }
@@ -651,7 +659,7 @@ fn the_rotation_handle_turns_the_shape_in_finer_steps_the_further_the_pointer_is
     let angle = angle_of(&w, ids[0]);
     assert!((angle + 90.0).abs() < 1e-6, "a quarter turn clockwise, to a step of 15 degrees: {angle}");
     assert_eq!(w.state().session().revision(), before + 1, "one command");
-    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1.50 in   Height: 1.00 in   Angle: 270\u{b0}");
+    assert_eq!(w.state().selection_summary().unwrap(), "Width: 1.5 in.   Height: 1 in.   Angle: 270\u{b0}");
     // Turned to -90 degrees the rectangle's top is on the right, so its handle is 36 points beyond the right edge, at (3.875, 6). Far from the pin
     // the steps are fine: 4.5 inches out, 8 degrees above the level, is a turn of -82 degrees to a tenth.
     let (s, c) = 8.0_f64.to_radians().sin_cos();
@@ -701,9 +709,7 @@ fn a_flipped_shape_keeps_its_handles() {
 }
 
 fn new_drawing() -> Session {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
-    session
+    diacraft_testkit::fixtures::landscape_session()
 }
 
 /// Half a second of frames: the next click is not the second of a double click.
@@ -1194,22 +1200,23 @@ fn every_control_that_carries_parameters_names_a_command_that_takes_them() {
 #[test]
 fn the_new_controls_keep_their_captions_marked_as_ours_unless_the_map_gives_them() {
     let ours: Vec<&str> = diacraft_ui_egui::ribbon::spec::unconfirmed_captions().into_iter().map(|(_, _, id)| id).collect();
+    for id in ["AlignShapesLeft", "ShapesRotateRight", "ShapesFlipVertical", "LineWeight075", "LinePattern4", "EndArrow13", "BeginArrowMenu"] {
+        assert!(ours.contains(&id), "{id} has a caption that is ours");
+    }
     for id in [
         "Bold",
         "AlignLeft",
-        "AlignShapesLeft",
-        "ShapesRotateRight",
-        "ShapesFlipVertical",
-        "LineWeight075",
-        "LinePattern4",
-        "EndArrow13",
-        "BeginArrowMenu",
+        "TextAlignTop",
+        "FontSizeIncrease",
+        "LineWeightGallery",
+        "FontColorGallery",
+        "FillColorGallery",
+        "LineColorGallery",
+        "ShapesRotateGallery",
+        "ObjectBringToFront",
+        "ObjectSendToBack",
+        "ObjectsGroup",
     ] {
-        assert!(ours.contains(&id), "{id} has a caption that is ours");
-    }
-    for id in
-        ["FontColorGallery", "FillColorGallery", "LineColorGallery", "ShapesRotateGallery", "ObjectBringToFront", "ObjectSendToBack", "ObjectsGroup"]
-    {
         assert!(!ours.contains(&id), "the map gives the caption of {id}");
     }
 }

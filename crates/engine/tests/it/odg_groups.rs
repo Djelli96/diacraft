@@ -6,8 +6,8 @@ use diacraft_engine::{EngineError, Session};
 use diacraft_render::{Renderer, View};
 use serde_json::{Value, json};
 
-use crate::odg_build::{Dir, id_of, open_drawing};
-use crate::odg_file::{assert_saves_again_as_no_edit, four, save};
+use crate::odg_build::{Dir, id_of, open_drawing, same_frame};
+use crate::odg_file::{assert_saves_again_as_no_edit, four, frame_at, save};
 use crate::run;
 
 /// The first page drawn at 50 pixels to the inch, on white paper: its size and its premultiplied pixels.
@@ -23,7 +23,7 @@ fn drawn(doc: &Document) -> (u32, u32, Vec<u8>) {
 
 /// The file `a.odg` read into a session of its own.
 fn reopened(dir: &Dir) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     again
 }
@@ -61,7 +61,8 @@ fn notes(saved: &Value) -> &[Value] {
 }
 
 /// `shape.group` of new shapes (dropped from three stencils): saved as a `draw:g`, read back with the same tree, drawn as the session draws it, and saved again as no
-/// edit; the members' formulas of the group are constants in the file, and the three links to masters are no trigger of the note.
+/// edit; the members' formulas of the group come back, which the note of what a LibreOffice save drops says, and the three links to masters are no trigger of the note about a
+/// group's frame.
 #[test]
 fn a_group_of_dropped_shapes_is_saved_as_a_draw_g_and_reads_back_as_the_session_has_it() {
     let dir = Dir::new();
@@ -73,7 +74,8 @@ fn a_group_of_dropped_shapes_is_saved_as_a_draw_g_and_reads_back_as_the_session_
     assert_eq!(grouped["members"], 3);
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true);
-    assert_eq!(notes(&saved), &[] as &[Value], "the three members are instances of masters, which is no trigger of the note: {saved}");
+    let others: Vec<&Value> = notes(&saved).iter().filter(|n| n["class"] != "libreoffice_would_drop").collect();
+    assert!(others.is_empty(), "the three members are instances of masters, which is no trigger of the note: {saved}");
     assert_eq!(saved["warning_count"], 0, "{saved}");
     let again = reopened(&dir);
     assert_eq!(tree(again.document().unwrap()).len(), 4 + 1 + 3, "the four of the file, the group and its three");
@@ -155,82 +157,62 @@ fn a_shape_of_the_file_grouped_and_a_group_taken_apart_are_refused_in_words_and_
 }
 
 /// The review: a group's own text was dropped with no word (a group of new shapes with `shape.set_text` on it saved with no warning and read back with
-/// none). R45 writes it as one more member of the group, which is not written yet, so the save is **refused in words** (nothing written, and the way out is the undo),
-/// for a group of new shapes and for a group of the file; the same group with no text saves.
+/// none), and was then refused in words. ORG.GROUPS.ODG: **R45 writes it as one more member of the group, its face**, so the save is made and the file reads back with the
+/// group's text, for a group of new shapes and for a group of the file; a save of what was read is no edit.
 #[test]
-fn the_text_of_a_group_is_refused_in_words_and_never_dropped() {
+fn the_text_of_a_group_is_saved_in_its_face_and_never_dropped() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
-    let before = dir.read("a.odg");
     let a = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 }));
     let b = run(&mut s, "shape.drop", json!({ "master": "ellipse", "page": 0, "x": 8.0, "y": 7.0 }));
     let g = run(&mut s, "shape.group", json!({ "page": 0, "ids": [a["id"], b["id"]] }));
     run(&mut s, "shape.set_text", json!({ "id": g["id"], "text": "the group says" }));
-    let words = match s.execute("file.save", &json!({})) {
-        Err(EngineError::Failed { msg, .. }) => msg,
-        other => panic!("saved with the text of the group dropped: {other:?}"),
-    };
-    assert!(words.contains("a new group with text of its own") && words.contains("Undo the change (edit.undo)"), "{words}");
-    assert_eq!(dir.read("a.odg"), before, "nothing was written");
-    run(&mut s, "edit.undo", json!({}));
     let saved = save(&mut s);
-    assert_eq!(saved["edited"], true, "the same group with no text saves: {saved}");
-    // A group of the file: a text set on it is refused too, and the undo saves.
+    assert_eq!(saved["edited"], true, "{saved}");
     let mut s = reopened(&dir);
-    let group = s.document().unwrap().pages.get(0).unwrap().shapes.get(4).unwrap().id;
-    let file = dir.read("a.odg");
-    run(&mut s, "shape.set_text", json!({ "id": group, "text": "and again" }));
-    let words = match s.execute("file.save", &json!({})) {
-        Err(EngineError::Failed { msg, .. }) => msg,
-        other => panic!("saved with the text of the group dropped: {other:?}"),
+    let text_of = |s: &Session, at: usize| {
+        let doc = s.document().unwrap();
+        let page = doc.pages.get(0).unwrap();
+        diacraft_engine::draw::text_view(doc, page.id, page.shapes.get(at).unwrap().id).unwrap().chars
     };
-    assert!(words.contains("text") && words.contains("group"), "{words}");
-    assert_eq!(dir.read("a.odg"), file, "nothing was written");
-    run(&mut s, "edit.undo", json!({}));
-    assert_eq!(save(&mut s)["edited"], false, "the undo saves, and the file is as it was");
+    assert_eq!(text_of(&s, 4), "the group says");
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    // A group of the file: a text set on it is saved too.
+    let group = s.document().unwrap().pages.get(0).unwrap().shapes.get(4).unwrap().id;
+    run(&mut s, "shape.set_text", json!({ "id": group, "text": "and again" }));
+    assert_eq!(save(&mut s)["edited"], true);
+    assert_eq!(text_of(&reopened(&dir), 4), "and again");
 }
 
-/// The review: a group of the file turned 30 degrees saved with no word (the members were written turned and the reread group had an angle of 0, so
-/// the turn the session holds as the group's was gone), and a new group that is turned or flipped was refused with words that said "a later task". Keep the
-/// group's own angle and flips in DiaCraft's document file and write the members turned, which is not written yet: a turn or a flip of a group, new or of the file, is
-/// **refused in words**, with nothing written and the undo as the way out; the members turned or flipped one by one save.
+/// The review: a new group that is turned or flipped saves and reads back so; a turn of a group of the file is written there, and
+/// so is a flip of it (its members take the mirrors).
 #[test]
-fn a_turned_or_flipped_group_is_refused_in_words_new_or_of_the_file() {
+fn a_turn_and_a_flip_of_a_group_of_the_file_are_written() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 }));
     let b = run(&mut s, "shape.drop", json!({ "master": "ellipse", "page": 0, "x": 8.0, "y": 7.0 }));
     let g = run(&mut s, "shape.group", json!({ "page": 0, "ids": [a["id"], b["id"]] }));
-    let before = dir.read("a.odg");
-    let refused = |s: &mut Session| match s.execute("file.save", &json!({})) {
-        Err(EngineError::Failed { msg, .. }) => msg,
-        other => panic!("saved with the turn of the group dropped: {other:?}"),
-    };
-    for (what, command, params) in [
-        ("a new group turned", "shape.rotate", json!({ "ids": [g["id"]], "angle": 30 })),
-        ("a new group flipped", "shape.flip", json!({ "ids": [g["id"]], "axis": "horizontal" })),
-    ] {
-        run(&mut s, command, params);
-        let words = refused(&mut s);
-        assert!(words.contains("a group that is turned or flipped") && words.contains("Undo the change (edit.undo)"), "{what}: {words}");
-        assert!(!words.contains("later task"), "{what}: the words say what is missing and not a task: {words}");
-        assert_eq!(dir.read("a.odg"), before, "{what}: nothing was written");
-        run(&mut s, "edit.undo", json!({}));
-    }
-    assert_eq!(save(&mut s)["edited"], true, "the group with no turn saves");
-    // A group of the file: turned or flipped is refused as well, and the undo saves.
+    run(&mut s, "shape.flip", json!({ "ids": [g["id"]], "axis": "horizontal" }));
+    assert_eq!(save(&mut s)["edited"], true, "a new flipped group saves");
     let mut s = reopened(&dir);
     let group = s.document().unwrap().pages.get(0).unwrap().shapes.get(4).unwrap().id;
-    let file = dir.read("a.odg");
-    for (what, command, params) in [
-        ("a group of the file turned", "shape.rotate", json!({ "ids": [group], "angle": 30 })),
-        ("a group of the file flipped", "shape.flip", json!({ "ids": [group], "axis": "vertical" })),
-    ] {
-        run(&mut s, command, params);
-        let words = refused(&mut s);
-        assert!(words.contains("a group that is turned or flipped"), "{what}: {words}");
-        assert_eq!(dir.read("a.odg"), file, "{what}: nothing was written");
-        run(&mut s, "edit.undo", json!({}));
-        assert_eq!(save(&mut s)["edited"], false, "{what}: the undo saves, and the file is as it was");
+    assert_eq!(crate::odg_file::number(s.document().unwrap(), 0, 4, "FlipX"), 1.0, "read back flipped");
+    run(&mut s, "shape.rotate", json!({ "ids": [group], "angle": 30 }));
+    assert_eq!(save(&mut s)["edited"], true, "a turn of a group of the file is written");
+    let again = reopened(&dir);
+    same_frame(frame_at(s.document().unwrap(), 0, 4), frame_at(again.document().unwrap(), 0, 4), "the turned group");
+    let mut s = reopened(&dir);
+    let group = s.document().unwrap().pages.get(0).unwrap().shapes.get(4).unwrap().id;
+    run(&mut s, "shape.flip", json!({ "ids": [group], "axis": "vertical" }));
+    let flipped = frame_at(s.document().unwrap(), 0, 4);
+    let done = save(&mut s);
+    assert_eq!((&done["edited"], &done["warning_count"]), (&json!(true), &json!(0)), "a flip of a group of the file is written: {done}");
+    let again = reopened(&dir);
+    same_frame(flipped, frame_at(again.document().unwrap(), 0, 4), "the flipped group");
+    for flip in ["FlipX", "FlipY"] {
+        let held = |s: &Session| crate::odg_file::number(s.document().unwrap(), 0, 4, flip);
+        assert_eq!(held(&s), held(&again), "{flip}");
     }
+    assert_eq!(save(&mut s)["edited"], false, "saved again, it is no edit");
 }

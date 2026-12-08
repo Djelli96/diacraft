@@ -65,8 +65,8 @@ pub(in crate::stencil) const ACCESS_POINT: Pane = Pane::new(0.9, 0.8);
 pub(in crate::stencil) const BALANCER: Pane = Pane::new(1.0, 0.6);
 pub(in crate::stencil) const MODEM: Pane = Pane::new(1.0, 0.5);
 pub(in crate::stencil) const INTERNET: Pane = Pane::new(0.9, 0.9);
+#[cfg(test)]
 pub(in crate::stencil) const ETHERNET: Pane = Pane::new(6.0, 0.12);
-pub(in crate::stencil) const RING: Pane = Pane::new(2.0, 2.0);
 pub(in crate::stencil) const SERVER: Pane = Pane::new(0.6, 1.0);
 pub(in crate::stencil) const DESKTOP: Pane = Pane::new(1.0, 0.9);
 pub(in crate::stencil) const LAPTOP: Pane = Pane::new(1.1, 0.75);

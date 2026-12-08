@@ -12,18 +12,35 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use diacraft_doc::{CellAddr, Document, Master, Owner, Resolver, ShapeRef, SheetRef};
 use serde_json::{Value, json};
 
 use super::bring::{Identity, guid_key};
+use super::bundled::{self, Bundled};
 use super::icon::{self, IconInfo, IconProblem};
 use crate::draw::worked::Worked;
+use crate::file::FileStamp;
 use crate::memory::Hold;
 use crate::text::shown;
 
 /// The most stencils open at once: each holds its file's whole model.
 pub const MAX_OPEN_STENCILS: usize = 16;
+
+/// How many stencil models this process has read and parsed (a stencil file, or the bytes of a bundled one): counted where a read begins, whether or not it ends in a stencil.
+static MODELS_PARSED: AtomicU64 = AtomicU64::new(0);
+
+/// How many times this process has read and parsed a stencil's bytes into a model (`stencil.open` of a file, or of a bundled stencil that no session holds): the work that a stencil
+/// opened once must not repeat for a preview. A count of work, for a test and for a measure; a stencil a session takes from another is not one.
+pub fn models_parsed() -> u64 {
+    MODELS_PARSED.load(Ordering::Relaxed)
+}
+
+/// Notes that a stencil's bytes are about to be read and parsed.
+pub(crate) fn note_model_parse() {
+    MODELS_PARSED.fetch_add(1, Ordering::Relaxed);
+}
 
 /// What the opened stencils together may hold of what the reader limits for one file (`diacraft_vsdx::Limits`): its 512 MiB of XML parsed, 12
 /// million items kept and 512 MiB of pictures (20 million and 1 GiB before; 12 million items are some 2.4 GB of model and trees at their dearest). **A file's size says nothing of its model**: a file of a few hundred kilobytes may inflate to its
@@ -144,8 +161,13 @@ pub struct OpenedStencil {
     file_name: String,
     /// Where the file is, with links resolved when it was opened: opening it again is answered with this stencil.
     canonical: Option<PathBuf>,
+    /// The row of [`bundled::BUNDLED`] the stencil is, for one the program holds; `None` for a file a person opened.
+    bundled: Option<&'static Bundled>,
     /// The size of the file it was read from.
     file_bytes: u64,
+    /// How the file looked when it was read (its size and modified time): a session that is to take this stencil asks whether the file still looks so. `None` for a
+    /// bundled stencil.
+    stamp: Option<FileStamp>,
     /// What its model took of the reader's limits, charged against [`MAX_OPEN_XML_BYTES`] and the others.
     cost: ModelCost,
     /// The memory its model took (`cost.memory_bytes`), held in the process's ledger for as long as the stencil is open in any session: a read of another file, in whatever session,
@@ -198,7 +220,9 @@ impl OpenedStencil {
             file_name: name.clone(),
             name,
             canonical,
+            bundled: None,
             file_bytes,
+            stamp: None,
             cost,
             _hold: Hold::new(cost.memory_bytes),
             doc: Arc::new(doc),
@@ -210,7 +234,21 @@ impl OpenedStencil {
         }
     }
 
-    /// `file-1`: what `stencil.close` and `shape.drop` name it by.
+    /// The stencil as the program's own `row`: it is named by the row's id, listed with the row's title as built in, and closed as a built-in one is.
+    pub(crate) fn into_bundled(mut self, row: &'static Bundled) -> OpenedStencil {
+        row.id.clone_into(&mut self.id);
+        row.title.clone_into(&mut self.name);
+        row.title.clone_into(&mut self.file_name);
+        self.bundled = Some(row);
+        self
+    }
+
+    /// The row of the program's own table the stencil is, if it is one of them.
+    pub fn bundled(&self) -> Option<&'static Bundled> {
+        self.bundled
+    }
+
+    /// `file-1`, or the id of a bundled stencil: what `stencil.close` and `shape.drop` name it by.
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -218,6 +256,17 @@ impl OpenedStencil {
     /// The file's name without its type.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The stencil read from a file that looked as `stamp` when it was read.
+    pub(crate) fn stamped(mut self, stamp: FileStamp) -> OpenedStencil {
+        self.stamp = Some(stamp);
+        self
+    }
+
+    /// How the file looked when the stencil was read, where it was read from one.
+    pub(crate) fn stamp(&self) -> Option<FileStamp> {
+        self.stamp
     }
 
     /// The stencil named by `title` where it states one, with its file's name kept ([`OpenedStencil::file_name`]).
@@ -318,13 +367,14 @@ impl OpenedStencil {
     /// The stencil as `stencil.list` and `stencil.open` answer it.
     pub fn to_json(&self) -> Value {
         let masters: Vec<Value> = self.entries.iter().take(MAX_LISTED_MASTERS).map(MasterEntry::to_json).collect();
-        let mut v = json!({
-            "id": self.id,
-            "name": self.name,
-            "builtin": false,
-            "masters": masters,
-            "masters_total": self.entries.len(),
-        });
+        let mut v = match self.bundled {
+            Some(row) => bundled::listing_json(row),
+            None => json!({ "id": self.id, "name": self.name, "builtin": false }),
+        };
+        if let Some(map) = v.as_object_mut() {
+            map.insert("masters".to_owned(), Value::Array(masters));
+            map.insert("masters_total".to_owned(), json!(self.entries.len()));
+        }
         if let (true, Some(map)) = (self.ignored > 0, v.as_object_mut()) {
             map.insert("masters_ignored".to_owned(), json!(self.ignored));
         }
@@ -332,7 +382,7 @@ impl OpenedStencil {
     }
 
     /// Whether the file this stencil came from is `path` (both with links resolved).
-    fn is_file(&self, path: &std::path::Path) -> bool {
+    pub(crate) fn is_file(&self, path: &std::path::Path) -> bool {
         self.canonical.as_deref() == Some(path)
     }
 }
@@ -450,14 +500,18 @@ pub struct OpenedStencils {
     items: Vec<Arc<OpenedStencil>>,
     /// The number the next stencil's id has. Ids are not given again in a session.
     next: u32,
-    /// The built-in stencils that are open, in the order the Shapes window lists them. A new session has all of them open, in the order of the
-    /// catalogue; a template names the ones it opens (`template/`), `stencil.open {id}` opens one more by hand and `stencil.close {id}` closes one.
+    /// The built-in stencils that are open, in the order the Shapes window lists them, **the bundled ones among them** (they are built in, and each of them has a
+    /// stencil of its own in `items`). A new session has the built-in stencils open by default, in the order of the catalogue; a template names the ones it opens (`template/`),
+    /// `stencil.open {id}` opens one more by hand and `stencil.close {id}` closes one.
     builtins: Vec<&'static str>,
+    /// The bundled stencils the drawing names that could not be opened (no room in the memory, a damaged file): **a save keeps them in the drawing's list**, as the person did not close
+    /// them. Empty once the built-in stencils are set anew; a stencil that is opened since is none of them.
+    unopened: Vec<&'static str>,
 }
 
 impl Default for OpenedStencils {
     fn default() -> Self {
-        OpenedStencils { items: Vec::new(), next: 0, builtins: all_builtin_ids() }
+        OpenedStencils { items: Vec::new(), next: 0, builtins: all_builtin_ids(), unopened: Vec::new() }
     }
 }
 
@@ -477,9 +531,19 @@ impl OpenedStencils {
         self.items.iter().find(|s| s.id == id)
     }
 
-    /// The built-in stencils that are open, by id, in the order the Shapes window lists them.
+    /// The built-in stencils that are open, by id, in the order the Shapes window lists them; a bundled stencil that is open is among them.
     pub fn open_builtins(&self) -> &[&'static str] {
         &self.builtins
+    }
+
+    /// The bundled stencils the drawing names that could not be opened and have not been opened since.
+    pub(crate) fn unopened(&self) -> &[&'static str] {
+        &self.unopened
+    }
+
+    /// Notes the stencils a drawing names that could not be opened: see `unopened`. One that is open is none of them.
+    pub(crate) fn note_unopened(&mut self, ids: &[&'static str]) {
+        self.unopened = ids.iter().copied().filter(|id| !self.builtins.contains(id)).collect();
     }
 
     /// Opens the built-in stencil `id` (at the end of the list) → `Some(true)`; `Some(false)` if it is open already; `None` if no built-in stencil has
@@ -493,22 +557,105 @@ impl OpenedStencils {
         Some(true)
     }
 
-    /// The built-in stencils that are open become exactly `ids`, in that order: an id twice or that no built-in stencil has is left out.
+    /// The built-in stencils that are open become exactly `ids`, in that order: an id twice or that no built-in stencil has is left out, and so is the id of a bundled stencil that
+    /// has not been read ([`OpenedStencils::add_bundled`]). A bundled stencil that is not among `ids` is closed.
     pub fn set_builtins(&mut self, ids: &[&str]) {
-        let mut next: Vec<&'static str> = Vec::with_capacity(ids.len().min(super::stencils().len()));
+        let mut next: Vec<&'static str> = Vec::with_capacity(ids.len().min(super::stencils().len() + bundled::BUNDLED.len()));
         for id in ids {
-            if let Some(found) = super::find_stencil(id)
-                && !next.contains(&found.id)
+            let found =
+                super::find_stencil(id).map(|s| s.id).or_else(|| bundled::find(id).map(|row| row.id).filter(|row| self.bundled_open(row).is_some()));
+            if let Some(found) = found
+                && !next.contains(&found)
             {
-                next.push(found.id);
+                next.push(found);
             }
         }
+        self.items.retain(|s| s.bundled.is_none_or(|row| next.contains(&row.id)));
         self.builtins = next;
+        self.unopened.clear();
     }
 
-    /// The built-in stencils that are open by default are open, in the order of the catalogue: what a new drawing, a drawing read from a file and a new session have.
+    /// The built-in stencils that are open by default are open, in the order of the catalogue: what a new drawing, a drawing read from a file and a new session have. A bundled
+    /// stencil is none of them and is closed.
     pub fn reset_builtins(&mut self) {
+        self.items.retain(|s| s.bundled.is_none());
         self.builtins = all_builtin_ids();
+        self.unopened.clear();
+    }
+
+    /// The bundled stencil `id` as it is open, if it is.
+    pub fn bundled_open(&self, id: &str) -> Option<&Arc<OpenedStencil>> {
+        self.items.iter().find(|s| s.bundled.is_some_and(|row| row.id == id))
+    }
+
+    /// Opens the stencil of the program's own table that `stencil` is (`OpenedStencil::into_bundled`), at the end of the built-in stencils; one that is open stays as it was.
+    pub(crate) fn add_bundled(&mut self, stencil: OpenedStencil) -> Arc<OpenedStencil> {
+        let Some(row) = stencil.bundled else { return self.add(stencil) };
+        if let Some(open) = self.bundled_open(row.id) {
+            return Arc::clone(open);
+        }
+        if !self.builtins.contains(&row.id) {
+            self.builtins.push(row.id);
+        }
+        self.unopened.retain(|id| *id != row.id);
+        self.add(stencil)
+    }
+
+    /// Takes the bundled stencils of `other` that are not open here, so that [`OpenedStencils::set_builtins`] may name them (a drawing made in a session of its own, a wizard's,
+    /// brings the stencils it opened).
+    pub(crate) fn adopt_bundled(&mut self, other: &OpenedStencils) {
+        for stencil in other.items.iter().filter(|s| s.bundled.is_some()) {
+            if self.bundled_open(&stencil.id).is_none() {
+                self.items.push(Arc::clone(stencil));
+            }
+        }
+    }
+
+    /// Takes the bundled stencil `id` (its row's own id) as `other` has it open, **the same model, shared and not read again**, at the end of the built-in stencils, as opening it
+    /// puts it. A stencil of that id that is open here already is left as it is. → whether what is open here is what `other` has open: `false` where `other` does not have it open, this
+    /// session holds another read of it, or no more stencils fit.
+    pub(crate) fn share_bundled(&mut self, other: &OpenedStencils, id: &str) -> bool {
+        let Some(theirs) = other.bundled_open(id) else { return false };
+        if let Some(mine) = self.bundled_open(id) {
+            return Arc::ptr_eq(mine, theirs);
+        }
+        let Some(row) = theirs.bundled else { return false };
+        if self.room_for_one().is_err() || self.fits(&theirs.cost).is_err() {
+            return false;
+        }
+        if !self.builtins.contains(&row.id) {
+            self.builtins.push(row.id);
+        }
+        self.unopened.retain(|id| *id != row.id);
+        self.items.push(Arc::clone(theirs));
+        true
+    }
+
+    /// Takes the stencil **file** `id` (`file-1`, ...) as `other` has it open, **the same model, shared and not read again**, under the id `other` gives it. A stencil of that id
+    /// that is open here already is left as it is. → whether what is open here is what `other` has open: `false` where `other` has no stencil file of that id, this session holds another
+    /// read under it, or no more stencils fit. The built-in stencils are not touched, and the ids this session gives later come after the one it took.
+    pub(crate) fn share_file(&mut self, other: &OpenedStencils, id: &str) -> bool {
+        let Some(theirs) = other.get(id).filter(|s| s.bundled.is_none()) else { return false };
+        self.take_file(theirs)
+    }
+
+    /// [`OpenedStencils::share_file`] for a stencil file that is held by the caller: a session that is made for a drawing read from a file takes the stencils the window had open.
+    pub(crate) fn take_file(&mut self, theirs: &Arc<OpenedStencil>) -> bool {
+        if theirs.bundled.is_some() {
+            return false;
+        }
+        let id = theirs.id.as_str();
+        if let Some(mine) = self.get(id) {
+            return Arc::ptr_eq(mine, theirs);
+        }
+        if self.room_for_one().is_err() || self.fits(&theirs.cost).is_err() {
+            return false;
+        }
+        if let Some(number) = id.strip_prefix("file-").and_then(|n| n.parse::<u32>().ok()) {
+            self.next = self.next.max(number);
+        }
+        self.items.push(Arc::clone(theirs));
+        true
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Arc<OpenedStencil>> {
@@ -560,9 +707,12 @@ impl OpenedStencils {
         stencil
     }
 
-    /// Closes the stencil file with this id; whether there was one.
+    /// Closes the stencil file with this id, or the bundled stencil; whether there was one.
     pub fn close(&mut self, id: &str) -> bool {
         let before = self.items.len();
+        if let Some(row) = self.items.iter().find(|s| s.id == id).and_then(|s| s.bundled) {
+            self.builtins.retain(|open| *open != row.id);
+        }
         self.items.retain(|s| s.id != id);
         self.items.len() != before
     }

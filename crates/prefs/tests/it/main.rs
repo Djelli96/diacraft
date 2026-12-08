@@ -7,3 +7,4 @@
 mod prefs;
 mod prefs_files;
 mod prefs_fuzz;
+mod recent;

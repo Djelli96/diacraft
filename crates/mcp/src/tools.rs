@@ -66,7 +66,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "doc_inspect",
         title: "Inspect the document",
-        description: "The open document: title, version, pages (id and name) and the undo and redo depth. An error says so when no document is open.",
+        description: "The open document: title, version, pages (id, name and whether it is a background page) and the undo and redo depth. The pages are listed in the order they are numbered: the foreground pages first, in the file's order, then the background pages, so page N is the N-th. An error says so when no document is open.",
         read_only: true,
         schema: no_arguments_schema,
         run: doc_inspect,

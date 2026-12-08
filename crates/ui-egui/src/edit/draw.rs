@@ -81,6 +81,13 @@ impl DiacraftApp {
         self.ui.edit.last_pen
     }
 
+    /// The tool the own part of the Drawing Tools split button shows and runs, Home's and Developer's alike (ribbon map R255): the drawing tool used
+    /// last in this window, however it was chosen (the menu, its key, the own part, a program), and Rectangle before any. It is the window's, not the drawing's: no cell
+    /// holds it and choosing a tool takes no undo step.
+    pub fn drawing_tools_tool(&self) -> PenTool {
+        self.ui.edit.last_pen.unwrap_or(PenTool::Rectangle)
+    }
+
     /// The window's setting of how much a Freeform stroke is smoothed, 0 to 1.
     pub fn freeform_smoothing(&self) -> f64 {
         self.ui.freeform_smoothing

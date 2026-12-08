@@ -33,7 +33,7 @@
 //! every other unit.
 
 use diacraft_doc::{CellAddr, SheetRef};
-use diacraft_units::{Measure, Unit, parse_unit};
+use diacraft_units::{Unit, parse_unit};
 
 use crate::draw::Reader;
 
@@ -129,7 +129,7 @@ pub struct GridCells {
     pub origin: (f64, f64),
     pub ruler_density: (f64, f64),
     pub ruler_origin: (f64, f64),
-    /// The unit the ruler counts in: `DrawingScale`'s `U` when it names a length, else the inch.
+    /// The unit the ruler counts in: `DrawingScale`'s `U` when it names a length or a unit of time (the page's measurement units), else the inch.
     pub ruler_unit: Unit,
 }
 
@@ -164,7 +164,7 @@ impl GridCells {
             .resolver()
             .resolve(&sheet, &CellAddr::direct("DrawingScale"))
             .and_then(|found| found.value.cell.or(found.formula.cell).and_then(|c| c.unit.as_deref()).and_then(parse_unit))
-            .filter(|u| u.measure() == Measure::Length)
+            .filter(|u| crate::lengths::shows_measurements(*u))
             .unwrap_or(root.ruler_unit);
         GridCells {
             density: (get("XGridDensity", root.density.0), get("YGridDensity", root.density.1)),
@@ -239,11 +239,8 @@ impl GridCells {
             8 => 32.0,
             _ => 16.0,
         };
-        // The ruler's unit, in drawing inches; the pitch is counted in it.
-        let per_unit = self.ruler_unit.base_per_unit();
-        if !(per_unit.is_finite() && per_unit > 0.0) {
-            return None;
-        }
+        // The ruler's unit, in drawing inches (inches on a page in feet and inches, an inch a day for the units of time); the pitch is counted in it.
+        let per_unit = crate::lengths::inches_per_unit(crate::lengths::ruler_unit(self.ruler_unit));
         let points_per_unit = points_apart(per_unit, k, zoom);
         if !(points_per_unit.is_finite() && points_per_unit > 0.0) {
             return None;
@@ -444,21 +441,11 @@ fn finest_of(ladder: Ladder, major: f64, unit_points: f64, least: Thresholds, sp
     (finest, times_in(finest, major).unwrap_or(1).max(1))
 }
 
-/// Whether a unit is counted in halves (an inch and what is made of inches), against tens.
+/// Whether a ruler counts in halves (eighths and their doublings), against tens: the fractional inch and mile (`IN_F`,
+/// `MI_F`), and feet and inches, whose ruler writes inches; every other unit, the decimal inch and mile among them, steps by 1, 2 and 5 times a power of ten, as the reference's
+/// ruler on a decimal-inch page read.
 fn counts_in_halves(unit: Unit) -> bool {
-    matches!(
-        unit,
-        Unit::Inch
-            | Unit::InchFine
-            | Unit::Foot
-            | Unit::Yard
-            | Unit::Mile
-            | Unit::MileFine
-            | Unit::FeetInches
-            | Unit::DrawingDefault
-            | Unit::PageDefault
-            | Unit::TypeDefault
-    )
+    matches!(unit, Unit::InchFine | Unit::MileFine | Unit::FeetInches)
 }
 
 /// The grid of one axis as it is drawn: its finest lines, which are also the lines a drag snaps to, and how they are grouped into
@@ -706,9 +693,12 @@ mod tests {
         assert!(x.pitch * 96.0 >= 8.0 * (1.0 - 1e-9));
         // The zero falls on a tick: the origin is the ruler origin (1 drawing inch).
         assert!(near(x.nearest(1.0).unwrap(), 1.0));
-        // In inches it halves from an eighth: at 96 points to the inch and 8 points, the eighth is 12.
-        let cells = GridCells::default();
+        // In fractional inches it halves from an eighth: at 96 points to the inch and 8 points, the eighth is 12 (a new US drawing's ruler).
+        let cells = GridCells { ruler_unit: Unit::InchFine, ..GridCells::default() };
         assert!(near(cells.ruler(Axis::X, 1.0, 96.0).unwrap().pitch, 0.125));
+        // In decimal inches it steps by tenths: 0.1 inch is 9.6 points, the first on the 1, 2, 5 ladder past 8.
+        let cells = GridCells::default();
+        assert!(near(cells.ruler(Axis::X, 1.0, 96.0).unwrap().pitch, 0.1));
         // At 1:100 in metres the ruler counts metres of drawing and the ticks are far apart on paper.
         let cells = GridCells { ruler_unit: Unit::Metre, ..GridCells::default() };
         let m = cells.ruler(Axis::X, 100.0 * 39.37007874, 96.0);

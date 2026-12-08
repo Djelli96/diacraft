@@ -331,6 +331,11 @@ pub(crate) fn stale_pose(t: &Tier2, native: &Sheet) -> Vec<&'static str> {
     if !one_d && carries_segment(t) {
         return out;
     }
+    // **A 3-D scene DiaCraft turned** is written in the box LibreOffice fits it into, not in its frame (`write::scene_turn`): the frame rides in the style beside the turn, which the markup does
+    // not say, and is not the box's. (A scene another program moved or resized keeps the frame DiaCraft's data holds, a known limit.)
+    if !one_d && crate::read::is_scene(native) && carried_turn_disagrees(t, native) {
+        return out;
+    }
     for name in if one_d { END_CELLS.as_slice() } else { SIZE_CELLS.as_slice() } {
         let name = *name;
         if let (Some(carried), Some(now)) = (number(t.cells.get(name)), number(native.cells.get(name)))
@@ -715,6 +720,9 @@ pub(crate) fn stamp_new(
                 // A display form written beside the cell (a hatch for `FillPattern`) is read back as the cell it says, which is the native output the fingerprint stands for.
                 let native = if is_custom_end(cell, c) {
                     Value::from_number(4.0).map(Cell::constant)
+                } else if super::fingerprint::is_custom_line_pattern(cell, c) {
+                    // A line pattern of a master is written as a solid stroke, which the reader rebuilds as 1.
+                    Value::from_number(1.0).map(Cell::constant)
                 } else if let Some((_, shown)) = display.iter().find(|(name, _)| *name == cell.as_str()) {
                     shown.clone()
                 } else if written.contains(&cell.as_str()) {
@@ -1764,6 +1772,7 @@ mod tests {
         t.sections.push(Arc::new(section));
         t.master = Some(7);
         t.connects = vec![super::super::payload::Glue {
+            at: None,
             begin: true,
             to_sheet: 2,
             to_part: Some(100),

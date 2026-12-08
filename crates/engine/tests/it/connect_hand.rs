@@ -198,7 +198,7 @@ fn reset_connector_takes_the_route_back_to_the_routed_one_and_the_code_to_0() {
 fn a_reconnected_connector_that_was_edited_by_hand_is_routed_by_its_new_ends_and_is_no_longer_edited() {
     let (mut s, a, b, c) = z_pair();
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 7.0}));
-    let third = drop_shape(&mut s, "rectangle", 6.0, 9.0);
+    let third = drop_shape(&mut s, "legacy.rectangle", 6.0, 9.0);
     run(&mut s, "connector.reconnect", json!({"id": c, "end": "end", "target": {"id": third, "point": 1}}));
     let d = doc(&s);
     assert_eq!(cell(d, c, "ConFixedCode"), Some(0.0));
@@ -264,7 +264,7 @@ fn a_connector_that_inherits_rows_from_its_master_gets_a_route_with_no_row_of_th
     let dir = Dir::new();
     let path_name = dir.path("inherit.vsdx");
     std::fs::write(&path_name, inheriting_drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path_name}));
     assert_eq!(geometry(doc(&s), 20).len(), 2, "the instance's own two rows and its deletions of the rest");
     // A route of three rows, then of five: the master's eight rows do not come back, and a row it has past the route is deleted.

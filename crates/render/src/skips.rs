@@ -48,8 +48,8 @@ pub enum SkipKind {
     MissingGlyphs,
     /// A block of text has more glyphs than one block draws: the rest are not drawn.
     GlyphsCut,
-    /// Letters an export could not write as text (a face that cannot be embedded, a made-up bold or slant, letters that are not one glyph
-    /// each) and wrote as outlines: they look the same and cannot be selected or searched.
+    /// Letters an export could not write as text (a face that cannot be embedded, letters that are not one glyph each) and wrote as outlines:
+    /// they look the same and cannot be selected or searched. A made-up bold or slant is written as text.
     TextAsOutlines,
     /// An `Ink` shape: its fallback picture is drawn, or nothing when it has none.
     InkNoPicture,

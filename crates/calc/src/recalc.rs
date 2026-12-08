@@ -682,6 +682,34 @@ pub(crate) fn for_each_formula_cell(sheet: &Sheet, mut f: impl FnMut(CellAddr, b
     }
 }
 
+/// Calls `f` with the formula slot of each cell [`for_each_formula_cell`] names, in the same order: the cells that hold a formula of their own or `Inh`.
+pub(crate) fn for_each_formula_slot(sheet: &Sheet, f: &mut dyn FnMut(&FormulaSlot)) {
+    let mut each = |cell: &diacraft_doc::Cell| {
+        if matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit) {
+            f(&cell.formula);
+        }
+    };
+    for cell in sheet.cells.values() {
+        each(cell);
+    }
+    for section in &sheet.sections {
+        if section.del {
+            continue;
+        }
+        for cell in section.cells.values() {
+            each(cell);
+        }
+        for row in &section.rows {
+            if row.del || row.key(section.name.as_str()).is_none() {
+                continue;
+            }
+            for cell in row.cells.values() {
+                each(cell);
+            }
+        }
+    }
+}
+
 /// Where a sheet is, for a difference. A shape's own `ID` is looked up, once, for the difference that is listed.
 fn place_of(ev: &Evaluator<'_, '_>, sheet: &SheetRef) -> SheetPlace {
     match sheet {

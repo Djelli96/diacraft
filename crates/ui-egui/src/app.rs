@@ -117,6 +117,8 @@ pub struct DiacraftApp {
     /// The folders the control channel's requests may read and write (`--automation-read-root`, `--automation-write-root`; `diacraft_engine::file_access`): `None`, anywhere
     /// the person can. What the person does in the window is never confined by them.
     pub(crate) automation_roots: Option<Arc<AutomationRoots>>,
+    /// `window.followLink` may open an address (`--automation-open-links`, set by [`DiacraftApp::with_automation_open_links`] at the start and by nothing else).
+    pub(crate) automation_open_links: bool,
     /// The status bar's notice, with its kind and when it was first shown (`notice.rs`).
     pub(crate) notice: Option<crate::notice::Notice>,
     pub(crate) frames: u64,
@@ -146,8 +148,20 @@ pub struct DiacraftApp {
     last_elements: Vec<Element>,
     /// Input events from the control channel, handed to egui at the start of the next frame.
     pub(crate) synthetic: Vec<egui::Event>,
+    /// The host's system clipboard (`system_clipboard.rs`), which takes a copy as one item in several formats; `None` in a browser and in a test.
+    pub(crate) system_clipboard: Option<Box<dyn crate::system_clipboard::SystemClipboard>>,
+    /// The copy and the paste on their way to and from the system clipboard, and how its keys arrive (`system_clipboard/window.rs`).
+    pub(crate) board: crate::system_clipboard::Board,
+    /// The system's bin, when the host gave the window one, and a file on its way there (`system_bin.rs`).
+    pub(crate) binning: crate::system_bin::Binning,
+    /// The list of recent drawings' menu and its number (`recent_menu.rs`).
+    pub(crate) recent_menu: crate::recent_menu::RecentMenu,
+    /// A request of the control channel is being answered: what it asks is a program's, as the input it hands over is (`synthetic_frame`).
+    pub(crate) in_control_request: bool,
     /// The person's settings, when the program that made the window opened them (`prefs_host.rs`): saved after a quiet period and when the window closes.
     pub(crate) prefs: Option<crate::prefs_host::Profile<crate::prefs_host::WindowPrefs>>,
+    /// The list of recent drawings (`recent.rs`): none unless the program that made the window opened one (the desktop app does; the browser version keeps none).
+    pub(crate) recent: diacraft_engine::prefs::RecentStore,
     /// The frame now being drawn was handed input from the control channel ([`DiacraftApp::next_input_frame`]), so it runs under the automation roots, and so does everything
     /// it does (a save, an export, a card answered, a thread started). Set when the input is handed over, and put down when the pass that draws with it has ended.
     pub(crate) synthetic_frame: bool,
@@ -172,6 +186,7 @@ impl DiacraftApp {
             page: crate::page_host::Page::default(),
             control,
             automation_roots: None,
+            automation_open_links: false,
             notice: None,
             frames: 0,
             ui_panics: 0,
@@ -191,11 +206,25 @@ impl DiacraftApp {
             drawn: Vec::new(),
             last_elements: Vec::new(),
             synthetic: Vec::new(),
+            system_clipboard: None,
+            board: Default::default(),
+            binning: Default::default(),
+            recent_menu: Default::default(),
+            in_control_request: false,
             prefs: None,
+            recent: diacraft_engine::prefs::RecentStore::off(),
             synthetic_frame: false,
         };
         // The View settings of the drawing the window starts on are the drawing's.
         app.showed_drawings_window_settings();
+        // The native host opens a blank page before showing its first frame. Setup Cancel
+        // leaves the requested template page when that automatic drawing is still untouched.
+        if let [(command, params)] = app.session.journal()
+            && command == "file.new"
+            && params.as_object().is_some_and(serde_json::Map::is_empty)
+        {
+            app.ui.new_page.initial_blank = Some(app.session.revision());
+        }
         app
     }
 
@@ -208,6 +237,24 @@ impl DiacraftApp {
     /// the page shown) are run here; the others go to the engine. A command that panics leaves the session as it was and
     /// puts a notice in the status bar.
     pub fn execute(&mut self, id: &str, params: &Value) -> diacraft_engine::Result<Value> {
+        // What a lock made a command pass over is said once the outermost command has ended, whatever window command wrapped the engine's.
+        self.ui.exec_depth = self.ui.exec_depth.saturating_add(1);
+        let result = self.execute_one(id, params);
+        self.ui.exec_depth = self.ui.exec_depth.saturating_sub(1);
+        if self.ui.exec_depth == 0 {
+            // A command that selects, or that shows another page or drawing, forgets the click a paste would go to.
+            self.forget_stale_click();
+            // What a lock made a command pass over, and what the follow rules of the garden and panel said of it.
+            let kept: Vec<String> = [self.ui.lock_note.take(), self.ui.follow_note.take()].into_iter().flatten().collect();
+            if !kept.is_empty() {
+                self.set_notice(&kept.join(" "));
+            }
+        }
+        result
+    }
+
+    /// [`DiacraftApp::execute`] of one command, at any depth.
+    fn execute_one(&mut self, id: &str, params: &Value) -> diacraft_engine::Result<Value> {
         // A label being typed is sent before a command changes the drawing or the page on view (of the M3 review).
         if crate::commands::ends_text_edit(id) {
             self.commit_pending_text();
@@ -221,12 +268,12 @@ impl DiacraftApp {
         // Something done takes away the notice it follows (`notice.rs`), before what this command says itself is put in its place.
         if result.is_ok() {
             self.notice_after_command(id);
-            // What a picture inserted by the window command says of itself goes in the place of the notice the command took away.
-            if id == "window.insertPicture" {
+            // What a picture inserted by the window command, or a change of the Org Chart tab, says of itself goes in the place of the notice the command took away.
+            if matches!(id, "window.insertPicture" | "window.orgChartDo" | "window.dropFiles") {
                 self.say_picture_note();
             }
-            // So does what Change Shape left as it was.
-            if id == "arrange.changeShape"
+            // So does what Change Shape left as it was, and what Align's move locks held.
+            if matches!(id, "arrange.changeShape" | "arrange.align" | "arrange.convert_to_group")
                 && let Some(note) = self.ui.change_note.take()
             {
                 self.set_notice(&note);
@@ -270,6 +317,21 @@ impl DiacraftApp {
         {
             self.set_notice(note);
         }
+        // A command a lock made pass over a shape (a move a shape's move locks held: a drag, an arrow key, Size & Position, Align; and every route of the other
+        // Protection locks: a resize, a flip, a turn, a delete, a cut, a format, an ungroup) says why in the status bar, in the engine's words, once the
+        // outermost command has ended: the window holds no rule of its own. A command a lock refused whole is no `Ok` answer but an error: its words
+        // are shown by the caller, as for any refusal, with the selection kept and no dialog.
+        if let Ok(value) = &result
+            && value.get("locked").is_some_and(Value::is_array)
+            && let Some(says) = value.get("says").and_then(Value::as_str)
+        {
+            self.set_notice(says);
+            self.ui.lock_note = Some(says.to_owned());
+        }
+        // What the follow rules of the garden and panel said of an edit, in the status bar (`follow_notice.rs`).
+        if let Ok(value) = &result {
+            self.note_follow(value);
+        }
         match (&result, id) {
             (Ok(value), "stencil.open") => self.noted_stencil_open(params, value),
             (Ok(_), "stencil.close") => self.noted_stencil_close(params),
@@ -304,6 +366,7 @@ impl DiacraftApp {
     pub(crate) fn showed_template_stencils(&mut self, result: &Value) {
         if result.get("stencils").is_some() {
             self.ui.stencils.current = None;
+            self.ui.stencils.order.clear();
         }
         // Both drawing-replacement paths invalidate the catalogue before this hook. Refresh it now:
         // API state and the filter must follow the new stencil even while Shapes is collapsed.
@@ -311,7 +374,7 @@ impl DiacraftApp {
     }
 
     /// A new drawing replaced the old one: it has its own name and shows its first page, fitted. `result` is the answer of `file.new`.
-    fn began_new_drawing(&mut self, result: &Value) {
+    pub(crate) fn began_new_drawing(&mut self, result: &Value) {
         self.drawing_replaced();
         self.numbered_another_drawing();
         // The stencils open are the new drawing's: a template names the ones it opens.
@@ -506,6 +569,8 @@ impl DiacraftApp {
         match self.session.document() {
             None => APP_NAME.to_owned(),
             Some(_) if file_name.is_some() => file_name.unwrap_or_default(),
+            // A copy of a file (Open a copy) is named after it until it has a file of its own.
+            Some(_) if self.recent_menu.copy_name().is_some() => self.recent_menu.copy_name().map(str::to_owned).unwrap_or_default(),
             Some(doc) if doc.title.is_empty() || &*doc.title == UNNAMED => format!("Drawing{}", self.drawing_number.max(1)),
             Some(doc) => shown(&doc.title, 64),
         }
@@ -610,10 +675,42 @@ impl DiacraftApp {
 
     fn draw(&mut self, ui: &mut Ui, tokens: Tokens) {
         self.drawn.clear();
+        if self.presenting() {
+            // Presentation Mode: the page alone, and none of the window's furniture (`presentation.rs`).
+            self.draw_presentation(ui, tokens);
+        } else {
+            self.draw_window(ui, tokens);
+        }
+        // The dialogs of page setup, then the questions over them: a question asked while a dialog is open is the one to answer first.
+        self.page_dialogs(&ui.ctx().clone(), tokens);
+        self.wizard_dialog(ui.ctx(), tokens);
+        self.questions(&ui.ctx().clone(), tokens);
+        // The card that offers to open a drawing among pasted files (`system_clipboard/paste_offer.rs`).
+        self.paste_offer_card(&ui.ctx().clone(), tokens);
+        // The Paste Special dialog (`paste_special.rs`).
+        self.paste_special_dialog(&ui.ctx().clone(), tokens);
+        // The question of Delete file, over the File view it is asked from (`system_bin.rs`).
+        self.bin_question(&ui.ctx().clone(), tokens);
+        // The question of Clear non-favorite items, and what the list's menu said, over the File view (`recent_menu.rs`).
+        self.clear_question(&ui.ctx().clone(), tokens);
+        self.recent_message(&ui.ctx().clone(), tokens);
+        // Over everything, the splash or About panel (`splash.rs`).
+        self.splash(&ui.ctx().clone(), tokens);
+        // Last, so that it is over the panels where they meet the edge.
+        if self.window_buttons.is_some() && !self.presenting() {
+            resize_edges(ui);
+        }
+        self.last_elements = std::mem::take(&mut self.drawn);
+    }
+
+    /// The window outside Presentation Mode: the title bar, then the File view or the ribbon, the panes, the page tabs and the drawing area.
+    fn draw_window(&mut self, ui: &mut Ui, tokens: Tokens) {
         self.title_bar(ui, tokens);
         if let Some(page) = self.ui.backstage {
             self.backstage(ui, tokens, page);
         } else {
+            // The list of recent drawings is read again the next time the File view opens (`recent.rs`).
+            self.ui.recent_read = false;
             // The ShapeSheet's controls in the ribbon ask what the selection allows: the sheet is read before they do (`sheet/mod.rs`).
             self.sheet_prepare();
             self.ribbon_panel(ui);
@@ -632,16 +729,6 @@ impl DiacraftApp {
             self.open_overlay(ui, tokens);
             self.sheet_focus_update(&ui.ctx().clone());
         }
-        // The dialogs of page setup, then the questions over them: a question asked while a dialog is open is the one to answer first.
-        self.page_dialogs(&ui.ctx().clone(), tokens);
-        self.questions(&ui.ctx().clone(), tokens);
-        // Over everything, the splash or About panel (`splash.rs`).
-        self.splash(&ui.ctx().clone(), tokens);
-        // Last, so that it is over the panels where they meet the edge.
-        if self.window_buttons.is_some() {
-            resize_edges(ui);
-        }
-        self.last_elements = std::mem::take(&mut self.drawn);
     }
 
     /// Gives egui the theme the window follows, and the window's title to the desktop, when either has changed.
@@ -661,7 +748,9 @@ impl DiacraftApp {
 impl eframe::App for DiacraftApp {
     /// Answers the control channel, and moves a screenshot or a quit along. Runs before every frame, and
     /// also while the window is hidden, so the channel still answers a minimised window.
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // No command is running between frames: a command that unwound past `execute` (a panic the guard turned into a notice) leaves no depth behind.
+        self.ui.exec_depth = 0;
         // Snapping and the painted grid use this frame's display, including input handled before the canvas or while a dialog covers it.
         self.ui.scaling = f64::from(ctx.pixels_per_point());
         // Before any text is laid out: egui's own default fonts (empty, with `default_fonts` off) never draw.
@@ -683,11 +772,19 @@ impl eframe::App for DiacraftApp {
             app.advance_host(ctx);
             app.advance_page(ctx);
             app.advance_open(ctx);
+            // Before the close is asked about: a close ends Presentation Mode first (`presentation.rs`).
+            app.advance_presentation(ctx);
+            // A file on its way to the system's bin (Delete file, `system_bin.rs`).
+            app.advance_bin(ctx);
             app.advance_save(ctx);
             app.advance_export(ctx);
             app.advance_print(ctx);
             app.advance_stencil_dialog(ctx);
             app.advance_insert(ctx);
+            // After every dialog's answer has been taken: the log says which file dialog opened or closed.
+            app.log_file_dialog();
+            // After what a click asked: a web address waits for the window's activation token (`link_open.rs`).
+            app.advance_activation(ctx, frame);
             app.advance_prefs(ctx);
             app.drain_control(ctx);
             app.advance_screenshot(ctx);
@@ -697,9 +794,12 @@ impl eframe::App for DiacraftApp {
         });
     }
 
-    /// The window closes: the settings are saved now, whatever the quiet period says.
+    /// The window closes: the settings are saved now, whatever the quiet period says, and the host's clipboard is let go, which hands over what it holds.
     fn on_exit(&mut self) {
         self.flush_prefs();
+        // What waits for an answer is let go before the host.
+        self.board = Default::default();
+        self.system_clipboard = None;
     }
 
     /// Collect native file drops and hand the control channel's queued pointer and keyboard input to egui.
@@ -722,6 +822,8 @@ impl eframe::App for DiacraftApp {
         let roots = if self.synthetic_frame { self.automation_roots.clone() } else { None };
         self.guarded(&ctx, "window", |app| {
             file_access::confine(roots.as_ref(), || app.draw_frame(ui, &ctx, tokens));
+            // What the pointer selected, or a page it went to, forgets the click on empty paper.
+            app.forget_stale_click();
         });
         // A pass that is to be drawn again with the same input (egui's `request_discard`) is still the frame that was handed it.
         if !ctx.will_discard() {
@@ -739,6 +841,12 @@ impl DiacraftApp {
         self.run_probe(Stage::Frame);
         // A key press that typed a character (AltGr's) is the text's: out of the frame before any key, field or text box reads it (`shortcuts.rs`).
         crate::shortcuts::let_typed_text_win(ctx);
+        if self.presenting() {
+            self.draw_presenting_frame(ui, ctx, tokens);
+            return;
+        }
+        // The clipboard's keys, where they arrive as keys, are taken before any key, field or text box reads them.
+        self.run_raw_clipboard_keys(ctx);
         // A value typed in a field of a pane is sent before the title bar, the ribbon or the File view act on a click that leaves the field: a Save,
         // an Undo or an Open that the click makes finds the value in the drawing (`panes/fields.rs`).
         self.flush_edits(ctx);
@@ -748,6 +856,8 @@ impl DiacraftApp {
         self.splash_keys(ctx);
         // The ShapeSheet's keys while it has the focus: before the shortcuts and the drawing's keys, which then stand aside (`sheet/keys.rs`).
         self.run_sheet_keys(ctx);
+        // A paste the page raised itself (the browser's paste event) is the frame's, beside egui's own.
+        self.take_page_paste();
         self.run_shortcuts(ctx);
         self.run_edit_keys(ctx);
         // A notice whose time is up is not drawn; one the frame shows starts its time, and the frame asks for the next at the moment it ends.
@@ -756,10 +866,26 @@ impl DiacraftApp {
         self.time_notice(ctx);
         // What this frame did to the drawing (an edit, a save, a new drawing) is known to the browser now, which asks before the page is left while there are changes.
         self.sync_leave_guard();
-        // What a copy or a cut put aside for the system clipboard (`clipboard.rs`): the text of the labels, where egui carries text or an image.
-        if let Some(text) = self.take_system_copy() {
-            ctx.copy_text(text);
+        // The answers of the system clipboard, and then what a copy or a cut of this frame put aside for it (`system_clipboard/window.rs`).
+        self.advance_system_clipboard(ctx);
+        if let Some(copy) = self.take_system_copy() {
+            self.send_system_copy(ctx, copy);
         }
+        // F5 or a command of this frame started or ended Presentation Mode: the system is asked now, in this frame (`presentation.rs`).
+        self.advance_presentation(ctx);
+    }
+
+    /// A frame of Presentation Mode: its own keys and nothing else's, the page, and what the mode asks of the system.
+    fn draw_presenting_frame(&mut self, ui: &mut Ui, ctx: &egui::Context, tokens: Tokens) {
+        self.watch_fonts(ctx);
+        self.splash_keys(ctx);
+        self.presentation_keys(ctx);
+        self.expire_notice();
+        self.draw(ui, tokens);
+        self.time_notice(ctx);
+        self.sync_leave_guard();
+        self.advance_system_clipboard(ctx);
+        self.advance_presentation(ctx);
     }
 }
 

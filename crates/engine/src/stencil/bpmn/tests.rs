@@ -17,57 +17,66 @@ use crate::{Session, draw};
 // ---- what the design and the spec list ------------------------------------------------------------------------------------------------
 
 /// The nineteen masters of BPMN Shapes in the order the Shapes window lists them (the Quick Shapes are the first four that are no lines: Task, Gateway, Start Event, End Event): id, name,
-/// width, height (inches) and how many connection points.
+/// width, height (inches) and how many connection points. The sizes and points are the M5 and M7; Call Activity, Lane and Data Association, DiaCraft's own,
+/// take those of the Sub-Process, the Pool / Lane and the Association, and a Pool is its lane and the name strip beside it, with the thirty points its frame holds (M7).
 const BPMN: [(&str, &str, f64, f64, usize); 19] = [
-    ("bpmn.task", "Task", 1.4, 0.9, 12),
-    ("bpmn.gateway", "Gateway", 0.6, 0.6, 4),
-    ("bpmn.start-event", "Start Event", 0.4, 0.4, 8),
-    ("bpmn.end-event", "End Event", 0.4, 0.4, 8),
-    ("bpmn.intermediate-event", "Intermediate Event", 0.4, 0.4, 8),
-    ("bpmn.sub-process", "Sub-Process", 1.4, 0.9, 12),
-    ("bpmn.expanded-sub-process", "Expanded Sub-Process", 3.0, 2.0, 12),
-    ("bpmn.call-activity", "Call Activity", 1.4, 0.9, 12),
+    ("bpmn.task", "Task", 1.0, 0.75, 12),
+    ("bpmn.gateway", "Gateway", 1.0, 0.75, 4),
+    ("bpmn.start-event", "Start Event", 0.3125, 0.3125, 5),
+    ("bpmn.end-event", "End Event", 0.3125, 0.3125, 5),
+    ("bpmn.intermediate-event", "Intermediate Event", 0.3125, 0.3125, 5),
+    ("bpmn.sub-process", "Sub-Process", 1.0, 0.75, 12),
+    ("bpmn.expanded-sub-process", "Expanded Sub-Process", 6.0, 4.0, 12),
+    ("bpmn.call-activity", "Call Activity", 1.0, 0.75, 12),
     ("bpmn.data-object", "Data Object", 0.5, 0.65, 4),
-    ("bpmn.data-store", "Data Store", 0.7, 0.6, 4),
-    ("bpmn.message", "Message", 0.6, 0.4, 4),
-    ("bpmn.group", "Group", 2.5, 1.6, 12),
-    ("bpmn.text-annotation", "Text Annotation", 1.6, 0.6, 5),
-    ("bpmn.pool", "Pool", 8.0, 2.0, 4),
-    ("bpmn.lane", "Lane", 7.6, 1.5, 4),
-    ("bpmn.sequence-flow", "Sequence Flow", 1.5, 0.0, 0),
-    ("bpmn.message-flow", "Message Flow", 1.5, 0.0, 0),
-    ("bpmn.association", "Association", 1.5, 0.0, 0),
-    ("bpmn.data-association", "Data Association", 1.5, 0.0, 0),
+    ("bpmn.data-store", "Data Store", 1.0, 0.75, 2),
+    ("bpmn.message", "Message", 0.75, 0.5, 3),
+    ("bpmn.group", "Group", 6.0, 4.0, 0),
+    ("bpmn.text-annotation", "Text Annotation", 1.0, 0.3125, 0),
+    ("bpmn.pool", "Pool", POOL.0, POOL.1, 30),
+    ("bpmn.lane", "Lane", LANE.0, LANE.1, 0),
+    ("bpmn.sequence-flow", "Sequence Flow", 1.0, 0.0, 1),
+    ("bpmn.message-flow", "Message Flow", 1.0, 0.0, 1),
+    ("bpmn.association", "Association", 1.0, 0.0, 1),
+    ("bpmn.data-association", "Data Association", 1.0, 0.0, 1),
 ];
+
+/// A pool's lane (M5: 7.2677 by 1.25 inches) and the pool, its lane and the 0.3 inch name strip beside it.
+const LANE: (f64, f64) = (7.2677, 1.25);
+const POOL: (f64, f64) = (LANE.0 + 0.3, LANE.1);
 
 /// The Shape Data rows of each master, as name them: the master's id, then each row's name, what it holds (`list:` with its items joined by `;`, or `bool`) and its default.
 type Row = (&'static str, &'static str, &'static str);
 const LOOP_WORDS: &str = "list:None;Standard;Parallel MultiInstance;Sequential MultiInstance";
 const BOUNDARY_WORDS: &str = "list:Default;Call;Event;Transaction";
-const START_WORDS: &str = "list:None;Message;Timer;Conditional;Signal;Multiple;Parallel Multiple;Escalation;Error;Compensation";
-const INTERMEDIATE_WORDS: &str = "list:None;Message;Timer;Escalation;Conditional;Link;Error;Cancel;Compensation;Signal;Multiple;Parallel Multiple";
-const END_WORDS: &str = "list:None;Message;Escalation;Error;Cancel;Compensation;Signal;Terminate;Multiple";
-const TASK_WORDS: &str = "list:None;Abstract;Service;Send;Receive;Instantiating Receive;User;Manual;Business Rule;Script";
+const START_WORDS: &str = "list:None;Message;Timer;Conditional;Signal;Multiple;Error;Compensation;Escalation;Parallel Multiple";
+const INTERMEDIATE_WORDS: &str = "list:None;Message;Timer;Error;Cancel;Compensation;Conditional;Link;Signal;Multiple;Escalation;Parallel Multiple";
+const END_WORDS: &str = "list:None;Message;Error;Cancel;Compensation;Signal;Terminate;Multiple;Escalation";
+const TASK_WORDS: &str = "list:None;Service;Receive;Send;User;Script;Abstract;Manual;Instantiating Receive;Business Rule";
+const EVENT_KINDS: &str = "list:Start;Start (Non-Interrupting);Intermediate;Intermediate (Non-Interrupting);Intermediate (Throwing);End";
 
+/// The rows each master's figure reads, among the spec's (M10), with their words and defaults.
 fn fields_of(id: &str) -> Vec<Row> {
     let activity = |boundary: &'static str| -> Vec<Row> {
         vec![
             ("BpmnLoopType", LOOP_WORDS, "None"),
             ("BpmnIsForCompensation", "bool", "0"),
-            ("BpmnBoundaryType", BOUNDARY_WORDS, boundary),
             ("BpmnAdHoc", "bool", "0"),
+            ("BpmnBoundaryType", BOUNDARY_WORDS, boundary),
         ]
     };
     match id {
-        "bpmn.task" => vec![("BpmnTaskType", TASK_WORDS, "None"), ("BpmnLoopType", LOOP_WORDS, "None"), ("BpmnIsForCompensation", "bool", "0")],
+        "bpmn.task" => vec![
+            ("BpmnLoopType", LOOP_WORDS, "None"),
+            ("BpmnTaskType", TASK_WORDS, "None"),
+            ("BpmnIsForCompensation", "bool", "0"),
+            ("BpmnBoundaryType", "list:Default;Call", "Default"),
+        ],
         "bpmn.sub-process" | "bpmn.expanded-sub-process" => activity("Default"),
         "bpmn.call-activity" => activity("Call"),
-        "bpmn.start-event" => vec![("BpmnEventType", "list:Start;Start (Non-Interrupting)", "Start"), ("BpmnTriggerOrResult", START_WORDS, "None")],
-        "bpmn.intermediate-event" => vec![
-            ("BpmnEventType", "list:Intermediate;Intermediate (Non-Interrupting);Intermediate (Throwing)", "Intermediate"),
-            ("BpmnTriggerOrResult", INTERMEDIATE_WORDS, "None"),
-        ],
-        "bpmn.end-event" => vec![("BpmnEventType", "list:End", "End"), ("BpmnTriggerOrResult", END_WORDS, "None")],
+        "bpmn.start-event" => vec![("BpmnEventType", EVENT_KINDS, "Start"), ("BpmnTriggerOrResult", START_WORDS, "None")],
+        "bpmn.intermediate-event" => vec![("BpmnEventType", EVENT_KINDS, "Intermediate"), ("BpmnTriggerOrResult", INTERMEDIATE_WORDS, "None")],
+        "bpmn.end-event" => vec![("BpmnEventType", EVENT_KINDS, "End"), ("BpmnTriggerOrResult", END_WORDS, "None")],
         "bpmn.gateway" => vec![
             ("BpmnGatewayType", "list:Exclusive;Exclusive Event (Instantiate);Inclusive;Parallel;Parallel Event (Instantiate);Complex", "Exclusive"),
             ("BpmnExclusiveType", "list:Data;Event", "Data"),
@@ -80,6 +89,37 @@ fn fields_of(id: &str) -> Vec<Row> {
         "bpmn.data-association" => vec![("BpmnDirection", "list:None;One;Both", "One")],
         _ => Vec::new(),
     }
+}
+
+/// The spec's rows of each master, in order (M10), and DiaCraft's own Data Role after a data object's.
+fn spec_rows(id: &str) -> Vec<&'static str> {
+    let rows: &[crate::stencil::FieldDef] = match id {
+        "bpmn.task" => &super::tables::DATA_TASK,
+        "bpmn.gateway" => &super::tables::DATA_GATEWAY,
+        "bpmn.start-event" => &super::tables::DATA_START_EVENT,
+        "bpmn.end-event" => &super::tables::DATA_END_EVENT,
+        "bpmn.intermediate-event" => &super::tables::DATA_INTERMEDIATE_EVENT,
+        "bpmn.sub-process" => &super::tables::DATA_SUB_PROCESS,
+        "bpmn.expanded-sub-process" => &super::tables::DATA_EXPANDED_SUB_PROCESS,
+        "bpmn.call-activity" => &super::tables::DATA_CALL_ACTIVITY,
+        "bpmn.data-object" => &super::tables::DATA_DATA_OBJECT,
+        "bpmn.data-store" => &super::tables::DATA_DATA_STORE,
+        "bpmn.message" => &super::tables::DATA_MESSAGE,
+        "bpmn.group" => &super::tables::DATA_GROUP,
+        "bpmn.text-annotation" => &super::tables::DATA_TEXT_ANNOTATION,
+        "bpmn.pool" => &super::tables::DATA_POOL,
+        "bpmn.lane" => &super::tables::DATA_LANE,
+        "bpmn.sequence-flow" => &super::tables::DATA_SEQUENCE_FLOW,
+        "bpmn.message-flow" => &super::tables::DATA_MESSAGE_FLOW,
+        "bpmn.association" => &super::tables::DATA_ASSOCIATION,
+        "bpmn.data-association" => &super::tables::DATA_DATA_ASSOCIATION,
+        _ => &[],
+    };
+    let mut names: Vec<&'static str> = rows.iter().map(|f| f.row).collect();
+    if id == "bpmn.data-object" {
+        names.push("BpmnDataRole");
+    }
+    names
 }
 
 // ---- helpers --------------------------------------------------------------------------------------------------------------------------
@@ -151,8 +191,8 @@ fn user_value(doc: &Document, page: u32, id: u32, row: &str) -> Option<f64> {
 // ---- the pictures ---------------------------------------------------------------------------------------------------------------------
 
 const PPI: f64 = 200.0;
-/// The window of the page that is drawn, in inches round the centre: `HALF` each way. A pool and a container are looked at in a window of their own.
-const HALF: f64 = 1.6;
+/// The window of the page that is drawn, in inches round the centre: `HALF` each way, which holds the top and the bottom of the 6 by 4 inch containers.
+const HALF: f64 = 2.2;
 
 /// A box in inches, round the centre of the shape: (left, bottom, right, top).
 type Box4 = (f64, f64, f64, f64);
@@ -232,16 +272,17 @@ fn square(x: f64, y: f64, size: f64) -> Box4 {
 fn bpmn_holds_the_nineteen_masters_in_order_with_their_sizes_and_points() {
     assert_eq!(masters().len(), 19, "the stencil ships its nineteen masters");
     for (at, (m, (id, name, w, h, points))) in masters().iter().zip(BPMN).enumerate() {
-        assert_eq!((m.id, m.name, m.width, m.height), (id, name, w, h), "master {at}");
+        assert_eq!((m.id, m.name), (id, name), "master {at}");
+        assert!((m.width - w).abs() < 1e-9 && (m.height - h).abs() < 1e-9, "{id}: {} by {}", m.width, m.height);
         assert_eq!(m.point_count(), points, "{id}: connection points");
-        assert_eq!(m.identity, (15, u16::try_from(at + 1).unwrap()), "{id}: series 15, in the window's order");
+        assert_eq!(m.identity, (15, u16::try_from(at + 20).unwrap()), "{id}: series 15, in the window's order, from ordinal 20");
     }
 }
 
 #[test]
 fn the_stencil_ships_under_flowchart_and_stays_closed_in_a_new_session() {
     let stencil = builtin_stencil("bpmn").expect("bpmn ships");
-    assert_eq!((stencil.name, stencil.category, stencil.default_open), ("BPMN Shapes", "Flowchart", false));
+    assert_eq!((stencil.name, stencil.category(), stencil.default_open), ("BPMN Shapes", "Flowchart", false));
     let listed = crate::stencil::list();
     let open: Vec<&str> = listed["stencils"].as_array().unwrap().iter().filter_map(|s| s["id"].as_str()).collect();
     assert!(!open.contains(&"bpmn"), "a new session does not open it: {open:?}");
@@ -250,9 +291,10 @@ fn the_stencil_ships_under_flowchart_and_stays_closed_in_a_new_session() {
 }
 
 #[test]
-fn the_quick_shapes_are_task_gateway_start_event_and_end_event_and_the_flows_parts_and_containers_stay_off_the_strip() {
-    let first_four: Vec<&str> = masters().iter().filter(|m| !m.is_connector() && !m.is_hidden()).take(4).map(|m| m.name).collect();
-    assert_eq!(first_four, ["Task", "Gateway", "Start Event", "End Event"]);
+fn the_quick_shapes_are_task_gateway_intermediate_event_and_end_event_and_the_flows_parts_and_containers_stay_off_the_strip() {
+    // The reference's Quick Shapes, which the stencil names.
+    let quick = builtin_stencil("bpmn").unwrap().default_quick();
+    assert_eq!(quick, Some(&["bpmn.task", "bpmn.gateway", "bpmn.intermediate-event", "bpmn.end-event"][..]));
     for m in masters() {
         // The Expanded Sub-Process and the Group are containers, which the strip passes over for every stencil (the `is_container`, met by this test).
         let expect = !m.is_connector() && !matches!(m.id, "bpmn.pool" | "bpmn.lane" | "bpmn.expanded-sub-process" | "bpmn.group");
@@ -302,10 +344,10 @@ fn every_master_has_the_reference_rows_with_their_words_and_defaults_and_no_othe
     let mut checked = 0;
     for (id, ..) in BPMN {
         let found = property_rows(master(id));
-        let wanted = fields_of(id);
         let names: Vec<&str> = found.iter().map(|(n, ..)| n.as_str()).collect();
-        assert_eq!(names, wanted.iter().map(|(n, ..)| *n).collect::<Vec<_>>(), "{id}: the rows, in order");
-        for ((name, kind, format, value), (_, what, default)) in found.iter().zip(&wanted) {
+        assert_eq!(names, spec_rows(id), "{id}: the spec's rows, in order");
+        for (name, what, default) in fields_of(id) {
+            let (_, kind, format, value) = found.iter().find(|(n, ..)| n.as_str() == name).unwrap_or_else(|| panic!("{id}: a row `{name}`"));
             if let Some(items) = what.strip_prefix("list:") {
                 assert_eq!((kind.as_str(), format.as_str()), ("1", items), "{id}.{name}: a fixed list of the reference words");
                 assert_eq!(value, default, "{id}.{name}: its default");
@@ -330,14 +372,15 @@ fn every_master_has_the_reference_rows_with_their_words_and_defaults_and_no_othe
         "BpmnLoop",
     ] {
         for m in masters() {
-            let association = matches!(m.id, "bpmn.association" | "bpmn.data-association");
+            // Every flow holds the reference's `BpmnDirection` (M10), hidden but on an association.
+            let flow = m.is_connector();
             let held = property_rows(m).iter().any(|(n, ..)| n == gone);
-            assert!(!held || (gone == "BpmnDirection" && association), "{}: no row `{gone}`", m.id);
+            assert!(!held || (gone == "BpmnDirection" && flow), "{}: no row `{gone}`", m.id);
         }
     }
 }
 
-// ---- 2-D masters hold ObjType 1 and the swimlane parts 4 (the owner's ruling) --------------------------------------------------------
+// ---- 2-D masters hold ObjType 1 and the swimlane parts 4 (the owner's ruling); a data store and a message leave it to the program (M12) ----------------------------------
 
 #[test]
 fn every_two_dimensional_master_holds_objtype_1_and_the_pool_and_the_lane_hold_4() {
@@ -347,8 +390,12 @@ fn every_two_dimensional_master_holds_objtype_1_and_the_pool_and_the_lane_hold_4
         let id = crate::stencil::ensure_master(&mut doc, m).unwrap();
         let top = doc.master(id).unwrap().shapes.get(0).unwrap().clone();
         let held = top.sheet.cell("ObjType").and_then(|c| c.value.as_ref()).and_then(|v| v.number());
-        let wanted = if matches!(m.id, "bpmn.pool" | "bpmn.lane") { 4.0 } else { 1.0 };
-        assert_eq!(held, Some(wanted), "{}: ObjType", m.id);
+        let wanted = match m.id {
+            "bpmn.pool" | "bpmn.lane" => Some(4.0),
+            "bpmn.data-store" | "bpmn.message" => None,
+            _ => Some(1.0),
+        };
+        assert_eq!(held, wanted, "{}: ObjType", m.id);
     }
 }
 
@@ -360,25 +407,25 @@ type Try = (&'static str, &'static str, Value, Option<Box4>);
 /// The boxes of the markers, as offsets from the centre of the shape (`stencil/bpmn/markers.rs` and `bpmn.rs` give each its place).
 mod at {
     use super::{Box4, square};
-    /// A task's type marker: 0.2 inch, 0.07 inch in from the top left corner of the 1.4 by 0.9 inch box.
+    /// A task's type marker: 0.2 inch, 0.07 inch in from the top left corner of the 1 by 0.75 inch box.
     pub fn task_type() -> Box4 {
-        square(-0.53, 0.28, 0.2)
+        square(-0.33, 0.205, 0.2)
     }
     /// The one marker in the row along the bottom of an activity (loop, compensation, ad hoc, collapsed): 0.16 inch, centred.
     pub fn bottom_one() -> Box4 {
-        square(0.0, -0.31, 0.16)
+        square(0.0, -0.235, 0.16)
     }
     /// The row of two or more: the markers stand 0.2 apart, centred together.
     pub fn bottom_row() -> Box4 {
-        (-0.4, -0.39, 0.4, -0.23)
+        (-0.4, -0.315, 0.4, -0.155)
     }
     /// An event's marker: 0.22 inch at the middle.
     pub fn event() -> Box4 {
         square(0.0, 0.0, 0.22)
     }
-    /// A gateway's marker: inside the diamond, 0.42 inch (the double ring is the widest).
+    /// A gateway's marker: inside the 1 by 0.75 inch diamond, two thirds of it (the double ring is the widest).
     pub fn gateway() -> Box4 {
-        square(0.0, 0.0, 0.42)
+        (-0.34, -0.26, 0.34, 0.26)
     }
     /// A data object's arrow (top left) and its collection bars (bottom middle).
     pub fn data_arrow() -> Box4 {
@@ -485,8 +532,8 @@ fn a_variant_text_that_matches_no_item_shows_the_none_marker() {
 #[test]
 fn a_throwing_marker_is_dark_and_a_catching_one_hollow() {
     // The signal triangle's middle, the envelope's lower body and the disc's middle: ink where the marker is filled, paper where it is outlined.
-    let inside_triangle = (0.0, -0.03);
-    let inside_envelope = (0.0, -0.06);
+    let inside_triangle = (0.0, -0.023);
+    let inside_envelope = (0.0, -0.047);
     for (id, set, probe, dark) in [
         ("bpmn.intermediate-event", vec![("BpmnTriggerOrResult", json!("Signal"))], inside_triangle, false),
         (
@@ -500,8 +547,8 @@ fn a_throwing_marker_is_dark_and_a_catching_one_hollow() {
         ("bpmn.end-event", vec![("BpmnTriggerOrResult", json!("Terminate"))], (0.0, 0.0), true),
         ("bpmn.end-event", vec![("BpmnTriggerOrResult", json!("Signal"))], inside_triangle, true),
         // A task's send envelope is filled and its receive envelope is not: the envelope of 0.2 inch in the top left corner, its lower body.
-        ("bpmn.task", vec![("BpmnTaskType", json!("Send"))], (-0.53, 0.224), true),
-        ("bpmn.task", vec![("BpmnTaskType", json!("Receive"))], (-0.53, 0.224), false),
+        ("bpmn.task", vec![("BpmnTaskType", json!("Send"))], (-0.33, 0.149), true),
+        ("bpmn.task", vec![("BpmnTaskType", json!("Receive"))], (-0.33, 0.149), false),
     ] {
         let (mut s, shape) = one(id);
         for (row, value) in &set {
@@ -533,7 +580,7 @@ fn the_dark_of_a_throwing_marker_follows_its_line_colour_under_every_theme() {
     for theme in &themes {
         run(&mut s, "theme.apply", json!({ "theme": theme }));
         let disc = pixel(&picture(&s), (0.0, 0.0));
-        let ring = pixel(&picture(&s), (0.0, 0.2));
+        let ring = pixel(&picture(&s), (0.0, RADIUS));
         assert!(disc[3] > 200, "{theme}: the disc is there, {disc:?}");
         let sum = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
         assert!(sum(disc) <= sum(ring) + 60, "{theme}: the disc is as dark as the outline, {disc:?} against {ring:?}");
@@ -541,6 +588,9 @@ fn the_dark_of_a_throwing_marker_follows_its_line_colour_under_every_theme() {
 }
 
 // ---- dashes, dots and thick borders -----------------------------------------------------------------------------------------------------
+
+/// The radius of an event's ring: half of 0.3125 inch (M5).
+const RADIUS: f64 = 0.15625;
 
 /// How many of 120 points round the circle of `radius` inches are ink.
 fn ink_round(r: &Rendered, radius: f64) -> usize {
@@ -562,10 +612,10 @@ fn a_non_interrupting_event_is_dashed() {
         [("bpmn.start-event", "Start", "Start (Non-Interrupting)"), ("bpmn.intermediate-event", "Intermediate", "Intermediate (Non-Interrupting)")]
     {
         let (mut s, shape) = one(id);
-        let (page, a) = (first_page(&s), ink_round(&picture(&s), 0.2));
+        let (page, a) = (first_page(&s), ink_round(&picture(&s), RADIUS));
         assert!(a >= 110, "{id}: a solid ring is ink all the way round, {a} of 120");
         set_data(&mut s, shape, "BpmnEventType", json!(dashed));
-        let b = ink_round(&picture(&s), 0.2);
+        let b = ink_round(&picture(&s), RADIUS);
         assert!(b + 20 <= a, "{id}: a dashed ring has gaps, {b} of 120 against {a}");
         // The pattern is a cell of the ring (dash is 2), and the solid one is 1.
         let ring = member_index(id, "Ring");
@@ -610,42 +660,50 @@ fn thickness_at(r: &Rendered, (x, y): (f64, f64)) -> usize {
 
 #[test]
 fn an_event_sub_process_has_a_dotted_border_and_a_call_has_a_thick_one_and_a_transaction_a_second() {
-    // The top edge of the 1.4 by 0.9 inch box is at 0.45 inch; the corners are clear of the stretch looked at.
+    // The top edge of the 1 by 0.75 inch box is at 0.375 inch; the corners are clear of the stretch looked at.
     let (mut s, shape) = one("bpmn.sub-process");
     let plain = picture(&s);
-    assert_eq!(runs_along(&plain, 0.45, (-0.5, 0.5)), 1, "a thin solid border is one run");
-    let thin = thickness_at(&plain, (0.0, 0.45));
+    assert_eq!(runs_along(&plain, 0.375, (-0.35, 0.35)), 1, "a thin solid border is one run");
+    let thin = thickness_at(&plain, (0.0, 0.375));
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Event"));
     let event = picture(&s);
-    assert!(runs_along(&event, 0.45, (-0.5, 0.5)) >= 10, "an event sub-process border is dotted: {} runs", runs_along(&event, 0.45, (-0.5, 0.5)));
+    assert!(
+        runs_along(&event, 0.375, (-0.35, 0.35)) >= 7,
+        "an event sub-process border is dotted: {} runs",
+        runs_along(&event, 0.375, (-0.35, 0.35))
+    );
     // Dotted is pattern 3 (DD7), not dashed (2): the body that draws it holds 3.
     let dotted = member_index("bpmn.sub-process", "Body (dotted)");
     assert_eq!(member_number(s.document().unwrap(), first_page(&s), shape, dotted, "LinePattern"), Some(3.0));
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Call"));
-    let thick = thickness_at(&picture(&s), (0.0, 0.45));
+    let thick = thickness_at(&picture(&s), (0.0, 0.375));
     assert!(thick >= thin * 2, "a call border is thick: {thick} rows against {thin}");
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Transaction"));
     let double = picture(&s);
-    let second = (0..8).any(|k| is_dark(pixel(&double, (0.0, 0.40 + f64::from(k) * 0.004))));
-    assert!(second && thickness_at(&double, (0.0, 0.45)) > thin, "a transaction has a second border just inside the first");
+    let second = (0..8).any(|k| is_dark(pixel(&double, (0.0, 0.325 + f64::from(k) * 0.004))));
+    assert!(second && thickness_at(&double, (0.0, 0.375)) > thin, "a transaction has a second border just inside the first");
+    // The Transaction row of the menu (M11) sets `BpmnIsATransaction`, which draws the same second border.
+    set_data(&mut s, shape, "BpmnBoundaryType", json!("Default"));
+    run(&mut s, "shape.run_action", json!({ "id": shape, "row": "Transaction" }));
+    assert_eq!(difference(&double, &picture(&s)), None, "the Transaction item draws the transaction's border");
 }
 
 #[test]
 fn the_expanded_sub_process_has_the_same_borders_in_its_own_size() {
-    // A container of 3 by 2 inches: its top edge is at 1.0 inch. It draws its look from a formula of the shape's own cells.
+    // A container of 6 by 4 inches (M5): its top edge is at 2.0 inches. It draws its look from a formula of the shape's own cells.
     let (mut s, shape) = one("bpmn.expanded-sub-process");
     let page = first_page(&s);
     let plain = picture(&s);
-    assert_eq!(runs_along(&plain, 1.0, (-1.2, 1.2)), 1, "a thin solid border is one run");
-    let thin = thickness_at(&plain, (0.0, 1.0));
+    assert_eq!(runs_along(&plain, 2.0, (-1.2, 1.2)), 1, "a thin solid border is one run");
+    let thin = thickness_at(&plain, (0.0, 2.0));
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Event"));
     assert_eq!(number(s.document().unwrap(), page, shape, "LinePattern"), Some(3.0), "dotted is pattern 3");
-    assert!(runs_along(&picture(&s), 1.0, (-1.2, 1.2)) >= 10, "the border is dotted");
+    assert!(runs_along(&picture(&s), 2.0, (-1.2, 1.2)) >= 10, "the border is dotted");
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Call"));
-    assert!(thickness_at(&picture(&s), (0.0, 1.0)) >= thin * 2, "a call border is thick");
+    assert!(thickness_at(&picture(&s), (0.0, 2.0)) >= thin * 2, "a call border is thick");
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Transaction"));
     let double = picture(&s);
-    assert!((0..8).any(|k| is_dark(pixel(&double, (0.0, 0.96 + f64::from(k) * 0.004)))), "a transaction has a second border just inside the first");
+    assert!((0..8).any(|k| is_dark(pixel(&double, (0.0, 1.96 + f64::from(k) * 0.004)))), "a transaction has a second border just inside the first");
     // Its markers stand in slots of their own along the bottom: loop, ad hoc and compensation.
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Default"));
     let none = picture(&s);
@@ -654,7 +712,7 @@ fn the_expanded_sub_process_has_the_same_borders_in_its_own_size() {
     {
         set_data(&mut s, shape, row, value.clone());
         let shown = difference(&none, &picture(&s)).unwrap_or_else(|| panic!("{row} shows a marker"));
-        assert!(within(shown, square(slot, -0.86, 0.16), 0.02), "{row}: its marker is in its slot, {shown:?}");
+        assert!(within(shown, square(slot, -1.86, 0.16), 0.02), "{row}: its marker is in its slot, {shown:?}");
         set_data(&mut s, shape, row, if value.is_boolean() { json!(false) } else { json!("None") });
     }
 }
@@ -696,7 +754,7 @@ fn a_sub_process_shows_its_plus_marker_and_the_ad_hoc_tilde_beside_it() {
     // The [+] marker is in the picture of a sub-process that has no other marker: its box is the one at the bottom middle.
     let (_, bare) = one("bpmn.call-activity");
     let _ = bare;
-    assert!((0..16).any(|k| is_dark(pixel(&plain, (-0.08 + f64::from(k) * 0.01, -0.31)))), "the collapsed marker is at the bottom middle");
+    assert!((0..16).any(|k| is_dark(pixel(&plain, (-0.08 + f64::from(k) * 0.01, -0.235)))), "the collapsed marker is at the bottom middle");
     set_data(&mut s, shape, "BpmnAdHoc", json!(true));
     let with_tilde = picture(&s);
     let moved = difference(&plain, &with_tilde).unwrap();
@@ -804,12 +862,12 @@ fn info(s: &mut Session) -> Value {
 }
 
 /// **Meets the Pool**. The Pool is made by code, so the range of eight of the page's scale is taken where it is dropped: on a page whose drawing scale is beyond it (100
-/// to 1) the pool keeps its size on paper (8 by 2 inches) and is no longer refused for a width of 0.08 inch; within the range (1:2 to 1:8) it is the master's size in drawing units, 8 by 2 of
-/// them (a quarter inch tall on paper at 1:8, which was refused there for holding the least of a lane, 0.4 inch, to drawing units of the page).
+/// to 1) the pool keeps its size on paper ([`POOL`]) and is no longer refused for a width of a hundredth of it; within the range (1:2 to 1:8) it is the master's size in drawing units (a
+/// fraction of an inch tall on paper at 1:8, which was refused there for holding the least of a lane, 0.4 inch, to drawing units of the page).
 #[test]
 fn a_pool_dropped_on_a_page_of_another_scale_keeps_its_paper_size_beyond_the_range_of_eight_and_its_drawing_size_within_it() {
-    for (k, (width, height)) in [(1.0, (8.0, 2.0)), (2.0, (4.0, 1.0)), (4.0, (2.0, 0.5)), (8.0, (1.0, 0.25)), (16.0, (8.0, 2.0)), (100.0, (8.0, 2.0))]
-    {
+    for k in [1.0, 2.0, 4.0, 8.0, 16.0, 100.0] {
+        let (width, height) = if k > 8.0 { POOL } else { (POOL.0 / k, POOL.1 / k) };
         let mut s = session();
         if k != 1.0 {
             run(&mut s, "page.scale", json!({ "page": 1, "paper": 1.0, "drawing": k }));
@@ -817,7 +875,7 @@ fn a_pool_dropped_on_a_page_of_another_scale_keeps_its_paper_size_beyond_the_ran
         let dropped = run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
         let reported = (dropped["width"].as_f64().unwrap_or(f64::NAN), dropped["height"].as_f64().unwrap_or(f64::NAN));
         assert!(
-            (reported.0 - width).abs() < 1e-9 && (reported.1 - height).abs() < 1e-9,
+            (reported.0 - width).abs() < 1e-6 && (reported.1 - height).abs() < 1e-6,
             "at {k} to 1 the pool is {width} by {height} inches: {dropped}"
         );
         let found = info(&mut s);
@@ -834,7 +892,8 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     let mut s = session();
     let dropped = run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
     let frame = id_of(&dropped);
-    assert_eq!((dropped["name"].as_str(), dropped["width"].as_f64(), dropped["height"].as_f64()), (Some("Pool"), Some(8.0), Some(2.0)), "{dropped}");
+    assert_eq!(dropped["name"].as_str(), Some("Pool"), "{dropped}");
+    assert!((dropped["width"].as_f64().unwrap() - POOL.0).abs() < 1e-6 && (dropped["height"].as_f64().unwrap() - POOL.1).abs() < 1e-6, "{dropped}");
     let found = info(&mut s);
     let structures = found["structures"].as_array().unwrap();
     assert_eq!(structures.len(), 1, "one structure: {found}");
@@ -844,8 +903,11 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     assert!(st["phase_list"].is_null() && st["phases"].as_array().unwrap().is_empty(), "no phases");
     let rect: Vec<f64> = st["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     assert!(
-        (rect[0] - 1.5).abs() < 1e-6 && (rect[2] - 9.5).abs() < 1e-6 && (rect[1] - 3.25).abs() < 1e-6 && (rect[3] - 5.25).abs() < 1e-6,
-        "the pool is 8 by 2 inches about the drop point: {rect:?}"
+        (rect[0] - (5.5 - POOL.0 / 2.0)).abs() < 1e-6
+            && (rect[2] - (5.5 + POOL.0 / 2.0)).abs() < 1e-6
+            && (rect[1] - (4.25 - POOL.1 / 2.0)).abs() < 1e-6
+            && (rect[3] - (4.25 + POOL.1 / 2.0)).abs() < 1e-6,
+        "the pool is its lane and its strip about the drop point: {rect:?}"
     );
     // The name strip is the frame's heading on its left, one strip wide: the lane starts after it and keeps the lane's own strip.
     let doc = s.document().unwrap();
@@ -872,29 +934,29 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     let rect: Vec<f64> = st["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     let first: Vec<f64> = st["lanes"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     assert!((first[0] - (rect[0] + 0.3)).abs() < 1e-6, "the pool is still one strip wider than its lanes: pool {rect:?}, lane {first:?}");
-    assert!((rect[3] - rect[1] - 4.0).abs() < 1e-6, "and as tall as its two lanes: {rect:?}");
+    assert!((rect[3] - rect[1] - 2.0 * LANE.1).abs() < 1e-6, "and as tall as its two lanes: {rect:?}");
 }
 
 #[test]
 fn a_lane_dropped_on_a_pool_makes_two_lanes() {
     let mut s = session();
     run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
-    let lane = run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.5 }));
+    let lane = run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.8 }));
     assert!(lane["master"].is_null(), "a lane put into a pool is a part of it and no shape of the lane master: {lane}");
     let found = info(&mut s);
     let st = &found["structures"][0];
     let lanes = st["lanes"].as_array().unwrap();
     assert_eq!(lanes.len(), 2, "{found}");
     assert_eq!(found["structures"].as_array().unwrap().len(), 1, "no second structure");
-    // Dropped in the lower half of the lane, it goes after it.
+    // Dropped in the lower half of the lane (3.625 to 4.875 inches up), it goes after it.
     assert_eq!(lanes[1]["id"].as_u64(), lane["id"].as_u64(), "the new lane is the second");
     for l in lanes {
         let r: Vec<f64> = l["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
-        assert!(((r[3] - r[1]) - 2.0).abs() < 1e-6, "each lane is as thick as the one it was put beside: {r:?}");
+        assert!(((r[3] - r[1]) - LANE.1).abs() < 1e-6, "each lane is as thick as the one it was put beside: {r:?}");
         assert_eq!(l["heading"].as_str(), Some("left"));
     }
-    // Dropped in the upper half of the first lane (the pool's top, at 5.25 inches, is above the point), a third goes before it.
-    let third = run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 5.0 }));
+    // Dropped in the upper half of the first lane (the pool's top, at 4.875 inches, is above the point), a third goes before it.
+    let third = run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.7 }));
     let lanes = info(&mut s)["structures"][0]["lanes"].clone();
     assert_eq!(lanes.as_array().unwrap().len(), 3, "{lanes}");
     assert_eq!(lanes[0]["id"].as_u64(), third["id"].as_u64(), "the new lane is the first, above the one it was dropped on");
@@ -905,7 +967,7 @@ fn a_lane_dropped_on_a_page_with_no_pool_is_a_shape() {
     let mut s = session();
     let dropped = run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
     assert!(dropped["master"].is_number(), "it is a shape of the lane master: {dropped}");
-    assert_eq!((dropped["width"].as_f64(), dropped["height"].as_f64()), (Some(7.6), Some(1.5)));
+    assert!((dropped["width"].as_f64().unwrap() - LANE.0).abs() < 1e-6 && (dropped["height"].as_f64().unwrap() - LANE.1).abs() < 1e-6, "{dropped}");
     assert!(info(&mut s)["structures"].as_array().unwrap().is_empty(), "no structure was made");
     // Over a cross-functional structure that is no pool, the lane is a shape too: it joins a pool only.
     let mut s = session();
@@ -921,7 +983,7 @@ fn a_pool_survives_a_save_and_a_reopen_in_vsdx_and_diacraft_and_an_odg_takes_it(
     for ext in ["vsdx", "diacraft", "odg"] {
         let mut s = session();
         run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
-        run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.5 }));
+        run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.8 }));
         let path = scratch(&format!("pool.{ext}"));
         run(&mut s, "file.save_as", json!({ "path": path }));
         let mut again = Session::new();
@@ -982,12 +1044,12 @@ fn the_expanded_sub_process_and_the_group_are_container_masters_that_take_a_drop
 
 #[test]
 fn the_data_store_the_message_and_the_text_annotation_draw_inside_their_boxes_and_the_annotation_is_an_open_bracket() {
-    // The text annotation's bracket is the left edge and two short arms: nothing on its right side.
+    // The text annotation's bracket is the left edge and two short arms: nothing on its right side (1 by 0.3125 inch, M5).
     let (s, _) = one("bpmn.text-annotation");
     let r = picture(&s);
-    assert!(is_dark(pixel(&r, (-0.8, 0.0))), "the bracket's spine is at the left edge");
+    assert!((-1..=1).any(|d| is_dark(pixel(&r, (-0.5 + f64::from(d) / PPI, 0.0)))), "the bracket's spine is at the left edge");
     assert!(
-        !is_dark(pixel(&r, (0.8, 0.0))) && !is_dark(pixel(&r, (0.0, 0.3))),
+        !is_dark(pixel(&r, (0.5, 0.0))) && !is_dark(pixel(&r, (0.2, 0.15625))),
         "the bracket is open on the right and its top and bottom between the arms"
     );
     let blank = picture(&session());
@@ -1052,36 +1114,42 @@ fn a_start_event_with_no_trigger_is_a_thin_circle_and_an_end_event_a_thick_one()
     let start = picture(&s);
     let (e, _) = one("bpmn.end-event");
     let end = picture(&e);
-    assert!(is_dark(pixel(&start, (0.0, 0.2))) && is_light(pixel(&start, (0.0, 0.0))), "a thin ring with an open centre");
-    let rows = |r: &Rendered| (-16..=16).filter(|d| is_dark(pixel(r, (0.0, 0.2 + f64::from(*d) / PPI)))).count();
+    let ring = |r: &Rendered, y: f64| (-1..=1).any(|d| is_dark(pixel(r, (0.0, y + f64::from(d) / PPI))));
+    assert!(ring(&start, RADIUS) && is_light(pixel(&start, (0.0, 0.0))), "a thin ring with an open centre");
+    let rows = |r: &Rendered| (-16..=16).filter(|d| is_dark(pixel(r, (0.0, RADIUS + f64::from(*d) / PPI)))).count();
     assert!(rows(&end) >= rows(&start) * 2, "the end event's ring is the thick one: {} rows against {}", rows(&end), rows(&start));
-    // An intermediate event is two thin rings: ink at 0.2 and again just inside at 0.16, and paper between them.
+    // An intermediate event is two thin rings: ink at the radius and again 0.04 inch inside it, and paper between them.
     let (i, _) = one("bpmn.intermediate-event");
     let inter = picture(&i);
-    assert!(is_dark(pixel(&inter, (0.0, 0.2))) && is_dark(pixel(&inter, (0.0, 0.16))), "two rings");
-    assert!(is_light(pixel(&inter, (0.0, 0.18))), "with paper between them");
+    assert!(ring(&inter, RADIUS) && ring(&inter, RADIUS - 0.04), "two rings");
+    assert!(is_light(pixel(&inter, (0.0, RADIUS - 0.02))), "with paper between them");
 }
 
 #[test]
 fn the_gateway_is_a_diamond_and_its_marker_is_the_one_its_type_says() {
     let (mut s, shape) = one("bpmn.gateway");
     let diamond = picture(&s);
-    assert!(is_dark(pixel(&diamond, (0.0, 0.3))) && is_dark(pixel(&diamond, (0.3, 0.0))), "the diamond's corners are on its box");
+    // The 1 by 0.75 inch diamond (M5): its top corner 0.375 inch up and its right one 0.5 inch across.
+    let near = |r: &Rendered, (x, y): (f64, f64)| {
+        (-2..=2).any(|d| is_dark(pixel(r, (x + f64::from(d) / PPI, y))) || is_dark(pixel(r, (x, y + f64::from(d) / PPI))))
+    };
+    assert!(near(&diamond, (0.0, 0.37)) && near(&diamond, (0.495, 0.0)), "the diamond's corners are on its box");
     assert!(is_light(pixel(&diamond, (0.0, 0.0))), "a gateway of the default type shows no marker");
-    // Exclusive shows an X when it is asked to: ink along the diagonal and none on the axis through the middle, which a plus has.
+    // Exclusive shows an X when it is asked to: ink along the diagonal and none on the axis through the middle, which a plus has. The markers fill a share of the 1 by 0.75 inch box, so a
+    // diagonal rises three quarters of an inch for each inch across.
     set_data(&mut s, shape, "BpmnMarkerVisible", json!(true));
     let x = picture(&s);
-    assert!(is_dark(pixel(&x, (0.08, 0.08))) && is_light(pixel(&x, (0.12, 0.0))), "an X");
+    assert!(near(&x, (0.08, 0.06)) && is_light(pixel(&x, (0.12, 0.0))), "an X");
     set_data(&mut s, shape, "BpmnMarkerVisible", json!(false));
     set_data(&mut s, shape, "BpmnGatewayType", json!("Parallel"));
     let plus = picture(&s);
-    assert!(is_dark(pixel(&plus, (0.1, 0.0))) && is_light(pixel(&plus, (0.08, 0.08))), "a plus");
+    assert!(near(&plus, (0.1, 0.0)) && is_light(pixel(&plus, (0.08, 0.06))), "a plus");
     set_data(&mut s, shape, "BpmnGatewayType", json!("Inclusive"));
     let circle = picture(&s);
-    assert!(is_dark(pixel(&circle, (0.0, 0.12))) && is_light(pixel(&circle, (0.0, 0.0))), "a circle");
+    assert!(near(&circle, (0.0, 0.15)) && is_light(pixel(&circle, (0.0, 0.0))), "a circle");
     set_data(&mut s, shape, "BpmnGatewayType", json!("Complex"));
     let asterisk = picture(&s);
-    assert!(is_dark(pixel(&asterisk, (0.1, 0.0))) && is_dark(pixel(&asterisk, (0.07, 0.07))), "an asterisk has the plus and the X");
+    assert!(near(&asterisk, (0.1, 0.0)) && near(&asterisk, (0.07, 0.0525)), "an asterisk has the plus and the X");
     // The event-based forms: a ring inside the diamond (a second one for the exclusive form that waits for an event).
     set_data(&mut s, shape, "BpmnGatewayType", json!("Exclusive"));
     set_data(&mut s, shape, "BpmnExclusiveType", json!("Event"));
@@ -1089,8 +1157,13 @@ fn the_gateway_is_a_diamond_and_its_marker_is_the_one_its_type_says() {
     set_data(&mut s, shape, "BpmnExclusiveType", json!("Data"));
     set_data(&mut s, shape, "BpmnGatewayType", json!("Exclusive Event (Instantiate)"));
     let single = picture(&s);
-    assert!(is_dark(pixel(&double, (0.0, 0.2))) && is_dark(pixel(&double, (0.0, 0.164))), "two rings");
-    assert!(is_dark(pixel(&single, (0.0, 0.2))) && is_light(pixel(&single, (0.0, 0.164))), "one ring");
+    let rings = |r: &Rendered| (0..=40).filter(|k| is_dark(pixel(r, (0.0, 0.1 + f64::from(*k) / PPI)))).count();
+    assert!(
+        rings(&double) > rings(&single) && rings(&single) > 0,
+        "two rings against one: {} rows of ink against {}",
+        rings(&double),
+        rings(&single)
+    );
 }
 
 #[test]
@@ -1103,7 +1176,7 @@ fn the_group_is_a_dash_dot_container_with_no_fill_and_a_call_activity_begins_thi
     let (call, _) = one("bpmn.call-activity");
     let (sub, _) = one("bpmn.sub-process");
     assert!(
-        thickness_at(&picture(&call), (0.0, 0.45)) >= thickness_at(&picture(&sub), (0.0, 0.45)) * 2,
+        thickness_at(&picture(&call), (0.0, 0.375)) >= thickness_at(&picture(&sub), (0.0, 0.375)) * 2,
         "the call activity's default border is the thick one"
     );
 }
@@ -1137,7 +1210,7 @@ fn a_pool_resized_by_its_width_is_that_wide_and_its_lane_is_the_rest_after_the_s
     let mut s = session();
     let frame = id_of(&run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 })));
     // A corner drag of the frame: 6 inches wide, from the same left edge, as tall as it was.
-    run(&mut s, "shape.resize", json!({ "id": frame, "x": 1.5, "y": 3.25, "width": 6.0, "height": 2.0 }));
+    run(&mut s, "shape.resize", json!({ "id": frame, "x": 5.5 - POOL.0 / 2.0, "y": 4.25 - POOL.1 / 2.0, "width": 6.0, "height": POOL.1 }));
     let found = info(&mut s);
     let st = &found["structures"][0];
     let (pool, lane) = (rect_of(&st["rect"]), rect_of(&st["lanes"][0]["rect"]));
@@ -1152,7 +1225,7 @@ fn a_pool_resized_by_its_width_is_that_wide_and_its_lane_is_the_rest_after_the_s
 fn a_pool_moved_takes_its_lanes_and_keeps_its_strip() {
     let mut s = session();
     let frame = id_of(&run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 })));
-    run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.5 }));
+    run(&mut s, "shape.drop", json!({ "master": "bpmn.lane", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 3.8 }));
     let before = info(&mut s);
     run(&mut s, "shape.move", json!({ "ids": [frame], "dx": 0.75, "dy": -0.5 }));
     let after = info(&mut s);
@@ -1187,22 +1260,135 @@ fn the_template_is_listed_now_and_says_based_on_bpmn_2_0_2_and_claims_no_conform
     run(&mut s, "file.new", json!({ "template": "bpmn_diagram" }));
     let open: Vec<String> =
         run(&mut s, "stencil.list", json!({}))["stencils"].as_array().unwrap().iter().filter_map(|t| t["id"].as_str().map(str::to_owned)).collect();
-    assert!(open.iter().any(|id| id == "bpmn") && open.iter().any(|id| id == "basic"), "{open:?}");
+    assert_eq!(open, ["bpmn"]);
 }
 
 #[test]
 fn a_pool_on_a_page_drawn_at_two_to_one_is_the_masters_size_in_drawing_units() {
-    // The master's size is in drawing units, as every master's is: on a page drawn at 2 drawing units to a paper inch the 8 by 2 pool is 4 by 1 inches on paper.
+    // The master's size is in drawing units, as every master's is: on a page drawn at 2 drawing units to a paper inch the pool is half its size in inches on paper.
     let mut s = session();
     run(&mut s, "page.scale", json!({ "page": 1, "paper": 1.0, "drawing": 2.0 }));
     let dropped = run(&mut s, "shape.drop", json!({ "master": "bpmn.pool", "stencil": "bpmn", "page": 1, "x": 5.5, "y": 4.25 }));
-    assert_eq!((dropped["width"].as_f64(), dropped["height"].as_f64()), (Some(4.0), Some(1.0)), "{dropped}");
+    let (w, h) = (POOL.0 / 2.0, POOL.1 / 2.0);
+    assert!((dropped["width"].as_f64().unwrap() - w).abs() < 1e-6 && (dropped["height"].as_f64().unwrap() - h).abs() < 1e-6, "{dropped}");
     let found = info(&mut s);
     let st = &found["structures"][0];
     let (pool, lane) = (rect_of(&st["rect"]), rect_of(&st["lanes"][0]["rect"]));
     assert!(
-        (pool[0] - 3.5).abs() < 1e-6 && (pool[2] - 7.5).abs() < 1e-6 && (pool[1] - 3.75).abs() < 1e-6 && (pool[3] - 4.75).abs() < 1e-6,
+        (pool[0] - (5.5 - w / 2.0)).abs() < 1e-6
+            && (pool[2] - (5.5 + w / 2.0)).abs() < 1e-6
+            && (pool[1] - (4.25 - h / 2.0)).abs() < 1e-6
+            && (pool[3] - (4.25 + h / 2.0)).abs() < 1e-6,
         "centred on the drop point: {pool:?}"
     );
     assert!((lane[0] - pool[0] - 0.3).abs() < 1e-6, "the strip is 0.3 paper inch: pool {pool:?}, lane {lane:?}");
+}
+
+/// A Task whose `BpmnBoundaryType` is Call has a call activity's thick border; Default gives the thin one back.
+#[test]
+fn a_task_that_is_a_call_has_a_thick_border() {
+    let (mut s, shape) = one("bpmn.task");
+    // The top edge of the 1 by 0.75 inch box, at 0.375 inch.
+    let thin = thickness_at(&picture(&s), (0.0, 0.375));
+    set_data(&mut s, shape, "BpmnBoundaryType", json!("Call"));
+    let thick = thickness_at(&picture(&s), (0.0, 0.375));
+    assert!(thick >= thin * 2, "a call task has a thick border: {thick} rows against {thin}");
+    set_data(&mut s, shape, "BpmnBoundaryType", json!("Default"));
+    assert_eq!(thickness_at(&picture(&s), (0.0, 0.375)), thin, "and the thin one back");
+}
+
+// ---- the identity (and the owner's ruling of 2026-12-05 12:15 UTC for the other eighteen) ----------------------
+
+/// `(id, ordinal now, ordinal 0.2.5 wrote)` of every master of the stencil: 0.2.5 shipped them under ordinals 1 to 19 of series 15, and 0.2.6 changed them, so each takes a new one from 20, in
+/// the window's order.
+fn identity_pairs() -> impl Iterator<Item = (&'static str, u16, u16)> {
+    BPMN.iter().zip(1_u16..).map(|((id, ..), was)| (*id, was + 19, was))
+}
+
+/// The `BaseID` of ordinal `at` of the stencil's series.
+fn base_id(at: u16) -> String {
+    format!("{{D1AC000F-0000-4000-8000-{at:012X}}}")
+}
+
+#[test]
+fn every_bpmn_master_has_a_new_identity_keeps_the_one_of_0_2_5_and_a_drop_adds_the_new_master_beside_it() {
+    assert_eq!(master("bpmn.task").guid(), "{D1AC000F-0000-4000-8000-000000000014}", "Task's new BaseID");
+    for (id, now, was) in identity_pairs() {
+        let spec = crate::stencil::find_master(id).unwrap();
+        let (new, old) = (base_id(now), base_id(was));
+        assert_eq!(spec.guid(), new, "{id}: the BaseID a drop writes");
+        assert_eq!(spec.identities(), [new.clone(), old.clone()], "{id}");
+        assert_eq!(crate::stencil::stencil_of_guid(&old), Some("bpmn"), "{id}");
+        let mut held = diacraft_doc::Master { id: 1, ..diacraft_doc::Master::default() };
+        held.raw.push("BaseID", &old);
+        assert_eq!(crate::stencil::builtin_of_master(&held).map(|m| m.id), Some(id), "{id}: an old drawing's master is known");
+        let mut doc = Document::new_blank();
+        doc.add_master(held).unwrap();
+        let added = crate::stencil::ensure_master(&mut doc, spec).unwrap();
+        assert_ne!(added, 1, "{id}: the master of 0.2.5 is not taken for a new drop");
+        assert_eq!(doc.masters.len(), 2, "{id}");
+        assert_eq!(doc.master(added).unwrap().raw.get("BaseID"), Some(new.as_str()), "{id}");
+    }
+}
+
+/// The Task, the Gateway and the Start Event as 0.2.5 had them, as far as a drawing needs to tell them from today's: their sizes (M19), under a series
+/// nobody has, so that no family's finisher touches them. `(id of today, ordinal 0.2.5 wrote, the old build)`.
+static OLD_0_2_5: [(&str, u16, MasterSpec); 3] = [
+    ("bpmn.task", 1, old_build(1, "bpmn.task", 1.4, 0.9, crate::stencil::Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]))),
+    ("bpmn.gateway", 2, old_build(2, "bpmn.gateway", 0.6, 0.6, crate::stencil::Outline::Polygon(&[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)]))),
+    ("bpmn.start-event", 3, old_build(3, "bpmn.start-event", 0.4, 0.4, crate::stencil::Outline::Ellipse)),
+];
+
+const fn old_build(at: u16, id: &'static str, width: f64, height: f64, outline: crate::stencil::Outline) -> MasterSpec {
+    MasterSpec { identity: (999, at), id, name: id, width, height, outline, points: &crate::stencil::SIDES, more: &crate::stencil::More::PLACEABLE }
+}
+
+#[test]
+fn a_drawing_that_holds_bpmn_masters_of_0_2_5_reads_back_as_it_was_and_a_new_drop_adds_the_new_master_beside_each() {
+    use crate::stencil::catalogue_tests::old_masters::drawn;
+    use diacraft_doc::RawAttrs;
+
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"units": "us"})).unwrap();
+    let page = first_page(&s);
+    s.edit_view("test", |doc: &mut Document| {
+        for (at, (_, was, spec)) in OLD_0_2_5.iter().enumerate() {
+            draw::drop_shape(doc, page, spec, 2.0 + 2.5 * at as f64, 6.0).unwrap();
+            let held = doc.masters.iter().position(|m| m.raw.get("BaseID") == Some(spec.guid().as_str())).unwrap();
+            let id = doc.masters.get(held).unwrap().id;
+            let mut master = crate::stencil::build_master_in(spec, id, crate::stencil::Units::Us);
+            let old = base_id(*was);
+            master.unique_id = Some(old.as_str().into());
+            let mut raw = RawAttrs::new();
+            raw.push("BaseID", &old);
+            master.raw = raw;
+            *doc.masters.get_mut(held).unwrap() = std::sync::Arc::new(master);
+        }
+        Ok(((), true))
+    })
+    .unwrap();
+    let shapes = |doc: &Document| -> Vec<u32> { doc.pages.get(0).unwrap().shapes.iter().map(|shape| shape.id).collect() };
+    let ids = shapes(s.document().unwrap());
+    assert_eq!(ids.len(), 3);
+    let before: Vec<_> = ids.iter().map(|id| drawn(s.document().unwrap(), *id)).collect();
+    let dir = super::super::flowchart_tests::Dir::new();
+    for name in ["old.diacraft", "old.vsdx", "old.odg"] {
+        let path = dir.path(name);
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        let mut other = Session::new();
+        run(&mut other, "file.open", json!({ "path": path }));
+        let read = shapes(other.document().unwrap());
+        let after: Vec<_> = read.iter().map(|id| drawn(other.document().unwrap(), *id)).collect();
+        assert_eq!(after, before, "{name}: what the old masters' shapes draw");
+        for (at, (id, was, _)) in OLD_0_2_5.iter().enumerate() {
+            let held = other.document().unwrap().masters.len();
+            drop_at(&mut other, id, (2.0 + 2.5 * at as f64, 2.0));
+            let doc = other.document().unwrap();
+            let count = |guid: &str| doc.masters.iter().filter(|m| m.raw.get("BaseID") == Some(guid)).count();
+            let now = master(id).guid();
+            assert_eq!((doc.masters.len(), count(&now), count(&base_id(*was))), (held + 1, 1, 1), "{name}: {id}");
+        }
+        let still: Vec<_> = read.iter().map(|id| drawn(other.document().unwrap(), *id)).collect();
+        assert_eq!(still, before, "{name}: the old shapes after the new drops");
+    }
 }

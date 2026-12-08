@@ -335,7 +335,7 @@ fn report(failures: &[String]) {
 // ---------------------------------------------------------------------------------------------------------------------------------- trips
 
 fn open(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("{path} does not open: {e}"));
     s
 }

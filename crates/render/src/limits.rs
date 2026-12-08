@@ -132,6 +132,33 @@ pub const MAX_END_DEPTH: usize = 4;
 /// counted). The master's shapes are charged [`WORK_PER_DRAWN_SHAPE`] each.
 pub const WORK_PER_END_ROW: u64 = 2;
 
+/// The most `Geometry` sections a master drawn as a custom fill or line pattern may hold, in all its shapes (a project rule: a tile of a material hatch is a group of a few
+/// members). A master past this, or past [`MAX_PATTERN_ROWS`], [`MAX_PATTERN_SHAPES`] or [`MAX_PATTERN_DEPTH`], is not built: the fill paints its foreground and a line is solid, and the frame
+/// says so ([`SkipKind::CustomPattern`](crate::SkipKind::CustomPattern)).
+pub const MAX_PATTERN_SECTIONS: usize = 64;
+
+/// The most rows of geometry a pattern master may hold, in all its shapes.
+pub const MAX_PATTERN_ROWS: usize = 1_024;
+
+/// The most shapes a pattern master may hold, its groups' members counted.
+pub const MAX_PATTERN_SHAPES: usize = 64;
+
+/// The deepest a group inside a pattern master may be nested.
+pub const MAX_PATTERN_DEPTH: usize = 4;
+
+/// The most copies of a pattern's tile one shape's fill or line draws: a tile too small for the shape, past this, paints the fill's foreground or a solid line, and the frame says so.
+/// The copies counted are those that reach the part of the fill the target shows, so a window zoomed in on a large fill draws its tiles where the whole page would be too many.
+pub const MAX_PATTERN_COPIES: usize = 10_000;
+
+/// The most rows of tiles one shape draws: its copies times the rows of the tile. A tile of many rows is held to fewer copies.
+pub const MAX_PATTERN_PIECES: usize = 250_000;
+
+/// The most rows of tiles a frame draws, in all its shapes: a page of many patterned shapes draws them until this, and each after it is painted plain, and says so.
+pub const MAX_PATTERN_PIECES_PER_FRAME: usize = 1_000_000;
+
+/// The work of a copy of a pattern's tile, beside its rows ([`WORK_PER_END_ROW`] each), charged before it is drawn.
+pub const WORK_PER_PATTERN_COPY: u64 = 4;
+
 /// What a frame may spend. [`Limits::default`] is for a window that pans; an export raises the times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {

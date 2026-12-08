@@ -5,7 +5,7 @@
 //! **The budget** (asked this task to settle it): the evaluator's steps are 20 million for the whole of a call, **shared by the pages it works out** (`calc_index::SharedSteps`):
 //! `sheet.set_cell` on the document's sheet or a style reaches every page, and a drawing of many pages each just under 20 million was worked out in as many budgets, which a file made for it
 //! holds for hours. A page that passes what is left, or the pages together, make the call refuse in words with nothing changed. The drawings of the tests that follow are the largest the
-//! model holds in a command (64 pages of 2,000 shapes, 100,000 cells that read one, 4,096 writes read by 100 cells each) and stay far under it.
+//! model holds in a command (64 pages of 2,000 shapes, 100,000 cells that read one, 2,048 writes read by 100 cells each) and stay far under it.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -507,18 +507,19 @@ fn a_chain_through_pages_that_passes_the_budget_is_refused_whole_in_words() {
 
 timed_twin!(a_chain_through_pages_that_passes_the_budget_is_timed, 60, a_chain_through_pages_that_passes_the_budget);
 
-// ---- a batch: 4,096 writes, each read by 100 cells ----------------------------------------------------------------------------------------
+// ---- a batch: 2,048 writes, each read by 100 cells ----------------------------------------------------------------------------------------
 
-/// Shape 10 holds 4,096 Scratch rows; 100 shapes each hold 4,096 rows that read the row of the same number: each of the 4,096 cells is read by 100 cells.
+/// Shape 10 holds 2,048 Scratch rows; 100 shapes each hold 2,048 rows that read the row of the same number: each of the 2,048 cells is read by 100 cells. (4,096 rows made 409,600
+/// readers, which the count of what the model holds, with the tree of each formula puts past the 1.5 GiB an edit may leave: they held 2.0 GB at the peak.)
 fn cells_read_by_a_hundred_each() -> Session {
     let mut targets = ShapeBuilder::new(10);
-    for k in 0..4_096_u32 {
+    for k in 0..2_048_u32 {
         targets = targets.row_cell("Scratch", None, RowKey::Ix(k), "A", &k.to_string());
     }
     let mut page = PageBuilder::new().shape(targets);
     for j in 0..100_u32 {
         let mut reader = ShapeBuilder::new(11 + j);
-        for k in 0..4_096_u32 {
+        for k in 0..2_048_u32 {
             reader = reader.row_formula("Scratch", None, RowKey::Ix(k), "A", &format!("Sheet.10!Scratch.A{}*2", k + 1), &(2 * k).to_string());
         }
         page = page.shape(reader);
@@ -526,18 +527,18 @@ fn cells_read_by_a_hundred_each() -> Session {
     session_of(DocBuilder::new().page(1, page).build())
 }
 
-/// 4,096 writes in one batch, each cell read by 100 cells, are one step and one commit of the page, the readers worked out once each (409,600 of them, 24 steps each): all or nothing.
-fn a_batch_of_4096_writes_each_read_by_100_cells() {
+/// 2,048 writes in one batch, each cell read by 100 cells, are one step and one commit of the page, the readers worked out once each (204,800 of them, 24 steps each): all or nothing.
+fn a_batch_of_2048_writes_each_read_by_100_cells() {
     let mut s = cells_read_by_a_hundred_each();
     let anchor = state(&s).0;
-    let writes: Vec<Value> = (0..4_096_u32).map(|k| json!({"cell": format!("Scratch.A{}", k + 1), "formula": (k + 1000).to_string()})).collect();
+    let writes: Vec<Value> = (0..2_048_u32).map(|k| json!({"cell": format!("Scratch.A{}", k + 1), "formula": (k + 1000).to_string()})).collect();
     let (answer, cost) = counted(&mut s, "sheet.set_cells", json!({"id": 10, "writes": writes}));
-    assert_eq!((answer["written"].clone(), answer["recalculated"]["cells"].clone()), (json!(4_096), json!(409_600)), "{}", answer["recalculated"]);
+    assert_eq!((answer["written"].clone(), answer["recalculated"]["cells"].clone()), (json!(2_048), json!(204_800)), "{}", answer["recalculated"]);
     assert_eq!(cost.commits, 1, "one commit for the page, at the end");
-    assert!(cost.steps >= 409_600 && cost.steps <= 409_600 * 30, "{cost:?}");
+    assert!(cost.steps >= 204_800 && cost.steps <= 204_800 * 30, "{cost:?}");
     assert_eq!(
-        run(&mut s, "sheet.cell", json!({"id": 110, "cell": "Scratch.A4096"}))["value"],
-        json!(2.0 * 5_095.0),
+        run(&mut s, "sheet.cell", json!({"id": 110, "cell": "Scratch.A2048"}))["value"],
+        json!(2.0 * 3_047.0),
         "the last reader of the last write"
     );
     run(&mut s, "edit.undo", json!({}));
@@ -545,11 +546,11 @@ fn a_batch_of_4096_writes_each_read_by_100_cells() {
 }
 
 #[test]
-fn a_batch_of_4096_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each() {
-    a_batch_of_4096_writes_each_read_by_100_cells();
+fn a_batch_of_2048_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each() {
+    a_batch_of_2048_writes_each_read_by_100_cells();
 }
 
-timed_twin!(a_batch_of_4096_writes_each_read_by_100_cells_is_timed, 60, a_batch_of_4096_writes_each_read_by_100_cells);
+timed_twin!(a_batch_of_2048_writes_each_read_by_100_cells_is_timed, 60, a_batch_of_2048_writes_each_read_by_100_cells);
 
 // ---- formulas at the caps ---------------------------------------------------------------------------------------------------------------
 
@@ -802,7 +803,7 @@ fn the_hostile_cases_finish_in_a_few_minutes() {
         a_write_to_a_cell_that_100000_cells_read();
         a_write_at_the_head_of_a_chain_of_10000_cells();
         a_write_to_the_documents_sheet_over_64_pages_of_2000_shapes();
-        a_batch_of_4096_writes_each_read_by_100_cells();
+        a_batch_of_2048_writes_each_read_by_100_cells();
         pages_that_pass_the_budget_together();
         a_page_that_passes_the_budget();
         a_storm_of_inserts_and_deletes();

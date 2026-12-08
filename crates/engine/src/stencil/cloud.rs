@@ -1,14 +1,10 @@
-//! Cloud Services (`cloud`, GUID series 19): a stub that batch C fills.
-//!
-//! The stencil is registered in the catalogue with no masters, so it is **not shipped**: no listing, search, `stencil.open`, More Shapes menu or `template.list` answer reaches it
-//! until it has masters (`StencilSpec::shipped`). The task fills `MASTERS`, in the order the Shapes window lists them, with ids `cloud.<name>` and the identity
-//! `(SERIES, ordinal)` (a `const SERIES: u8 = 19;` of its own), and the search words of its masters in `keywords`. It touches no other family's file.
+//! Cloud General (`cloud`, GUID series 19): the stencil of the first batches that was registered as Cloud Services with no masters. The generic cloud family
+//! (`family_cloud`) fills it: its 46 masters (identities `(19, 1)` to `(19, 46)`), their names, glyphs, search words and finisher are the
+//! family's, and this module keeps the stencil's line in the catalogue's first list.
 
-use super::MasterSpec;
+pub(super) use super::family_cloud::GENERAL as MASTERS;
 
-pub(super) static MASTERS: [MasterSpec; 0] = [];
-
-/// The search words of the master with this id, space separated, or `""`.
+/// The search words of the master with this id, space separated, or `""`: the family's table holds them, and is read first.
 pub(super) fn keywords(_master_id: &str) -> &'static str {
     ""
 }

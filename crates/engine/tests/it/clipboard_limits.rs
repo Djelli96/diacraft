@@ -195,7 +195,7 @@ fn shapes_nested_as_deep_as_the_model_allows_are_copied_pasted_and_taken_apart_a
     let dir = crate::edit_foreign::Dir::new();
     let path = dir.path("deep.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(doc(&t).page(1).unwrap().shapes.len(), doc(&s).page(1).unwrap().shapes.len());
     // A member 40 levels down copied alone is lifted out of 39 groups at once.

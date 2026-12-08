@@ -257,7 +257,7 @@ fn open_stencil_opens_the_file_the_dialog_chose_and_shows_its_masters() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ]
     );
     open_from_the_flyout(&mut w);
@@ -271,7 +271,7 @@ fn open_stencil_opens_the_file_the_dialog_chose_and_shows_its_masters() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes",
+            "Outline - Organization Chart Shapes",
             "Mine"
         ],
         "the stencil has a row, named for the file"
@@ -389,7 +389,7 @@ fn a_file_that_is_not_a_stencil_is_told_in_words_and_the_list_is_unchanged() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ]
     );
     let notice = w.state().notice().map(str::to_owned);
@@ -420,7 +420,7 @@ fn close_on_the_title_menu_closes_the_stencil_and_the_drawing_keeps_its_masters(
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ]
     );
     assert_eq!(w.state().window_state()["stencil"], "basic");
@@ -449,6 +449,8 @@ fn the_stencils_are_kept_when_a_drawing_is_read_from_a_file() {
     {
         let mut s = Session::new();
         s.execute("file.new", &json!({})).unwrap();
+        // A drawing that names no built-in stencil, so that what the person opened is all that is listed after it is read.
+        s.execute("stencil.close", &json!({"id": "basic"})).unwrap();
         s.execute("file.save_as", &json!({"path": drawing.to_str().unwrap()})).unwrap();
     }
     let picks = Arc::new(std::sync::Mutex::new(vec![other.clone(), mine.clone()]));
@@ -470,7 +472,7 @@ fn the_stencils_are_kept_when_a_drawing_is_read_from_a_file() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes",
+            "Outline - Organization Chart Shapes",
             "Mine",
             "Other"
         ]
@@ -478,7 +480,7 @@ fn the_stencils_are_kept_when_a_drawing_is_read_from_a_file() {
     // Show the first of the two, then lose the second's file.
     click_title(&mut w, "Mine");
     std::fs::remove_file(&other).unwrap();
-    key(&mut w, Key::O, crate::saving::ctrl());
+    key(&mut w, Key::F12, crate::saving::ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft", "the drawing was read");
     assert_eq!(opened_ids(&w), ["file-1"], "the stencil whose file is still there was opened again");
@@ -486,19 +488,7 @@ fn the_stencils_are_kept_when_a_drawing_is_read_from_a_file() {
     let notice = w.state().notice().unwrap_or("no notice").to_owned();
     assert!(notice.contains("Other.vssx") && notice.contains("was not found") && notice.contains("not opened again"), "{notice}");
     assert!(!notice.contains("Mine.vssx") && !notice.contains("keep-stencils"), "only the one that was left out, and no folder: {notice}");
-    assert_eq!(
-        rows(&mut w),
-        [
-            "Basic Shapes",
-            "Basic Flowchart",
-            "Decorative Shapes",
-            "Arrow Shapes",
-            "Gane-Sarson",
-            "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes",
-            "Mine"
-        ]
-    );
+    assert_eq!(rows(&mut w), ["Mine"]);
     assert_eq!(w.state().window_state()["stencil"], "file-1", "and is the one shown");
     drag_tile_to(&mut w, "Triangle", 4.0, 4.0);
     assert_eq!(shape_ids(&w).len(), 1, "its tiles still drop");
@@ -522,6 +512,8 @@ fn a_stencil_opened_through_a_link_to_its_folder_is_kept_when_a_drawing_is_read(
     {
         let mut s = Session::new();
         s.execute("file.new", &json!({})).unwrap();
+        // A drawing that names no built-in stencil, so that reading it leaves the person's stencil the one shown.
+        s.execute("stencil.close", &json!({"id": "basic"})).unwrap();
         s.execute("file.save_as", &json!({"path": drawing.to_str().unwrap()})).unwrap();
     }
     let mut w = edit_window_with(WIDE, |app| app.with_stencil_picker(picker(mine.clone())).with_file_picker(picker(drawing.clone())));
@@ -529,7 +521,7 @@ fn a_stencil_opened_through_a_link_to_its_folder_is_kept_when_a_drawing_is_read(
     assert_eq!(opened_ids(&w), ["file-1"]);
     click_title(&mut w, "Mine");
     for read in 1..=2 {
-        key(&mut w, Key::O, crate::saving::ctrl());
+        key(&mut w, Key::F12, crate::saving::ctrl());
         w.rest();
         assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft", "read {read}: the drawing was read");
         assert_eq!(opened_ids(&w), ["file-1"], "read {read}: the stencil was opened again");
@@ -543,14 +535,16 @@ const SCRATCH_CHILD: &str = "DIACRAFT_UI_SCRATCH_CHILD";
 const SCRATCH_MODE: &str = "DIACRAFT_UI_SCRATCH_MODE";
 
 /// The child of the tests below: a stencil is open and no tile has been drawn, and the frames that draw the tiles meet what `SCRATCH_MODE` says. `read`: a file is being read (a
-/// reservation of the budget is held, as the open thread's read holds it). `crowded`: and the room a stencil may read beside it is taken too. `gone`: no read, and the file of the
-/// stencil is gone.
+/// reservation of the budget is held, as the open thread's read holds it). `crowded`: and the room a stencil may read beside it is taken too. `past`: the stencil is past the room a
+/// read leaves it. `gone`: no read, and the file of the stencil is gone. **It prints how many times a stencil's bytes were parsed after the stencil was open** (`reads`): the tiles are
+/// drawn from the model the window holds and read the file no more.
 #[test]
 #[ignore = "run by the tests below, in a process of its own: it holds the budget of a read"]
 fn a_stencil_asked_for_while_a_file_is_read_child() {
     let (Ok(path), Ok(mode)) = (std::env::var(SCRATCH_CHILD), std::env::var(SCRATCH_MODE)) else { return };
     let mut w = window(PathBuf::from(&path));
     w.state_mut().execute("shapes.openStencil", &json!({"path": path})).unwrap();
+    let parsed = diacraft_engine::stencil::models_parsed();
     let (reading, beside) = match mode.as_str() {
         "read" | "past" => (Some(diacraft_engine::memory::reserve_read()), None),
         "crowded" => (Some(diacraft_engine::memory::reserve_read()), Some(diacraft_engine::memory::reserve_read_brief())),
@@ -570,12 +564,13 @@ fn a_stencil_asked_for_while_a_file_is_read_child() {
     w.rest();
     println!("SCRATCH after={:?} opens={}", w.state().tile_art(Some("file-1"), "2"), w.state().scratch_opens());
     println!("SCRATCH first_after={:?}", w.state().tile_art(Some("file-1"), "1"));
+    println!("SCRATCH reads={}", diacraft_engine::stencil::models_parsed() - parsed);
 }
 
 /// A stencil of `n` masters of a typical shape each, which a read of it takes some 25 KB of memory for each: 6,000 are past the room a stencil is given beside a read that runs (about 4,500
 /// are the most that fit it). **Each master's shape has an `ID` of its own**, and with it a sheet and a path of its own: masters of equal shapes would be one master to a reader that shares
 /// what is equal, and the stencil is meant to be the most that a read of masters costs.
-fn many_masters(n: u32) -> Vec<u8> {
+pub(crate) fn many_masters(n: u32) -> Vec<u8> {
     let mut builder = VsdxBuilder::new().document_type(CT_STENCIL);
     for k in 1..=n {
         builder = builder.master(MasterSpec::new(k, &format!("M{k}")).shapes(&diacraft_testkit::package::typical_shape(k)));
@@ -600,45 +595,48 @@ fn scratch_child(mode: &str) -> String {
     stdout
 }
 
-/// **A tile that cannot be drawn from its stencil's file because the room a stencil may read is taken is drawn again when it is not**: the tiles of a stencil file
-/// are drawn from a session of their own that reads the file again, and a read made while the open thread holds the budget and another stencil is being read beside it is refused. It was
-/// remembered as a stencil that cannot be read, for good, and its tiles stayed boxes.
+/// **The tiles of a stencil file are drawn from the model the window holds, whatever room a read leaves** (before it): the session that draws them takes
+/// the window's model, so the file is not read again, and a read that holds the budget with the room a stencil may read taken beside it refuses nothing. The tile was a box for the frame
+/// and was drawn when the read had ended, when a second read of the file was refused.
 #[test]
-fn the_tiles_of_a_stencil_asked_for_while_the_room_for_it_is_taken_are_drawn_when_it_is_free() {
+fn the_tiles_of_a_stencil_are_drawn_while_the_room_for_a_read_is_taken() {
     let stdout = scratch_child("crowded");
-    assert!(
-        stdout.contains("SCRATCH while=None"),
-        "while the room is taken no figure is remembered for the tile (it is a box for the frame): {stdout}"
-    );
-    assert!(stdout.contains("SCRATCH after=Some(\"outline\")"), "and it is drawn from the master when the read has ended: {stdout}");
+    assert!(stdout.contains("SCRATCH while=Some(\"outline\")"), "drawn from the master while the room is taken: {stdout}");
+    assert!(stdout.contains("SCRATCH after=Some(\"outline\")"), "and when the read has ended: {stdout}");
+    assert!(stdout.contains("SCRATCH reads=0"), "and the file was not read again: {stdout}");
 }
 
-/// **A stencil past the room it is given beside a read that runs is read for its tiles once, and not in every frame**: `Scratch::open` runs `stencil.open` on the
-/// window's thread, which loads the file and parses it until the room refuses it, and every tile of the stencil asked again in every frame: three frames in 4.7 seconds with a stencil
-/// of 5,000 masters, with Cancel and Escape not heard until the read ended. The tiles are boxes meanwhile, and are drawn when the read has ended.
+/// **A stencil past the room it is given beside a read that runs is drawn from the window's model, and its file is not parsed again**: a session
+/// of its own was made once and not in every frame, and what it holds is the model of the 6,000 masters the window read when the file was opened. Before, `stencil.open` parsed the file
+/// on the window's thread until the room refused it, three frames in 4.7 seconds with a stencil of 5,000 masters, with Cancel and Escape not heard until the read ended.
 #[test]
-fn a_stencil_past_the_room_beside_a_read_is_read_for_its_tiles_once_and_not_in_every_frame() {
+fn a_stencil_past_the_room_beside_a_read_is_drawn_for_its_tiles_from_the_window_model_and_read_no_more() {
     let stdout = scratch_child("past");
     let while_line = stdout.lines().find(|l| l.starts_with("SCRATCH while=")).unwrap_or("no line");
-    assert!(while_line.ends_with(" opens=1"), "the file was read again once, and not again in the frames that followed: {stdout}");
-    assert!(stdout.contains("SCRATCH first=None"), "no figure is remembered for the tile while the read runs: {stdout}");
-    assert!(stdout.contains("SCRATCH first_after=Some(\"outline\")"), "and the tile is drawn from its master when the read has ended: {stdout}");
+    assert!(while_line.ends_with(" opens=1"), "a session was made once, and not again in the frames that followed: {stdout}");
+    assert!(while_line.contains("Some(\"outline\")"), "the tile is drawn from its master while the read runs: {stdout}");
+    assert!(stdout.contains("SCRATCH first=Some(\"outline\")"), "so is the first: {stdout}");
+    assert!(stdout.contains("SCRATCH first_after=Some(\"outline\")"), "and when the read has ended: {stdout}");
+    assert!(stdout.contains("SCRATCH reads=0"), "and the file was not parsed again: {stdout}");
 }
 
-/// A stencil is read beside the read that holds the budget (the room a stencil may read), so its tiles are drawn while a file is being read, and not after.
+/// A stencil is drawn while a file is being read, and after.
 #[test]
 fn the_tiles_of_a_stencil_are_drawn_while_a_file_is_being_read() {
     let stdout = scratch_child("read");
     assert!(stdout.contains("SCRATCH while=Some(\"outline\")"), "drawn from the master while the read holds the budget: {stdout}");
     assert!(stdout.contains("SCRATCH after=Some(\"outline\")"), "{stdout}");
+    assert!(stdout.contains("SCRATCH reads=0"), "{stdout}");
 }
 
-/// A stencil whose file is gone is remembered as one that cannot be read, and its tile is a box: it is not asked for again in every frame, as a stencil that waits for the room is.
+/// **A stencil whose file is gone is drawn from the model the window read**: the file is not looked at again for its tiles. A stencil the window's session does not hold
+/// is the one that cannot be drawn (`Scratch::open_file` gives none: `stencil_file_shared`).
 #[test]
-fn a_stencil_whose_file_is_gone_is_remembered_as_unreadable_and_its_tiles_are_boxes() {
+fn a_stencil_whose_file_is_gone_is_still_drawn_from_the_model_the_window_holds() {
     let stdout = scratch_child("gone");
-    assert!(stdout.contains("SCRATCH while=Some(\"box\")"), "{stdout}");
-    assert!(stdout.contains("SCRATCH after=Some(\"box\")"), "{stdout}");
+    assert!(stdout.contains("SCRATCH while=Some(\"outline\")"), "{stdout}");
+    assert!(stdout.contains("SCRATCH after=Some(\"outline\")"), "{stdout}");
+    assert!(stdout.contains("SCRATCH reads=0"), "{stdout}");
 }
 
 /// **The answer of a `file.open` on the control channel says the stencils that did not open again** (`stencil_notes`: one sentence for each), as the window says them in its notice.
@@ -819,10 +817,11 @@ fn imported_plain_left_arrow_and_vertical_lines_keep_their_own_outline() {
         let mut session = Session::new();
         session.execute("stencil.open", &json!({"path":path})).unwrap();
         let list = parse(&session.execute("stencil.list", &json!({})).unwrap());
-        let master = &list.iter().find(|stencil| !stencil.builtin).unwrap().masters[0];
+        let stencil = list.iter().find(|stencil| !stencil.builtin).unwrap();
+        let master = &stencil.masters[0];
         assert!(master.one_d);
         assert!(!master.directed_preview());
-        let figure = Scratch::open(&path, &diacraft_engine::file_access::ScopeHandle::capture()).unwrap().figure(master).unwrap();
+        let figure = Scratch::open_file(&stencil.id, &session).unwrap().figure(master).unwrap();
         assert!(figure.areas.is_empty());
         assert_eq!(figure.lines.len(), 1, "{name}: no right-arrow head was added");
         assert_eq!(figure.lines[0].len(), 2);

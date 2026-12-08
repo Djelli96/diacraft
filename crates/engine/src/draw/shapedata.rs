@@ -339,9 +339,14 @@ pub(crate) fn listed_order(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// The fields of the shape at `at`, every one, in the order listed. Refused, in words, past [`MAX_ROWS`] rows, [`MAX_FIELDS`] fields or [`MAX_READ_BYTES`] of text.
-fn read_at(doc: &Document, at: &ShapeRef) -> Result<Listed, Problem> {
+pub(crate) fn read_at(doc: &Document, at: &ShapeRef) -> Result<Listed, Problem> {
+    read_sheet(doc, &SheetRef::Shape(at.clone()))
+}
+
+/// [`read_at`] for any sheet: a page's own shape data too.
+pub(crate) fn read_sheet(doc: &Document, sheet: &SheetRef) -> Result<Listed, Problem> {
     let res = Resolver::new(doc);
-    let rows = match res.effective_rows_within(&SheetRef::Shape(at.clone()), &key(), MAX_ROWS) {
+    let rows = match res.effective_rows_within(sheet, &key(), MAX_ROWS) {
         None => return Ok(Listed::default()),
         Some(Err(n)) => return Err(too_many_rows(n)),
         Some(Ok(rows)) => rows,
@@ -350,11 +355,10 @@ fn read_at(doc: &Document, at: &ShapeRef) -> Result<Listed, Problem> {
     let mut keyed: Vec<(String, Field)> = Vec::with_capacity(rows.len().min(MAX_FIELDS));
     // The cells of a row that hold a formula and no saved value are worked out, as the picture reads them: one reader for the shape's rows.
     let worked = Worked::new(doc);
-    let sheet = SheetRef::Shape(at.clone());
     let section = key();
     for effective in &rows {
         let RowKey::Name(name) = &effective.key else { continue };
-        let row = worked.row(&sheet, &section, effective);
+        let row = worked.row(sheet, &section, effective);
         if keyed.len() >= MAX_FIELDS {
             return Err(Problem::failed(format!("the shape has more than {MAX_FIELDS} shape data fields, and at most {MAX_FIELDS} are read")));
         }
@@ -780,6 +784,8 @@ struct Final {
     is_new: bool,
     /// The value the call writes, `None` to leave the cell as it is.
     value: Option<Stored>,
+    /// Whether the call gave the value, and did not only read the one the field had again as a new type.
+    given: bool,
 }
 
 /// The cells one write changes: what to write and where.
@@ -787,6 +793,16 @@ type Write = (SheetRef, CellWrite);
 
 fn cell_write(sheet: &SheetRef, row: &str, cell: &str, edit: CellEdit, origin: WriteOrigin) -> Write {
     (sheet.clone(), CellWrite { addr: CellAddr::in_row("Property", None, RowKey::name(row), cell), edit, origin })
+}
+
+/// The cell a `SETATREF(<cell>)` formula names when it is a cell of the same sheet (a name of letters and digits, `Height`, `Width`): `None` for any other formula.
+fn setatref_target(formula: &str) -> Option<&str> {
+    let inner = formula.trim().strip_prefix("SETATREF(")?.strip_suffix(')')?.trim();
+    (!inner.is_empty()
+        && inner.len() <= 32
+        && inner.bytes().all(|b| b.is_ascii_alphanumeric())
+        && inner.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()))
+    .then_some(inner)
 }
 
 fn flag_text(on: bool) -> &'static str {
@@ -894,7 +910,7 @@ impl Plan<'_> {
         field.items = if field.kind.is_list() { items_of(&field.format) } else { Vec::new() };
         let value = self.value(&field, spec, is_new, was_kind, n)?;
         join_list(&mut field, value.as_ref(), n)?;
-        Ok(Final { field, is_new, value })
+        Ok(Final { field, is_new, value, given: spec.value.is_some() })
     }
 
     /// The value a field is to be written: the one given, else the one it has read again as a new type.
@@ -1008,7 +1024,9 @@ fn join_list(field: &mut Field, value: Option<&Stored>, n: usize) -> Result<(), 
         return Err(Problem::bad(format!("field {n}: a list holds at most {MAX_ITEMS} items")));
     }
     field.items.push(stored.v.clone());
-    field.format = field.items.join(";");
+    // The value joins the end of the `Format` as it stands: rewriting it from the items would drop its empty entries, which a master's list may hold (a Status with an empty
+    // choice first).
+    field.format = if field.format.is_empty() { stored.v.clone() } else { format!("{};{}", field.format, stored.v) };
     check_text("format", &field.format, MAX_VALUE_CHARS, false).map_err(|p| Problem { message: format!("field {n}: {}", p.message), ..p })
 }
 
@@ -1087,6 +1105,20 @@ impl Queue {
             put("Calendar", &calendar.to_string());
         }
         let Some(value) = &f.value else { return };
+        // A row whose formula is `SETATREF` of a cell of its own sheet keeps it, and the value entered goes to that cell: a duct's width
+        // row that reads the duct's height sizes the duct. Only a value entered goes: a change of type that reads the value again writes nothing there.
+        if let Some(target) = now.formula.as_deref().and_then(setatref_target) {
+            if f.given && (value.v != now.value || value.u != now.unit) {
+                let mut cell = Cell::constant(Value::from_text(&value.v));
+                if let Some(u) = &value.u {
+                    cell = cell.with_unit(u);
+                }
+                self.writes
+                    .push((sheet.clone(), CellWrite { addr: CellAddr::direct(target), edit: CellEdit::Cell(cell), origin: WriteOrigin::Drawing }));
+                self.values += 1;
+            }
+            return;
+        }
         // The same text again is no write, unless it changes the unit or removes a formula (an entered value replaces any formula).
         if value.v == now.value && now.formula.is_none() && value.u == now.unit {
             return;

@@ -103,13 +103,13 @@ fn the_odg_reader_gives_the_model_the_writer_judges_an_object_by() {
 #[test]
 fn an_odg_with_objects_goes_through_diacraft_to_vsdx_embeddings_and_comes_back() {
     let dir = Dir::new();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &odg()) }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
     for ext in ["vsdx", "vsdm"] {
         // A session of its own for each type: a second Save As in the session that wrote the first is a save into that file, whose baseline holds the embedding where the session's model still holds the
         // `.odg` frame, and the splice writer refuses it in words ("a change to the picture of a shape": the concern of that is to close).
-        let mut s = diacraft_engine::Session::new();
+        let mut s = diacraft_engine::Session::isolated();
         run(&mut s, "file.open", json!({ "path": dir.path("a.diacraft") }));
         let name = format!("out.{ext}");
         s.execute("file.save_as", &json!({ "path": dir.path(&name) })).unwrap_or_else(|e| panic!("{ext}: {e}"));
@@ -173,14 +173,14 @@ fn an_odg_with_objects_goes_through_diacraft_to_vsdx_embeddings_and_comes_back()
 #[test]
 fn the_pages_own_item_is_stale_after_the_trip_with_no_object_in_the_drawing_too() {
     let dir = Dir::new();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(
         &mut s,
         "file.open",
         json!({ "path": dir.write("a.odg", &Drawing::new().page(&crate::odg_build::rect("R", (2.0, 2.0, 4.0, 2.0), "")).bytes()) }),
     );
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path("a.diacraft") }));
     s.execute("file.save_as", &json!({ "path": dir.path("out.vsdx") })).unwrap();
     let (_, report) = read(&dir.read("out.vsdx"), &Limits::default()).unwrap();

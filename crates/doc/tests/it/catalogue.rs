@@ -241,6 +241,48 @@ fn every_listed_cell_name_is_one_the_catalogue_shares() {
 }
 
 #[test]
+fn the_twenty_five_protection_locks_are_listed_as_style_any_plain_numbers() {
+    // Owner ruling 2026-11-30: a person can set the locks: the `Protection` section's cells of table,
+    // each `PtgBool` and `style-any`, so that `sheet.set_cell` and `shape.protect` can make one on a shape that holds none. The rest of the batch (`Change Shape Behavior`,
+    // `Events`, `LockNoSelect`) is not listed yet: the batch stays in `catalogue-pending.txt`.
+    let locks = [
+        "LockAspect",
+        "LockBegin",
+        "LockCalcWH",
+        "LockCrop",
+        "LockCustProp",
+        "LockDelete",
+        "LockEnd",
+        "LockFormat",
+        "LockFromGroupFormat",
+        "LockGroup",
+        "LockHeight",
+        "LockMoveX",
+        "LockMoveY",
+        "LockReplace",
+        "LockRotate",
+        "LockSelect",
+        "LockTextEdit",
+        "LockThemeColors",
+        "LockThemeConnectors",
+        "LockThemeEffects",
+        "LockThemeFonts",
+        "LockThemeIndex",
+        "LockVariation",
+        "LockVtxEdit",
+        "LockWidth",
+    ];
+    for name in locks {
+        let info = cell_info(None, name);
+        assert!(info.listed, "{name}");
+        assert_eq!((info.class, info.kind, info.default_formula), (CellClass::StyleAny, ValueKind::Scalar, None), "{name}");
+    }
+    for name in ["EventDblClick", "ReplaceCopyCells", "LockNoSelect", "lockwidth"] {
+        assert!(!cell_info(None, name).listed, "{name}");
+    }
+}
+
+#[test]
 fn a_direct_cell_is_found_by_its_name_in_any_letter_case() {
     use diacraft_doc::direct_cell_spelling;
     // The spelling the table lists, whatever the case asked for, and the exact name as it is.

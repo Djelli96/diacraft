@@ -7,7 +7,8 @@ use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, SectionKey, Shap
 
 use crate::calc_index::{changes_between, commit_changed};
 
-use super::connectors::{Planned, plan_route, plan_squared, write_planned};
+use super::connector_glue;
+use super::connectors::{Planned, Routed, plan_route, plan_squared, write_planned};
 use super::glue;
 use super::jumps;
 use super::label;
@@ -273,7 +274,8 @@ fn route_after_sharing(
     steps: &mut u64,
 ) -> Result<(), Problem> {
     let limit = EDIT.with(|edit| edit.borrow().as_ref().map(|edit| edit.tries)).unwrap_or(MAX_ROUTED_PER_EDIT);
-    let rerouted = route_after_within(doc, before, page, touched, extra, forced, Routing { steps, limit, strict: false, anchors: None })?;
+    let rerouted =
+        route_after_within(doc, before, page, touched, extra, forced, Routing { steps, limit, strict: false, anchors: None, follow: &[] })?;
     EDIT.with(|edit| {
         if let Some(edit) = edit.borrow_mut().as_mut() {
             edit.tries = edit.tries.saturating_sub(rerouted.attempted);
@@ -439,6 +441,8 @@ pub(super) struct Routing<'a> {
     /// Where the own label of a connector is to sit along its new route, by the connector's `ID`: an import's (`route_imported`). A connector with no entry has its label put on the
     /// middle leg of its route, as every connector DiaCraft routes does.
     pub anchors: Option<&'a HashMap<u32, label::Anchored>>,
+    /// Connectors whose legs are followed from `before` to the ends they have now, whatever else the call moved ([`follow_imported`]).
+    pub follow: &'a [u32],
 }
 
 /// What [`route_after_within`] did: the connectors the edit moved that it did not route again because `limit` was reached (a refit of a group says them),
@@ -464,7 +468,7 @@ pub(super) fn route_after_within(
     forced: &[u32],
     routing: Routing<'_>,
 ) -> Result<Rerouted, Problem> {
-    let Routing { steps, limit, strict, anchors } = routing;
+    let Routing { steps, limit, strict, anchors, follow } = routing;
     let _call = CallScope::enter();
     // The shapes changed are found in one walk of the page, and the connectors linked to them and the shapes those are glued to in one more: not a search
     // each, which was a walk of the page each (the re-review: a guide that carries a thousand shapes puts them all here).
@@ -485,66 +489,135 @@ pub(super) fn route_after_within(
             p.connects.iter().filter(|c| connectors.contains(&c.from_sheet)).flat_map(|c| [c.from_sheet, c.to_sheet]).collect()
         })
         .unwrap_or_default();
-    located.find(doc, page, linked.into_iter().chain(extra.iter().copied()).chain(forced.iter().copied()))?;
+    located.find(doc, page, linked.into_iter().chain(extra.iter().copied()).chain(forced.iter().copied()).chain(follow.iter().copied()))?;
     // An end calc cannot work out is put where the engine's rule says, and what reads it is worked out in its turn.
     if glue::place_ends_within(doc, page, &reach, &inside, &mut located, steps, strict)? {
         recalculate_within(doc, before, page, steps)?;
     }
-    let to_route = connectors_to_route(doc, before, page, &reach, touched, extra, forced, &mut located)?;
-    // The limit is on the tries: a connector whose route comes back as none cost what one that is routed does, and so does the test of a fixed route for a crossing
-    // (a test is not made outside the limit).
-    let (tried, past) = to_route.split_at(to_route.len().min(limit));
-    let left: Vec<u32> = past.iter().map(|next| next.id).collect();
-    let attempted = tried.len();
-    note_attempted(attempted);
-    // The glue of the ends of every connector tried is read in one pass over the page's `Connect` rows, and the shapes it names are found with the others (
-    // a routing searched the page for the connector and for the shape at each end, and passed over the page's `Connect` rows for each end).
-    let ids: HashSet<u32> = tried.iter().map(|next| next.id).collect();
-    let mut index = EndIndex::new(doc, page, &ids, &mut located)?;
-    // The tests of the fixed routes set to reroute as needed or on crossover, the routes and the labels are worked out on one reading of the page as it is before any
-    // connector is routed again here (a route reads its connector, the page's cells and the shapes its ends are glued to, which no other route or label writes), and
-    // then written.
-    let (mut plans, labels) = {
-        let reader = Reader::new(doc);
-        let mut plans = Vec::new();
-        let mut labels = Vec::new();
-        // The document as the command found it: a fixed route whose ends moved is followed from the route it had there.
-        let old = Reader::new(before);
-        for next in tried {
-            let Some(at) = located.get(&next.id) else { continue };
-            let planned = match index.fate(&reader, &located, &old, next) {
-                Fate::Stays => continue,
-                Fate::Square(corners) => plan_squared(&reader, next.id, at, corners),
-                // A connector routed again because a leg crossed a shape it is glued to keeps the setting that asked for it.
-                Fate::Route => plan_route(&reader, page, next.id, at, next.check, &mut index, &located)?,
-            };
-            if let Some(plan) = planned {
-                match anchors.and_then(|held| held.get(&plan.id)) {
-                    Some(anchor) => labels.extend(label::anchored_writes(&reader, &plan.at, &plan.routed, anchor)),
-                    None => labels.extend(label::writes_for(&reader, &plan.at, &plan.routed, plan.routed.ours)),
+    let mut pending = connectors_to_route(doc, before, page, &reach, touched, extra, forced, &mut located)?;
+    pending.extend(super::reroute::to_follow(doc, page, follow, &located)?);
+    // **A connector glued to a connector**: the connectors that are glued to a point of a connector or a line the edit changed follow it, and are routed after it, in rounds,
+    // as a draw.io page's chains are placed: each round routes the connectors whose targets are done, then places again the rows that the ends of the followers are glued to on the
+    // routes just made, and brings those ends up to date **before any line jump is made** (a connector glued to a routed one still held its old end then, crossed its target, and left a
+    // hop on it). A page where no end is glued to a point of a changed connector or line makes the one round it always made.
+    let interest: BTreeSet<u32> =
+        reach.iter().copied().chain(extra.iter().copied()).chain(forced.iter().copied()).chain(pending.iter().map(|next| next.id)).collect();
+    let mut glued = connector_glue::Follow::new(doc, page, &located, &interest);
+    let mut limit_left = limit;
+    let mut left: Vec<u32> = Vec::new();
+    let (mut attempted, mut rounds) = (0usize, 0usize);
+    let mut routed_ids: Vec<u32> = Vec::new();
+    let mut routed_plans: Vec<Planned> = Vec::new();
+    let mut label_cells: Vec<(SheetRef, CellAddr)> = Vec::new();
+    loop {
+        rounds += 1;
+        let (to_route, later) = match glued.as_ref() {
+            Some(glued) if rounds < connector_glue::MAX_ROUNDS => glued.split(std::mem::take(&mut pending)),
+            _ => (std::mem::take(&mut pending), Vec::new()),
+        };
+        // The limit is on the tries: a connector whose route comes back as none cost what one that is routed does, and so does the test of a fixed route for a crossing
+        // (a test is not made outside the limit).
+        let (tried, past) = to_route.split_at(to_route.len().min(limit_left));
+        left.extend(past.iter().map(|next| next.id));
+        limit_left = limit_left.saturating_sub(tried.len());
+        attempted += tried.len();
+        note_attempted(tried.len());
+        // The glue of the ends of every connector tried is read in one pass over the page's `Connect` rows, and the shapes it names are found with the others (
+        // a routing searched the page for the connector and for the shape at each end, and passed over the page's `Connect` rows for each end).
+        let ids: HashSet<u32> = tried.iter().map(|next| next.id).collect();
+        let mut index = EndIndex::new(doc, page, &ids, &mut located)?;
+        // The tests of the fixed routes set to reroute as needed or on crossover, the routes and the labels are worked out on one reading of the page as it is before any
+        // connector is routed again here (a route reads its connector, the page's cells and the shapes its ends are glued to, which no other route or label writes), and
+        // then written.
+        let (mut plans, labels) = {
+            let reader = Reader::new(doc);
+            let mut plans = Vec::new();
+            let mut labels = Vec::new();
+            // The document as the command found it: a fixed route whose ends moved is followed from the route it had there.
+            let old = Reader::new(before);
+            for next in tried {
+                let Some(at) = located.get(&next.id) else { continue };
+                let (planned, bend_fraction) = match index.fate(&reader, &located, &old, next) {
+                    Fate::Stays => continue,
+                    Fate::Square(moved) if moved.same_rows => {
+                        // The native route's endpoint formulas already drew it in the new frame. Its pin and baseline still need that frame.
+                        let routed = Routed { points: moved.route.points, pose: reader.pose(&SheetRef::Shape(at.clone())), ours: true };
+                        labels.extend(label::writes_for(&reader, at, &routed, true, Some(&old)));
+                        labels.extend(super::hand::bend_write(&reader, at, moved.bend_fraction));
+                        continue;
+                    }
+                    Fate::Square(moved) => (plan_squared(&reader, next.id, at, moved.route.points), moved.bend_fraction),
+                    // A connector routed again because a leg crossed a shape it is glued to keeps the setting that asked for it.
+                    Fate::Route => (plan_route(&reader, page, next.id, at, next.check, &mut index, &located)?, None),
+                };
+                if let Some(plan) = planned {
+                    labels.extend(super::hand::bend_write(&reader, at, bend_fraction));
+                    match anchors.and_then(|held| held.get(&plan.id)) {
+                        Some(anchor) => labels.extend(label::anchored_writes(&reader, &plan.at, &plan.routed, anchor)),
+                        None => labels.extend(label::writes_for(&reader, &plan.at, &plan.routed, plan.routed.ours, Some(&old))),
+                    }
+                    plans.push(plan);
                 }
-                plans.push(plan);
+            }
+            (plans, labels)
+        };
+        let routable_cells = write_planned(doc, page, &mut plans)?;
+        let mut round_cells: Vec<(SheetRef, CellAddr)> = labels.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).collect();
+        label::write(doc, labels)?;
+        crate::drawiofile::room::observe(doc)?;
+        // The cells that made a connector of ours one the VSDX application routes are worked out with the labels: a formula may read them.
+        round_cells.extend(routable_cells);
+        routed_ids.extend(plans.iter().map(|plan| plan.id));
+        let Some(follow_up) = glued.as_mut() else {
+            label_cells.extend(round_cells);
+            routed_plans.extend(plans);
+            break;
+        };
+        // What reads the routes just made (the path a row is placed on, a shape tied to it) is worked out before the rows are placed: a row placed on a route that still holds the old
+        // legs would put the follower's end where the target was.
+        match recalculate_routes(doc, page, &plans, Vec::new(), round_cells.clone(), steps) {
+            Err(problem) if strict => return Err(problem),
+            Ok(()) | Err(_) => {}
+        }
+        label_cells.extend(round_cells);
+        routed_plans.extend(plans);
+        // The rows the followers' ends are glued to are placed on the routes just made, and the ends are worked out from them, before the followers are looked for and routed.
+        let tried_ids: Vec<u32> = tried.iter().map(|next| next.id).collect();
+        follow_up.note_routed(doc, page, &tried_ids);
+        let connector_glue::Placed { cells: rows, targets, moved } = follow_up.place(doc, before, page, &tried_ids, rounds == 1)?;
+        if !rows.is_empty() {
+            let changes = connector_glue::changes_of(rows);
+            match commit_within(doc, page, &changes, steps) {
+                Err(problem) if strict => return Err(problem),
+                Ok(()) | Err(_) => {}
             }
         }
-        (plans, labels)
-    };
-    let routable_cells = write_planned(doc, page, &mut plans)?;
-    let mut label_cells: Vec<(SheetRef, CellAddr)> = labels.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).collect();
-    label::write(doc, labels)?;
-    crate::drawiofile::room::observe(doc)?;
-    // The cells that made a connector of ours one the VSDX application routes are worked out with the labels: a formula may read them.
-    label_cells.extend(routable_cells);
-    let routed_ids: Vec<u32> = plans.iter().map(|plan| plan.id).collect();
+        pending = later;
+        let next_round: BTreeSet<u32> = follow_up.next_round(doc, page, &targets, &moved);
+        if !next_round.is_empty() && limit_left > 0 {
+            let reached: BTreeSet<u32> = targets.iter().chain(&next_round).copied().collect();
+            let mut found = connectors_to_route(doc, before, page, &reached, &[], &[], &[], &mut located)?;
+            found.retain(|next| next_round.contains(&next.id) && !pending.iter().any(|held| held.id == next.id));
+            pending.extend(found);
+        }
+        if pending.is_empty() || rounds >= connector_glue::MAX_ROUNDS || limit_left == 0 {
+            left.extend(pending.iter().map(|next| next.id));
+            break;
+        }
+    }
+    // A connector routed in two rounds is listed once, at the place of its first.
+    let mut listed: HashSet<u32> = HashSet::new();
+    routed_ids.retain(|id| listed.insert(*id));
     note_routed(routed_ids.len());
     // The jumps of the connectors routed and of those they cross.
-    if !routed_ids.is_empty() {
-        let hopped = jumps::rewrite(doc, before, page, &routed_ids, false)?;
+    if !routed_ids.is_empty() || !label_cells.is_empty() {
+        let hopped = if routed_ids.is_empty() { Vec::new() } else { jumps::rewrite(doc, before, page, &routed_ids, false)? };
         crate::drawiofile::room::observe(doc)?;
         // The routes are written after the recalculation of the edit, so what reads one (a shape tied to it by `POINTALONGPATH`, a text that shows its length) is worked out again now,
         // with what reads the label cells that were written and the routes the jumps wrote, in one commit within the steps the call has: the drawing holds what a full evaluation gives, and
         // the shape follows the route in the edit that moved it. Past the steps left it is no refusal of the edit (a refit of a group, which is strict, refuses): what was not
         // reached holds what it held, as it did before it was worked out here, and the steps taken are spent.
-        match recalculate_routes(doc, page, &plans, hopped, label_cells, steps) {
+        match recalculate_routes(doc, page, &routed_plans, hopped, label_cells, steps) {
             Err(problem) if strict => return Err(problem),
             Ok(()) | Err(_) => {}
         }
@@ -574,11 +647,36 @@ pub(crate) fn route_imported(
     // The drawing as the import found it: a clone shares what it holds, and it is what the ends that move are compared with.
     let before = doc.clone();
     let _snapshot = crate::drawiofile::room::snapshot(&before);
-    let routing = Routing { steps, limit: forced.len(), strict: false, anchors: Some(anchors) };
+    let routing = Routing { steps, limit: forced.len(), strict: false, anchors: Some(anchors), follow: &[] };
     match route_after_within(doc, &before, page, &[], &[], forced, routing) {
         Ok(done) => Ok(Imported { attempted: done.attempted, routed: done.routed }),
         Err(problem) => {
             *doc = before;
+            Err(problem)
+        }
+    }
+}
+
+/// **The legs of a connector on a connector, after an import**: the connectors `ids` of page `page`, whose ends a route of the connector they are on may have moved, are
+/// followed square from where they were in `read`, the drawing the reader made, to where their ends are now, their own labels put where the file puts them
+/// (`anchors`), and the cells that read their routes worked out again, within the `steps` left, which it takes its own off. One whose ends did not move keeps its route, and so does one
+/// on a locked layer. The page is as it was where this refuses.
+pub(crate) fn follow_imported(
+    doc: &mut Document,
+    read: &Document,
+    page: u32,
+    ids: &[u32],
+    anchors: &HashMap<u32, label::Anchored>,
+    steps: &mut u64,
+) -> Result<(), Problem> {
+    require_page(doc, page)?;
+    let was = doc.clone();
+    let _snapshot = crate::drawiofile::room::snapshot(&was);
+    let routing = Routing { steps, limit: ids.len(), strict: false, anchors: Some(anchors), follow: ids };
+    match route_after_within(doc, read, page, &[], &[], &[], routing) {
+        Ok(_) => Ok(()),
+        Err(problem) => {
+            *doc = was;
             Err(problem)
         }
     }
@@ -845,9 +943,14 @@ fn commit_routing(doc: &mut Document, page: u32, changes: &Changes, own: Option<
     let _call = CallScope::enter();
     // Only a caller that handles the sole page itself can skip the comparison after the commit.
     let was = (own.is_none() || doc.pages.len() >= 2).then(|| doc.clone());
+    // A data graphic's tag shows a field of another shape's data, which a change of that data recalculates.
+    let watched = super::data_graphic::watch(doc, changes);
     let report = commit_changed(doc, &Budget::default(), crate::measure::eval_options(), page, changes);
     if report.budget_exhausted || report.memory_exhausted {
         return Err(Problem::failed("the page is too large to recalculate"));
+    }
+    if let Some(before) = watched {
+        super::data_graphic::refresh_tags(doc, page, &before)?;
     }
     let Some(was) = was else { return Ok(()) };
     let reached = reached_pages(&was, doc, own);

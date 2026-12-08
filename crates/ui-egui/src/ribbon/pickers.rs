@@ -6,6 +6,7 @@
 //! **Nothing here is a document colour that came from a theme token**: the colours of a bar are the person's data, painted as they are. Every other colour is a token.
 
 use diacraft_engine::formatting::Rgb;
+use diacraft_engine::line_styles::{DASH_STYLES, END_DESIGNS};
 use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -68,6 +69,13 @@ pub(crate) fn colour_of(app: &DiacraftApp, key: &str) -> Mix<Option<Rgb>> {
         "fill_background" => app.background_mix(),
         "stop_color" => stop_colour_of(app, diacraft_engine::formatting::GradientTarget::Fill),
         "line_stop_color" => stop_colour_of(app, diacraft_engine::formatting::GradientTarget::Line),
+        // The colour the ground of the page's background design shows now (its first ink).
+        crate::page_design_ui::BACKGROUND_KEY => {
+            match app.background_ground().ok().and_then(|ground| ground.colour.as_deref().and_then(diacraft_engine::formatting::Rgb::parse)) {
+                Some(rgb) => Mix::One(Some(rgb)),
+                None => Mix::Nothing,
+            }
+        }
         "shadow_color" => match app.shadow_mix() {
             Mix::One(Some(shadow)) => Mix::One(Some(shadow.colour)),
             Mix::One(None) | Mix::Mixed => Mix::Mixed,
@@ -286,7 +294,17 @@ pub fn is_current(app: &DiacraftApp, item: &Ctl) -> bool {
     match item.sample {
         Sample::Icon => app.mark_is_current(item.mark),
         Sample::Weight(points) => app.weight_mix() == Mix::One(thousandths(f64::from(points))),
-        Sample::Dash(n) => app.pattern_mix() == Mix::One(u32::from(n)),
+        // A built-in dash is the selection's only where no shape of it wears one of DiaCraft's styles, which hold a built-in pattern as a stand-in.
+        Sample::Dash(n) => app.pattern_mix() == Mix::One(u32::from(n)) && app.dash_style_mix() == Mix::One(None),
+        Sample::Marker { index, begin } => {
+            let id = END_DESIGNS.get(usize::from(index)).map(|d| d.id);
+            let worn = if begin { app.begin_marker_mix() } else { app.end_marker_mix() };
+            id.is_some() && worn == Mix::One(id)
+        }
+        Sample::Style(index) => {
+            let id = DASH_STYLES.get(usize::from(index)).map(|d| d.id);
+            id.is_some() && app.dash_style_mix() == Mix::One(id)
+        }
         Sample::Arrow { number, begin: true } => app.begin_arrow_mix() == Mix::One(u32::from(number)),
         Sample::Arrow { number, begin: false } => app.end_arrow_mix() == Mix::One(u32::from(number)),
     }
@@ -352,6 +370,8 @@ pub fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &Tokens, e
                 x += run;
             }
         }
+        Sample::Marker { index, begin } => super::line_styles::paint_marker(&painter, rect, index, begin, ink),
+        Sample::Style(index) => super::line_styles::paint_dash(&painter, rect, index, ink),
         Sample::Arrow { number, begin } => {
             // The mark is drawn as the page's renderer draws it (`line_ends.rs`), its tip on the end of the shaft; the shaft stops where the mark's back is, so that a
             // hollow mark shows nothing through it. A few points are left past the tip for a disc, which is centred on it.
@@ -376,7 +396,7 @@ const SIZES_HEIGHT: f32 = 300.0;
 
 /// The inside of the Size menu above its fixed rows: the named sizes of `page.presets`, in their groups, with the one the page has marked. A press
 /// sends `page.size` with the size's id. **The sizes and their groups are the engine's** (`draw::paper::SIZES`), and the dimensions shown are
-/// the portrait ones on paper (inches, or millimetres for the ISO sizes).
+/// the portrait ones on paper (inches, or millimetres for the metric groups).
 pub fn size_gallery(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let enabled = app.command_enabled("page.size").is_ok();
     let current = app.page_view().and_then(|s| s.size).map(|s| s.id);
@@ -397,7 +417,7 @@ pub fn size_gallery(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
             let painter = ui.painter();
             let colour = label_colour(&cx.t, enabled);
             painter.text(pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, preset.name, theme::font(size::LABEL), colour);
-            let dimension = if preset.group == "ISO" {
+            let dimension = if preset.group == "Metric (ISO)" || preset.group == "JIS" {
                 format!("{} x {} mm", (preset.width * 25.4).round(), (preset.height * 25.4).round())
             } else {
                 format!("{} x {} in", crate::page_setup::number_text(preset.width), crate::page_setup::number_text(preset.height))

@@ -15,6 +15,10 @@
 #[path = "read.rs"]
 pub mod read;
 
+/// The law of the target `mxfile_embed`: a drawing inside an SVG or a PNG.
+#[path = "embed.rs"]
+pub mod embed;
+
 use diacraft_mxfile::decode::{self, Fail};
 use diacraft_mxfile::limits::MAX_PAGE_TEXT;
 use diacraft_mxfile::{Limits, ReadWork, Reading, read_counted};

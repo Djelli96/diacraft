@@ -2,9 +2,10 @@
 //!
 //! (ours where the specifications are silent: "Fit to Contents resizes the container to just enclose its shapes", Automatic Resize
 //! None, Expand as Needed or Always Fit to Contents). **The box a container needs** is the box that holds its members' boxes, grown by its margin on every side and by the
-//! heading's strip on the heading's side (the strip is part of the container, so a member never lies under it). Fit to Contents makes the container exactly that box; Always Fit
+//! heading's strip on the heading's side (the strip is part of the container, so a member never lies under it). A design's heading is a share of its box, so its box is made deep enough that the share
+//! holds the strip it is. Fit to Contents makes the container exactly that box; Always Fit
 //! to Contents does it after every change of a member; Expand as Needed makes the container the box that holds both what it is and what it needs, so it grows and never
-//! shrinks; None leaves its size alone. A container with no member is not resized (there is nothing to hold). A container that is turned or flipped, or is a group, is not
+//! shrinks; None leaves its size alone. A container with no member is not resized (there is nothing to hold). A container that is turned or flipped, or is a group that is no design's, is not
 //! resized (the box of its members is not square to it): the command says so. A container that holds itself through its members (a cycle in a file) is left alone. A container on
 //! a locked layer is not resized either, and the command notes it; the ones above it are fitted round it as it is.
 //!
@@ -19,6 +20,7 @@ use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::Document;
 
+use super::lists;
 use super::page::{Page, Rect, Unique, Work};
 use super::settings::{Resize, Settings};
 use crate::draw::shapes::{move_each, resize_cells};
@@ -63,7 +65,8 @@ impl Fitted {
     }
 }
 
-/// The box a container needs to hold its members, `None` when it holds none that has a box. `planned` holds the boxes already planned for containers among the members.
+/// The box of what a container holds with the margin round it, `None` when it holds none that has a box. `planned` holds the boxes already planned for containers among the members. The
+/// container's own box is this grown by its heading ([`Settings::fit_box`]).
 pub(super) fn needed(page: &Page<'_>, id: u32, settings: &Settings, planned: &HashMap<u32, Rect>) -> Result<Option<Rect>, Problem> {
     let mut all: Option<Rect> = None;
     for m in page.members_of(id)? {
@@ -81,14 +84,7 @@ pub(super) fn needed(page: &Page<'_>, id: u32, settings: &Settings, planned: &Ha
     }
     let Some(r) = all else { return Ok(None) };
     let m = settings.margin;
-    let mut need = Rect { x0: r.x0 - m, y0: r.y0 - m, x1: r.x1 + m, y1: r.y1 + m };
-    match settings.heading {
-        Side::Top => need.y1 += settings.band,
-        Side::Bottom => need.y0 -= settings.band,
-        Side::Left => need.x0 -= settings.band,
-        Side::Right => need.x1 += settings.band,
-    }
-    Ok(Some(need))
+    Ok(Some(Rect { x0: r.x0 - m, y0: r.y0 - m, x1: r.x1 + m, y1: r.y1 + m }))
 }
 
 /// What one container becomes: its new box and the shapes to move to keep the ones on its edges there.
@@ -174,20 +170,30 @@ fn plan_one(page: &Page<'_>, id: u32, forced: bool, planned: &HashMap<u32, Rect>
     if mode == Resize::None || !page.usable(id)? {
         return Ok(None);
     }
+    // **A frame of a file keeps the room it had round its lists**: a frame that holds no margin of its own has none for Expand as Needed to add, so a lane that
+    // goes does not grow it by the default margin before the structure is laid out (the layout takes the room it finds round the lists). The Fit to Contents command and a frame set to Always
+    // Fit keep the margin the Margins menu marks, and a frame that holds `User.visMargins` keeps it.
+    let settings = if mode == Resize::Expand && !settings.margin_held && lists::is_file_frame(page, id)? {
+        Settings { margin: 0.0, ..settings }
+    } else {
+        settings
+    };
     let Some(sheet) = page.sheet(id) else { return Ok(None) };
-    let is_group = page.shape_ref(id).and_then(|r| page.doc.shape(&r)).is_some_and(|s| !s.children.is_empty());
+    // A group is left as it is, but for a design, whose members follow its box by their formulas.
+    let is_group = settings.design.is_none() && page.shape_ref(id).and_then(|r| page.doc.shape(&r)).is_some_and(|s| !s.children.is_empty());
     if page.reader.pose(&sheet).is_turned_or_flipped() || is_group {
         skipped.push(id);
         return Ok(None);
     }
-    let (Some(now), Some(need)) = (page.bounds(id)?, needed(page, id, &settings, planned)?) else { return Ok(None) };
+    let (Some(now), Some(content)) = (page.bounds(id)?, needed(page, id, &settings, planned)?) else { return Ok(None) };
     let to = match mode {
-        Resize::Fit => need,
+        Resize::Fit => settings.fit_box(content, None),
         _ => {
-            if now.holds(&need) {
+            let grown = settings.fit_box(content, Some(now));
+            if now.holds(&grown) {
                 return Ok(None);
             }
-            now.union(need)
+            grown
         }
     };
     if now.holds(&to) && to.holds(&now) {

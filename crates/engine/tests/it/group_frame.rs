@@ -14,7 +14,7 @@ use diacraft_engine::draw::shape_corners;
 use serde_json::{Value, json};
 
 use crate::odg_build::{Dir, open_drawing};
-use crate::odg_file::{assert_saves_again_as_no_edit, four, save};
+use crate::odg_file::{assert_saves_again_as_no_edit, four, save_loose as save};
 use crate::run;
 
 type P = (f64, f64);
@@ -96,7 +96,7 @@ fn assert_framed_by(s: &mut Session, group: u32, members: &[u32], what: &str) {
 
 /// A session of the file `a.odg` that the first one saved: what a reader of that file makes of the drawing.
 fn reopened(dir: &Dir) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     again
 }
@@ -118,9 +118,9 @@ fn assert_file_agrees(dir: &Dir, s: &mut Session, group: u32, nth: usize, what: 
 /// Three shapes dropped on the first page of the `.odg` a session has open, and two of them grouped: `(a, b, c, group)`, `c` beside the group.
 fn grouped_pair(s: &mut Session) -> (u32, u32, u32, u32) {
     let id = |v: Value| u32::try_from(v["id"].as_u64().unwrap()).unwrap();
-    let a = id(run(s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
-    let b = id(run(s, "shape.drop", json!({ "master": "ellipse", "page": 0, "x": 8.0, "y": 7.0 })));
-    let c = id(run(s, "shape.drop", json!({ "master": "diamond", "page": 0, "x": 4.0, "y": 9.0 })));
+    let a = id(run(s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
+    let b = id(run(s, "shape.drop", json!({ "master": "legacy.ellipse", "page": 0, "x": 8.0, "y": 7.0 })));
+    let c = id(run(s, "shape.drop", json!({ "master": "legacy.diamond", "page": 0, "x": 4.0, "y": 9.0 })));
     let group = id(run(s, "shape.group", json!({ "page": 0, "ids": [a, b] })));
     (a, b, c, group)
 }
@@ -138,6 +138,31 @@ fn a_member_moved_out_of_its_group_takes_the_groups_frame_with_it() {
     let saved = assert_file_agrees(&dir, &mut s, group, 0, "after the move");
     assert_eq!(saved["edited"], true, "{saved}");
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+}
+
+#[test]
+fn a_groups_control_points_stay_on_the_page_when_a_member_moves() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    let (a, b, _c, group) = grouped_pair(&mut s);
+    // The handles' section as a file and the readers build it: `Control`, the model's name (a formula spells it `Controls`).
+    run(&mut s, "sheet.add_section", json!({ "id": group, "page": PAGE, "section": "Controls" }));
+    run(&mut s, "sheet.set_cell", json!({ "id": group, "page": PAGE, "cell": "Controls.Row_1.X", "formula": "1 in" }));
+    run(&mut s, "sheet.set_cell", json!({ "id": group, "page": PAGE, "cell": "Controls.Row_1.Y", "formula": "1 in" }));
+    {
+        let doc = s.document().unwrap();
+        let at = doc.find_shape(diacraft_doc::Owner::Page(PAGE), group).unwrap();
+        let shape = doc.shape(&at).unwrap();
+        assert!(shape.sheet.sections.iter().any(|s| s.name.as_str() == "Control"), "the public command writes the model's `Control`");
+        assert!(!shape.sheet.sections.iter().any(|s| s.name.as_str() == "Controls"), "not the formula's spelling");
+    }
+    let frame = frame_in(&mut s, group);
+    let was = control_point_on_page(s.document().unwrap(), frame, group);
+    run(&mut s, "shape.move", json!({ "ids": [a], "dx": -3.0, "dy": 2.5, "page": PAGE }));
+    assert_framed_by(&mut s, group, &[a, b], "after a is moved");
+    let frame = frame_in(&mut s, group);
+    let now = control_point_on_page(s.document().unwrap(), frame, group);
+    assert_near("the group's control point stays where it was on the page", now, was, TOL);
 }
 
 // ---- the edits of a member -------------------------------------------------------------------------------------------------------------
@@ -180,6 +205,17 @@ fn own_cell(doc: &Document, id: u32, name: &str) -> Option<(Option<String>, Opti
     let at = doc.find_shape(diacraft_doc::Owner::Page(PAGE), id)?;
     let cell = doc.shape(&at)?.sheet.cells.get(&diacraft_doc::CellName::new(name))?;
     Some((cell.formula.text().map(str::to_owned), cell.value.as_ref().and_then(diacraft_doc::Value::number)))
+}
+
+/// Where the constant `X` and `Y` of the `Control` row `Row_1` of shape `id` is on the page, in the frame `frame`: the handles' section is the model's
+/// `Control` (a formula spells it `Controls`).
+fn control_point_on_page(doc: &Document, frame: Frame, id: u32) -> P {
+    let at = doc.find_shape(diacraft_doc::Owner::Page(PAGE), id).expect("the shape is on the page");
+    let shape = doc.shape(&at).expect("the shape");
+    let section = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Control").expect("the handles' section is `Control`");
+    let row = section.rows.iter().find(|r| r.name.as_deref() == Some("Row_1")).expect("the handle row is Row_1");
+    let number = |cell: &str| row.cells.get(cell).and_then(|c| c.value.as_ref()?.number()).expect("a point");
+    (frame.low().0 + number("X"), frame.low().1 + number("Y"))
 }
 
 #[test]
@@ -230,9 +266,9 @@ fn a_member_deleted_makes_the_frame_the_box_of_the_ones_that_are_left() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let id = |v: Value| made(&v);
-    let a = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": PAGE, "x": 6.0, "y": 6.0 })));
-    let b = id(run(&mut s, "shape.drop", json!({ "master": "ellipse", "page": PAGE, "x": 8.0, "y": 7.0 })));
-    let c = id(run(&mut s, "shape.drop", json!({ "master": "diamond", "page": PAGE, "x": 4.0, "y": 9.0 })));
+    let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": PAGE, "x": 6.0, "y": 6.0 })));
+    let b = id(run(&mut s, "shape.drop", json!({ "master": "legacy.ellipse", "page": PAGE, "x": 8.0, "y": 7.0 })));
+    let c = id(run(&mut s, "shape.drop", json!({ "master": "legacy.diamond", "page": PAGE, "x": 4.0, "y": 9.0 })));
     let group = id(run(&mut s, "shape.group", json!({ "page": PAGE, "ids": [a, b, c] })));
     assert_framed_by(&mut s, group, &[a, b, c], "as grouped");
     run(&mut s, "shape.delete", json!({ "ids": [c], "page": PAGE }));
@@ -541,7 +577,7 @@ fn child() {
     let (levels, siblings, wires) = (180, 1_000, 1_500);
     let dir = Dir::new();
     let path = dir.write("a.odg", &crowded_drawing(levels, siblings, wires));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("the file did not open: {e}"));
     let doc = s.document().unwrap();
     let chain: Vec<u32> = ["chain_a", "chain_b"].iter().map(|name| id_named(doc, name)).collect();
@@ -630,7 +666,7 @@ fn a_move_of_a_member_of_a_big_group_takes_about_what_the_members_cost() {
     let moves: usize = std::env::var("RV_MOVES").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
     let dir = Dir::new();
     let path = dir.write("a.odg", &big_group_drawing(n));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let doc = s.document().unwrap();
     let (first, second, far) = (id_named(doc, "m0"), id_named(doc, "m1"), id_named(doc, "far"));
@@ -653,8 +689,8 @@ fn a_move_of_a_member_of_a_big_group_takes_about_what_the_members_cost() {
 fn a_group_holding_a_connector_is_the_box_of_its_ends_and_the_session_is_the_reopen() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
-    let a = made(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
-    let b = made(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 9.0, "y": 6.0 })));
+    let a = made(&run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
+    let b = made(&run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 9.0, "y": 6.0 })));
     let wire = made(&run(&mut s, "connector.add", json!({ "from": { "id": a, "point": 3 }, "to": { "id": b, "point": 1 }, "page": PAGE })));
     let group = made(&run(&mut s, "shape.group", json!({ "page": 0, "ids": [a, b, wire] })));
     assert_framed_by(&mut s, group, &[a, b], "as grouped");
@@ -713,7 +749,7 @@ fn a_connector_glued_to_a_refitted_group_is_routed_again_as_a_reset_routes_it() 
 fn open_big_group(n: usize) -> (Dir, Session) {
     let dir = Dir::new();
     let path = dir.write("a.odg", &big_group_drawing(n));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     (dir, s)
 }
@@ -751,8 +787,8 @@ fn a_group_left_as_it_was_is_in_the_answer_and_a_group_that_fits_is_not() {
 fn an_edit_that_leaves_a_group_the_file_does_not_hold_is_made_and_the_group_is_listed() {
     // The group the file holds takes the whole of the edit's allowance (10,000 members); the group the session made is then left, and the file does not hold it.
     let (_dir, mut s) = open_big_group(10_000);
-    let a = made(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
-    let b = made(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 9.0, "y": 6.0 })));
+    let a = made(&run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 6.0, "y": 6.0 })));
+    let b = made(&run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": 0, "x": 9.0, "y": 6.0 })));
     let new = made(&run(&mut s, "shape.group", json!({ "page": 0, "ids": [a, b] })));
     let m0 = id_named(s.document().unwrap(), "m0");
     let corners = shape_corners(s.document().unwrap(), PAGE, a).unwrap();
@@ -830,7 +866,7 @@ fn the_groups_left_by_the_edits_of_a_batch_are_said_up_to_the_list_and_the_rest_
     // a member of is left as it was. The first edit of the batch leaves 90 of them and the second 60: the answer lists 100 and counts 50, whatever edit each came from.
     let dir = Dir::new();
     let path = dir.write("a.odg", &groups_drawing(150));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let mut section = diacraft_doc::Section::new("Geometry", Some(0));
     for k in 0..20_001_u32 {
@@ -959,7 +995,7 @@ fn child_1() {
         "many_groups" => {
             let dir = Dir::new();
             let path = dir.write("a.odg", &chains_drawing(3_000));
-            let mut s = Session::new();
+            let mut s = Session::isolated();
             run(&mut s, "file.open", json!({ "path": path }));
             let ids: Vec<u32> = (0..3_000).map(|k| id_named(s.document().unwrap(), &format!("a{k}"))).collect();
             let t = std::time::Instant::now();

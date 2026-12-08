@@ -55,7 +55,7 @@ fn png(shade: u8) -> Vec<u8> {
 }
 
 /// A VSDX file: two pages, two style sheets, a master, two font faces, the document's properties, a picture, a part nothing reads, and the shapes above.
-fn vsdx_drawing() -> Vec<u8> {
+pub(crate) fn vsdx_drawing() -> Vec<u8> {
     let styles = concat!(
         r#"<StyleSheet ID="0" NameU="No Style" Name="No Style"><Cell N="EnableFillProps" V="1"/><Cell N="EnableLineProps" V="1"/><Cell N="EnableTextProps" V="1"/><Cell N="LineWeight" V="0.01"/></StyleSheet>"#,
         r##"<StyleSheet ID="1" NameU="Box" Name="Box" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="EnableFillProps" V="1"/><Cell N="FillForegnd" V="#3465a4"/></StyleSheet>"##
@@ -95,17 +95,17 @@ fn from_diacraft(dir: &Dir) -> Session {
     s
 }
 
-fn save_as(s: &mut Session, dir: &Dir, name: &str) -> Json {
+pub(crate) fn save_as(s: &mut Session, dir: &Dir, name: &str) -> Json {
     run(s, "file.save_as", json!({ "path": dir.path(name) }))
 }
 
 /// What a save said was checked: the outcome, or a panic for a save that was not.
-fn outcome(saved: &Json) -> Outcome {
+pub(crate) fn outcome(saved: &Json) -> Outcome {
     Outcome::from_json(&saved["checked"]).unwrap_or_else(|| panic!("this save has a checked field: {saved}"))
 }
 
 /// The classes and their counts a save named, and whether it said content is written as values.
-fn named(saved: &Json) -> (Vec<(Class, u64)>, bool) {
+pub(crate) fn named(saved: &Json) -> (Vec<(Class, u64)>, bool) {
     match outcome(saved) {
         Outcome::Checked(checked) => (checked.classes.iter().map(|d| (d.class, d.count)).collect(), checked.as_values),
         Outcome::Unchecked(why) => panic!("the check did not finish: {why}"),
@@ -130,18 +130,19 @@ fn vsdx_with_formulas() -> Vec<u8> {
     VsdxBuilder::new().page(PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#).shapes(&shapes)).build()
 }
 
-/// **And EVID2's class "formulas lost".** A VSDX drawing saved as an `.odg` loses the formulas an `.odg` cannot give back (the places of the members of a group), and the save names how many.
+/// **And EVID2's class "formulas lost".** A VSDX drawing saved as an `.odg` keeps the formulas of the places of the members of a group: the group's entry in DiaCraft's data and the
+/// members' own cells carry them, so the check finds none lost and names no class for them.
 #[test]
-fn a_vsdx_drawing_saved_as_an_odg_names_the_formulas_the_odg_lost() {
+fn a_vsdx_drawing_saved_as_an_odg_loses_no_formula_of_the_places_of_a_groups_members() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_with_formulas()) }));
     let saved = save_as(&mut s, &dir, "b.odg");
-    // The `Sheet.1!Width*0.25` and `Sheet.1!Width*0.75` of the members' places: two formulas that are values in the file.
+    // The `Sheet.1!Width*0.25` and `Sheet.1!Width*0.75` of the members' places come back with the file.
     let (classes, _) = named(&saved);
-    assert!(classes.contains(&(Class::Formulas, 2)), "{saved}");
+    assert!(!classes.iter().any(|(class, _)| *class == Class::Formulas), "{saved}");
     let said = words(&outcome(&saved));
-    assert!(said.iter().any(|w| w == "formulas: 2 formulas are lost"), "{said:?}");
+    assert!(!said.iter().any(|w| w.starts_with("formulas:")), "{said:?}");
     // The drawing in the session still holds them: the save changed nothing in it.
     let group = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().clone();
     let held = group.children.get(0).unwrap().sheet.cells.get("PinX").unwrap().formula.text().map(str::to_owned);
@@ -233,14 +234,13 @@ fn the_forms_an_odg_holds_are_named_once_as_values_and_never_counted() {
     assert!(said[0].starts_with("Written as values the file format holds: units"), "{}", said[0]);
 }
 
-/// **A splice save is not checked in 0.2**: the answer is `null`, not an empty outcome, for a save into the file the drawing stands on, and for a `.diacraft` written from a `.diacraft` drawing or a new one.
+/// **A save with no file of another format to lose is not checked**: the answer is `null`, not an empty outcome, for a `.diacraft` written from a `.diacraft` drawing or a new one. (A save that
+/// splices into the drawing's own VSDX file or `.odg` is checked: `save_check_splice`, `save_check_odg_splice`.)
 #[test]
-fn a_save_that_is_not_through_a_model_writer_is_not_checked() {
+fn a_save_that_is_not_checked_answers_null() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
-    assert_eq!(save_as(&mut s, &dir, "b.vsdx")["checked"], Json::Null, "a VSDX file into a VSDX file");
-    assert_eq!(run(&mut s, "file.save", json!({}))["checked"], Json::Null, "a save in place");
     let mut n = pinned();
     run(&mut n, "file.new", json!({}));
     assert_eq!(save_as(&mut n, &dir, "n.diacraft")["checked"], Json::Null, "a new drawing as .diacraft");
@@ -248,7 +248,7 @@ fn a_save_that_is_not_through_a_model_writer_is_not_checked() {
     let odg = Drawing::new().page(&rect_on("gr1", "A", (2.0, 2.0, 4.0, 2.0), "")).bytes();
     let mut o = pinned();
     run(&mut o, "file.open", json!({ "path": dir.write("o.odg", &odg) }));
-    assert_eq!(save_as(&mut o, &dir, "p.odg")["checked"], Json::Null, "an .odg into an .odg");
+    assert_eq!(outcome(&save_as(&mut o, &dir, "p.odg")), Outcome::Checked(Default::default()), "an .odg into an .odg is checked");
     // And a save that is through a model writer has the field, whether or not it found anything.
     let across = save_as(&mut s, &dir, "c.diacraft");
     assert_eq!(outcome(&across), Outcome::Checked(Default::default()), "a VSDX drawing as .diacraft: it holds the whole model");
@@ -257,10 +257,10 @@ fn a_save_that_is_not_through_a_model_writer_is_not_checked() {
 // ------------------------------------------------------------------------------------------------------------------------------- planted losses
 
 /// A loss planted in the file read back, as a function of the drawing.
-type Plant = fn(&mut Document);
+pub(crate) type Plant = fn(&mut Document);
 
 /// What a table of planted losses holds for each: what is planted, how, and the classes the save must name with their counts.
-type Planted = (&'static str, Plant, Vec<(Class, u64)>);
+pub(crate) type Planted = (&'static str, Plant, Vec<(Class, u64)>);
 
 /// Every shape of every page, to change.
 fn each_shape(doc: &mut Document, f: &mut dyn FnMut(&mut Shape)) {
@@ -296,7 +296,7 @@ fn drop_parts_named(doc: &mut Document, name: &str) {
     doc.parts = SharedVec::from_vec(kept);
 }
 
-fn drop_parts(doc: &mut Document, role: PartRole) {
+pub(crate) fn drop_parts(doc: &mut Document, role: PartRole) {
     let kept: Vec<_> = doc.parts.iter().filter(|p| p.role != role).cloned().collect();
     doc.parts = SharedVec::from_vec(kept);
 }
@@ -310,16 +310,9 @@ fn planted(plant: fn(&mut Document), name: &str) -> (Vec<(Class, u64)>, Json) {
     (classes, saved)
 }
 
-/// **Each class a VSDX drawing holds is named when the VSDX writer loses it**: the drawing is saved from the model by the VSDX writer, a loss is planted in the file read back, and the save names that
-/// class, with the count, and no other. The same drawing saved with nothing planted is clean.
-#[test]
-fn a_vsdx_save_names_each_class_planted_in_what_it_read_back() {
-    // The drawing without a plant: nothing to say.
-    let dir = Dir::new();
-    let mut s = from_diacraft(&dir);
-    let plain = save_as(&mut s, &dir, "clean.vsdx");
-    assert!(outcome(&plain).is_clean(), "{plain}");
-    let table: Vec<Planted> = vec![
+/// The losses planted in the file read back of the drawing of [`vsdx_drawing`] saved as a VSDX type, one of each class the drawing holds: what is planted, how, and the classes the save names.
+pub(crate) fn vsdx_plants() -> Vec<Planted> {
+    vec![
         ("pages", |doc| drop(doc.pages.remove(1)), vec![(Class::Pages, 1)]),
         (
             "shapes",
@@ -397,7 +390,19 @@ fn a_vsdx_save_names_each_class_planted_in_what_it_read_back() {
         ("other attributes", |doc| each_shape(doc, &mut |s| set_cell(s, "Mystery", "8")), vec![(Class::ShapeAttributes, 1)]),
         ("properties", |doc| doc.title = Arc::from("Another title"), vec![(Class::Properties, 1)]),
         ("kept data", |doc| drop_parts_named(doc, "customXml"), vec![(Class::KeptData, 1)]),
-    ];
+    ]
+}
+
+/// **Each class a VSDX drawing holds is named when the VSDX writer loses it**: the drawing is saved from the model by the VSDX writer, a loss is planted in the file read back, and the save names that
+/// class, with the count, and no other. The same drawing saved with nothing planted is clean.
+#[test]
+fn a_vsdx_save_names_each_class_planted_in_what_it_read_back() {
+    // The drawing without a plant: nothing to say.
+    let dir = Dir::new();
+    let mut s = from_diacraft(&dir);
+    let plain = save_as(&mut s, &dir, "clean.vsdx");
+    assert!(outcome(&plain).is_clean(), "{plain}");
+    let table = vsdx_plants();
     for (what, plant, expected) in table {
         let (classes, saved) = planted(plant, "b.vsdx");
         assert_eq!(classes, expected, "{what}: {saved}");
@@ -444,9 +449,8 @@ fn a_macro_project_that_is_lost_is_named_and_one_left_out_by_choice_is_not() {
     assert!(outcome(&left_out).is_clean(), "the caller chose to leave it out: {left_out}");
 }
 
-/// The object frames of an `.odg` are named when the `.odg` writer does not write them as objects, and its definitions (a line end, a gradient, a hatch) and its layers when they do not come back.
-#[test]
-fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
+/// An `.odg` that holds a picture, an object frame with its replacement picture, a line end, a gradient, a hatch, and the five layers: one of every class an `.odg` holds that the check names.
+pub(crate) fn odg_with_every_class() -> Vec<u8> {
     let compound = {
         let mut bytes = vec![0u8; 1536];
         bytes[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
@@ -475,19 +479,13 @@ fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
     d.files.push(("Object 1".to_owned(), compound));
     d.files.push(("ObjectReplacements/Object 1".to_owned(), png(10)));
     d.files.push(("Pictures/p1.png".to_owned(), png(20)));
-    let bytes = d.bytes();
-    let dir = Dir::new();
-    let session = |dir: &Dir| {
-        let mut s = pinned();
-        run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &bytes) }));
-        run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-        s
-    };
-    // Nothing planted: the `.odg` goes through `.diacraft` and out as it was.
-    let mut s = session(&dir);
-    let plain = save_as(&mut s, &dir, "clean.odg");
-    assert!(outcome(&plain).is_clean(), "{plain}");
-    let table: Vec<Planted> = vec![
+    d.bytes()
+}
+
+/// The losses planted in the file read back of the drawing of [`odg_with_every_class`] saved as an `.odg`, one of each class the drawing holds that an `.odg` can lose: what is planted, how, and the
+/// classes the save names.
+pub(crate) fn odg_plants() -> Vec<Planted> {
+    vec![
         (
             "objects",
             |doc| {
@@ -529,8 +527,25 @@ fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
             |doc| Arc::make_mut(doc.pages.get_mut(0).unwrap()).ext.make_mut().odf.master_page = Some(Arc::from("Another")),
             vec![(Class::Masters, 1)],
         ),
-    ];
-    for (what, plant, expected) in table {
+    ]
+}
+
+/// The object frames of an `.odg` are named when the `.odg` writer does not write them as objects, and its definitions (a line end, a gradient, a hatch) and its layers when they do not come back.
+#[test]
+fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
+    let bytes = odg_with_every_class();
+    let dir = Dir::new();
+    let session = |dir: &Dir| {
+        let mut s = pinned();
+        run(&mut s, "file.open", json!({ "path": dir.write("a.odg", &bytes) }));
+        run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
+        s
+    };
+    // Nothing planted: the `.odg` goes through `.diacraft` and out as it was.
+    let mut s = session(&dir);
+    let plain = save_as(&mut s, &dir, "clean.odg");
+    assert!(outcome(&plain).is_clean(), "{plain}");
+    for (what, plant, expected) in odg_plants() {
         let mut s = session(&dir);
         let saved = check::with_tamper(plant, || save_as(&mut s, &dir, "b.odg"));
         assert_eq!(named(&saved).0, expected, "{what}: {saved}");

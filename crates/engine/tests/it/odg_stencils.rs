@@ -23,7 +23,7 @@ fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves
     let mut count = 0;
     let mut approximated = Vec::new();
     for stencil in diacraft_engine::stencil::stencils().iter().take(7) {
-        for master in stencil.masters() {
+        for master in stencil.masters().iter().filter(|m| !m.makes_structure()) {
             count += 1;
             let key = format!("{}/{}", stencil.id, master.id);
             let dir = Dir::new();
@@ -38,8 +38,11 @@ fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves
             assert_eq!(saved["edited"], true, "{key}");
             let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
             if !said.is_empty() {
-                // A position's text shows two fields, which a save in place writes as the text they show, and says so (the fields stay Shape Data in DiaCraft's data).
-                let fields = key.starts_with("orgchart/") && said.len() == 1 && said[0].contains("new fields written as the text they show");
+                // A position's words show fields, which a save in place writes as the text they show, and says so (the fields stay Shape Data in DiaCraft's data): two on a position
+                // (the title on the group, the name on its `name` member), one on the Staff (its name).
+                let fields = key.starts_with("orgchart/")
+                    && said.len() == 1
+                    && (said[0].contains("new fields written as the text they show") || said[0].contains("1 new field written as the text it shows"));
                 assert!(fields || (said.len() == 1 && said[0].contains("outline that is written as a rectangle")), "{key}: {said:?}");
                 if !fields {
                     approximated.push(key.clone());
@@ -54,7 +57,9 @@ fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves
             assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
         }
     }
-    assert_eq!(count, 58, "fifty-eight masters in seven stencils");
+    // The Cross-Functional stencil's four lanes and separators make or join a structure and are left out; its three hidden parts drop as shapes of their own.
+    // Basic Shapes holds 58 masters and Decorative Shapes 19. The Outline family's 15 masters.
+    assert_eq!(count, 157, "a hundred and fifty-seven masters in seven stencils");
     // Every master's outline is written as the path it draws: the arcs of the rounded and curved ones as `A` and `W`, and a part that is not filled or not stroked in a set
     // of its own. Before it, thirteen of Basic Flowchart's masters and two of Gane-Sarson's (Process, with rounded corners, and Data Store, an open path) were written as a rectangle
     // for other programs, with a note, and carried exactly by DiaCraft's extension.
@@ -65,10 +70,10 @@ fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves
 /// stands in, the path of Data Store is its open three sides in a set with `F` (the right side left open), and the path of Process is its four sides and four arcs, each counterclockwise as seen, closed.
 #[test]
 fn the_gane_sarson_process_and_data_store_are_their_outlines_for_other_programs() {
-    for (master, check) in [("gane-sarson.process", true), ("gane-sarson.data-store", false)] {
+    for (master, check) in [("legacy.gane-sarson.process", true), ("legacy.gane-sarson.data-store", false)] {
         let dir = Dir::new();
         let mut s = open_drawing(&dir, &four());
-        run(&mut s, "shape.drop", json!({ "master": master, "stencil": "gane-sarson", "page": 0, "x": 4.0, "y": 2.0 }));
+        run(&mut s, "shape.drop", json!({ "master": master, "stencil": "legacy-gane-sarson", "page": 0, "x": 4.0, "y": 2.0 }));
         let saved = save(&mut s);
         assert_eq!(saved["warnings"].as_array().unwrap().len(), 0, "{master}: no note that an outline stands in as a rectangle: {saved}");
         let content = content_of(&dir.read("a.odg"));
@@ -120,7 +125,11 @@ fn shown(doc: &Document, page: usize, at: usize, cell: &str) -> f64 {
 fn a_data_flow_between_two_shapes_with_a_label_keeps_its_arrow_its_label_and_its_glue() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
-    let flow = run(&mut s, "shape.drop", json!({ "master": "gane-sarson.data-flow", "stencil": "gane-sarson", "page": 0, "x": 8.0, "y": 2.0 }));
+    let flow = run(
+        &mut s,
+        "shape.drop",
+        json!({ "master": "legacy.gane-sarson.data-flow", "stencil": "legacy-gane-sarson", "page": 0, "x": 8.0, "y": 2.0 }),
+    );
     let flow_id = flow["id"].as_u64().unwrap();
     let doc = s.document().unwrap().clone();
     let (a, b) = (id_of(&doc, 0, "A"), id_of(&doc, 0, "B"));
@@ -153,7 +162,7 @@ fn a_data_flow_between_two_shapes_with_a_label_keeps_its_arrow_its_label_and_its
 #[test]
 fn each_of_the_fifty_masters_is_edited_before_and_after_its_first_save_and_still_reads_back_as_the_session_has_it() {
     for stencil in diacraft_engine::stencil::stencils().iter().take(7) {
-        for master in stencil.masters() {
+        for master in stencil.masters().iter().filter(|m| !m.makes_structure()) {
             let key = format!("{}/{}", stencil.id, master.id);
             let dir = Dir::new();
             let mut s = open_drawing(&dir, &four());
@@ -164,11 +173,31 @@ fn each_of_the_fifty_masters_is_edited_before_and_after_its_first_save_and_still
             let first = reopened(&dir);
             assert_reads_back_as_made(s.document().unwrap(), first.document().unwrap(), 4, &format!("{key} before the edit"));
             run(&mut s, "shape.move", json!({ "ids": [id], "dx": 1.5, "dy": 0.5 }));
-            if master.id != "gane-sarson.data-flow" {
+            // A line's resize is its ends' (a connector, or a figure drawn along its line): the frame of a two-dimensional shape is resized.
+            if !master.is_connector() {
                 let doc = s.document().unwrap().clone();
                 let frame = diacraft_engine::draw::shape_frame(&doc, doc.pages.get(0).unwrap().id, u32::try_from(id).unwrap()).unwrap();
                 let (w, h) = (frame.width * 1.25, frame.height * 0.75);
-                run(&mut s, "shape.resize", json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": h }));
+                if frame.height == 0.0 {
+                    // A line has no height to resize: it is made longer.
+                    run(&mut s, "shape.set_length", json!({ "id": id, "length": w }));
+                } else {
+                    // A master locked in both width and height (the CFF Container, a hidden part of a structure) is not sized, which is refused in words
+                    // (owner ruling 2026-11-30): its move is the edit then.
+                    let locked = shown(s.document().unwrap(), 0, 4, "LockWidth") > 0.0 && shown(s.document().unwrap(), 0, 4, "LockHeight") > 0.0;
+                    let resized = s.execute(
+                        "shape.resize",
+                        &json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": h }),
+                    );
+                    if let Err(e) = resized {
+                        assert!(
+                            locked && e.to_string().contains("is locked against sizing"),
+                            "{key}: a master locked in width {locked} was not sized: {e}"
+                        );
+                    } else {
+                        assert!(!locked, "{key}: a master locked in both width and height was sized");
+                    }
+                }
             }
             let saved = save(&mut s);
             assert_eq!(saved["edited"], true, "{key}: the edit is saved");
@@ -200,7 +229,11 @@ fn a_connector_moved_after_its_first_save_is_drawn_where_it_was_moved() {
 fn a_labeled_data_flow_rerouted_after_its_first_save_is_carried_and_keeps_its_label() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
-    let flow = run(&mut s, "shape.drop", json!({ "master": "gane-sarson.data-flow", "stencil": "gane-sarson", "page": 0, "x": 8.0, "y": 2.0 }));
+    let flow = run(
+        &mut s,
+        "shape.drop",
+        json!({ "master": "legacy.gane-sarson.data-flow", "stencil": "legacy-gane-sarson", "page": 0, "x": 8.0, "y": 2.0 }),
+    );
     let flow_id = flow["id"].as_u64().unwrap();
     let doc = s.document().unwrap().clone();
     let (a, b) = (id_of(&doc, 0, "A"), id_of(&doc, 0, "B"));

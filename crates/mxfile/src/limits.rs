@@ -116,12 +116,13 @@ pub const MAX_SVG_CONTENT: usize = 64 << 20;
 /// The steps of work a read may do, to start: a billion (design §7). Past it, `drawio_too_complex`. Every loop of the reader charges the units it walks before it runs
 /// (`ReadWork`), and the sum of them is held to this. **Sets the number** from the measures on crafted files: with the units as they are counted (a byte
 /// walked by a pass is one step), a file at the cap of its decoded text costs about 4 steps a byte, a little over a billion, so that the default refuses a file a few
-/// pages short of the cap of its text.
+/// pages short of the cap of its text. The writer of files holds a file to it too: it reads every file back before it gives it (`write_file`, W-R12).
 pub const MAX_READ_WORK: u64 = 1_000_000_000;
 
 /// The memory the model a read builds may hold, counted as the model's own types are sized: 1 GiB. **A choice of ours that the design's table leaves to the engine's
 /// reservation** (`load_for_read`): the engine passes a smaller number when the process has less room, and the reader refuses, in words, the shape that would pass it, so that a page
 /// of a million cells is never built whole and never aborts. A real page of 818 cells holds about 8 MB. Measures it with the peak of a child under `ulimit -v 3000000`.
+/// The writer of files holds a file to it too (`write_file`, W-R12).
 pub const MAX_MODEL_BYTES: u64 = 1 << 30;
 
 /// What a read accepts. [`Limits::default`] holds the constants above, so `Limits { max_pages: 3, ..Limits::default() }` changes one and keeps the rest. No field is ever

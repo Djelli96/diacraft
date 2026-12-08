@@ -21,12 +21,17 @@
 //! group "written as values the file format holds", or, for a check that could not finish, "the file was written; DiaCraft could not check it" and why. A card made of the check alone is the card of a
 //! `.diacraft` file written from a drawing of another format. The Compatibility Checker before a save (Continue or Cancel) is still 0.3's: this reads the file after.
 //!
+//! **draw.io diagrams** (M-OUT-WARN). A write of a diagram answers a `written` field, and the card shows the
+//! engine's sentences for it ([`diacraft_engine::drawiofile::written::words`]), the first always. It is shown after every such write, a Save and an Export among them, named after the file written.
+//! An export of a picture leaves the card of a save as it is.
+//!
 //! **Once for each save.** A save that carries something sets the note, replacing the last; a save that carries nothing takes the last away; another drawing (a New, an Open) takes it
 //! away. A frame draws the card that is there and adds none. The ODF decision-8 note (what a LibreOffice save would drop, once in a session, in the banner: `save.rs`) is the engine's `notes`
 //! and stays as it was; the card is drawn under the banner when both are up.
 
 use diacraft_engine::across::{Carried, Target, words};
 use diacraft_engine::check::Outcome;
+use diacraft_engine::drawiofile::written::{self, Written};
 use diacraft_engine::file::FileFormat;
 use egui::{Align2, Color32, Context, CornerRadius, FontId, Frame, Id, Margin, Order, Rect, ScrollArea, Sense, Stroke, Ui, vec2};
 use serde_json::{Value, json};
@@ -73,14 +78,21 @@ fn paragraphs_height(ui: &Ui, parts: &[String], font: &FontId, colour: Color32, 
 
 /// The parts of the note for a save that wrote a file of `format`, from the save's result: **the engine's words for its `carried` field** (nothing for a file written as `.diacraft`, for a drawing with no
 /// file of a format, for a result with no `carried` field or one that is none, and for a field with nothing in it), and **after them the words of its `checked` field**: what the
-/// file read back differs in from the drawing, the values group, or why the check could not finish (`diacraft_engine::check::words`). A save that was not checked (a save into the drawing's own
-/// file) has `checked` null and adds nothing. **Empty** when both have nothing to say.
+/// file read back differs in from the drawing, the values group, or why the check could not finish (`diacraft_engine::check::words`). A save that was not checked (a `.diacraft` written from a
+/// `.diacraft` drawing, say) has `checked` null and adds nothing. **Empty** when both have nothing to say. A write of a diagram answers `written` instead, whose sentences are the engine's too.
 pub(crate) fn parts_of(format: Option<FileFormat>, result: &Value) -> Vec<String> {
-    let mut parts = carried_parts(format, result);
+    let mut parts = written_parts(result);
+    parts.extend(carried_parts(format, result));
     if let Some(outcome) = result.get("checked").and_then(Outcome::from_json) {
         parts.extend(diacraft_engine::check::words(&outcome).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)));
     }
     parts
+}
+
+/// The sentences of the summary of a diagram's write (the engine's words for its `written` field), each held to a limit, or none for a result with no such field.
+fn written_parts(result: &Value) -> Vec<String> {
+    let Some(written) = result.get("written").and_then(Written::from_json) else { return Vec::new() };
+    written::words(&written).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)).collect()
 }
 
 /// The parts of the note for the data the file carries (the engine's words for the `carried` field).
@@ -88,7 +100,7 @@ fn carried_parts(format: Option<FileFormat>, result: &Value) -> Vec<String> {
     let target = match format {
         Some(FileFormat::Vsdx) => Target::Vsdx,
         Some(FileFormat::Odg) => Target::Odg,
-        Some(FileFormat::Diacraft) | None => return Vec::new(),
+        Some(FileFormat::Diacraft | FileFormat::Drawio) | None => return Vec::new(),
     };
     let Some(carried) = result.get("carried").and_then(Carried::from_json) else { return Vec::new() };
     words(target, &carried).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)).collect()
@@ -113,8 +125,21 @@ impl DiacraftApp {
             self.saving.note = None;
             return;
         }
+        let name = self.display_name();
+        self.show_note(name, parts);
+    }
+
+    /// An export of the file `name` worked: a diagram's summary replaces the last note. An export that has none leaves the note as it is.
+    pub(crate) fn set_export_note(&mut self, done: &Value, name: &str) {
+        let parts = written_parts(done);
+        if !parts.is_empty() {
+            self.show_note(name.to_owned(), parts);
+        }
+    }
+
+    fn show_note(&mut self, name: String, parts: Vec<String>) {
         self.saving.notes_made = self.saving.notes_made.saturating_add(1);
-        self.saving.note = Some(SaveNote { name: self.display_name(), parts, serial: self.saving.notes_made });
+        self.saving.note = Some(SaveNote { name, parts, serial: self.saving.notes_made });
     }
 
     /// The window state's word for the note: its parts, or null.
@@ -322,6 +347,21 @@ mod tests {
             let mut result = field(&[], false, false, 0);
             result["checked"] = odd;
             assert!(parts_of(Some(FileFormat::Vsdx), &result).is_empty());
+        }
+    }
+
+    /// A write of a diagram says the engine's sentences, whatever format the session names; a field that is not one says nothing.
+    #[test]
+    fn a_written_diagram_says_the_engines_sentences() {
+        let result =
+            json!({ "written": { "name": "plan.drawio", "pages": 2, "notes": [{ "class": "drawio_write_fill_pattern", "count": 2, "cases": [] }] } });
+        let expected = written::words(&Written::from_json(&result["written"]).unwrap_or_default());
+        assert_eq!(expected.len(), 2, "{expected:?}");
+        for format in [Some(FileFormat::Drawio), Some(FileFormat::Vsdx), None] {
+            assert_eq!(parts_of(format, &result), expected);
+        }
+        for odd in [json!({ "written": null }), json!({ "written": 3 }), json!({ "written": { "name": "a" } })] {
+            assert!(parts_of(Some(FileFormat::Drawio), &odd).is_empty(), "{odd}");
         }
     }
 

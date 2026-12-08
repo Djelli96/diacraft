@@ -121,10 +121,10 @@ fn a_reply_an_edit_and_a_delete_are_commands_of_the_pane_and_one_undo_step_each(
 }
 
 #[test]
-fn the_ribbon_has_new_comment_and_the_comments_menu_with_show_markup_previous_and_next() {
+fn the_ribbon_has_new_comment_and_the_comments_pane_split_button_with_show_markup_previous_and_next() {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "window.tab", json!({"tab": "Review"}));
-    for name in ["ribbon.Review.ReviewNewComment", "ribbon.Review.ShowCommentsMenu"] {
+    for name in ["ribbon.Review.ReviewNewComment", "ribbon.Review.CommentsPaneSplitButton"] {
         assert!(w.state().element(name).is_some_and(|e| e.enabled), "{name} works");
     }
 }

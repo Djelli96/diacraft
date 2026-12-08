@@ -72,7 +72,7 @@ fn routed_with_readers(readers: u32) -> (Document, u32, u32) {
 /// Routes connector `wire` of page 1 again, as Reset Connector asks, within `steps`. → how many routes were written.
 fn route_again(doc: &mut Document, wire: u32, steps: &mut u64, strict: bool) -> Result<usize, Problem> {
     let before = doc.clone();
-    let routing = Routing { steps, limit: 1, strict, anchors: None };
+    let routing = Routing { steps, limit: 1, strict, anchors: None, follow: &[] };
     route_after_within(doc, &before, 1, &[], &[], &[wire], routing).map(|done| done.routed)
 }
 

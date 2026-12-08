@@ -75,8 +75,14 @@ const SAYS: &[Say] = &[
     // The mapping's (M-WARN).
     say_named("drawio_shape_approximated", "{n} shape{s} from shape libraries DiaCraft does not have {is} shown as rectangles"),
     say_named("drawio_style_keys_ignored", "{n} style setting{s} that DiaCraft does not use {was} ignored"),
-    say("drawio_page_colour_dropped", "{n} page colour{s} {is} dropped, because the page already has a background page"),
-    say("drawio_stencil_style_dropped", "{n} shape{s} drawn from a stencil of the file lose{keeps_s} the colours the stencil sets inside"),
+    say(
+        "drawio_page_colour_dropped",
+        "{n} page colour{s} {is} dropped, because the page already has a background page or no page can be added for it",
+    ),
+    say(
+        "drawio_stencil_style_dropped",
+        "{n} shape{s} drawn from a stencil of the file lose{keeps_s} the colours, line styles, text and pictures the stencil sets inside",
+    ),
     say("drawio_swimlane_fill_dropped", "{n} swimlane{s} had a body colour of {its} own, which is not kept"),
     say("drawio_effect_dropped", "{n} hand-drawn, glass or comic look{s} {is} drawn plain"),
     say("drawio_picture_not_embedded", "{n} picture{s} named by a web address {is} not shown; each address is kept as the shape's link"),
@@ -112,12 +118,14 @@ const SAYS: &[Say] = &[
         "{n} connector end{s} on a shape that holds as many connection points as a shape may hold {is} glued to the whole shape instead",
     ),
     say("drawio_picture_too_large", "{n} picture{s} too large to keep {is} shown as a placeholder"),
-    say("drawio_stencil_too_large", "{n} stencil{s} too large to read {is} drawn as a rectangle"),
+    say("drawio_picture_unreadable", "{n} picture{s} that could not be read {is} shown as a placeholder"),
+    say("drawio_page_picture_dropped", "{n} background picture{s} of a page {is} not kept"),
+    say("drawio_background_link_dropped", "{n} page{s} named a background page that is not there, or one that loops back, and {has} none"),
+    say("drawio_stencil_too_large", "{n} shape{s} with a stencil too large to read {is} drawn as a rectangle"),
     say(
         "drawio_values_not_worked_out",
         "The values of {n} page{s} were not all worked out, because the drawing is very large: they are as the file gives them",
     ),
-    say_named("drawio_not_read_yet", "{n} part{s} of the file {is} not read yet and {is} left out"),
     // The file's own.
     say("drawio_no_pages", "The file holds no page, so the drawing is one empty page"),
     say("drawio_unknown_element", "{n} element{s} of the file that DiaCraft does not know {was} skipped"),
@@ -246,7 +254,7 @@ pub fn what_changed(imported: &Imported) -> Vec<String> {
 pub fn words(imported: &Imported) -> Vec<String> {
     let name = if imported.name.is_empty() { "The file".to_owned() } else { imported.name.clone() };
     let kept = if imported.name.is_empty() { "the file".to_owned() } else { imported.name.clone() };
-    let mut out = vec![format!("{name} was opened as a new drawing. Saving it writes a DiaCraft file; {kept} is not changed.")];
+    let mut out = vec![format!("{name} was opened as a new drawing. Save asks before it replaces {kept}.")];
     out.extend(what_changed(imported));
     out
 }

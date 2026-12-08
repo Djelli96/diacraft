@@ -3,6 +3,9 @@
 //! These are the tests that fail on the commit before the check was made: a save result had no `checked` field, so each reads `null` where it wants an object. (`save_check.rs` has the types and the
 //! planted losses.)
 
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellName, Document, Value as DocValue};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use serde_json::{Value, json};
 
@@ -23,8 +26,8 @@ fn saved_as(bytes: &[u8], via_diacraft: bool, target: &str) -> Value {
     run(&mut s, "file.save_as", json!({ "path": dir.path(target) }))
 }
 
-/// A VSDX drawing saved as an `.odg` loses formulas, and the result says so: the class `formulas` with the number lost, and the values group, in the field's own shape. (The
-/// formulas of a shape's own style and frame cells come back from an `.odg`; the place of a member of a group, which the reader works out from the group's frame, is still written as its value.)
+/// A VSDX drawing saved as an `.odg` keeps its formulas, the places of the members of a group among them, and the result names none lost; a formula that did not come back (planted
+/// in what the check reads back) is a class `formulas` with the number lost, and the values group, in the field's own shape.
 #[test]
 fn the_result_of_a_save_across_names_the_formulas_lost_as_a_field() {
     let member = |id: u32, x: f64, k: f64| {
@@ -38,10 +41,20 @@ fn the_result_of_a_save_across_names_the_formulas_lost_as_a_field() {
         member(3, 3.0, 0.75)
     );
     let shapes = shapes.as_str();
-    let saved = saved_as(&drawing(shapes), false, "b.odg");
+    let kept = saved_as(&drawing(shapes), false, "b.odg");
+    assert_eq!(kept["checked"]["done"], true, "{kept}");
+    assert_eq!(kept["checked"]["classes"], json!([]), "no formula is lost: {kept}");
+    // The same save with the first member's place read back as a constant: one formula lost.
+    let plant = |doc: &mut Document| {
+        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+        let group = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+        let member = Arc::make_mut(group.children.get_mut(0).unwrap());
+        Arc::make_mut(&mut member.sheet).cells.insert(CellName::new("PinX"), Cell::constant(DocValue::from_text("1")));
+    };
+    let saved = diacraft_engine::check::with_tamper(plant, || saved_as(&drawing(shapes), false, "b.odg"));
     assert_eq!(saved["checked"]["done"], true, "{saved}");
     let classes = saved["checked"]["classes"].as_array().unwrap_or_else(|| panic!("{saved}"));
-    assert!(classes.contains(&json!({ "class": "formulas", "words": "2 formulas are lost", "count": 2 })), "{saved}");
+    assert!(classes.contains(&json!({ "class": "formulas", "words": "1 formula is lost", "count": 1 })), "{saved}");
     assert_eq!(saved["checked"]["reason"], Value::Null);
 }
 
@@ -61,10 +74,10 @@ fn the_result_of_a_save_that_loses_nothing_is_a_done_check_with_no_classes() {
     assert_eq!(saved["checked"], json!({ "done": true, "classes": [], "as_values": false, "reason": null }), "{saved}");
 }
 
-/// A save into the file the drawing was opened from is not checked in 0.2: the field is `null`.
+/// A save that splices into the drawing's own VSDX file is checked too: the field is the outcome, and not `null`.
 #[test]
-fn the_result_of_a_save_into_the_drawings_own_file_is_not_checked() {
+fn the_result_of_a_save_into_the_drawings_own_file_is_a_check() {
     let shapes = r#"<Shape ID="1" Type="Shape"><Cell N="PinX" V="2"/></Shape>"#;
     let saved = saved_as(&drawing(shapes), false, "b.vsdx");
-    assert!(saved.get("checked").is_some_and(Value::is_null), "{saved}");
+    assert_eq!(saved["checked"], json!({ "done": true, "classes": [], "as_values": false, "reason": null }), "{saved}");
 }

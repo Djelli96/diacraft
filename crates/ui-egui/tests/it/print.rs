@@ -17,7 +17,9 @@ use diacraft_engine::Session;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::{DiacraftApp, Duplex, ExportPicker, PrintCancel, PrintJob, PrintService, PrinterInfo};
+use egui::accesskit::Role;
 use egui::{Key, Modifiers, Rect};
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::editing::key;
@@ -112,9 +114,7 @@ fn pdf_pages(bytes: &[u8]) -> usize {
 // ---- the drawings ---------------------------------------------------------------------------------------------------------------------------
 
 fn blank() -> Session {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
-    session
+    diacraft_testkit::fixtures::landscape_session()
 }
 
 fn cells(pairs: &[(&str, &str)]) -> String {
@@ -487,7 +487,7 @@ fn another_drawing_forgets_the_plan_of_the_old_one() {
     w.rest();
     run_command(&mut w, "print.set", json!({"sheet": 3}));
     assert_eq!((state(&w)["sheets"].as_u64(), state(&w)["sheet"].as_u64()), (Some(3), Some(3)));
-    run_command(&mut w, "file.new", json!({}));
+    run_command(&mut w, "file.new", json!({"template":"c4_diagram"}));
     run_command(&mut w, "window.backstage", json!({"page": "Print"}));
     w.rest();
     assert_eq!((state(&w)["sheets"].as_u64(), state(&w)["sheet"].as_u64()), (Some(1), Some(1)), "the new drawing is one sheet, and the first");
@@ -679,6 +679,7 @@ fn a_printer_that_refuses_is_told_in_words_and_the_drawing_is_as_it_was() {
     assert!(!words.contains("print.start") && !words.contains("::"), "{words}");
     assert_eq!(untouched(&w), before);
     assert_eq!(state(&w)["last"], words.as_str());
+    assert!(w.state().element("open-error.dismiss").is_none(), "the Print page says how its print ended, so no card says it a second time over it");
 }
 
 // ---- Save as PDF --------------------------------------------------------------------------------------------------------------------------
@@ -724,6 +725,7 @@ fn a_name_with_no_type_gets_pdf_another_type_is_refused_and_a_cancelled_dialog_d
     w.rest();
     let words = w.state().open_error().expect("a refusal is shown").to_owned();
     assert!(words.starts_with("photo.png was not printed") && words.contains("Name the file with .pdf"), "{words}");
+    assert!(w.state().element("open-error.dismiss").is_some(), "a refusal the page does not say is shown over it");
     assert!(!dir.file("photo.png").exists());
 
     let mut w = window_on(blank(), [1280.0, 800.0], None, Some(picker(None, &asked)));
@@ -1044,4 +1046,294 @@ fn a_print_in_black_and_white_sends_and_saves_a_pdf_with_no_colour_in_it() {
     assert_eq!(coloured_rgb(&file), 0, "nor has the PDF saved in black and white");
     let ink = |p: &[[u8; 3]]| p.iter().filter(|c| **c != [255, 255, 255]).count();
     assert!(ink(&sent) > 100 && ink(&file) > 100, "the shapes are on the sheet, in greys");
+}
+
+#[test]
+fn the_page_choices_read_print_all_pages_and_print_current_page() {
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
+    open_print(&mut w);
+    w.rest();
+    // The census's words for the two choices, with Print All Pages chosen on opening.
+    assert_eq!(
+        w.get_by_role_and_label(Role::Button, "Print All Pages").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True),
+        "Print All Pages is chosen on opening"
+    );
+    assert_eq!(
+        w.get_by_role_and_label(Role::Button, "Print Current Page").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False),
+        "Print Current Page is the other choice"
+    );
+    // And the old captions are gone.
+    assert!(w.query_by_label("All pages").is_none(), "no choice is called All pages");
+    assert!(w.query_by_label("Current page").is_none(), "no choice is called Current page");
+}
+
+// ---- the print scopes, collation and what is not built yet (c-backstage-print-export R23) -------------------------------
+
+/// Three pages, each one sheet, with a red, a green and a blue box on the first (shapes 1, 2 and 3), and the first page on view.
+fn three_pages_and_three_boxes(w: &mut Window) {
+    run_command(w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 4}));
+    run_command(w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 5.5, "y": 4}));
+    run_command(w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9, "y": 4}));
+    run_command(w, "shape.format", json!({"ids": [1], "fill": "#E02020"}));
+    run_command(w, "shape.format", json!({"ids": [2], "fill": "#20B040"}));
+    run_command(w, "shape.format", json!({"ids": [3], "fill": "#2060F0"}));
+    run_command(w, "page.add", json!({}));
+    run_command(w, "page.add", json!({}));
+    run_command(w, "page.select", json!({"id": 1}));
+}
+
+/// The pages the plan of the Print view holds, by ID, in order.
+fn planned(w: &Window) -> Vec<u64> {
+    state(w)["planned"].as_array().unwrap_or_else(|| panic!("no planned pages in {}", state(w))).iter().map(|v| v.as_u64().unwrap()).collect()
+}
+
+/// The last job the printer was given: how many sheets its PDF holds, and the job.
+fn last_job(service: &Fake) -> (Vec<u8>, PrintJob) {
+    service.jobs().last().cloned().expect("a job was sent")
+}
+
+/// How many pixels of `pixels` are near `rgb`.
+fn near(pixels: &[[u8; 3]], rgb: [u8; 3]) -> usize {
+    pixels.iter().filter(|p| p.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) < 40)).count()
+}
+
+#[test]
+fn print_what_lists_five_choices_and_print_selection_is_quiet_with_nothing_selected() {
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
+    open_print(&mut w);
+    w.rest();
+    // Print All Pages (chosen on opening), Print Current Page, Current View, Print Selection (greyed with nothing selected), Custom Print.
+    for (name, label) in [
+        ("print.pages.all", "Print All Pages"),
+        ("print.pages.current", "Print Current Page"),
+        ("print.pages.view", "Current View"),
+        ("print.pages.selection", "Print Selection"),
+        ("print.pages.custom", "Custom Print"),
+    ] {
+        assert!(w.state().element(name).is_some(), "{name} is drawn");
+        assert!(w.query_by_label(label).is_some(), "a choice is called {label}");
+    }
+    assert!(enabled(&w, "print.pages.view") && enabled(&w, "print.pages.custom"));
+    assert!(!enabled(&w, "print.pages.selection"), "Print Selection is quiet with nothing selected");
+    assert_eq!(state(&w)["pages"], "all");
+    // Pages and to are spinners at 1.
+    assert_eq!((state(&w)["from"].as_u64(), state(&w)["to"].as_u64()), (Some(1), Some(1)));
+    for name in ["print.from", "print.from.down", "print.from.up", "print.to", "print.to.down", "print.to.up"] {
+        assert!(w.state().element(name).is_some(), "{name} is drawn");
+    }
+    // A program that asks for Print Selection with nothing selected is told why, in words, and nothing changes.
+    let error = w.state_mut().execute("print.set", &json!({"pages": "selection"})).unwrap_err().to_string();
+    assert!(error.contains("nothing is selected"), "{error}");
+    assert_eq!(state(&w)["pages"], "all");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn each_scope_reaches_the_printer_with_its_pages_or_its_shapes() {
+    let service = Arc::new(office());
+    let dir = TempDir::new("print-scopes");
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::clone(&service)), None);
+    three_pages_and_three_boxes(&mut w);
+    run_command(&mut w, "edit.select", json!({"ids": [1, 2]}));
+    open_print(&mut w);
+    w.rest();
+    let pages = planned(&w);
+    let document_pages: Vec<u64> =
+        w.state().session().document().unwrap().pages.iter().filter(|page| !page.background).map(|page| u64::from(page.id)).collect();
+    assert_eq!(pages, document_pages, "Print All Pages: the drawing's pages, in the document's order");
+    assert_eq!(pages.len(), 3, "Print All Pages: the three pages");
+    let (first, second, third) = (document_pages[0], document_pages[1], document_pages[2]);
+    // Print All Pages.
+    press(&mut w, "print.start");
+    w.rest();
+    assert_eq!(pdf_pages(&last_job(&service).0), 3);
+    // Print Current Page: the page on view.
+    press(&mut w, "print.pages.current");
+    w.rest();
+    assert_eq!(planned(&w), vec![first]);
+    press(&mut w, "print.start");
+    w.rest();
+    assert_eq!(pdf_pages(&last_job(&service).0), 1, "Print Current Page prints the page on view");
+    // Print Selection: enabled with two shapes selected; one sheet, and the PDF holds the red and the green box and not the blue one.
+    assert!(enabled(&w, "print.pages.selection"));
+    press(&mut w, "print.pages.selection");
+    w.rest();
+    assert_eq!((state(&w)["pages"].as_str(), planned(&w)), (Some("selection"), vec![first]));
+    assert_eq!(state(&w)["shapes"], json!([1, 2]), "the shapes the print draws");
+    press(&mut w, "print.start");
+    w.rest();
+    let (pdf, _) = last_job(&service);
+    assert_eq!(pdf_pages(&pdf), 1);
+    if let Some(pixels) = raster(&dir, "selection", &pdf) {
+        assert!(near(&pixels, [0xE0, 0x20, 0x20]) > 20, "the red box is printed");
+        assert!(near(&pixels, [0x20, 0xB0, 0x40]) > 20, "the green box is printed");
+        assert_eq!(near(&pixels, [0x20, 0x60, 0xF0]), 0, "the blue box, not selected, is not");
+    }
+    // Custom Print 2 to 3, from the spinners: raising Pages past to takes to with it.
+    press(&mut w, "print.from.up");
+    w.rest();
+    assert_eq!((state(&w)["pages"].as_str(), state(&w)["from"].as_u64(), state(&w)["to"].as_u64()), (Some("custom"), Some(2), Some(2)));
+    press(&mut w, "print.to.up");
+    w.rest();
+    assert_eq!((state(&w)["from"].as_u64(), state(&w)["to"].as_u64()), (Some(2), Some(3)));
+    assert_eq!(planned(&w), vec![second, third], "Custom Print 2 to 3 prints pages 2 and 3");
+    assert!(!enabled(&w, "print.to.up"), "to goes no further than the drawing's three pages");
+    press(&mut w, "print.start");
+    w.rest();
+    assert_eq!(pdf_pages(&last_job(&service).0), 2);
+    // An end past the drawing is refused in words, and nothing changes.
+    for params in [json!({"from": 2, "to": 4}), json!({"from": 0, "to": 2}), json!({"from": 3, "to": 2})] {
+        let error = w.state_mut().execute("print.set", &params).unwrap_err().to_string();
+        assert!(!error.chars().any(char::is_control), "{params}: {error}");
+        assert_eq!((state(&w)["from"].as_u64(), state(&w)["to"].as_u64()), (Some(2), Some(3)), "{params}");
+    }
+    let error = w.state_mut().execute("print.set", &json!({"from": 2, "to": 4})).unwrap_err().to_string();
+    assert!(error.contains('3') && error.contains('4'), "says how many pages there are and which is past them: {error}");
+    // Current View: the part of the page the window shows, zoomed in so that it is less than the page.
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(w.state().window_state()["backstage"], Value::Null, "back to the drawing");
+    run_command(&mut w, "view.zoom", json!({"percent": 400}));
+    open_print(&mut w);
+    press(&mut w, "print.pages.view");
+    w.rest();
+    assert_eq!((state(&w)["pages"].as_str(), planned(&w)), (Some("view"), vec![first]));
+    let area = state(&w)["area"].clone();
+    let (left, bottom, right, top) =
+        (area["left"].as_f64().unwrap(), area["bottom"].as_f64().unwrap(), area["right"].as_f64().unwrap(), area["top"].as_f64().unwrap());
+    assert!(left >= 0.0 && bottom >= 0.0 && right <= 11.0 + 1e-9 && top <= 8.5 + 1e-9, "inside the page: {area}");
+    assert!(right - left < 5.0 && top - bottom < 5.0 && right > left && top > bottom, "the part in view at 400%: {area}");
+    press(&mut w, "print.start");
+    w.rest();
+    assert_eq!(pdf_pages(&last_job(&service).0), 1);
+    assert_eq!(service.jobs().len(), 5, "all, current, selection, custom and view were printed");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn print_set_chooses_each_scope_and_a_pdf_prints_it() {
+    let dir = TempDir::new("print-scope-pdf");
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
+    three_pages_and_three_boxes(&mut w);
+    run_command(&mut w, "edit.select", json!({"ids": [1, 2]}));
+    open_print(&mut w);
+    w.rest();
+    run_command(&mut w, "print.set", json!({"printer": "pdf", "from": 2, "to": 3}));
+    assert_eq!((state(&w)["pages"].as_str(), planned(&w).len()), (Some("custom"), 2), "editing the Pages boxes makes it Custom Print");
+    run_command(&mut w, "print.start", json!({"path": dir.file("custom.pdf").to_str().unwrap()}));
+    w.rest();
+    assert_eq!(pdf_pages(&std::fs::read(dir.file("custom.pdf")).unwrap()), 2);
+    run_command(&mut w, "print.set", json!({"pages": "selection"}));
+    run_command(&mut w, "print.start", json!({"path": dir.file("selection.pdf").to_str().unwrap()}));
+    w.rest();
+    let pdf = std::fs::read(dir.file("selection.pdf")).unwrap();
+    assert_eq!(pdf_pages(&pdf), 1);
+    if let Some(pixels) = raster(&dir, "selection-file", &pdf) {
+        assert!(near(&pixels, [0xE0, 0x20, 0x20]) > 20 && near(&pixels, [0x20, 0xB0, 0x40]) > 20, "the two boxes selected");
+        assert_eq!(near(&pixels, [0x20, 0x60, 0xF0]), 0, "and not the third");
+    }
+    run_command(&mut w, "print.set", json!({"pages": "view"}));
+    assert_eq!(state(&w)["pages"], "view");
+    run_command(&mut w, "print.set", json!({"pages": "all"}));
+    assert_eq!(planned(&w).len(), 3);
+}
+
+#[test]
+fn collation_is_a_list_of_two_and_each_choice_reaches_the_job() {
+    let service = Arc::new(office());
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::clone(&service)), None);
+    open_print(&mut w);
+    w.rest();
+    press(&mut w, "print.copies.up");
+    w.rest();
+    assert!(enabled(&w, "print.collate"));
+    // The list reads Collated, and its other choice is Uncollated.
+    assert_eq!(state(&w)["collate"], true, "Collated at first");
+    press(&mut w, "print.collate");
+    for (name, label) in [("print.collate.collated", "Collated"), ("print.collate.uncollated", "Uncollated")] {
+        assert!(w.state().element(name).is_some(), "{name} is in the open list");
+        assert!(w.query_by_label(label).is_some(), "a choice is called {label}");
+    }
+    assert_eq!(elements_named(&w, "print.collate.").len(), 2, "a list of two");
+    press(&mut w, "print.collate.uncollated");
+    w.rest();
+    assert_eq!(state(&w)["collate"], false);
+    press(&mut w, "print.start");
+    w.rest();
+    assert!(!last_job(&service).1.collate, "Uncollated reaches the job");
+    press(&mut w, "print.collate");
+    press(&mut w, "print.collate.collated");
+    w.rest();
+    press(&mut w, "print.start");
+    w.rest();
+    let (_, job) = last_job(&service);
+    assert!(job.collate && job.copies == 2, "Collated reaches the job");
+}
+
+#[test]
+fn what_diacraft_does_not_have_yet_is_drawn_quiet_with_its_name() {
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
+    open_print(&mut w);
+    w.rest();
+    // The Edit Header & Footer link, beside Page Setup: no header or footer is built.
+    assert!(!enabled(&w, "print.headerFooter"), "Edit Header & Footer is quiet");
+    assert!(w.query_by_label("Edit Header & Footer").is_some());
+    // The printer list's own two rows: Add Printer... and the Print to File toggle, off.
+    press(&mut w, "print.printer");
+    for (name, label) in [("print.addPrinter", "Add Printer..."), ("print.toFile", "Print to File")] {
+        assert!(!enabled(&w, name), "{name} is quiet");
+        assert!(w.query_by_label(label).is_some(), "a row is called {label}");
+    }
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn the_new_settings_do_not_overlap_and_stay_in_a_narrow_window() {
+    for size in [[1280.0, 800.0], [480.0, 700.0]] {
+        let mut w = window_on(blank(), size, Some(Arc::new(office())), None);
+        open_print(&mut w);
+        w.rest();
+        let names = [
+            "print.pages.all",
+            "print.pages.current",
+            "print.pages.view",
+            "print.pages.selection",
+            "print.pages.custom",
+            "print.from",
+            "print.to",
+            "print.collate",
+            "print.duplex",
+            "print.color.color",
+            "print.headerFooter",
+            "print.page_setup",
+        ];
+        for (i, a) in names.iter().enumerate() {
+            let r = rect_of(&w, a);
+            assert!(r.left() >= 0.0 && r.right() <= size[0], "{a} {r:?} is wider than the window at {size:?}");
+            for b in &names[i + 1..] {
+                assert!(!r.intersects(rect_of(&w, b)), "{a} and {b} overlap at {size:?}");
+            }
+        }
+        assert_eq!(w.state().ui_panics(), 0);
+    }
+}
+
+/// CodeRabbit s5-14 #2: the answer of `print.set` gives the sheet count of the scope it set, not the one before.
+#[test]
+fn print_set_answers_with_the_sheets_of_the_new_scope() {
+    let dir = TempDir::new("print-answer");
+    let mut w = window_on(two_papers(&dir), [1280.0, 800.0], Some(Arc::new(office())), None);
+    run_command(&mut w, "page.select", json!({"id": 2}));
+    open_print(&mut w);
+    w.rest();
+    assert_eq!(state(&w)["sheets"], 2);
+    let answer = w.state_mut().execute("print.set", &json!({"pages": "current"})).unwrap();
+    assert_eq!(answer["print"]["pages"], "current");
+    assert_eq!(answer["print"]["sheets"], 1, "{}", answer["print"]);
+    assert_eq!(answer["print"]["planned"], json!([2]), "{}", answer["print"]);
+    let answer = w.state_mut().execute("print.set", &json!({"pages": "all"})).unwrap();
+    assert_eq!(answer["print"]["sheets"], 2, "{}", answer["print"]);
+    assert_eq!(w.state().ui_panics(), 0);
 }

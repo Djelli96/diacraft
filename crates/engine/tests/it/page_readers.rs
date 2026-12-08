@@ -59,7 +59,7 @@ pub(crate) fn exact(s: &mut Session, command: &str, params: Value, expect: impl 
     for ext in ["diacraft", "vsdx"] {
         let path = dir.path(&format!("page-readers.{ext}"));
         run(s, "file.save_as", json!({"path": path}));
-        let mut reopened = Session::new();
+        let mut reopened = Session::isolated();
         reopened.execute("file.open", &json!({"path": path})).unwrap_or_else(|e| panic!("the {ext} file does not open: {e}"));
         expect(&mut reopened);
         settled(reopened.document().unwrap());

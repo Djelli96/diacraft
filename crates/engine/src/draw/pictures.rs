@@ -1,14 +1,15 @@
 //! A picture from a file: Insert, Illustrations, Pictures (`stencil/picture.rs` says what the shape holds).
 //!
-//! **What is a picture.** The file's bytes, judged by themselves and never by the name: PNG, JPEG, GIF, BMP and TIFF are bitmaps (`ForeignType` `Bitmap`), and EMF and WMF are
-//! metafiles (`EnhMetaFile`). A WMF is typed `image/x-emf`, as the drawings of the sample files hold theirs (a part typed EMF holding a WMF is
+//! **What is a picture.** The file's bytes, judged by themselves and never by the name: PNG, JPEG, GIF, BMP and TIFF are bitmaps (`ForeignType` `Bitmap`), an SVG (and an SVGZ, held
+//! inflated: `pictures/svg.rs`) is one too, shown through its PNG stand-in, and EMF and WMF are metafiles (`EnhMetaFile`). A WMF is typed `image/x-emf`, as the drawings of the sample files hold theirs (a part typed EMF holding a WMF is
 //! the ordinary case), since the six types MS-VSDX lists have none for it. The bytes are copied into the model **as they are** and never decoded here: the renderer decodes them, with
 //! its own checks.
 //!
 //! **Project rules** (ours; the specs say only that a bitmap stays a bitmap, that a picture may be up to 6 MB, and what File, Open lists):
 //!
-//! * The seven formats above are taken. The renderer draws PNG, JPEG, BMP, EMF and WMF; **a GIF or a TIFF is held and drawn as a placeholder** (the renderer does not decode
-//!   them yet), and the answer says so, so that nothing a person inserted is lost. An SVG, and any other bytes, are refused in words.
+//! * The formats above are taken. The renderer draws PNG, JPEG, BMP, EMF and WMF, and an SVG through its stand-in; **a GIF or a TIFF is held and drawn as a placeholder**
+//!   (the renderer does not decode them yet), as is an SVG the SVG reader does not draw, and the answer says so, so that nothing a person inserted is lost. Any other bytes are
+//!   refused in words.
 //! * A picture is as big as its header says at 96 pixels to the inch, a metafile as its frame (an EMF's `rclFrame`, a placeable WMF's box over its units to the inch), and is
 //!   made to fit within 80 percent of the page when it is bigger. A width or a height the caller gives keeps the picture's proportions when it is the only one.
 //! * The budgets are the readers': a file of more than [`MAX_PICTURE_BYTES`] (the renderer decodes no more), a picture of more than [`MAX_PICTURE_PIXELS`] pixels once
@@ -24,7 +25,10 @@ use diacraft_doc::{Document, Media, ShapeList};
 
 use super::{Problem, checked, page_mut, require_page};
 
+pub(crate) mod svg;
+
 pub use diacraft_render::limits::MAX_PICTURE_PIXELS;
+pub use svg::{MAX_SVG_PICTURE_BYTES, Taken};
 
 /// The most bytes of a picture file: the renderer decodes no more.
 pub const MAX_PICTURE_BYTES: u64 = diacraft_render::limits::MAX_PICTURE_BYTES as u64;
@@ -51,6 +55,7 @@ pub enum Format {
     Tiff,
     Emf,
     Wmf,
+    Svg,
 }
 
 impl Format {
@@ -64,6 +69,7 @@ impl Format {
             Format::Tiff => "tiff",
             Format::Emf => "emf",
             Format::Wmf => "wmf",
+            Format::Svg => "svg",
         }
     }
 
@@ -84,6 +90,7 @@ impl Format {
             Format::Bmp => "image/bmp",
             Format::Tiff => "image/tiff",
             Format::Emf | Format::Wmf => "image/x-emf",
+            Format::Svg => "image/svg+xml",
         }
     }
 
@@ -97,6 +104,7 @@ impl Format {
             Format::Tiff => "tiff",
             Format::Emf => "emf",
             Format::Wmf => "wmf",
+            Format::Svg => "svg",
         }
     }
 
@@ -116,6 +124,8 @@ pub struct Info {
 }
 
 const WORDS_FORMATS: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF or WMF";
+/// The formats a picture put on a page may be.
+pub(super) const WORDS_PICTURES: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ";
 
 fn cut_short(what: &str) -> Problem {
     Problem::bad(format!("the {what} is cut short or holds no size: its header is not all there"))
@@ -146,7 +156,7 @@ pub(crate) fn le_i32(b: &[u8], at: usize) -> Option<i32> {
 }
 
 /// The format the first bytes say (the renderer's own table), and `None` for bytes of no format.
-fn sniff(b: &[u8]) -> Option<Format> {
+pub(crate) fn sniff(b: &[u8]) -> Option<Format> {
     if b.starts_with(&[0x89, b'P', b'N', b'G']) {
         Some(Format::Png)
     } else if b.starts_with(&[0xFF, 0xD8]) {
@@ -233,12 +243,8 @@ pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
         return Err(Problem::bad("the file is empty"));
     }
     let Some(format) = sniff(bytes) else {
-        let head = bytes.get(..1024.min(bytes.len())).unwrap_or(bytes);
-        let text = String::from_utf8_lossy(head);
-        if text.contains("<svg") {
-            return Err(Problem::bad(format!(
-                "the file is an SVG drawing, which a drawing here does not hold as a picture: insert a {WORDS_FORMATS} picture"
-            )));
+        if diacraft_doc::standin::is_svg(bytes) {
+            return Err(Problem::bad(format!("the file is an SVG drawing, which is not taken here: it takes {WORDS_FORMATS}")));
         }
         return Err(Problem::bad(format!(
             "the file is not a picture DiaCraft holds: it takes {WORDS_FORMATS}, told by the bytes and not by the name"
@@ -314,7 +320,102 @@ pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
                 Ok(Info { format, width: 2.0, height: 2.0 })
             }
         }
+        // `sniff` never says SVG: an SVG is read by `read_picture`.
+        Format::Svg => Err(Problem::bad(format!("the file is an SVG drawing, which is not taken here: it takes {WORDS_FORMATS}"))),
     }
+}
+
+/// What a file's bytes are, as a picture to put on a page: [`inspect`]'s formats, an SVG, and an SVGZ, whose inflated bytes are what is held.
+///
+/// # Errors
+/// In words, what [`inspect`] and refuse.
+pub fn read_picture(bytes: Vec<u8>) -> Result<Taken, Problem> {
+    if svg::is_gzip(&bytes) {
+        let inflated = svg::inflate_svgz(&bytes)?;
+        if !diacraft_doc::standin::is_svg(&inflated) {
+            return Err(svg::not_a_picture());
+        }
+        return svg::take(inflated, true);
+    }
+    if sniff(&bytes).is_none() {
+        if diacraft_doc::standin::is_svg(&bytes) {
+            return svg::take(bytes, false);
+        }
+        if !bytes.is_empty() {
+            return Err(svg::not_a_picture());
+        }
+    }
+    let info = inspect(&bytes)?;
+    let note = (!info.format.drawn()).then(|| {
+        format!(
+            "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
+            info.format.word().to_ascii_uppercase()
+        )
+    });
+    Ok(Taken { info, bytes: Arc::from(bytes), compressed: false, drawn: note.is_none(), note })
+}
+
+/// Why a picture taken shows as a placeholder, in words, `None` for one that is drawn. `drawn` is what the draw of an SVG's stand-in did: `None` when the bounds of a draw left it out.
+pub(crate) fn note_of(taken: &Taken, drawn: Option<bool>) -> Option<String> {
+    if taken.info.format != Format::Svg || !taken.drawn {
+        return taken.note.clone();
+    }
+    match drawn {
+        Some(true) => None,
+        Some(false) => Some(svg::slow_words().to_owned()),
+        None => Some(svg::large_words().to_owned()),
+    }
+}
+
+/// The extension of the part name a picture held as `media` is given.
+pub(crate) fn extension_of(media: &Media) -> &'static str {
+    use diacraft_doc::standin::Original;
+    if let Some(format) = sniff(&media.bytes) {
+        return format.extension();
+    }
+    match Original::of_media(media) {
+        Some(Original::Svg) => Format::Svg.extension(),
+        Some(Original::Webp) => "webp",
+        None => "bin",
+    }
+}
+
+/// Refuses, in words, a picture of a copy from another drawing that is larger than a picture may be, by its bytes and by the pixels its header says, before anything of it is
+/// decoded. A picture of a form this reads no size of is kept as the drawing it came from held it.
+pub(crate) fn refuse_oversize(bytes: &[u8]) -> Result<(), Problem> {
+    if bytes.len() as u64 > MAX_PICTURE_BYTES {
+        return Err(Problem::failed(format!(
+            "a picture of the shapes is larger than the {} MiB a picture may be",
+            MAX_PICTURE_BYTES / (1024 * 1024)
+        )));
+    }
+    let size = match sniff(bytes) {
+        Some(Format::Png) if bytes.get(12..16) == Some(b"IHDR".as_slice()) => be32(bytes, 16).zip(be32(bytes, 20)),
+        Some(Format::Jpeg) => jpeg_size(bytes),
+        Some(Format::Gif) => le16(bytes, 6).zip(le16(bytes, 8)),
+        Some(Format::Tiff) => tiff_size(bytes),
+        Some(Format::Bmp) => match le32(bytes, 14) {
+            Some(12) => le16(bytes, 18).zip(le16(bytes, 20)),
+            Some(_) => le_i32(bytes, 18).zip(le_i32(bytes, 22)).map(|(w, h)| (w.unsigned_abs(), h.unsigned_abs())),
+            None => None,
+        },
+        _ => None,
+    };
+    match size {
+        Some((w, h)) if u64::from(w).saturating_mul(u64::from(h)) > MAX_PICTURE_PIXELS => Err(Problem::failed(format!(
+            "a picture of the shapes is {w} by {h} pixels, which is more than the {} megapixels a picture may have",
+            MAX_PICTURE_PIXELS / (1024 * 1024)
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// The `ForeignType` of a picture held as `media`: a metafile's, else a bitmap's.
+pub(crate) fn foreign_type_of(media: &Media) -> &'static str {
+    sniff(&media.bytes).map_or_else(
+        || if media.content_type.contains("emf") || media.content_type.contains("wmf") { "EnhMetaFile" } else { "Bitmap" },
+        Format::foreign_type,
+    )
 }
 
 /// What a walk of a drawing's pictures found.
@@ -331,6 +432,19 @@ struct Held {
 /// words, past [`MAX_WALK`] shapes.
 fn held(doc: &Document, bytes: &[u8]) -> Result<Held, Problem> {
     let mut out = Held { bytes: 0, pictures: 0, same: None };
+    for media in distinct(doc)? {
+        out.bytes = out.bytes.saturating_add(media.bytes.len() as u64);
+        out.pictures += 1;
+        if out.same.is_none() && media.bytes.len() == bytes.len() && media.bytes.as_ref() == bytes {
+            out.same = Some(media);
+        }
+    }
+    Ok(out)
+}
+
+/// The pictures the shapes of every page and master show, each once by its allocation, in the order met. Refused, in words, past [`MAX_WALK`] shapes.
+pub(crate) fn distinct(doc: &Document) -> Result<Vec<Arc<Media>>, Problem> {
+    let mut out: Vec<Arc<Media>> = Vec::new();
     let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let mut walked = 0usize;
     let lists: Vec<&ShapeList> = doc.pages.iter().map(|p| &p.shapes).chain(doc.masters.iter().map(|m| &m.shapes)).collect();
@@ -352,11 +466,7 @@ fn held(doc: &Document, bytes: &[u8]) -> Result<Held, Problem> {
             if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref())
                 && seen.insert(Arc::as_ptr(media) as usize)
             {
-                out.bytes = out.bytes.saturating_add(media.bytes.len() as u64);
-                out.pictures += 1;
-                if out.same.is_none() && media.bytes.len() == bytes.len() && media.bytes.as_ref() == bytes {
-                    out.same = Some(Arc::clone(media));
-                }
+                out.push(Arc::clone(media));
             }
             if stack.len() < diacraft_doc::MAX_SHAPE_DEPTH {
                 stack.push((&shape.children, 0));

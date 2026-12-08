@@ -24,6 +24,10 @@ pub struct Connect {
     pub raw: RawAttrs,
     /// What the element holds that no field reads, tagged by format; see [`crate::package`].
     pub ext: Ext<Kept>,
+    /// A record DiaCraft worked out on open from a glue formula that no element of the file records ( [`crate::formula_glue`]).
+    /// Everything that reads connections reads it as it reads the file's, and **no writer stores it**: see
+    /// [`Connects::written`]. An edit that glues the end again makes a record of its own in its place.
+    pub derived: bool,
 }
 
 /// The `Connect` elements of a page or master part. A shared list: a page's `Connects` are copied by an edit only if the edit is to them,
@@ -71,6 +75,19 @@ impl Connects {
     /// Adds a connect after the others. Copies the list first if a snapshot shares it.
     pub fn push(&mut self, connect: Connect) {
         Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(Vec::new()))).push(connect);
+    }
+
+    /// The records a writer stores: every one but the derived ([`Connect::derived`]), in order. The very list, shared, when none is derived.
+    pub fn written(&self) -> Connects {
+        match &self.0 {
+            Some(list) if list.iter().any(|c| c.derived) => list.iter().filter(|c| !c.derived).cloned().collect(),
+            _ => self.clone(),
+        }
+    }
+
+    /// Whether any record is derived ([`Connect::derived`]).
+    pub fn has_derived(&self) -> bool {
+        self.iter().any(|c| c.derived)
     }
 
     /// Whether this is the very list `other` is: nothing was copied between them.

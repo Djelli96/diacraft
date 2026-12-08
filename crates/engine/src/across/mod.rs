@@ -22,6 +22,7 @@
 //! from a VSDX file.
 
 pub(crate) mod classes;
+pub(crate) mod connector_text;
 pub(crate) mod dropped;
 pub(crate) mod fields;
 pub(crate) mod hold;
@@ -131,7 +132,8 @@ pub(crate) fn adopts_by_working_file(working: Option<crate::file::FileFormat>, g
     use crate::file::FileFormat;
     match working {
         Some(FileFormat::Odg) => true,
-        Some(FileFormat::Diacraft) | None => {
+        // A drawing that stands on a draw.io file keeps no bytes of it, as a new drawing keeps none.
+        Some(FileFormat::Diacraft | FileFormat::Drawio) | None => {
             given.boxed > 0
                 || given.dressed > 0
                 || given.routable > 0

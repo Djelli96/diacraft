@@ -804,10 +804,17 @@ fn the_check_holds_the_web_app_manifest_and_its_icons() {
     for (from, to, diagnostic) in [
         ("\"display\": \"standalone\"", "\"display\": \"browser\"", "must be `standalone`"),
         ("\"display\": \"standalone\"", "\"display\": \"minimal-ui\"", "must be `standalone`"),
-        ("\"start_url\": \"/\"", "\"start_url\": \"/app/\"", "`start_url` is `/app/`"),
-        ("\"scope\": \"/\"", "\"scope\": \"/app/\"", "`scope` is `/app/`"),
-        ("\"id\": \"/\"", "\"id\": \"/x\"", "`id` is `/x`"),
-        ("\"start_url\": \"/\"", "\"start_url\": \"https://diacraft.invalid/\"", "`start_url` is `https://diacraft.invalid/`"),
+        ("\"start_url\": \"./\"", "\"start_url\": \"/app/\"", "`start_url` is `/app/`"),
+        ("\"scope\": \"./\"", "\"scope\": \"/app/\"", "`scope` is `/app/`"),
+        // The app works from any folder, so its start page and scope are the folder of the manifest, and the root of a site (`/`, which a copy in a folder is not) is refused.
+        ("\"start_url\": \"./\"", "\"start_url\": \"/\"", "`start_url` is `/`, and must be `./`"),
+        ("\"scope\": \"./\"", "\"scope\": \"/\"", "`scope` is `/`, and must be `./`"),
+        ("\"start_url\": \"./\"", "\"start_url\": \"./index.html\"", "`start_url` is `./index.html`, and must be `./`"),
+        ("\"scope\": \"./\"", "\"scope\": \".\"", "`scope` is `.`, and must be `./`"),
+        // An id is read from the root of the site whatever it says, so the app has none: the browser takes the start page.
+        ("\"name\": \"DiaCraft\"", "\"id\": \"/\",\n  \"name\": \"DiaCraft\"", "it has the key `id`"),
+        ("\"name\": \"DiaCraft\"", "\"id\": \"./\",\n  \"name\": \"DiaCraft\"", "it has the key `id`"),
+        ("\"start_url\": \"./\"", "\"start_url\": \"https://diacraft.invalid/\"", "`start_url` is `https://diacraft.invalid/`"),
         ("\"name\": \"DiaCraft\"", "\"name\": \"\"", "`name` must be text"),
         ("\"theme_color\": \"#202020\"", "\"theme_color\": \"gray\"", "#rrggbb"),
         ("\"background_color\": \"#181818\"", "\"background_color\": \"#18181\"", "#rrggbb"),
@@ -1002,12 +1009,11 @@ pub(super) fn repo() -> Dir {
 
 /// The web app manifest of the app, as the repository has it.
 pub(super) const MANIFEST: &str = r##"{
-  "id": "/",
   "name": "DiaCraft",
   "short_name": "DiaCraft",
   "description": "Open-source diagramming in the browser.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#181818",
   "theme_color": "#202020",

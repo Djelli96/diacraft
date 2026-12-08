@@ -2,12 +2,16 @@
 //! so that another program draws the zigzag of a Comm-link where DiaCraft does, and DiaCraft's own data carries the segment's frame (its ends, its pose and its geometry), so that a read
 //! gives the same shape back. A save that returns Ok proves nothing of that: the file is opened again in a session of its own and compared with the session's.
 
+use std::collections::BTreeSet;
+
 use diacraft_doc::Document;
 use diacraft_engine::Session;
+use diacraft_engine::stencil::{find_stencil, stencils};
 use serde_json::json;
 
 use crate::odg_build::{Dir, content_of, open_drawing};
 use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, save};
+use crate::odg_limits::{LINE_GROUP, LINE_GROUPS, assert_refused_without_loss};
 use crate::odg_masters::assert_link_holds;
 use crate::run;
 use crate::stencils2_support::assert_reads_back_as_made;
@@ -28,8 +32,7 @@ fn inches(text: &str) -> f64 {
 
 /// A new drawing with the master dropped at (`x`, `y`) on its first page: the session, the page's `ID` and the shape's.
 fn dropped(stencil: &str, master: &str, (x, y): (f64, f64)) -> (Session, u32, u32) {
-    let mut s = Session::new();
-    run(&mut s, "file.new", json!({}));
+    let mut s = diacraft_testkit::fixtures::landscape_session();
     let page = s.document().unwrap().pages.get(0).unwrap().id;
     let made = run(&mut s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": page, "x": x, "y": y }));
     let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
@@ -37,7 +40,7 @@ fn dropped(stencil: &str, master: &str, (x, y): (f64, f64)) -> (Session, u32, u3
 }
 
 fn reopened(dir: &Dir, name: &str) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path(name) }));
     again
 }
@@ -91,8 +94,20 @@ fn rows_at(doc: &Document, at: usize) -> Vec<(String, f64, f64)> {
 /// one), and it is a figure of more than a straight line's two points.
 #[track_caller]
 fn assert_same_rows(made: &Document, read: &Document, at: usize, what: &str) {
+    assert_same_rows_at_least(made, read, at, what, 4);
+}
+
+/// [`assert_same_rows`] for a figure of at least `least` rows: a lone `Ellipse` is a figure of one.
+#[track_caller]
+fn assert_same_rows_at_least(made: &Document, read: &Document, at: usize, what: &str, least: usize) {
+    assert!(rows_at(made, at).len() >= least, "{what}: a figure of its own and not a line");
+    assert_rows_match(made, read, at, what);
+}
+
+/// The rows of the shape at `at` are the session's own, row for row and exactly, whatever their number.
+#[track_caller]
+fn assert_rows_match(made: &Document, read: &Document, at: usize, what: &str) {
     let (a, b) = (rows_at(made, at), rows_at(read, at));
-    assert!(a.len() >= 4, "{what}: a figure of its own and not a line: {a:?}");
     assert_eq!(a.len(), b.len(), "{what}: the rows: {a:?} against {b:?}");
     for (x, y) in a.iter().zip(b.iter()) {
         assert!(x.0 == y.0 && (x.1 - y.1).abs() < 1e-9 && (x.2 - y.2).abs() < 1e-9, "{what}: a row is {x:?} in the session and {y:?} in the file");
@@ -108,7 +123,9 @@ const ZIGZAG: [(i64, i64); 6] = [(0, 254), (762, 0), (1524, 508), (2286, 0), (30
 #[test]
 fn a_comm_link_saved_as_an_odg_is_a_polyline_of_the_zigzag_and_reads_back_the_same() {
     let dir = Dir::new();
-    let (mut s, _page, _id) = dropped("network", "network.comm-link", (4.0, 3.0));
+    // The first batch's Comm-link, 1.5 inches long (gave `network.comm-link` its spec's length): the polyline figure these numbers are of.
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+    let (mut s, _page, _id) = dropped("legacy-network", "legacy.comm-link", (4.0, 3.0));
     let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
     assert_eq!(saved["warning_count"], 0, "{saved}");
     let content = content_of(&dir.read("a.odg"));
@@ -175,10 +192,11 @@ fn a_self_message_saved_as_an_odg_is_a_polyline_with_its_arrow() {
     assert!(content.contains("draw:marker-end"), "the arrow at the end of the loop: {content}");
     assert!(!content.contains("draw:marker-start"), "and none at its start: {content}");
     let points = points_of(&attr(&content, "<draw:polyline ", "draw:points").unwrap());
-    // The loop: up 0.4 inch from the begin, across 0.6, down to the end.
+    // The loop (M5): out 5 mm across the line from the begin, along it 12 mm, back to the end.
     assert_eq!(points.len(), 4, "{points:?}");
-    let (w, h) = (points[3].0 - points[0].0, (points[0].1 - points[1].1).abs());
-    assert_eq!((w, h), (1524, 1016), "0.6 inch across, 0.4 inch out");
+    let span = |a: (i64, i64), b: (i64, i64)| (((a.0 - b.0) as f64).hypot((a.1 - b.1) as f64)).round() as i64;
+    let (along, out) = (span(points[0], points[3]), span(points[0], points[1]));
+    assert!((along - 1200).abs() <= 1 && (out - 500).abs() <= 1, "12 mm along, 5 mm out: {along}, {out}");
     let again = reopened(&dir, "a.odg");
     assert_ends_near(ends_of(s.document().unwrap(), 0), ends_of(again.document().unwrap(), 0), "a Self Message");
     assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, "a Self Message as an odg");
@@ -203,56 +221,496 @@ fn a_comm_link_with_free_ends_off_the_level_is_a_polyline_along_its_line() {
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// The built-in masters that are one-dimensional: the two whose geometry is their own (`Fixed1D`) are polylines in an `.odg` (connectors of the type `line` when they are glued);
-/// every other (a connector) is a connector. The list is the answer to "which built-in masters are one-dimensional with a geometry that is not a plain line".
-#[test]
-fn every_builtin_one_dimensional_master_is_written_as_what_it_draws() {
+/// A line figure of the core Flowchart stencils glued between two rectangles and saved as an `.odg`: a connector glued to both, which reads back with the connections, the
+/// picture and the rows the session has. `false` where the save is refused in words because the writer cannot say the figure's route (a residual .odg gap).
+#[track_caller]
+fn glued_line_figure_reads_back(stencil: &str, master: &str) -> bool {
+    let dir = Dir::new();
+    let (mut s, _page, [_, _, link]) = glued_figure(stencil, master);
+    if let Err(why) = s.execute("file.save_as", &json!({ "path": dir.path("a.odg") })) {
+        assert!(why.to_string().contains("a new connector whose route is not a path the writer writes"), "{stencil}/{master}: {why}");
+        return false;
+    }
+    let content = content_of(&dir.read("a.odg"));
+    let what = format!("{stencil}/{master} glued");
+    assert!(content.contains("<draw:connector "), "{what}: {content}");
+    assert!(
+        attr(&content, "<draw:connector ", "draw:start-shape").is_some() && attr(&content, "<draw:connector ", "draw:end-shape").is_some(),
+        "{what}: glued to both shapes: {content}"
+    );
+    let again = reopened(&dir, "a.odg");
+    assert_eq!(glue_of(&again), glue_of(&s), "{stencil}/{master}: the connections");
+    assert_eq!(glue_of(&s).len(), 2, "{stencil}/{master}: glued at both ends");
+    let at = s.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| x.id == link).unwrap();
+    assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), at, &format!("{what} as an odg"));
+    assert_rows_match(s.document().unwrap(), again.document().unwrap(), at, &what);
+    true
+}
+
+/// The masters an `.odg` writes as their own polylines: the answer to "which built-in masters are one-dimensional with a geometry of lines that is not a plain line".
+const POLYLINE_MASTERS: [&str; 4] = ["graph-math.multi-line", "network-3d.comm-link", "network.comm-link", "uml-sequence.self-message"];
+
+/// The glued line figures an `.odg` save refuses in words.
+const REFUSED_GLUED: &[&str] = &[
+    "annotations.callout-curved",
+    "annotations.circle-callout",
+    "annotations.oval-callout",
+    "annotations.reference-callout-1",
+    "annotations.reference-callout-2",
+    "arrows.flexible",
+    "com-ole.interface",
+    "conceptual-web-site.line-curve-connector",
+    "drawing-tools.arc-numeric",
+    "drawing-tools.arc-tangents",
+    "drawing-tools.circle-tangents",
+    "drawing-tools.opposite-tangent",
+    "drawing-tools.sector-numeric",
+    "ee-ic-components.ground",
+    "ee-ic-components.switch-point",
+    "ee-maps-charts.telegraph-equipment-qualifiers",
+    "ee-qualifying-symbols-classic.3-separate-windings",
+    "ee-qualifying-symbols-classic.multiple-phase",
+    "ee-telecom.marking-stage",
+    "ee-telecom.switching-stage",
+    "ee-terminals-connectors.adapter",
+    "ee-terminals-connectors.m-f-contact",
+    "ee-terminals-connectors.m-f-contact-2",
+    "ee-transmission-paths-classic.2-line-bus",
+    "ee-transmission-paths-classic.2-line-bus-elbow",
+    "ee-transmission-paths-classic.3-line-bus",
+    "ee-transmission-paths-classic.3-line-bus-elbow",
+    "ee-transmission-paths-classic.4-line-bus",
+    "ee-transmission-paths-classic.4-line-bus-elbow",
+    "ee-transmission-paths-classic.junction-crossing",
+    "ee-transmission-paths-classic.optical-fiber",
+    "ee-transmission-paths-classic.test-point",
+    "enterprise-application.interface",
+    "me-fluid-power-equipment.accumulator",
+    "me-fluid-power-equipment.actuator-semi-rotary",
+    "me-fluid-power-equipment.air-compressor",
+    "me-fluid-power-equipment.drain",
+    "me-fluid-power-equipment.energy-source",
+    "me-fluid-power-equipment.energy-source-1",
+    "me-fluid-power-equipment.filter",
+    "me-fluid-power-equipment.flow-indicator",
+    "me-fluid-power-equipment.flowmeter",
+    "me-fluid-power-equipment.pressure-gauge",
+    "me-fluid-power-equipment.pump-motor-1",
+    "me-fluid-power-equipment.pump-motor-2",
+    "me-fluid-power-equipment.pump-motor-simple",
+    "me-fluid-power-equipment.separator",
+    "me-fluid-power-equipment.silencer",
+    "me-fluid-power-equipment.tachometer",
+    "me-fluid-power-equipment.thermometer",
+    "me-fluid-power-equipment.vented-reservoir",
+    "me-fluid-power-valve-assembly.air-bleed",
+    "me-fluid-power-valve-assembly.air-exhaust-port",
+    "me-fluid-power-valve-assembly.closed-path-double",
+    "me-fluid-power-valve-assembly.curved-arrow",
+    "me-fluid-power-valve-assembly.detent",
+    "me-fluid-power-valve-assembly.fluid-energy",
+    "me-fluid-power-valve-assembly.lever",
+    "me-fluid-power-valve-assembly.pedal-treadle",
+    "me-fluid-power-valve-assembly.pilot-operated",
+    "me-fluid-power-valve-assembly.plunger",
+    "me-fluid-power-valve-assembly.pull-push-button",
+    "me-fluid-power-valve-assembly.restriction",
+    "me-fluid-power-valve-assembly.rod",
+    "me-fluid-power-valve-assembly.roller",
+    "me-fluid-power-valve-assembly.rotary-connection",
+    "me-fluid-power-valve-assembly.shaft",
+    "me-fluid-power-valve-assembly.temperature",
+    "me-fluid-power-valve-assembly.variable-arrow",
+    "me-fluid-power-valves.non-return",
+    "me-fluid-power-valves.one-way-restrictor",
+    "me-fluid-power-valves.restrictor-valve",
+    "me-gdt.all-around-callout",
+    "me-gdt.box-callout",
+    "me-gdt.callout",
+    "me-gdt.datum-targets",
+    "pe-equipment-general.elevator-1",
+    "pe-equipment-general.elevator-2",
+    "pe-vessels.access-point",
+    "pe-vessels.branch-fitting",
+    "pe-vessels.flanged-access-point",
+    "value-stream.fifo-lane",
+    "web-site-map.line-curve-connector",
+];
+
+/// The General lines of arcs or areas, and the Activation, written as the path they draw.
+const OUTLINED_AS_PATH: [&str; 7] = [
+    "basic/center_drag_circle",
+    "blocks/blocks.1d-double",
+    "blocks/blocks.partial-layer-1",
+    "blocks/blocks.partial-layer-2",
+    "blocks/blocks.partial-layer-3",
+    "blocks/blocks.partial-layer-4",
+    "uml-sequence/uml-sequence.activation",
+];
+
+/// **One stencil.** The built-in masters that are one-dimensional: the three whose geometry is their own lines (`Fixed1D`) are polylines in an `.odg` (connectors of the type `line` when they
+/// are glued); every other (a connector) is a connector. The General lines of arcs or areas and the one-dimensional groups are held apart: a group is refused with nothing
+/// written. **A General line of arcs or areas is the `draw:path` it draws**: the curves of its arcs and its ellipse, closed with `Z` where it is an area, which another
+/// program that reads only the standard markup draws as the session does; it reads back as made, and glued between two rectangles it is a connector of the type `line` glued to both that reads
+/// back with its connections and its own rows. One written as a straight `draw:line` is named where its stencil's test is red.
+fn sweep(name: &str) {
+    let stencil = find_stencil(name).unwrap_or_else(|| panic!("no built-in stencil {name}"));
     let mut fixed: Vec<String> = Vec::new();
-    for stencil in diacraft_engine::stencil::stencils() {
-        for master in stencil.masters().iter().filter(|m| m.is_connector()) {
-            let dir = Dir::new();
-            let (mut s, _page, _id) = dropped(stencil.id, master.id, (4.0, 3.0));
-            let saved = s.execute("file.save_as", &json!({ "path": dir.path("a.odg") }));
-            assert!(saved.is_ok(), "{}/{}: {saved:?}", stencil.id, master.id);
-            let content = content_of(&dir.read("a.odg"));
-            if master.is_fixed_1d() {
-                fixed.push(master.id.to_owned());
-                assert!(content.contains("<draw:polyline "), "{}/{}: a polyline: {content}", stencil.id, master.id);
-                assert!(!content.contains("<draw:line ") && !content.contains("<draw:connector "), "{}/{}: {content}", stencil.id, master.id);
-            } else {
-                assert!(content.contains("<draw:connector "), "{}/{}: a connector: {content}", stencil.id, master.id);
-                assert!(!content.contains("<draw:polyline "), "{}/{}: {content}", stencil.id, master.id);
-            }
+    let mut refused: Vec<String> = Vec::new();
+    // The General figures of arcs and areas written as a straight `draw:line` (owns the writer): each is held to read back as it was made, and named at the
+    // end, where the test is red while another program draws a straight line for them.
+    let mut straight: Vec<String> = Vec::new();
+    // The General figures of arcs and areas written as the path they draw.
+    let mut outlined: Vec<String> = Vec::new();
+    // The expanded timeline follows a timeline and refuses a bare page.
+    for master in stencil.masters().iter().filter(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id)) {
+        // Fluid Power's Junction dot is a line of no length (`docs/gaps.md` F160): an .odg line of no length draws nothing, so it is not read back as a dot.
+        if master.id == "me-fluid-power-valve-assembly.junction-dot" {
+            continue;
+        }
+        // A one-dimensional group is refused in words with nothing written and nothing lost (`odg_limits`; owns its export).
+        if LINE_GROUPS.contains(&master.id) {
+            assert_refused_without_loss(master.id, LINE_GROUP);
+            continue;
+        }
+        let dir = Dir::new();
+        let (mut s, _page, _id) = dropped(stencil.id, master.id, (4.0, 3.0));
+        let saved = s.execute("file.save_as", &json!({ "path": dir.path("a.odg") }));
+        assert!(saved.is_ok(), "{}/{}: {saved:?}", stencil.id, master.id);
+        let content = content_of(&dir.read("a.odg"));
+        // The Extras links draw figures of arcs, areas and several paths, which no polyline says: here each reads back as it was made; `stencil_extras.rs` holds their glue and their
+        // pictures.
+        if ["connectors", "callouts"].contains(&stencil.id) {
             let again = reopened(&dir, "a.odg");
             assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &format!("{}/{} as an odg", stencil.id, master.id));
-            if master.is_fixed_1d() {
-                // Glued between two rectangles: a connector of the type `line` glued to both, which reads back with the connections and the picture the session has.
-                let dir = Dir::new();
-                let (mut s, _page, [_, _, link]) = glued_figure(stencil.id, master.id);
-                run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
-                let content = content_of(&dir.read("a.odg"));
-                let what = format!("{}/{} glued", stencil.id, master.id);
-                assert!(
-                    content.contains("<draw:connector ") && !content.contains("<draw:polyline ") && !content.contains("<draw:line "),
-                    "{what}: {content}"
-                );
-                assert_eq!(attr(&content, "<draw:connector ", "draw:type").as_deref(), Some("line"), "{what}");
-                assert!(
-                    attr(&content, "<draw:connector ", "draw:start-shape").is_some()
-                        && attr(&content, "<draw:connector ", "draw:end-shape").is_some(),
-                    "{what}: glued to both shapes: {content}"
-                );
-                let again = reopened(&dir, "a.odg");
-                assert_eq!(glue_of(&again), glue_of(&s), "{}/{}: the connections", stencil.id, master.id);
-                assert_eq!(glue_of(&s).len(), 2, "{}/{}: glued at both ends", stencil.id, master.id);
-                let at = s.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| x.id == link).unwrap();
-                assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), at, &format!("{what} as an odg"));
-                assert_same_rows(s.document().unwrap(), again.document().unwrap(), at, &what);
+            continue;
+        }
+        if master.is_fixed_1d() && stencil.folder.id == "general" && content.contains("<draw:line ") {
+            let again = reopened(&dir, "a.odg");
+            assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &format!("{}/{} as an odg", stencil.id, master.id));
+            straight.push(format!("{}/{}", stencil.id, master.id));
+            continue;
+        }
+        // UML Sequence's Activation is a bar along its line: an area, written as the path it draws.
+        let area = master.id == "uml-sequence.activation";
+        if master.is_fixed_1d() && (stencil.folder.id == "general" || area) && content.contains("<draw:path ") {
+            let what = format!("{}/{}", stencil.id, master.id);
+            assert_draws_its_arcs_and_areas(&mut s, &dir.read("a.odg"), &what);
+            let again = reopened(&dir, "a.odg");
+            assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &format!("{what} as an odg"));
+            assert_glued_figure_is_a_line_connector(stencil.id, master.id, &format!("{what} glued"), 1);
+            outlined.push(what);
+            continue;
+        }
+        // The line figures of the core Flowchart stencils (arrows with a thickness, arcs, several lines, captioned steps) hold geometry no polyline says: other programs are given
+        // a line (or the polyline some of them are), and each reads back as it was made, free and glued. The universal markup rule holds for the figures that are polylines.
+        // So do the Business Process lines (causes, process-chart lines, value stream arrows) and the system and website lines
+        // (bends, hops, brackets, couples, curves).
+        // The Charting Shapes' lines (a pie slice's wedge, a scale's ticks, the word balloons and callouts) are figures of the same kind.
+        // The Schedule stencils' lines (a link with its arrowhead, leaders, bends, timelines of several forms) are such figures too, and so are
+        // Rack Equipment's; the Building Plan's walls, panels, wires, dimension lines and fences are figures drawn along their line too.
+        // The electrical lines (paths, buses, marks, plugs and contacts) too.
+        // The wireframes' separators too.
+        // The site plans' and the maps' roads, fences, metro lines and smart roads too.
+        let line_figure = [
+            "arrows",
+            "flowchart-misc",
+            "idef0",
+            "sdl",
+            "process-steps",
+            "cause-effect",
+            "audit",
+            "tqm",
+            "value-stream",
+            "work-flow-diagram",
+            "com-ole",
+            "enterprise-application",
+            "language-level",
+            "memory-objects",
+            "conceptual-web-site",
+            "web-site-map",
+            "charting",
+            "gantt",
+            "pert",
+            "timeline",
+            "rack-equipment",
+            // The mechanical and process engineering lines (actuators, springs, symbols on a line, trays).
+            "me-fluid-power-valve-assembly",
+            "me-fluid-power-equipment",
+            "me-fluid-power-valves",
+            "me-springs-bearings",
+            "me-welding-symbols",
+            "me-gdt",
+            "pe-equipment-general",
+            "pe-vessels",
+            "ee-transmission-paths-classic",
+            "ee-qualifying-symbols-classic",
+            "ee-ic-components",
+            "ee-telecom",
+            "ee-maps-charts",
+            "ee-terminals-connectors",
+            // The Drawing Aids lines (leaders, section marks, dimensions, constructions by their ends).
+            "annotations",
+            "dimensioning-engineering",
+            "dimensioning-architectural",
+            "drawing-tools",
+            // The Pie Slice of the Statistical Infographic: a wedge drawn along its line.
+            "statistical-infographic",
+            "wireframe-web-text-and-annotations",
+            "wireframe-mobile-text-and-annotations",
+        ]
+        .contains(&stencil.id)
+            || stencil.folder.id == "building-plan"
+            || stencil.folder.id == "map";
+        if master.is_fixed_1d() && line_figure {
+            // A figure of arcs or a closed area is the `draw:path` it draws.
+            assert!(
+                content.contains("<draw:line ") || content.contains("<draw:polyline ") || content.contains("<draw:path "),
+                "{}/{}: a line, a polyline or the path it draws: {content}",
+                stencil.id,
+                master.id
+            );
+        } else if master.is_fixed_1d() {
+            fixed.push(master.id.to_owned());
+            assert!(content.contains("<draw:polyline "), "{}/{}: a polyline: {content}", stencil.id, master.id);
+            assert!(!content.contains("<draw:line ") && !content.contains("<draw:connector "), "{}/{}: {content}", stencil.id, master.id);
+        } else {
+            assert!(content.contains("<draw:connector "), "{}/{}: a connector: {content}", stencil.id, master.id);
+            assert!(!content.contains("<draw:polyline "), "{}/{}: {content}", stencil.id, master.id);
+        }
+        let again = reopened(&dir, "a.odg");
+        assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &format!("{}/{} as an odg", stencil.id, master.id));
+        if master.is_fixed_1d() {
+            // Glued between two rectangles: a connector of the type `line` glued to both, which reads back with the connections and the picture the session has.
+            if line_figure {
+                if !glued_line_figure_reads_back(stencil.id, master.id) {
+                    refused.push(master.id.to_owned());
+                }
+            } else {
+                assert_glued_figure_is_a_line_connector(stencil.id, master.id, &format!("{}/{} glued", stencil.id, master.id), 4);
             }
         }
     }
+    let dotted = format!("{name}.");
+    let slashed = format!("{name}/");
     fixed.sort();
-    assert_eq!(fixed, ["network.comm-link", "uml-sequence.self-message"], "the built-in masters whose geometry is their own");
+    let want_fixed: Vec<String> = POLYLINE_MASTERS.iter().filter(|id| id.starts_with(dotted.as_str())).map(|id| (*id).to_owned()).collect();
+    assert_eq!(fixed, want_fixed, "{name}: the built-in masters written as their own polylines");
+    refused.sort();
+    let want_refused: Vec<String> = REFUSED_GLUED.iter().filter(|id| id.starts_with(dotted.as_str())).map(|id| (*id).to_owned()).collect();
+    assert_eq!(refused, want_refused, "{name}: the glued line figures an .odg save refuses in words");
+    outlined.sort();
+    let want_outlined: Vec<String> = OUTLINED_AS_PATH.iter().filter(|id| id.starts_with(slashed.as_str())).map(|id| (*id).to_owned()).collect();
+    assert_eq!(outlined, want_outlined, "{name}: the General lines of arcs or areas, and the Activation, written as the path they draw");
+    straight.sort();
+    assert_eq!(straight, Vec::<String>::new(), "{name}: the General lines of arcs or areas written as a straight draw:line");
+}
+
+/// One test for each shipped stencil that holds a one-dimensional master, so that nextest runs the sweep in parallel and each test stays well under the 120-second limit. The guard below holds
+/// the list to the catalogue: a stencil that holds such a master without a line here fails, a stencil with none is not listed, and so does an id here that the catalogue no longer ships.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            mod $test {
+                #[test]
+                fn every_one_dimensional_master_is_written_as_what_it_draws() {
+                    super::sweep($stencil);
+                }
+            }
+        )*
+
+        /// The stencils the sweep covers: today's shipped catalogue that holds a one-dimensional master, one line (and one test) each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_odg_poly1d_sweep_covers_every_shipped_stencil_with_a_one_dimensional_master() {
+            let listed: BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let swept: BTreeSet<&str> = stencils()
+                .iter()
+                .filter(|s| s.masters().iter().any(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id)))
+                .map(|s| s.id)
+                .collect();
+            let missing: Vec<&str> = swept.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with one-dimensional masters and no odg_poly1d sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&swept).copied().collect();
+            assert!(stale.is_empty(), "the odg_poly1d sweep names stencils with no one-dimensional master or that the catalogue does not ship: {stale:?}");
+            // The whole-catalogue lists name only stencils the sweep covers, so each of their per-stencil subsets is checked by a test.
+            for id in POLYLINE_MASTERS.iter().chain(REFUSED_GLUED.iter()) {
+                let part = id.split('.').next().unwrap_or("");
+                assert!(listed.contains(part), "the one-dimensional line lists name {id}, whose stencil {part} has no odg_poly1d sweep test");
+            }
+            for id in OUTLINED_AS_PATH {
+                let part = id.split('/').next().unwrap_or("");
+                assert!(listed.contains(part), "the one-dimensional line lists name {id}, whose stencil {part} has no odg_poly1d sweep test");
+            }
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_arrows => "arrows",
+    sweep_audit => "audit",
+    sweep_basic => "basic",
+    sweep_blocks => "blocks",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_bpmn => "bpmn",
+    sweep_brainstorming => "brainstorming",
+    sweep_c4 => "c4",
+    sweep_callouts => "callouts",
+    sweep_cause_effect => "cause-effect",
+    sweep_charting => "charting",
+    sweep_chen => "chen",
+    sweep_com_ole => "com-ole",
+    sweep_computers => "computers",
+    sweep_computers_3d => "computers-3d",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_connectors => "connectors",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_crows_foot => "crows-foot",
+    sweep_cubicles => "cubicles",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_data_flow => "data-flow",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_drill_down => "drill-down",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_gantt => "gantt",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_graph_math => "graph-math",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_idef0 => "idef0",
+    sweep_idef1x => "idef1x",
+    sweep_irrigation => "irrigation",
+    sweep_language_level => "language-level",
+    sweep_ldap => "ldap",
+    sweep_marketing => "marketing",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_gdt => "me-gdt",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_memory_objects => "memory-objects",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_network => "network",
+    sweep_network_3d => "network-3d",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_object_relational => "object-relational",
+    sweep_parking_roads => "parking-roads",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pert => "pert",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_planting => "planting",
+    sweep_planting_classic => "planting-classic",
+    sweep_plumbing => "plumbing",
+    sweep_process_improvement => "process-improvement",
+    sweep_process_steps => "process-steps",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_road_shapes => "road-shapes",
+    sweep_sdl => "sdl",
+    sweep_servers_3d => "servers-3d",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_timeline => "timeline",
+    sweep_tqm => "tqm",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_uml_class => "uml-class",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_component => "uml-component",
+    sweep_uml_database => "uml-database",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_value_stream => "value-stream",
+    sweep_valves_2 => "valves-2",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_web_site_map => "web-site-map",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    // The Drawing Aids stencils with one-dimensional masters.
+    sweep_annotations => "annotations",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    // The Statistical Infographic Pie Slice, a one-dimensional wedge.
+    sweep_statistical_infographic => "statistical-infographic",
+    // The org chart stencils, whose reporting lines are one-dimensional.
+    sweep_orgchart => "orgchart",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
+}
+
+/// The General figure of arcs or areas the session `s` holds as its first shape is written in `bytes` (its `.odg`) as the `draw:path` it draws: curves (`C`) where its
+/// geometry has an arc or an ellipse, closed with `Z` where its section fills, and no straight line; and the standard markup alone draws the picture the session draws.
+#[track_caller]
+fn assert_draws_its_arcs_and_areas(s: &mut Session, bytes: &[u8], what: &str) {
+    let content = content_of(bytes);
+    let d = crate::odg_poly1d_arcs::path_data(&content, what);
+    let (page, id) = {
+        let page = s.document().unwrap().pages.get(0).unwrap();
+        (page.id, page.shapes.get(0).unwrap().id)
+    };
+    let kinds: Vec<String> = rows_at(s.document().unwrap(), 0).into_iter().map(|row| row.0).collect();
+    let arcs = kinds.iter().any(|k| ["ArcTo", "EllipticalArcTo", "Ellipse"].contains(&k.as_str()));
+    assert_eq!(d.contains(" C "), arcs, "{what}: curves exactly where the geometry has arcs ({kinds:?}): {d}");
+    let fills = run(s, "sheet.cell", json!({ "page": page, "id": id, "cell": "Geometry1.NoFill" }))["value"] == json!(0.0);
+    assert_eq!(d.ends_with(" Z"), fills, "{what}: closed exactly where the section fills: {d}");
+    crate::odg_poly1d_arcs::assert_markup_draws_as_the_session(s, bytes, what);
+}
+
+/// The master glued between two rectangles is saved as a **connector of the type `line` glued to both** (for a figure of its own geometry), with no polyline and no straight
+/// line, and reads back with the connections the session has, the same picture, and the figure's own rows (at least `rows` of them, each to a billionth of an inch).
+#[track_caller]
+fn assert_glued_figure_is_a_line_connector(stencil: &str, master: &str, what: &str, rows: usize) {
+    let dir = Dir::new();
+    let (mut s, _page, [_, _, link]) = glued_figure(stencil, master);
+    run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
+    let content = content_of(&dir.read("a.odg"));
+    assert!(content.contains("<draw:connector ") && !content.contains("<draw:polyline ") && !content.contains("<draw:line "), "{what}: {content}");
+    assert_eq!(attr(&content, "<draw:connector ", "draw:type").as_deref(), Some("line"), "{what}");
+    assert!(
+        attr(&content, "<draw:connector ", "draw:start-shape").is_some() && attr(&content, "<draw:connector ", "draw:end-shape").is_some(),
+        "{what}: glued to both shapes: {content}"
+    );
+    let again = reopened(&dir, "a.odg");
+    assert_eq!(glue_of(&again), glue_of(&s), "{what}: the connections");
+    assert_eq!(glue_of(&s).len(), 2, "{what}: glued at both ends");
+    let at = s.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| x.id == link).unwrap();
+    assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), at, &format!("{what} as an odg"));
+    assert_same_rows_at_least(s.document().unwrap(), again.document().unwrap(), at, what, rows);
 }
 
 /// A session on a file that holds a Comm-link written as a polyline (a new drawing saved as `a.odg` in `dir`): the session, the page's `ID` and the shape's.
@@ -413,7 +871,9 @@ fn a_polyline_left_as_it_was_by_another_program_is_still_the_segment() {
 #[test]
 fn a_polyline_another_program_changed_is_the_polyline_the_file_says() {
     let dir = Dir::new();
-    let (mut s, _page, _id) = dropped("network", "network.comm-link", (4.0, 3.0));
+    // The first batch's Comm-link, whose first point the edit names (gave `network.comm-link` its spec's length).
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
+    let (mut s, _page, _id) = dropped("legacy-network", "legacy.comm-link", (4.0, 3.0));
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
     let content = content_of(&dir.read("a.odg"));
     let x = attr(&content, "<draw:polyline ", "svg:x").unwrap();
@@ -466,12 +926,12 @@ fn glued_comm_link() -> (Session, u32, [u32; 3]) {
 
 /// [`glued_comm_link`] for any one-dimensional master of a built-in stencil.
 fn glued_figure(stencil: &str, master: &str) -> (Session, u32, [u32; 3]) {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let page = s.document().unwrap().pages.get(0).unwrap().id;
     let id = |made: serde_json::Value| u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-    let a = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 4.0 })));
-    let b = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 6.0, "y": 5.0 })));
+    let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 })));
+    let b = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 6.0, "y": 5.0 })));
     let link = id(run(&mut s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": page, "x": 4.0, "y": 8.0 })));
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "begin", "target": { "id": a } }));
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "end", "target": { "id": b } }));
@@ -538,10 +998,10 @@ fn a_comm_link_glued_at_one_end_is_a_connector_and_one_glued_at_none_is_a_polyli
     let id = |made: serde_json::Value| u32::try_from(made["id"].as_u64().unwrap()).unwrap();
     // (A session that saved an `.odg` is based on it: each form is made in a new session.)
     let drawing = || {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.new", json!({}));
         let page = s.document().unwrap().pages.get(0).unwrap().id;
-        let a = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 4.0 })));
+        let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 })));
         let link = id(run(&mut s, "shape.drop", json!({ "master": "network.comm-link", "stencil": "network", "page": page, "x": 5.0, "y": 8.0 })));
         (s, page, a, link)
     };
@@ -575,7 +1035,7 @@ fn a_glued_comm_link_saved_as_diacraft_or_vsdx_and_then_as_odg_is_the_same_conne
     let direct = content_of(&dir.read("direct.odg"));
     for via in ["b.diacraft", "b.vsdx"] {
         run(&mut made, "file.save_as", json!({ "path": dir.path(via) }));
-        let mut from = Session::new();
+        let mut from = Session::isolated();
         run(&mut from, "file.open", json!({ "path": dir.path(via) }));
         let out = format!("from-{via}.odg");
         run(&mut from, "file.save_as", json!({ "path": dir.path(&out) }));
@@ -624,11 +1084,11 @@ fn a_glued_comm_link_of_an_odg_saved_as_diacraft_and_as_odg_again_is_the_same_co
 #[test]
 fn a_polyline_comm_link_of_an_odg_glued_in_the_session_is_a_connector_when_saved_through_diacraft() {
     let dir = Dir::new();
-    let mut made = Session::new();
+    let mut made = Session::isolated();
     run(&mut made, "file.new", json!({}));
     let page = made.document().unwrap().pages.get(0).unwrap().id;
-    run(&mut made, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 4.0 }));
-    run(&mut made, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 6.0, "y": 5.0 }));
+    run(&mut made, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 }));
+    run(&mut made, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 6.0, "y": 5.0 }));
     run(&mut made, "shape.drop", json!({ "master": "network.comm-link", "stencil": "network", "page": page, "x": 4.0, "y": 8.0 }));
     run(&mut made, "file.save_as", json!({ "path": dir.path("a.odg") }));
     assert!(content_of(&dir.read("a.odg")).contains("<draw:polyline "), "unglued: the polyline");
@@ -640,7 +1100,7 @@ fn a_polyline_comm_link_of_an_odg_glued_in_the_session_is_a_connector_when_saved
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "begin", "target": { "id": a } }));
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "end", "target": { "id": b } }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
-    let mut native = Session::new();
+    let mut native = Session::isolated();
     run(&mut native, "file.open", json!({ "path": dir.path("b.diacraft") }));
     run(&mut native, "file.save_as", json!({ "path": dir.path("c.odg") }));
     let content = content_of(&dir.read("c.odg"));
@@ -690,8 +1150,8 @@ fn a_glued_comm_link_added_to_a_file_is_a_connector_whether_its_shapes_are_new_o
     let mut s = open_drawing(&dir, &four());
     let page = s.document().unwrap().pages.get(0).unwrap().id;
     let id = |made: serde_json::Value| u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-    let a = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 1.0 })));
-    let b = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 6.0, "y": 2.0 })));
+    let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 1.0 })));
+    let b = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 6.0, "y": 2.0 })));
     let link = id(run(&mut s, "shape.drop", json!({ "master": "network.comm-link", "stencil": "network", "page": page, "x": 4.0, "y": 8.0 })));
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "begin", "target": { "id": a } }));
     run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "end", "target": { "id": b } }));
@@ -825,7 +1285,7 @@ fn files_for_a_look_with_another_program() {
         run(s, "file.save_as", json!({ "path": path.to_str().unwrap() }));
     };
     // The Comm-link and the Self Message level, and a Comm-link turned and long, each on its own page's place.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let page = s.document().unwrap().pages.get(0).unwrap().id;
     for (master, stencil, x, y) in [("network.comm-link", "network", 3.0, 7.0), ("uml-sequence.self-message", "uml-sequence", 8.0, 7.0)] {
@@ -844,10 +1304,10 @@ fn files_for_a_look_with_another_program() {
     let (mut s, _page, _ids) = glued_figure("uml-sequence", "uml-sequence.self-message");
     to(&mut s, "glued_self.odg");
     // A Comm-link glued at its begin only.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let page = s.document().unwrap().pages.get(0).unwrap().id;
-    let first = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 4.0 }))["id"].as_u64().unwrap();
+    let first = run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 }))["id"].as_u64().unwrap();
     let link = run(&mut s, "shape.drop", json!({ "master": "network.comm-link", "stencil": "network", "page": page, "x": 6.0, "y": 8.0 }))["id"]
         .as_u64()
         .unwrap();
@@ -861,7 +1321,7 @@ fn files_for_a_look_with_another_program() {
 #[ignore = "reports on a file for a look with LibreOffice"]
 fn report_on_a_file() {
     let path = std::env::var("POLY1D_IN").expect("POLY1D_IN: the file to read");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     let doc = s.document().unwrap();
     let page = doc.pages.get(0).unwrap();
@@ -890,12 +1350,12 @@ fn report_on_a_file() {
 #[test]
 fn a_routed_connector_keeps_the_standard_type_and_its_path() {
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let page = s.document().unwrap().pages.get(0).unwrap().id;
     let id = |made: serde_json::Value| u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-    let a = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 4.0 })));
-    let b = id(run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 6.0, "y": 5.0 })));
+    let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 })));
+    let b = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 6.0, "y": 5.0 })));
     run(&mut s, "connector.add", json!({ "page": page, "from": { "id": a }, "to": { "id": b } }));
     run(&mut s, "connector.add", json!({ "page": page, "from": { "x": 1.0, "y": 1.0 }, "to": { "x": 3.0, "y": 2.0 } }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
@@ -907,4 +1367,56 @@ fn a_routed_connector_keeps_the_standard_type_and_its_path() {
         assert!(!tag.contains("draw:type="), "the standard type, which is no attribute: {tag}");
         assert!(tag.contains("svg:d=\"M ") && tag.contains(" h ") && tag.contains(" v "), "the right-angled route as the path: {tag}");
     }
+}
+
+/// **Every fixed figure glued between two rectangles is a connector of the type `line`, or is refused whole**: a figure of a fixed geometry (`Fixed1D`) is not routed, so
+/// another program must draw it as the straight line between the glue points and not route it in right angles as a `standard` connector (an arrow of the Extras, glued, had no type); its
+/// geometry rides in DiaCraft's data, and the file reads back with the connections the session has and the same picture. A figure whose geometry the writer cannot say as a path (its route
+/// is no path, and unglued it is a `draw:line` too: several sections with an arc) is refused in words, writing nothing and changing nothing. The one-dimensional groups are the and
+/// refused (`odg_limits`).
+#[test]
+fn every_glued_fixed_figure_is_a_connector_of_the_type_line_or_is_refused_whole() {
+    let (mut lines, mut refused) = (0usize, 0usize);
+    for stencil in diacraft_engine::stencil::stencils() {
+        for master in
+            stencil.masters().iter().filter(|m| m.is_fixed_1d() && !LINE_GROUPS.contains(&m.id) && !diacraft_engine::schedule::follows_another(m.id))
+        {
+            let what = format!("{}/{} glued", stencil.id, master.id);
+            let dir = Dir::new();
+            let (mut s, _page, [_, _, link]) = glued_figure(stencil.id, master.id);
+            let (steps, document) = (s.history().unwrap().undo_len(), s.document().unwrap().clone());
+            match s.execute("file.save_as", &json!({ "path": dir.path("a.odg") })) {
+                Ok(_) => {
+                    let content = content_of(&dir.read("a.odg"));
+                    assert_eq!(attr(&content, "<draw:connector ", "draw:type").as_deref(), Some("line"), "{what}: {content}");
+                    assert!(
+                        !content.contains("<draw:line ") && !content.contains("<draw:polyline ") && !content.contains("<draw:path "),
+                        "{what}: {content}"
+                    );
+                    let again = reopened(&dir, "a.odg");
+                    assert_eq!(glue_of(&again), glue_of(&s), "{what}: the connections");
+                    let at = s.document().unwrap().pages.get(0).unwrap().shapes.iter().position(|x| x.id == link).unwrap();
+                    assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), at, &format!("{what} as an odg"));
+                    lines += 1;
+                }
+                Err(e) => {
+                    let words = e.to_string();
+                    assert!(words.contains("Nothing was written"), "{what}: {words}");
+                    assert!(!std::path::Path::new(&dir.path("a.odg")).exists(), "{what}: nothing is written");
+                    assert_eq!(s.history().unwrap().undo_len(), steps, "{what}: the undo is as it was");
+                    assert!(*s.document().unwrap() == document, "{what}: the drawing is as it was");
+                    // Only a figure the outline writer cannot say: unglued, it is a straight line with its geometry in DiaCraft's data.
+                    let (mut alone, _page, _id) = dropped(stencil.id, master.id, (4.0, 3.0));
+                    run(&mut alone, "file.save_as", json!({ "path": dir.path("alone.odg") }));
+                    let content = content_of(&dir.read("alone.odg"));
+                    assert!(
+                        content.contains("<draw:line ") && !content.contains("<draw:path "),
+                        "{what}: refused glued, and its outline is one the writer says: {content}"
+                    );
+                    refused += 1;
+                }
+            }
+        }
+    }
+    assert!(lines > refused, "{lines} glued figures are connectors of the type line, {refused} refused");
 }

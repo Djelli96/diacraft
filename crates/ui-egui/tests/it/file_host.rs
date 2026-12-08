@@ -8,8 +8,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
 use diacraft_engine::memfs::{self, Keep};
-use diacraft_ui_egui::{Delivered, FileHost, SaveRequest, Want, place};
+use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, SaveRequest, Want, place};
 use egui::{Context, Event, Key, Modifiers};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::editing::{drag_tile_to, edit_window_with, key, key_without_waiting};
@@ -54,6 +55,8 @@ struct Page {
     delivered: Mutex<Vec<(String, Vec<u8>)>>,
     /// Files dropped on the page, waiting for the window to ask.
     drops: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Where the next drops are let go, in CSS pixels.
+    at: Mutex<Option<(f32, f32)>>,
     refusals: Mutex<Vec<String>>,
     released: Mutex<Vec<PathBuf>>,
     /// A reason the next delivery fails with.
@@ -89,7 +92,7 @@ impl FileHost for Page {
         let answer = match self.picks.lock().unwrap().pop_front().flatten() {
             Some((name, bytes)) => {
                 let path = place(&name);
-                memfs::put(&path, bytes, if want == Want::Stencil { Keep::Held } else { Keep::Once }).unwrap();
+                memfs::put(&path, bytes, if matches!(want, Want::Stencil | Want::EmployeeTable) { Keep::Held } else { Keep::Once }).unwrap();
                 Some(path)
             }
             None => None,
@@ -131,14 +134,15 @@ impl FileHost for Page {
         rx
     }
 
-    fn dropped(&self) -> Vec<PathBuf> {
+    fn dropped(&self) -> Vec<DroppedFile> {
         let drops = std::mem::take(&mut *self.drops.lock().unwrap());
+        let at = *self.at.lock().unwrap();
         drops
             .into_iter()
             .map(|(name, bytes)| {
                 let path = place(&name);
                 memfs::put(&path, bytes, Keep::Once).unwrap();
-                path
+                DroppedFile { path, at }
             })
             .collect()
     }
@@ -164,8 +168,76 @@ fn open_dialog(w: &mut Window) {
     w.rest();
 }
 
+#[test]
+fn wizard_host_a_real_finish_can_be_cancelled_retried_or_superseded() {
+    let page = Page::new();
+    let mut w = window_with(&page);
+    let original = w.state().session().document().unwrap().clone();
+    let launch = |w: &mut Window| {
+        run_command(w, "window.templateDetail", json!({"template":"organization_chart_wizard"}));
+        press(w, "backstage.detail.create");
+        w.rest();
+        w.get_by_label("Start with an empty chart").click();
+        w.rest();
+        let at = w.state().element("wizard.finish").unwrap().rect.center();
+        click(w, at);
+        assert!(w.state().wizard_working());
+    };
+    launch(&mut w);
+    // The page host runs real file.new after the progress frame. Cancel it before the
+    // result is installed; the deferred job drops its handle too.
+    key_without_waiting(&mut w, Key::Escape, Modifiers::NONE);
+    w.rest();
+    assert_eq!(w.state().session().document(), Some(&original));
+    assert!(!w.state().is_modal_open());
+
+    launch(&mut w);
+    // A command may edit the previous drawing during setup. Its edit wins.
+    w.state_mut().execute("page.rename", &json!({"id":1,"name":"Concurrent edit"})).unwrap();
+    w.rest();
+    w.get_by_label("The current drawing changed. Choose Finish to try again.");
+    assert!(w.state().is_dirty());
+    press(&mut w, "wizard.finish");
+    w.rest();
+    press(&mut w, "prompt.dont_save");
+    w.rest();
+    assert_eq!(w.state().session().stencils().open_builtins(), ["orgchart"]);
+    assert!(!w.state().is_modal_open());
+
+    launch(&mut w);
+    w.state_mut().execute("file.new", &json!({"template":"basic_flowchart"})).unwrap();
+    w.rest();
+    assert!(!w.state().wizard_working() && !w.state().is_modal_open());
+    assert_eq!(w.state().session().stencils().open_builtins(), ["flowchart", "cross-functional"]);
+}
+
 fn page_names(w: &Window) -> Vec<String> {
     w.state().session().document().map(|d| d.pages.iter().map(|p| p.name.to_string()).collect()).unwrap_or_default()
+}
+
+#[test]
+fn org_import_host_holds_the_chosen_table_through_finish_and_releases_it_on_cancel() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    let mut w = window_with(&page);
+    for finish in [false, true] {
+        page.will_pick("team.csv", b"Identifier,Reports To,Name\nX,,Mina\nY,X,Lou".to_vec());
+        run_command(&mut w, "window.templateDetail", json!({"template":"organization_chart_wizard"}));
+        press(&mut w, "backstage.detail.create");
+        w.rest();
+        w.get_by_label("Browse…").click();
+        w.rest();
+        for _ in 0..3 {
+            press(&mut w, "wizard.finish");
+            w.rest();
+        }
+        assert!(memfs::bytes_held() > 0);
+        press(&mut w, if finish { "wizard.finish" } else { "wizard.cancel" });
+        w.rest();
+        assert_eq!(memfs::bytes_held(), 0);
+        assert_eq!(w.state().session().document().unwrap().page(1).unwrap().connects.len(), if finish { 2 } else { 0 });
+    }
+    assert_eq!(*page.wants.lock().unwrap(), [Want::EmployeeTable, Want::EmployeeTable]);
 }
 
 /// A drawing the engine makes and saves in memory as `name` (the type by its extension), and the bytes it wrote.
@@ -209,7 +281,7 @@ fn the_file_controls_work_with_a_host_and_are_quiet_without_one() {
     );
     let mut bare = edit_window_with([1280.0, 900.0], |app| app);
     run_command(&mut bare, "window.backstage", json!({"page": "Home"}));
-    assert!(!bare.state().element("backstage.Open").unwrap().enabled, "a window with no host and no dialog cannot choose a file");
+    assert!(!bare.state().can_pick_file(), "a window with no host and no dialog cannot choose a file");
     assert!(!bare.state().can_save_as());
 }
 
@@ -237,6 +309,38 @@ fn a_file_the_page_chose_is_opened_on_the_pages_thread_after_the_progress_card_w
     assert_eq!(memfs::entries(), 0, "the file is in the engine, and the store holds nothing of it");
     assert_eq!(w.state().window_title(), "plans.vsdx - DiaCraft", "the drawing has the file's name");
     assert!(!w.state().is_dirty());
+}
+
+/// The owner's ruling of 2026-11-29: the browser version keeps no list. A file opened through the page's chooser (Ctrl+O, which is the chooser and not an
+/// Open page there) puts no row on Home, whose Recent says why, with no Favorites tab; the File view has no Open page; and no key of the browser's storage holds the file's name.
+#[test]
+fn v12_the_browser_version_keeps_no_list_and_says_so_on_home() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    page.will_pick("client-plan.vsdx", fixture::two_pages_vsdx());
+    let storage = Arc::new(diacraft_engine::prefs::MemoryHost::default());
+    let profile = diacraft_ui_egui::prefs_host::Profile::<diacraft_ui_egui::prefs_host::WindowPrefs>::open_host(
+        Arc::clone(&storage) as Arc<dyn diacraft_engine::prefs::PrefsHost>,
+        diacraft_engine::prefs::LocaleSource::Fixed(None),
+    )
+    .0;
+    let host: Arc<dyn FileHost> = Arc::clone(&page) as Arc<dyn FileHost>;
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_host(host).with_prefs(profile));
+    open_dialog(&mut w);
+    assert_eq!(w.state().window_title(), "client-plan.vsdx - DiaCraft", "the chooser opened it");
+    assert!(w.state().window_state()["backstage"].is_null(), "Ctrl+O was the chooser, and no page");
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    w.get_by_label("The browser version keeps no list of recent drawings.");
+    assert!(w.query_by_label("Favorites").is_none(), "no Favorites tab");
+    assert!(
+        w.state().elements().iter().all(|e| !e.name.starts_with("home.recent.row.") && e.name != "home.recent.more"),
+        "no row and no More drawings"
+    );
+    assert!(w.state_mut().execute("window.backstage", &json!({"page": "Open"})).is_err(), "no Open page");
+    assert_eq!(w.state().recent().count(), 0);
+    w.state_mut().prefs_mut().unwrap().flush().unwrap();
+    let kept = format!("{:?} {:?}", storage.config_text(), storage.broken());
+    assert!(!kept.contains("client-plan"), "no storage key holds the file's name: {kept}");
 }
 
 #[test]
@@ -350,6 +454,39 @@ fn a_new_drawing_is_named_by_a_card_and_saved_as_the_kind_the_person_chose() {
     assert!(page.delivered()[0].1.starts_with(b"PK"));
     assert_eq!(w.state().window_title(), "Drawing1.vsdx - DiaCraft");
     assert_eq!(w.state().notice(), Some("Saved Drawing1.vsdx. Your browser has downloaded the file."));
+}
+
+/// A new drawing's card lists every kind there is, the six types of V11 among them, and in a tall window all of them show without scrolling.
+#[test]
+fn the_name_card_shows_every_kind_of_a_new_drawing_without_scrolling() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    let mut w = window_with(&page);
+    key(&mut w, Key::S, ctrl());
+    assert!(w.state().name_card_open());
+    w.rest();
+    let rows = |w: &Window| -> Vec<egui::Rect> {
+        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            .iter()
+            .map(|kind| w.state().element(&format!("name_card.kind.{kind}")).unwrap_or_else(|| panic!("the card lists {kind}")).rect)
+            .collect()
+    };
+    let before = rows(&w);
+    // A list taller than its room would move under the wheel.
+    w.input_mut().events.push(Event::PointerMoved(before[5].center()));
+    w.step();
+    w.input_mut().events.push(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -200.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    // The wheel is smoothed over a few frames.
+    for _ in 0..30 {
+        w.step();
+    }
+    assert_eq!(rows(&w), before, "every kind is on show, so the list does not scroll");
 }
 
 #[test]
@@ -518,17 +655,19 @@ fn a_file_dropped_on_the_page_opens_and_a_drawing_with_changes_is_asked_about_fi
 }
 
 #[test]
-fn more_than_one_file_dropped_opens_the_first_and_says_so() {
+fn every_file_of_a_drop_has_its_turn_and_the_drawings_open_one_after_another() {
     let _memory = Memory::on();
     let page = Page::new();
     let mut w = window_with(&page);
     page.drops.lock().unwrap().push(("a.vsdx".to_owned(), fixture::two_pages_vsdx()));
     page.drops.lock().unwrap().push(("b.vsdx".to_owned(), fixture::two_pages_vsdx()));
-    w.step();
+    // A file has each frame's turn: the first is opened by one frame and the second by a later one, and the view of each drawing settles after.
+    for _ in 0..4 {
+        w.step();
+    }
     w.rest();
-    assert_eq!(w.state().window_title(), "a.vsdx - DiaCraft");
-    assert_eq!(memfs::entries(), 0, "the second was let go");
-    assert!(page.released.lock().unwrap().iter().any(|p| p.ends_with("b.vsdx")));
+    assert_eq!(w.state().window_title(), "b.vsdx - DiaCraft", "both were opened, in turn");
+    assert_eq!(memfs::entries(), 0, "the engine holds the bytes");
 }
 
 #[test]
@@ -573,10 +712,10 @@ fn a_picture_is_chosen_through_the_page_and_inserted() {
 }
 
 /// A diagram the person chooses in the browser's chooser, or drops on the page, opens as an import (the browser's Open takes `.drawio` and `.dio`, and a drop takes a file of any
-/// name): a new drawing named by the stem and clean, the card of the engine's words over it, nothing left in the store, and Save asking the page for `<stem>.diacraft` with no folder (a
-/// browser has none to start in).
+/// name): a new drawing named by the stem and clean, the card of the engine's words over it, nothing left in the store, and Save asking the page for `<stem>.drawio`, the diagram type first,
+/// with no folder (a browser has none to start in).
 #[test]
-fn a_diagram_chosen_or_dropped_on_the_page_opens_as_an_import_and_save_names_a_diacraft_file() {
+fn a_diagram_chosen_or_dropped_on_the_page_opens_as_an_import_and_save_names_the_diagram_first() {
     let _memory = Memory::on();
     let page = Page::naming();
     let mut w = window_with(&page);
@@ -590,13 +729,13 @@ fn a_diagram_chosen_or_dropped_on_the_page_opens_as_an_import_and_save_names_a_d
     assert!(card[0].starts_with("flow.drawio was opened as a new drawing."), "{card:?}");
     assert!(card.len() > 1, "and says what changed: {card:?}");
     assert_eq!(memfs::entries(), 0, "the page's copy of the file is let go: the engine has the drawing");
-    // Save asks the page for a name: the stem, DiaCraft's own type, and no folder.
+    // Save asks the page for a name: the stem, the diagram type first, and no folder. The person picks `.diacraft` here.
     page.save_names.lock().unwrap().push_back(Some("flow.diacraft".to_owned()));
     key(&mut w, Key::S, ctrl());
     let asked = page.asked.lock().unwrap().clone();
     assert_eq!(asked.len(), 1, "Save asked the page: the drawing has no file");
-    assert_eq!(asked[0].name, "flow.diacraft");
-    assert_eq!(asked[0].kinds.first().map(|k| k.extension), Some("diacraft"));
+    assert_eq!(asked[0].name, "flow.drawio");
+    assert_eq!(asked[0].kinds.first().map(|k| k.extension), Some("drawio"));
     assert_eq!(asked[0].directory, None, "a browser has no folder to start in");
     assert_eq!(page.delivered_names(), ["flow.diacraft"], "the file the person named is handed over, and the diagram is not");
     // A `.dio` dropped on the page opens too, and its card replaces the last: one card at a time.

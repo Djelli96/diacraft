@@ -12,7 +12,7 @@ use crate::odg_build::Dir;
 use crate::{blank_session, run};
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -152,15 +152,12 @@ fn a_drawing_read_from_a_file_and_given_callouts_keeps_them_in_its_own_format() 
         run(&mut plain, "file.save_as", json!({ "path": source }));
         let mut s = reopened(&source);
         let page = page_id(&s);
-        // A shape of the session, a callout for it, a free one, and (but for an .odg, whose splice keeps no ID of a file's shape for a formula to name, and says so: the test below) a callout for a
-        // shape the file held.
+        // A shape of the session, a callout for it, a free one, and a callout for a shape the file held.
         let new = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": page, "x": 9.0, "y": 6.0}))["id"].as_u64().unwrap();
         run(&mut s, "callout.insert", json!({"ids": [new], "page": page, "style": "left_bracket"}));
         run(&mut s, "callout.insert", json!({"page": page, "x": 6.0, "y": 6.0, "style": "oval_line"}));
-        if ext != "odg" {
-            let first = shapes_of(&s)[0].id;
-            run(&mut s, "callout.insert", json!({"ids": [first], "page": page, "style": "box_line"}));
-        }
+        let first = shapes_of(&s)[0].id;
+        run(&mut s, "callout.insert", json!({"ids": [first], "page": page, "style": "box_line"}));
         let want = state(&mut s);
         run(&mut s, "file.save", json!({}));
         let mut back = reopened(&source);
@@ -170,7 +167,7 @@ fn a_drawing_read_from_a_file_and_given_callouts_keeps_them_in_its_own_format() 
 }
 
 #[test]
-fn a_callout_for_a_shape_an_odg_file_held_is_refused_at_the_save_in_words_and_one_undo_makes_it_saveable() {
+fn a_callout_for_a_shape_an_odg_file_held_is_saved_into_the_file_and_follows_it() {
     let mut plain = blank_session();
     run(&mut plain, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}));
     let dir = Dir::new();
@@ -180,10 +177,11 @@ fn a_callout_for_a_shape_an_odg_file_held_is_refused_at_the_save_in_words_and_on
     let page = page_id(&s);
     let first = shapes_of(&s)[0].id;
     run(&mut s, "callout.insert", json!({"ids": [first], "page": page}));
-    let refusal = s.execute("file.save", &json!({})).expect_err("the splice cannot name a shape of the file").to_string();
-    assert!(refusal.contains("names a shape of the file") && refusal.contains("edit.undo"), "{refusal}");
-    run(&mut s, "edit.undo", json!({}));
+    let want = state(&mut s);
     run(&mut s, "file.save", json!({}));
+    let mut back = reopened(&source);
+    assert_eq!(state(&mut back), want);
+    assert_follows("odg", &mut back);
 }
 
 #[test]

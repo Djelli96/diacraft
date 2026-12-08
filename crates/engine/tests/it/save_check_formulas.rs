@@ -8,11 +8,15 @@
 //!
 //! Red on the commit this task starts from: the template saved as `.odg` names 18 formulas, a pool 6, a shape coloured by `shape.format` 2, a typed formula and a pin each as many as were typed.
 
+use std::collections::BTreeSet;
+
 use diacraft_doc::Document;
+use diacraft_engine::stencil::stencils;
 use serde_json::{Value, json};
 
 use crate::edit::id_of;
 use crate::native_common::{Dir, opened, pinned};
+use crate::odg_limits::{assert_refused_without_loss, refusal_of};
 use crate::run;
 use crate::swimlane::{ids, structure};
 use crate::swimlane_files::state;
@@ -141,8 +145,8 @@ fn a_colour_a_person_chose_keeps_its_formula_through_a_save_as_and_a_save_in_pla
     assert_eq!(again["edited"], json!(false), "a save with no edit after it is no edit: {again}");
 }
 
-/// **A formula that does not come back is still named.** The check reads the file back and compares: with the fill's formulas taken out of the drawing read back (the hook a test plants a loss with),
-/// the save of the template names nine formulas.
+/// **A formula that does not come back is still named.** The check reads the file back and compares: with the fill's formulas taken out of the drawing read back (the hook a test plants a loss with)
+/// and a colour of none of the shapes in their place, the save of the template names nine formulas. (A formula of fixed numbers whose colour the file does hold is no loss: `save_check_odg_splice`.)
 #[test]
 fn a_formula_the_file_read_back_lacks_is_still_named_lost() {
     let dir = Dir::new();
@@ -152,7 +156,7 @@ fn a_formula_the_file_read_back_lacks_is_still_named_lost() {
             let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
             for at in 0..page.shapes.len() {
                 let shape = std::sync::Arc::make_mut(page.shapes.get_mut(at).unwrap());
-                let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("#e8eef7"));
+                let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("#010203"));
                 std::sync::Arc::make_mut(&mut shape.sheet).cells.insert(diacraft_doc::CellName::new("FillForegnd"), cell);
             }
         },
@@ -233,10 +237,354 @@ fn the_structures_the_commands_build_save_as_odg_with_no_formula_lost() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// **Every template and every master of every stencil**, saved as `.odg`, names no formula lost: the stencils' own colours are formulas too, and each new structure that writes one (a pool, a swimlane,
-/// a list) is covered by this sweep. The shapes of one stencil go on one page, each in its own place.
+/// **Every master of one stencil**, saved as `.odg`, names no formula lost: the stencils' own colours are formulas too, and each new structure that writes one (a pool, a swimlane,
+/// a list) is covered by this sweep. The shapes of the stencil go on one page, each in its own place.
+fn sweep_stencil(stencil: &str) {
+    let dir = Dir::new();
+    let mut failures = Vec::new();
+    let mut s = pinned();
+    let _ = s.execute("stencil.open", &json!({ "id": stencil }));
+    let page = s.document().unwrap().pages.get(0).unwrap().id;
+    // Each master stands in its own place, and a long line reaches the next place: the page splits no connector a shape lands on, so that each master is saved
+    // as it was dropped.
+    run(&mut s, "page.set_routing", json!({ "page": page, "split": false }));
+    let masters: Vec<String> = run(&mut s, "stencil.list", json!({}))["stencils"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["id"] == stencil)
+        .flat_map(|e| e["masters"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>())
+        .collect();
+    // The figures an `.odg` cannot hold (`odg_limits`) are refused in words with nothing lost, each alone; the others of the stencil are saved together.
+    for master in &masters {
+        if let Some(words) = refusal_of(master) {
+            assert_refused_without_loss(master, words);
+        }
+    }
+    // A shape that follows another refuses a page with nothing to follow.
+    for (at, master) in masters.iter().filter(|m| refusal_of(m).is_none() && !diacraft_engine::schedule::follows_another(m)).enumerate() {
+        let (x, y) = (1.5 + 2.5 * (at % 4) as f64, 1.5 + 2.0 * (at / 4) as f64);
+        match s.execute("shape.drop", &json!({"master":master,"page":page,"x":x,"y":y})) {
+            Ok(result) => {
+                if let Some(id) = result["id"].as_u64() {
+                    crate::embellishments::upright_odg_group(&mut s, page, id.try_into().unwrap(), master);
+                }
+            }
+            Err(why) => failures.push(format!("{master}: the drop was refused: {why}")),
+        }
+    }
+    match s.execute("file.save_as", &json!({ "path": dir.path("stencil.odg") })) {
+        Ok(said) if lost_formulas(&said) > 0 => failures.push(format!("the stencil {stencil}: {}", classes(&said))),
+        Ok(_) => {}
+        Err(why) => failures.push(format!("the stencil {stencil}: the save was refused: {why}")),
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// One test for each shipped stencil, so that nextest runs the sweep in parallel and each test stays well under the 120-second limit. The guard below holds the list to the
+/// catalogue: a stencil added to the catalogue without a line here fails, and so does an id here that the catalogue no longer ships.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                sweep_stencil($stencil);
+            }
+        )*
+
+        /// The stencils the sweep covers: today's shipped catalogue, one line (and one test) each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_odg_formula_sweep_covers_every_shipped_stencil() {
+            let listed: BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let shipped: BTreeSet<&str> = stencils().iter().map(|s| s.id).collect();
+            let missing: Vec<&str> = shipped.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with no `.odg` formula sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&shipped).copied().collect();
+            assert!(stale.is_empty(), "the `.odg` formula sweep names stencils the catalogue does not ship: {stale:?}");
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_basic => "basic",
+    sweep_flowchart => "flowchart",
+    sweep_decorative => "decorative",
+    sweep_arrows => "arrows",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_cross_functional => "cross-functional",
+    sweep_orgchart => "orgchart",
+    sweep_uml_class => "uml-class",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_bpmn => "bpmn",
+    sweep_c4 => "c4",
+    sweep_network => "network",
+    sweep_computers => "computers",
+    sweep_crows_foot => "crows-foot",
+    sweep_chen => "chen",
+    sweep_embellishments => "embellishments",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_idef0 => "idef0",
+    sweep_sdl => "sdl",
+    sweep_pin_marking => "pin-marking",
+    sweep_process_steps => "process-steps",
+    sweep_workflow_departments => "workflow-departments",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects => "workflow-objects",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps => "workflow-steps",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    sweep_workflow_actions => "workflow-actions",
+    sweep_workflow_actions_classic => "workflow-actions-classic",
+    sweep_workflow_conditions => "workflow-conditions",
+    sweep_workflow_conditions_classic => "workflow-conditions-classic",
+    sweep_workflow_stages_steps => "workflow-stages-steps",
+    sweep_workflow_terminators_classic => "workflow-terminators-classic",
+    sweep_connectors => "connectors",
+    sweep_callouts => "callouts",
+    sweep_blocks => "blocks",
+    sweep_blocks_raised => "blocks-raised",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_graph_math => "graph-math",
+    sweep_venn => "venn",
+    sweep_uml_activity => "uml-activity",
+    sweep_uml_state => "uml-state",
+    sweep_uml_component => "uml-component",
+    sweep_compliance => "compliance",
+    sweep_epc => "epc",
+    sweep_fault_tree => "fault-tree",
+    sweep_cause_effect => "cause-effect",
+    sweep_audit => "audit",
+    sweep_it_service => "it-service",
+    sweep_process_improvement => "process-improvement",
+    sweep_house_of_quality => "house-of-quality",
+    sweep_tqm => "tqm",
+    sweep_value_stream => "value-stream",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_drill_down => "drill-down",
+    sweep_com_ole => "com-ole",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_language_level => "language-level",
+    sweep_memory_objects => "memory-objects",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_web_site_map => "web-site-map",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_database => "uml-database",
+    sweep_idef1x => "idef1x",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_object_relational => "object-relational",
+    sweep_data_flow => "data-flow",
+    sweep_yourdon_coad => "yourdon-coad",
+    sweep_brainstorming => "brainstorming",
+    sweep_legend => "legend",
+    sweep_business_frameworks => "business-frameworks",
+    sweep_sticky_notes => "sticky-notes",
+    sweep_charting => "charting",
+    sweep_marketing => "marketing",
+    sweep_cycle => "cycle",
+    sweep_matrix => "matrix",
+    sweep_pyramid => "pyramid",
+    sweep_calendar => "calendar",
+    sweep_gantt => "gantt",
+    sweep_pert => "pert",
+    sweep_timeline => "timeline",
+    sweep_network_3d => "network-3d",
+    sweep_computers_3d => "computers-3d",
+    sweep_network_symbols => "network-symbols",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_network_locations => "network-locations",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_servers => "servers",
+    sweep_servers_3d => "servers-3d",
+    sweep_detailed_network => "detailed-network",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_rack_servers => "rack-servers",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_free_standing_equipment => "free-standing-equipment",
+    sweep_network_room => "network-room",
+    sweep_ldap => "ldap",
+    sweep_space_plan_resources => "space-plan-resources",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_building_core => "building-core",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_office_furniture => "office-furniture",
+    sweep_office_accessories => "office-accessories",
+    sweep_office_equipment => "office-equipment",
+    sweep_cubicles => "cubicles",
+    sweep_furniture => "furniture",
+    sweep_appliances => "appliances",
+    sweep_bath_kitchen => "bath-kitchen",
+    sweep_cabinets => "cabinets",
+    sweep_crime_scene_evidence => "crime-scene-evidence",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_building_core_classic => "building-core-classic",
+    sweep_office_furniture_classic => "office-furniture-classic",
+    sweep_office_accessories_classic => "office-accessories-classic",
+    sweep_office_equipment_classic => "office-equipment-classic",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_furniture_classic => "furniture-classic",
+    sweep_appliances_classic => "appliances-classic",
+    sweep_bath_kitchen_classic => "bath-kitchen-classic",
+    sweep_cabinets_classic => "cabinets-classic",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_fasteners_1 => "me-fasteners-1",
+    sweep_me_fasteners_2 => "me-fasteners-2",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_me_gdt => "me-gdt",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_heat_exchangers => "pe-heat-exchangers",
+    sweep_pe_pumps => "pe-pumps",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_valves_fittings => "pe-valves-fittings",
+    sweep_pe_annotations => "pe-annotations",
+    sweep_ee_fundamental_items => "ee-fundamental-items",
+    sweep_ee_fundamental_items_classic => "ee-fundamental-items-classic",
+    sweep_ee_semiconductors => "ee-semiconductors",
+    sweep_ee_semiconductors_classic => "ee-semiconductors-classic",
+    sweep_ee_switches_relays => "ee-switches-relays",
+    sweep_ee_switches_relays_classic => "ee-switches-relays-classic",
+    sweep_ee_transmission_paths => "ee-transmission-paths",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_ee_qualifying_symbols => "ee-qualifying-symbols",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_composite_assemblies => "ee-composite-assemblies",
+    sweep_ee_analog_digital_logic => "ee-analog-digital-logic",
+    sweep_ee_maintenance_symbols => "ee-maintenance-symbols",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_rotating_mechanical => "ee-rotating-mechanical",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transformers_windings => "ee-transformers-windings",
+    sweep_ee_vhf_uhf_shf => "ee-vhf-uhf-shf",
+    sweep_icons_accessibility => "icons-accessibility",
+    sweep_icons_body_parts => "icons-body-parts",
+    sweep_icons_bugs => "icons-bugs",
+    sweep_icons_holidays => "icons-holidays",
+    sweep_icons_landscape => "icons-landscape",
+    sweep_icons_process => "icons-process",
+    sweep_icons_games => "icons-games",
+    sweep_ui_dialogs => "ui-dialogs",
+    sweep_ui_toolbars => "ui-toolbars",
+    sweep_ui_controls => "ui-controls",
+    sweep_wireframe_web_containers => "wireframe-web-containers",
+    sweep_wireframe_web_controls => "wireframe-web-controls",
+    sweep_wireframe_web_media => "wireframe-web-media",
+    sweep_wireframe_web_navigation => "wireframe-web-navigation",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_wireframe_mobile_cards_and_containers => "wireframe-mobile-cards-and-containers",
+    sweep_wireframe_mobile_controls => "wireframe-mobile-controls",
+    sweep_wireframe_mobile_media => "wireframe-mobile-media",
+    sweep_wireframe_mobile_navigation => "wireframe-mobile-navigation",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_irrigation => "irrigation",
+    sweep_road_shapes => "road-shapes",
+    sweep_parking_roads => "parking-roads",
+    sweep_vehicles => "vehicles",
+    sweep_site_accessories => "site-accessories",
+    sweep_planting => "planting",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_sport_fields_recreation => "sport-fields-recreation",
+    sweep_points_of_interest => "points-of-interest",
+    sweep_landmark_shapes => "landmark-shapes",
+    sweep_recreation_shapes => "recreation-shapes",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_directional_map_3d => "directional-map-3d",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_vehicles_classic => "vehicles-classic",
+    sweep_site_accessories_classic => "site-accessories-classic",
+    sweep_planting_classic => "planting-classic",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_sport_fields_recreation_classic => "sport-fields-recreation-classic",
+    sweep_points_of_interest_classic => "points-of-interest-classic",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_registers_grills_diffusers => "registers-grills-diffusers",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_plumbing => "plumbing",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_valves_1 => "valves-1",
+    sweep_valves_2 => "valves-2",
+    sweep_shop_floor_machines => "shop-floor-machines",
+    sweep_warehouse_shipping => "warehouse-shipping",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_alarm_access_control => "alarm-access-control",
+    sweep_initiation_annunciation => "initiation-annunciation",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_data_legend => "data-legend",
+    sweep_ui_cursors => "ui-cursors",
+    sweep_ui_common_icons => "ui-common-icons",
+    sweep_ui_web_media_icons => "ui-web-media-icons",
+    sweep_wireframe_common_icons => "wireframe-common-icons",
+    sweep_wireframe_web_media_icons => "wireframe-web-media-icons",
+    sweep_wireframe_cursors_gestures => "wireframe-cursors-gestures",
+    sweep_cloud => "cloud",
+    sweep_cloud_ai => "cloud-ai",
+    sweep_cloud_analytics => "cloud-analytics",
+    sweep_cloud_apps_media => "cloud-apps-media",
+    sweep_cloud_compute => "cloud-compute",
+    sweep_cloud_containers => "cloud-containers",
+    sweep_cloud_databases => "cloud-databases",
+    sweep_cloud_devtools => "cloud-devtools",
+    sweep_cloud_groups => "cloud-groups",
+    sweep_cloud_integration => "cloud-integration",
+    sweep_cloud_iot => "cloud-iot",
+    sweep_cloud_management => "cloud-management",
+    sweep_cloud_migration => "cloud-migration",
+    sweep_cloud_networking => "cloud-networking",
+    sweep_cloud_security => "cloud-security",
+    sweep_cloud_specialised => "cloud-specialised",
+    sweep_cloud_status => "cloud-status",
+    sweep_cloud_storage => "cloud-storage",
+    // The Drawing Aids stencils.
+    sweep_annotations => "annotations",
+    sweep_banners => "banners",
+    sweep_line_patterns => "line-patterns",
+    sweep_fill_patterns_scaled => "fill-patterns-scaled",
+    sweep_fill_patterns_unscaled => "fill-patterns-unscaled",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_icon_sets => "icon-sets",
+    sweep_symbols => "symbols",
+    sweep_title_blocks => "title-blocks",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    sweep_pictogram => "pictogram",
+    sweep_statistical_infographic => "statistical-infographic",
+    sweep_step_infographic => "step-infographic",
+    sweep_todo_list => "todo-list",
+    sweep_kubernetes => "kubernetes",
+    sweep_residential_equipment => "residential-equipment",
+    // The org chart family stencils.
+    sweep_orgchart_compact => "orgchart-compact",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
+    sweep_garden_planning => "garden-planning",
+}
+
+/// **Every template**, saved as `.odg`, names no formula lost: the templates' own colours are formulas too, and each new structure that writes one is covered by this test.
 #[test]
-fn no_template_and_no_master_of_any_stencil_saved_as_odg_names_a_formula() {
+fn every_template_saved_as_odg_names_no_formula_lost() {
     let dir = Dir::new();
     let mut failures = Vec::new();
     for template in diacraft_engine::template::templates() {
@@ -247,60 +595,28 @@ fn no_template_and_no_master_of_any_stencil_saved_as_odg_names_a_formula() {
             failures.push(format!("the template {}: {}", template.id, classes(&said)));
         }
     }
-    let listed = run(&mut pinned(), "stencil.list", json!({}));
-    let mut stencils: Vec<String> = Vec::new();
-    for group in ["available", "stencils"] {
-        stencils.extend(listed[group].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap().to_owned()));
-    }
-    assert!(stencils.len() >= 15, "the built-in stencils: {stencils:?}");
-    for stencil in &stencils {
-        let mut s = pinned();
-        let _ = s.execute("stencil.open", &json!({ "id": stencil }));
-        let page = s.document().unwrap().pages.get(0).unwrap().id;
-        let masters: Vec<String> = run(&mut s, "stencil.list", json!({}))["stencils"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|e| e["id"] == stencil.as_str())
-            .flat_map(|e| e["masters"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>())
-            .collect();
-        for (at, master) in masters.iter().enumerate() {
-            let (x, y) = (1.5 + 2.5 * (at % 4) as f64, 1.5 + 2.0 * (at / 4) as f64);
-            if let Err(why) = s.execute("shape.drop", &json!({ "master": master, "page": page, "x": x, "y": y })) {
-                failures.push(format!("{master}: the drop was refused: {why}"));
-            }
-        }
-        match s.execute("file.save_as", &json!({ "path": dir.path("stencil.odg") })) {
-            Ok(said) if lost_formulas(&said) > 0 => failures.push(format!("the stencil {stencil}: {}", classes(&said))),
-            Ok(_) => {}
-            Err(why) => failures.push(format!("the stencil {stencil}: the save was refused: {why}")),
-        }
-    }
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// **The result of every undoable command**, in the drawing the command sweeps use, saved as `.odg`: the check names no formula lost, but for the places of a group's members (a save a model writer
-/// refuses, a background page, is not this test's). The failures name the cells the check says are lost. Red before the general fix: `shape.pin` (the pin `Width*0`), `shape.format` (the fill of a
-/// connector in the selection) and `shape.group`.
+/// **The result of every undoable command**, in the drawing the command sweeps use, saved as `.odg`: the check names no formula lost. The failures name the
+/// cells the check says are lost. Red before the general fix: `shape.pin` (the pin `Width*0`), `shape.format` (the fill of a
+/// connector in the selection) and `shape.group`. A group's members hold their places as formulas of the group, a data graphic stands below its shape by formulas of its own frame, and a page design is a
+/// group whose members' places are formulas of the page: all come back.
 #[test]
 fn the_result_of_every_command_saved_as_odg_names_no_formula_lost() {
     let dir = Dir::new();
+    let _declared = crate::command_sweep::declared_default_size();
     let samples = crate::command_sweep::undoable_samples();
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
     let mut failures = Vec::new();
     for (k, (id, params)) in samples.into_iter().enumerate() {
-        // The members of a group hold their place as formulas of the group, which the reader works out again from the group's frame: a file holds them as numbers, and the save and the check say so
-        // (the test below).
-        if id == "shape.group" {
-            continue;
-        }
         let mut s = crate::session_with_history();
         for (setup_id, setup_params) in crate::command_sweep::setup_for(id) {
             run(&mut s, setup_id, setup_params);
         }
         run(&mut s, id, params.clone());
         let name = format!("c{k}.odg");
-        // A save the model writer refuses (a background page) is no drawing of this test.
+        // A save the model writer refuses is no drawing of this test.
         let Ok(said) = s.execute("file.save_as", &json!({ "path": dir.path(&name) })) else { continue };
         if lost_formulas(&said) == 0 {
             continue;
@@ -408,16 +724,17 @@ fn a_plain_drawing_of_boxes_a_line_and_a_connector_saved_as_odg_says_nothing_of_
     assert!(warned(&said).iter().all(|w| !w.contains("formula")), "{:?}", warned(&said));
 }
 
-/// **A group of a new drawing keeps the places of its members as values, and the check names them.** The members of a group hold their place as formulas of the group (`Sheet.4!Width*0.27`), which the
-/// reader works out again from the group's frame, so a file holds them as numbers. The save of a new group says nothing of it (the saves of new groups are pinned as clean: `odg_groups`).
+/// **A group of a new drawing keeps the places of its members as formulas, and the check names none lost** (it named the four cells of each member before). The members of a group
+/// hold their place as formulas of the group (`Sheet.4!Width*0.27`), which ride on each member's style, the group being read back as the session has it. The save says nothing of it (the saves of new
+/// groups are pinned as clean: `odg_groups`).
 #[test]
-fn a_group_of_a_new_drawing_saved_as_odg_has_the_places_of_its_members_named_by_the_check_and_not_by_a_warning() {
+fn a_group_of_a_new_drawing_saved_as_odg_loses_no_formula_of_its_members() {
     let dir = Dir::new();
     let mut s = pinned();
     let (a, b) = (dropped(&mut s, "rectangle", (3.0, 3.0)), dropped(&mut s, "ellipse", (7.0, 3.0)));
     run(&mut s, "shape.group", json!({ "ids": [a, b] }));
     let said = run(&mut s, "file.save_as", json!({ "path": dir.path("group.odg") }));
-    assert_eq!(lost_formulas(&said), 8, "the check names the four cells of each member: {}", classes(&said));
+    assert_eq!(lost_formulas(&said), 0, "the check names none: {}", classes(&said));
     assert!(warned(&said).is_empty(), "{:?}", warned(&said));
 }
 

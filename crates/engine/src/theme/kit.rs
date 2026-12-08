@@ -12,7 +12,12 @@
 //!   connector's list holds three entries and an entry past a list reads the no-theme table,
 //!   which would paint a connector in a colour that is none of the theme's.
 //! * **Effects**: 1 and 2 none, 3 to 5 a soft, a deep and a tight shadow, 6 none. A look with no shadows has none.
-//! * **Fonts**: 1 to 3 the colour the shape's font colour picks, 4 to 6 white (`lt1`), 6 bold.
+//! * **Fonts**: 1 and 2 the colour the shape's font colour picks, 3 the theme's first dark colour (`dk1`), 4 to 6 white (`lt1`), 6 bold.
+//!
+//! **Words read on their fill.** A shape's fill and font colour cells usually pick one colour (the masters of a stencil hold one number in all
+//! of them, M13), so a style whose fill is that colour, plain or as a gradient that reaches it, cannot take font 1 or
+//! 2: the words would be drawn in the fill's own colour. Such a style takes font 3, the dark colour, as the pale and white
+//! fills keep the shape's colour for their words and the dark ones white.
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
 use diacraft_doc::{
@@ -99,6 +104,8 @@ fn shadow(blur: i64, dist: i64, alpha: i32) -> EffectEntry {
             dir: 2_700_000,
             scale_x: 1.0,
             scale_y: 1.0,
+            skew_x: 0,
+            skew_y: 0,
             colour: ThemeColour { base: ThemeBase::Rgb(Rgba::BLACK), modifiers: vec![ColorTransform::Alpha(alpha)] },
         }),
         has_inner_shadow: false,
@@ -139,8 +146,9 @@ fn font(style: u32, colour: ThemeColour) -> Option<FontProps> {
 /// The six font styles of the effect scheme and the three of the connector scheme.
 fn fonts() -> (Vec<Option<FontProps>>, Vec<Option<FontProps>>) {
     let own = || ph(vec![]);
+    let dark = || slot(SchemeSlot::Dk1, vec![]);
     let white = || slot(SchemeSlot::Lt1, vec![]);
-    let shape = vec![font(0, own()), font(0, own()), font(0, own()), font(0, white()), font(0, white()), font(1, white())];
+    let shape = vec![font(0, own()), font(0, own()), font(0, dark()), font(0, white()), font(0, white()), font(1, white())];
     (shape, vec![font(0, own()), font(0, own()), font(0, own())])
 }
 
@@ -152,14 +160,14 @@ fn var_style(fill: u32, line: u32, effect: u32, font: u32) -> VarStyle {
 pub(super) fn style_variants() -> Vec<Option<StyleVariant>> {
     let variant = |embellishment: u32, styles: [VarStyle; 4]| Some(StyleVariant { embellishment: Some(embellishment), styles: styles.to_vec() });
     vec![
-        // Original: a pale fill with the colour's outline, a dark fill with white text, a plain colour, white with a heavy outline.
-        variant(0, [var_style(2, 1, 1, 1), var_style(5, 1, 1, 4), var_style(1, 1, 1, 1), var_style(6, 2, 1, 1)]),
-        // Gradient: soft gradients with a soft shadow.
-        variant(1, [var_style(3, 1, 3, 1), var_style(4, 2, 3, 4), var_style(3, 2, 3, 1), var_style(6, 2, 3, 1)]),
-        // Outline: white or pale, thick outlines, no shadow.
-        variant(2, [var_style(6, 3, 1, 1), var_style(2, 3, 1, 1), var_style(6, 2, 1, 1), var_style(1, 3, 1, 1)]),
-        // Raised: the first variant's fills with a deeper shadow.
-        variant(3, [var_style(2, 1, 4, 1), var_style(5, 1, 4, 4), var_style(1, 1, 5, 1), var_style(6, 1, 5, 1)]),
+        // Original: a pale fill with the colour's outline, a dark fill with white text, a plain colour with dark text, white with a heavy outline.
+        variant(0, [var_style(2, 1, 1, 1), var_style(5, 1, 1, 4), var_style(1, 1, 1, 3), var_style(6, 2, 1, 1)]),
+        // Gradient: soft gradients with a soft shadow; the gradients that reach the colour carry dark text.
+        variant(1, [var_style(3, 1, 3, 3), var_style(4, 2, 3, 4), var_style(3, 2, 3, 3), var_style(6, 2, 3, 1)]),
+        // Outline: white or pale, thick outlines, no shadow, and a plain colour with dark text.
+        variant(2, [var_style(6, 3, 1, 1), var_style(2, 3, 1, 1), var_style(6, 2, 1, 1), var_style(1, 3, 1, 3)]),
+        // Raised: the first variant's fills and words with a deeper shadow.
+        variant(3, [var_style(2, 1, 4, 1), var_style(5, 1, 4, 4), var_style(1, 1, 5, 3), var_style(6, 1, 5, 1)]),
     ]
 }
 

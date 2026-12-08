@@ -27,6 +27,20 @@ fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
 
+/// Every tile of the list by its master's name, in reading order. The window notes a tile under its master's name (`shapes.tile.<name>`) when the name is the only one of the list, and
+/// under its master's key (`shapes.tileId.<key>`) when two masters of the list share it (the results keep both): such a tile is read here by the name of the master its key
+/// names, so that a name two stencils share is listed once for each.
+fn every_tile_name(w: &Window) -> Vec<String> {
+    let mut tiles: Vec<(String, Rect)> =
+        elements_named(w, "shapes.tile.").into_iter().map(|(n, r, _)| (n.trim_start_matches("shapes.tile.").to_owned(), r)).collect();
+    tiles.extend(elements_named(w, "shapes.tileId.").into_iter().filter_map(|(n, r, _)| {
+        let id = n.trim_start_matches("shapes.tileId.").rsplit(['\u{1}', '\u{2}']).next()?;
+        diacraft_engine::stencil::find_master(id).map(|m| (m.name.to_owned(), r))
+    }));
+    tiles.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y).then(a.1.min.x.total_cmp(&b.1.min.x)));
+    tiles.into_iter().map(|(name, _)| name).collect()
+}
+
 fn headings(w: &Window) -> Vec<String> {
     let mut found = elements_named(w, "shapes.group.");
     found.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y));
@@ -55,6 +69,16 @@ fn right_click(w: &mut Window, pos: Pos2) {
     }
     w.step();
     w.step();
+}
+
+/// Basic Shapes' default Quick Shapes, the eight above the reference's divider.
+const BASIC_QUICK: [&str; 8] = ["Rectangle", "Square", "Circle", "Ellipse", "Right Triangle", "Triangle", "Rotated Triangle", "Pentagon"];
+
+/// [`BASIC_QUICK`] with `name` put in at `at`.
+fn quick_with(at: usize, name: &'static str) -> Vec<&'static str> {
+    let mut all = BASIC_QUICK.to_vec();
+    all.insert(at, name);
+    all
 }
 
 fn quick_names(w: &mut Window, stencil: &str) -> Vec<String> {
@@ -89,7 +113,10 @@ fn enter_in_the_box_searches_every_stencil_and_shows_the_results_under_the_stenc
     assert!(!tiles.contains(&"Rectangle".to_owned()));
     // The matches stand under the name of the stencil that holds them, in the order of the stencils.
     // (A stencil of the second batch that ships holds matches too: its words come after, in the order of the stencils.)
-    assert!(headings(&w).starts_with(&["Arrow Shapes".to_owned(), "Gane-Sarson".to_owned()]), "{:?} {tiles:?}", headings(&w));
+    // Basic Shapes' figures and the Off-Page Reference of Basic Flowchart hold "arrow" in their search words, so those stencils come first.
+    let first = ["Basic Shapes".to_owned(), "Basic Flowchart".to_owned(), "Arrow Shapes".to_owned(), "Gane-Sarson".to_owned()];
+    assert!(headings(&w).starts_with(&first), "{:?} {tiles:?}", headings(&w));
+    assert!(rect_of(&w, "shapes.tile.Off-Page Reference").min.y < rect_of(&w, "shapes.group.Arrow Shapes").min.y);
     assert!(rect_of(&w, "shapes.group.Arrow Shapes").min.y < rect_of(&w, "shapes.tile.Right Arrow").min.y);
     assert!(rect_of(&w, "shapes.tile.Right Arrow").min.y < rect_of(&w, "shapes.group.Gane-Sarson").min.y);
     // A master of the results drops as any does.
@@ -105,7 +132,8 @@ fn the_magnifier_searches_too_and_the_words_are_whole_words() {
     let mut w = window();
     let at = rect_of(&w, "shapes.filter").center();
     click(&mut w, at);
-    type_text(&mut w, "rect");
+    // "Rect" is a whole word of Furniture's "Rect. table": the part of a word is one no master holds whole.
+    type_text(&mut w, "rectang");
     let go = rect_of(&w, "shapes.search.button").center();
     click(&mut w, go);
     w.rest();
@@ -115,7 +143,38 @@ fn the_magnifier_searches_too_and_the_words_are_whole_words() {
     assert!(w.state().element("shapes.empty").is_some(), "the window says so");
     // The whole word finds it, with the box left as it is and searched again.
     run_command(&mut w, "shapes.search", json!({"text": "rectangle"}));
-    assert_eq!(tile_names(&w), ["Rectangle"]);
+    // Basic Shapes' rectangles, then Process and the rectangles of Miscellaneous Flowchart, whose search words hold "rectangle" too. Basic Shapes'
+    // Rectangle shares its name with Marketing Diagrams': two tiles of one name are each named by their key.
+    let keyed: Vec<String> = elements_named(&w, "shapes.tileId.").into_iter().map(|(name, ..)| name).collect();
+    assert!(keyed.iter().any(|k| k == "shapes.tileId.rectangle") && keyed.iter().any(|k| k == "shapes.tileId.marketing.rectangle"), "{keyed:?}");
+    assert_eq!(
+        tile_names(&w),
+        [
+            "Rounded Rectangle",
+            "Round Corner Rectangle",
+            "Single Round Corner Rectangle",
+            "Round Same Side Corner Rectangle",
+            "Round Diagonal Corner Rectangle",
+            "Snip Corner Rectangle",
+            "Single Snip Corner Rectangle",
+            "Snip Same Side Corner Rectangle",
+            "Snip Diagonal Corner Rectangle",
+            "Snip and Round Single Corner Rectangle",
+            "Snip and Round Corner Rectangle",
+            "Process",
+            "Bordered rectangle",
+            "Framed rectangle",
+            "Open rectangle",
+            "Data store 3",
+            // The Drawing Aids masters whose names hold the word: Annotations', Banners' and Drawing Tool Shapes'.
+            "Reference rectangle",
+            "Rounded Rectangle Banner 1",
+            "Rounded Rectangle Banner 2",
+            "Rounded rectangle",
+            "Diagonal rectangle",
+            "Chamfered rectangle"
+        ]
+    );
 }
 
 #[test]
@@ -127,16 +186,52 @@ fn the_other_names_of_a_shape_find_it_through_its_search_words() {
 }
 
 #[test]
+fn a_master_two_open_stencils_share_is_listed_for_each_as_a_tile_of_its_own() {
+    // Blocks lists Connectors' Dynamic connector as its own member, with a drop of its own.
+    let mut w = window();
+    for stencil in ["connectors", "blocks"] {
+        run_command(&mut w, "stencil.open", json!({"id": stencil}));
+    }
+    run_command(&mut w, "shapes.search", json!({"text": "dynamic connector"}));
+    let tiles: Vec<String> = elements_named(&w, "shapes.tileId.")
+        .into_iter()
+        .map(|(name, ..)| name)
+        .filter(|name| name.ends_with("connectors.dynamic-connector"))
+        .collect();
+    assert_eq!(tiles.len(), 2, "{tiles:?}");
+    assert_ne!(tiles[0], tiles[1]);
+}
+
+/// Two masters of one name in two stencils are two results (each stencil's matches under its name): Basic Flowchart's Decision and UML Activity's are both listed, each
+/// under its stencil's heading and noted by its own key, as the window notes a name two tiles share.
+#[test]
+fn two_masters_of_one_name_in_two_stencils_are_both_listed_under_their_stencils() {
+    let mut w = window();
+    run_command(&mut w, "shapes.search", json!({"text": "decision"}));
+    let flowchart = w.state().element("shapes.tileId.decision").map(|e| e.rect);
+    let activity = w.state().element("shapes.tileId.uml-activity.decision").map(|e| e.rect);
+    assert!(flowchart.is_some() && activity.is_some(), "both Decisions are tiles: {:?}", every_tile_name(&w));
+    assert_ne!(flowchart, activity, "each a tile of its own");
+    assert!(w.state().element("shapes.tile.Decision").is_none(), "a name two tiles share names neither");
+    let shown = headings(&w);
+    assert!(shown.contains(&"Basic Flowchart".to_owned()) && shown.contains(&"UML Activity".to_owned()), "{shown:?}");
+    // Audit's and Process Improvement's Decision share the name too: four in all.
+    assert!(every_tile_name(&w).iter().filter(|t| *t == "Decision").count() == 4, "{:?}", every_tile_name(&w));
+}
+
+#[test]
 fn all_of_the_words_is_the_default_and_any_is_a_mode() {
     let mut w = window();
     run_command(&mut w, "shapes.search", json!({"text": "arrow decision"}));
-    assert!(tile_names(&w).is_empty(), "no master is both");
+    assert!(every_tile_name(&w).is_empty(), "no master is both");
     run_command(&mut w, "shapes.search", json!({"mode": "any"}));
-    let tiles = tile_names(&w);
-    assert!(tiles.contains(&"Decision".to_owned()) && tiles.contains(&"Right Arrow".to_owned()), "{tiles:?}");
+    // Basic Flowchart's Decision and UML Activity's, Audit's and Process Improvement's share the name: all are found, each a
+    // tile of its own, noted by its master key when its name repeats.
+    let tiles = every_tile_name(&w);
+    assert!(tiles.iter().filter(|t| *t == "Decision").count() >= 2 && tiles.contains(&"Right Arrow".to_owned()), "{tiles:?}");
     assert_eq!(state(&w)["shapeSearch"]["mode"], "any");
     run_command(&mut w, "shapes.search", json!({"mode": "all"}));
-    assert!(tile_names(&w).is_empty());
+    assert!(every_tile_name(&w).is_empty());
     let e = w.state_mut().execute("shapes.search", &json!({"mode": "some"})).unwrap_err().to_string();
     assert!(e.contains("`mode` must be `all` or `any`"), "{e}");
 }
@@ -203,12 +298,12 @@ fn the_results_follow_the_stencils_the_session_has_open() {
     let mut w = window();
     run_command(&mut w, "shapes.search", json!({"text": "process"}));
     // (A stencil of the second batch that ships holds matches too: its words come after, in the order of the stencils.)
-    let first_two = ["Basic Flowchart".to_owned(), "Gane-Sarson".to_owned()];
-    assert!(headings(&w).starts_with(&first_two), "{:?} {:?}", headings(&w), tile_names(&w));
+    let first = ["Basic Shapes".to_owned(), "Basic Flowchart".to_owned(), "Gane-Sarson".to_owned()];
+    assert!(headings(&w).starts_with(&first), "{:?} {:?}", headings(&w), tile_names(&w));
     // A template that closes the flowchart still finds it: a stencil DiaCraft ships is searched whether or not it is open.
-    run_command(&mut w, "file.new", json!({"template": "basic_diagram"}));
+    run_command(&mut w, "file.new", json!({"template": "c4_diagram"}));
     run_command(&mut w, "shapes.search", json!({"text": "process"}));
-    assert!(headings(&w).starts_with(&first_two), "{:?}", headings(&w));
+    assert!(headings(&w).starts_with(&first), "{:?}", headings(&w));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------- Quick Shapes
@@ -219,38 +314,39 @@ fn a_stencil_shows_its_quick_shapes_above_a_divider() {
     let mut w = window();
     run_command(&mut w, "stencil.add_quick", json!({"stencil": "basic", "master": "hexagon", "at": 0}));
     let tiles = tile_names(&w);
-    assert_eq!(&tiles[..5], ["Hexagon", "Rectangle", "Square", "Ellipse", "Circle"], "{tiles:?}");
-    assert_eq!(tiles.len(), 12, "every master is there once");
+    assert_eq!(&tiles[..9], quick_with(0, "Hexagon").as_slice(), "{tiles:?}");
+    assert_eq!(tiles.len(), 58, "every master is there once");
     let divider = rect_of(&w, "shapes.quickDivider");
-    assert!(rect_of(&w, "shapes.tile.Circle").max.y <= divider.min.y + 1.0, "the group is above the divider");
-    assert!(divider.max.y <= rect_of(&w, "shapes.tile.Triangle").min.y + 1.0, "the rest is below it");
-    // A stencil with none customised shows the first four above it by default.
+    assert!(rect_of(&w, "shapes.tile.Pentagon").max.y <= divider.min.y + 1.0, "the group is above the divider");
+    assert!(divider.max.y <= rect_of(&w, "shapes.tile.Semi Circle").min.y + 1.0, "the rest is below it");
+    // A stencil with none customised shows its eight above it by default.
     run_command(&mut w, "stencil.reset", json!({"stencil": "basic"}));
     let tiles = tile_names(&w);
-    assert_eq!(&tiles[..4], ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(&tiles[..8], BASIC_QUICK);
     assert!(w.state().element("shapes.quickDivider").is_some());
 }
 
 #[test]
 fn the_right_click_menu_of_a_tile_adds_and_takes_away_a_quick_shape() {
     let mut w = window();
-    let hexagon = rect_of(&w, "shapes.tile.Hexagon").center();
-    right_click(&mut w, hexagon);
+    // The first master below the divider, in view.
+    let semi = rect_of(&w, "shapes.tile.Semi Circle").center();
+    right_click(&mut w, semi);
     let add = rect_of(&w, "shapes.tileMenu.add");
     assert!(w.state().element("shapes.tileMenu.remove").is_none(), "a master below the divider is added, not removed");
     click(&mut w, add.center());
     w.rest();
-    assert_eq!(quick_names(&mut w, "basic"), ["Rectangle", "Square", "Ellipse", "Circle", "Hexagon"]);
-    assert_eq!(tile_names(&w)[4], "Hexagon", "the tile moved above the divider");
+    assert_eq!(quick_names(&mut w, "basic"), quick_with(8, "Semi Circle"));
+    assert_eq!(tile_names(&w)[8], "Semi Circle", "the tile moved above the divider");
     // Now it is above it, and the menu takes it away.
-    let hexagon = rect_of(&w, "shapes.tile.Hexagon").center();
-    right_click(&mut w, hexagon);
+    let semi = rect_of(&w, "shapes.tile.Semi Circle").center();
+    right_click(&mut w, semi);
     assert!(w.state().element("shapes.tileMenu.add").is_none());
     let remove = rect_of(&w, "shapes.tileMenu.remove");
     click(&mut w, remove.center());
     w.rest();
-    assert_eq!(quick_names(&mut w, "basic"), ["Rectangle", "Square", "Ellipse", "Circle"]);
-    assert_eq!(tile_names(&w)[4], "Triangle");
+    assert_eq!(quick_names(&mut w, "basic"), BASIC_QUICK);
+    assert_eq!(tile_names(&w)[8], "Semi Circle");
     // The choice is the drawing's and no undo step.
     assert!(w.state().session().is_dirty());
     assert!(w.state().command_enabled("edit.undo").is_err(), "nothing to undo");
@@ -260,36 +356,32 @@ fn the_right_click_menu_of_a_tile_adds_and_takes_away_a_quick_shape() {
 fn dragging_a_tile_across_the_divider_changes_its_group() {
     let mut w = window();
     // Down onto the group: the tile becomes a Quick Shape, at the tile it was let go on.
-    let from = rect_of(&w, "shapes.tile.Hexagon").center();
+    let from = rect_of(&w, "shapes.tile.Semi Circle").center();
     let onto = rect_of(&w, "shapes.tile.Square").center();
     drag(&mut w, from, onto - from);
     w.rest();
-    assert_eq!(
-        quick_names(&mut w, "basic"),
-        ["Rectangle", "Hexagon", "Square", "Ellipse", "Circle"],
-        "let go on the second tile, it takes its place"
-    );
+    assert_eq!(quick_names(&mut w, "basic"), quick_with(1, "Semi Circle"), "let go on the second tile, it takes its place");
     assert!(w.state().session().document().unwrap().pages.get(0).unwrap().shapes.is_empty(), "nothing was dropped on the page");
     // Out of the group, onto the part below the divider: one no more.
-    let from = rect_of(&w, "shapes.tile.Hexagon").center();
-    let below = rect_of(&w, "shapes.tile.Triangle").center();
+    let from = rect_of(&w, "shapes.tile.Semi Circle").center();
+    let below = rect_of(&w, "shapes.tile.Semi Ellipse").center();
     drag(&mut w, from, below - from);
     w.rest();
-    assert_eq!(quick_names(&mut w, "basic"), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(quick_names(&mut w, "basic"), BASIC_QUICK);
     assert!(w.state().session().document().unwrap().pages.get(0).unwrap().shapes.is_empty());
 }
 
 #[test]
 fn an_empty_group_shows_its_hint_and_reset_stencil_gives_the_stencil_its_own_back() {
     let mut w = window();
-    for m in ["Rectangle", "Square", "Ellipse", "Circle"] {
+    for m in BASIC_QUICK {
         run_command(&mut w, "stencil.remove_quick", json!({"stencil": "basic", "master": m}));
     }
     assert!(w.state().element("shapes.quickHint").is_some(), "Drop Quick Shapes here");
-    assert_eq!(tile_names(&w).len(), 12);
+    assert_eq!(tile_names(&w).len(), 58);
     // Reset Stencil, on the stencil title's menu.
     crate::stencil_files::title_menu(&mut w, "Basic Shapes", "reset");
-    assert_eq!(quick_names(&mut w, "basic"), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(quick_names(&mut w, "basic"), BASIC_QUICK);
     assert!(w.state().element("shapes.quickHint").is_none());
 }
 
@@ -307,7 +399,7 @@ fn the_quick_shapes_stencil_gathers_every_open_stencils_group_under_its_name() {
             "Arrow Shapes",
             "Gane-Sarson",
             "Cross-Functional Flowchart Shapes",
-            "Organization Chart Shapes"
+            "Outline - Organization Chart Shapes"
         ]
     );
     let tiles = tile_names(&w);
@@ -315,21 +407,21 @@ fn the_quick_shapes_stencil_gathers_every_open_stencils_group_under_its_name() {
     let all = elements_named(&w, "shapes.tile.").len() + elements_named(&w, "shapes.tileId.").len();
     assert_eq!(
         all,
-        4 * 5 + 3 + 2,
-        "four in each (the Organization Chart Shapes' too), three in Gane-Sarson (its connector is not one), and the two of the Cross-Functional Flowchart Shapes: {tiles:?}"
+        8 + 6 + 2 + 2 + 3 + 4 + 6,
+        "eight in Basic Shapes, six in Basic Flowchart and two in Arrow Shapes, two in Decorative Shapes, three in Gane-Sarson (its connector is not one), the four of the Cross-Functional Flowchart Shapes (a Swimlane and a Separator each way) and the six positions of the Outline - Organization Chart Shapes: {tiles:?}"
     );
-    assert_eq!(&tiles[..4], ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(&tiles[..8], BASIC_QUICK);
     // A template with fewer stencils gathers fewer, and then one group is not named.
     run_command(&mut w, "file.new", json!({"template": "basic_flowchart"}));
     run_command(&mut w, "window.stencil", json!({"stencil": "quick"}));
-    assert_eq!(headings(&w), ["Basic Flowchart", "Basic Shapes"]);
+    assert_eq!(headings(&w), ["Basic Flowchart", "Cross-Functional Flowchart Shapes"]);
     // The menu of a master here takes it out of its stencil's group.
     let process = rect_of(&w, "shapes.tile.Process").center();
     right_click(&mut w, process);
     let remove = rect_of(&w, "shapes.tileMenu.remove");
     click(&mut w, remove.center());
     w.rest();
-    assert_eq!(quick_names(&mut w, "flowchart"), ["Decision", "Terminator", "Data"]);
+    assert_eq!(quick_names(&mut w, "flowchart"), ["Decision", "Subprocess", "Start/End", "Document", "Data"]);
     assert!(!tile_names(&w).contains(&"Process".to_owned()));
     // Its title row leads the stack.
     assert!(rect_of(&w, "shapes.stencil.Quick Shapes").min.y < rect_of(&w, "shapes.stencil.Basic Flowchart").min.y);
@@ -383,7 +475,7 @@ fn the_flyout_offers_the_first_four_quick_shapes_of_the_stencil_on_view() {
     run_command(&mut w, "stencil.remove_quick", json!({"stencil": "basic", "master": "square"}));
     open_flyout(&mut w);
     assert_eq!(shown_flyout(&w).len(), 4, "{:?}", shown_flyout(&w));
-    assert_eq!(offered(&w), ["Hexagon", "Rectangle", "Ellipse", "Circle"], "the Quick Shapes, as set");
+    assert_eq!(offered(&w), ["Hexagon", "Rectangle", "Circle", "Ellipse"], "the Quick Shapes, as set");
     // The strip follows the stencil on view: another stencil, and the Quick Shapes stencil.
     run_command(&mut w, "window.stencil", json!({"stencil": "flowchart"}));
     run_command(&mut w, "window.stencil", json!({"stencil": "basic"}));

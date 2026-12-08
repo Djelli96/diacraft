@@ -150,6 +150,83 @@ fn an_unknown_extension_is_refused() {
     assert!(!dir.file("plan.txt").exists());
 }
 
+/// A Save As from the File view that names a file DiaCraft cannot write says so in the File view, where the person is, beside the rail, and
+/// not only on the drawing behind it (a Mac's dialog gave `.vsd`, and the refusal showed only once the File view was left).
+#[test]
+fn a_save_as_refused_from_the_file_view_is_said_in_the_file_view() {
+    let dir = TempDir::new("save-as-file-view");
+    let refused = dir.file("Drawing1.vsd");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    for size in [[1280.0, 900.0], [480.0, 420.0]] {
+        let picker = save_picker(refused.clone(), &asked);
+        let mut w = edit_window_with(size, |app| app.with_save_picker(picker));
+        run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0}));
+        run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+        press(&mut w, "backstage.Save As");
+        w.rest();
+        assert_eq!(w.state().window_state()["backstage"], "Home", "the File view stays, at {size:?}");
+        let words = w.state().open_error().expect("refused").to_owned();
+        assert!(words.contains("not saved") && words.contains(".vsdx"), "{words}");
+        let dismiss = w.state().element("open-error.dismiss").unwrap_or_else(|| panic!("not drawn over the File view at {size:?}")).rect;
+        let rail = w.state().element("backstage.Save As").expect("the rail").rect;
+        assert!(dismiss.left() > rail.right() && dismiss.right() <= size[0], "beside the rail and in the window: {dismiss:?} {rail:?}");
+        assert!(!refused.exists() && w.state().is_dirty(), "nothing was written");
+        // Dismissed, the message goes and the File view stays.
+        press(&mut w, "open-error.dismiss");
+        assert!(w.state().open_error().is_none() && w.state().element("open-error.dismiss").is_none());
+        assert_eq!(w.state().window_state()["backstage"], "Home");
+        assert_eq!(w.state().ui_panics(), 0);
+    }
+}
+
+/// Save and Save As are off only while the Save dialog is open, and come back however it ends: cancelled, or with a panic (a Mac tester's Save stayed off while a panel
+/// that Escape had not ended was still open).
+#[test]
+fn save_comes_back_however_the_save_dialog_ends() {
+    let (answer, waiting) = std::sync::mpsc::channel::<()>();
+    let waiting = Mutex::new(waiting);
+    // A dialog that stays open until the test lets it go, and is then cancelled.
+    let held: SavePicker = Arc::new(move |_| {
+        let _ = waiting.lock().unwrap().recv();
+        None
+    });
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(held));
+    key_without_waiting(&mut w, Key::S, ctrl_shift());
+    w.rest_holding();
+    assert_eq!(w.state().window_state()["fileDialog"], "save");
+    assert!(!w.state().can_save() && !w.state().can_save_as(), "off while the dialog is open");
+    answer.send(()).unwrap();
+    w.rest();
+    assert!(w.state().window_state()["fileDialog"].is_null() && w.state().can_save() && w.state().can_save_as(), "back after Cancel");
+
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(Arc::new(|_| panic!("the dialog broke"))));
+    key(&mut w, Key::S, ctrl_shift());
+    assert!(w.state().window_state()["fileDialog"].is_null() && w.state().can_save() && w.state().can_save_as(), "back after a dialog that panicked");
+}
+
+/// A Save dialog that never answers keeps Save, Save As and Export off, and the window holds nothing of a close back for it: the close of a clean drawing
+/// goes through, and that of a changed one is asked about, as with no dialog open.
+#[test]
+fn a_save_dialog_that_never_answers_holds_no_close_back() {
+    let (keep, waiting) = std::sync::mpsc::channel::<()>();
+    let waiting = Mutex::new(waiting);
+    // A dialog that answers only when the test ends (its sender is dropped).
+    let held: SavePicker = Arc::new(move |_| {
+        let _ = waiting.lock().unwrap().recv();
+        None
+    });
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(held));
+    key_without_waiting(&mut w, Key::S, ctrl_shift());
+    w.rest_holding();
+    assert_eq!(w.state().window_state()["fileDialog"], "save");
+    assert!(!w.state().can_save() && !w.state().can_save_as() && !w.state().can_export(), "off while the dialog has not answered");
+    w.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
+    w.step();
+    assert!(!commands(&w).iter().any(|c| matches!(c, ViewportCommand::CancelClose)), "the close of a clean drawing is not held back");
+    assert!(!w.state().prompt_open());
+    drop(keep);
+}
+
 /// New asks first when the drawing has changes that are not saved: Cancel leaves everything, Don't Save goes on, Save saves and goes on. A
 /// drawing with nothing to save is not asked about.
 #[test]
@@ -162,6 +239,8 @@ fn new_asks_before_it_throws_changes_away() {
     key(&mut w, Key::N, ctrl());
     assert!(!w.state().prompt_open());
     assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
+    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
+    run_command(&mut w, "window.stencil", json!({"stencil":"basic"}));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key(&mut w, Key::N, ctrl());
     assert!(w.state().prompt_open());
@@ -181,6 +260,8 @@ fn new_asks_before_it_throws_changes_away() {
     assert_eq!(w.state().window_title(), "Drawing3 - DiaCraft", "and then the new drawing was made");
     assert!(shape_ids(&w).is_empty());
     // Don't Save: the new drawing replaces it.
+    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
+    run_command(&mut w, "window.stencil", json!({"stencil":"basic"}));
     drag_tile_to(&mut w, "Circle", 4.0, 4.0);
     key(&mut w, Key::N, ctrl());
     press(&mut w, "prompt.dont_save");
@@ -206,7 +287,7 @@ fn open_asks_once_a_file_is_chosen() {
     }
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(file.clone())));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().prompt_open(), "the drawing has changes: the chosen file waits for the answer");
     assert_eq!(w.state().window_title(), "*Drawing1 - DiaCraft");
@@ -214,7 +295,7 @@ fn open_asks_once_a_file_is_chosen() {
     w.rest();
     assert_eq!(w.state().window_title(), "other.vsdx - DiaCraft");
     // Opened, and nothing to save: a second Open goes straight through.
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(!w.state().prompt_open());
 }
@@ -388,7 +469,7 @@ fn the_save_note_is_shown_once_in_the_banner_and_not_for_a_drawing_a_libreoffice
     let plain = dir.file("plain.odg");
     std::fs::write(&plain, small_odg()).unwrap();
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(plain.clone())));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     let first = w.state().session().document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
     w.state_mut().execute("shape.move", &json!({"ids": [first], "dx": 0.5, "dy": 0.25})).unwrap();
@@ -404,7 +485,7 @@ fn the_save_note_is_shown_once_in_the_banner_and_not_for_a_drawing_a_libreoffice
     let held = dir.file("held.odg");
     std::fs::write(&held, odg_with_a_cross_shape_formula()).unwrap();
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(held.clone())));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key(&mut w, Key::S, ctrl());
@@ -429,7 +510,7 @@ fn an_odg_opened_in_the_window_is_saved_in_place_as_an_odg() {
     let file = dir.file("plan.odg");
     std::fs::write(&file, small_odg()).unwrap();
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(file.clone())));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert_eq!(w.state().window_title(), "plan.odg - DiaCraft", "{:?}", w.state().open_error());
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
@@ -452,7 +533,7 @@ fn a_curved_connector_is_saved_by_the_window_and_the_banner_says_nothing_against
     let original = small_odg();
     std::fs::write(&file, &original).unwrap();
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open_picker(file.clone())));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     run_command(&mut w, "shape.drop", json!({"master": "ellipse", "page": 0, "x": 4.0, "y": 4.0}));
     let ids = shape_ids(&w);
@@ -469,7 +550,7 @@ fn a_curved_connector_is_saved_by_the_window_and_the_banner_says_nothing_against
 fn window_opening(file: &Path, answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let (open, save) = (open_picker(file.to_path_buf()), save_picker(answer, asked));
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save));
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     w
 }

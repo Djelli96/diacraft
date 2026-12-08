@@ -40,7 +40,10 @@ impl Rewrite<'_> {
         if self.root == "Panics" {
             panic!("a part of a test that panics");
         }
-        let (part, root, shapes, connects) = (self.part.as_str(), self.root, self.shapes, self.connects);
+        let (part, root, shapes) = (self.part.as_str(), self.root, self.shapes);
+        // A derived record is no element of the part: the part had none for it and is given none.
+        let written = (self.connects.0.written(), self.connects.1.written());
+        let connects = (&written.0, &written.1);
         let held_bytes = bytes.len() as u64;
         let mut tree = Tree::parse(part, bytes)?;
         // The part holds what the file has of it, and what the shapes made new add is held to what is left of what a read takes of one part.

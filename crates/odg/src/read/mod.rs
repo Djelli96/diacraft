@@ -47,8 +47,10 @@ pub(crate) mod layers;
 mod links;
 pub(crate) mod names;
 mod odfdoc;
+mod onto;
 mod outputs;
 mod pages;
+pub(crate) use pages::{FileMasters, LayoutSize, MasterInfo};
 mod preset;
 pub(crate) mod props;
 pub(crate) mod readback;
@@ -77,8 +79,8 @@ use crate::report::{ReadReport, shown};
 use styles::Tab;
 
 pub(crate) use connectors::glue_formula;
-pub(crate) use connectors::glue_row_beside;
 pub(crate) use connectors::{Boxed, Place};
+pub(crate) use connectors::{Placed, glue_row_beside};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use connectors::{glue_row, own_glue_row};
@@ -87,7 +89,9 @@ pub(crate) use shapes::MemberOutput;
 pub(crate) use shapes::text_turn_beside_flips;
 pub(crate) use shapes::{Affine, FrameRead, frame_read, transform_map, turn_beside_mirrors};
 pub(crate) use shapes::{Kindof, glue_box};
+pub(crate) use shapes::{is_dimension_line, is_scene};
 pub(crate) use spelled::size_is_positive;
+pub(crate) use styles::mirrors_said;
 pub(crate) use styles::reads as reads_text_attribute;
 
 /// The items a cell costs the document's total ([`Limits::max_items`]): what the VSDX reader charges for the same cell's markup (a `Cell`
@@ -235,7 +239,7 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<(Document, ReadReport), Odg
 /// As [`read`], and the report is given whether or not the drawing was read: a refused file reports what the reader knew when it refused it.
 pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError>, ReadReport) {
     let mut reader = Reader::new(limits);
-    let result = reader.read_drawing(bytes);
+    let result = reader.read_drawing(bytes).and_then(|mut doc| reader.derive_glue(&mut doc).map(|()| doc));
     let report = reader.finish();
     match result {
         Ok(doc) => match doc.check_limits() {
@@ -254,12 +258,13 @@ pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError
 /// Page source and ordinal of the member to measure, or of its group when the group's box can have changed.
 type MemberSelection = HashSet<(crate::index::PageSource, u32)>;
 
-/// Measure selected native outputs after all markup edits, using the normal reader's coordinates and limits.
-pub(crate) fn member_outputs(bytes: &[u8], limits: &Limits, wanted: MemberSelection) -> Result<Vec<MemberOutput>, OdgError> {
+/// Measure selected native outputs after all markup edits, using the normal reader's coordinates and limits. Gives, beside the outputs or the refusal, the bytes the read inflated.
+pub(crate) fn member_outputs(bytes: &[u8], limits: &Limits, wanted: MemberSelection) -> (Result<Vec<MemberOutput>, OdgError>, u64) {
     let mut r = Reader::new(limits);
     r.member_outputs = Some((wanted, Vec::new()));
-    r.read_drawing(bytes)?.check_limits().map_err(OdgError::Model)?;
-    Ok(r.member_outputs.take().map(|(_, positions)| positions).unwrap_or_default())
+    let result = r.read_drawing(bytes).and_then(|doc| doc.check_limits().map_err(OdgError::Model));
+    let inflated = r.report.work.package.inflated;
+    (result.map(|()| r.member_outputs.take().map(|(_, positions)| positions).unwrap_or_default()), inflated)
 }
 
 /// Everything one read keeps: the caps and what is left of each, the report, and the formulas parsed so far.
@@ -293,6 +298,12 @@ pub(crate) struct Reader<'l> {
     pub(crate) ext: crate::ext::payload::ReadState,
     /// DiaCraft's document file's entries for groups, read before the pages so that a group is given its data as it is built.
     pub(crate) groups: crate::ext::docfile::Groups,
+    /// What DiaCraft's document file says of the master pages: which are background pages and which are copies, read before the master pages are.
+    pub(crate) marks: crate::ext::docfile::MasterMarks,
+    /// The place in the document of the background page each master page is read as, by the master page's name.
+    pub(crate) master_pages: HashMap<String, usize>,
+    /// The master pages that are copies of a background page's, each with the name of the one it is a copy of.
+    pub(crate) master_copies: Vec<(String, String)>,
     /// Style names already warned of as held twice by one container (one warning per name), by a hash of the name.
     repeated: HashSet<u64>,
     /// The `Layer` section a page with no layer set of its own was given (the document's), found at the first such page: `Some(None)` for a document whose layer set
@@ -351,6 +362,9 @@ impl<'l> Reader<'l> {
                 formula_nodes: limits.max_items.saturating_mul(ITEM_BYTES) / cells::FORMULA_NODE_BYTES,
             }),
             groups: crate::ext::docfile::Groups::default(),
+            marks: crate::ext::docfile::MasterMarks::default(),
+            master_pages: HashMap::new(),
+            master_copies: Vec::new(),
             repeated: HashSet::new(),
             document_layers: None,
             faces: keep::Faces::default(),
@@ -444,6 +458,28 @@ impl<'l> Reader<'l> {
     pub(crate) fn keep_n(&mut self, kind: &'static str, n: u64) {
         let count = self.report.kept.entry(kind).or_insert(0);
         *count = count.saturating_add(n);
+    }
+
+    /// **The connections DiaCraft's own cells glue by formula**: a drawing DiaCraft saved from a VSDX file keeps a shape's glue
+    /// formulas in its own data, and the connection an end of a connector makes is written as the file's glue (and read back as a record of the file's); a pin glued by `LOCTOPAR` has
+    /// no ODF glue, so the open works it out again from the formulas, as a VSDX or a `.diacraft` open does ([`diacraft_doc::formula_glue`]). A file no DiaCraft wrote holds no such
+    /// formula and gets no record. Each record is charged as a `Connect` row the file holds is, before it is kept, and a page's records are charged before the next page's are made: a page makes no more of
+    /// them than the items left pay for and one (CodeRabbit s3-05 #2).
+    fn derive_glue(&mut self, doc: &mut Document) -> Result<(), OdgError> {
+        let res = diacraft_doc::Resolver::new(doc);
+        let mut found = Vec::new();
+        for (at, page) in doc.pages.iter().enumerate() {
+            // One record more than the items left pay for is enough for the charge below to refuse by.
+            let most = (self.items_left / cost::CONNECT).saturating_add(1);
+            let records = diacraft_doc::formula_glue::derive_page_within(&res, page, most);
+            self.report.work.glue_records = self.report.work.glue_records.saturating_add(records.len() as u64);
+            self.take_items(records.len().saturating_mul(cost::CONNECT))?;
+            if !records.is_empty() || page.connects.has_derived() {
+                found.push((at, records));
+            }
+        }
+        diacraft_doc::formula_glue::put_derived(doc, found);
+        Ok(())
     }
 
     /// Takes `n` items from the document's total, before what they pay for is stored.
@@ -716,6 +752,13 @@ impl<'l> Reader<'l> {
             }
             None => None,
         };
+        // DiaCraft's document file is read ahead of the master pages and the pages (a group's data is put on the group as it is built, and a master page is told a background page or a copy of one by it);
+        // what else it holds goes over the document after.
+        let mut file = crate::ext::docfile::parse(self, &package)?;
+        if let Some(root) = &file {
+            self.groups = crate::ext::docfile::read_groups(self, root)?;
+            self.marks = crate::ext::docfile::master_marks(self, root)?;
+        }
         // Step 3. The common styles are all `styles.xml`'s, so the style sheets are complete before the content part is read.
         let mut set = styles::StyleSet::default();
         let mut res = styles::Resolver::default();
@@ -775,11 +818,6 @@ impl<'l> Reader<'l> {
         pages::read_content_styles(self, &mut names, &tree, &mut set)?;
         set.resolve(self, first);
         res.prepare(self, &set);
-        // DiaCraft's document file is read ahead of the pages (a group's data is put on the group as it is built); what else it holds goes over the document after.
-        let mut file = crate::ext::docfile::parse(self, &package)?;
-        if let Some(root) = &file {
-            self.groups = crate::ext::docfile::read_groups(self, root)?;
-        }
         let pages = {
             let mut cx = shapes::Cx {
                 set: &set,
@@ -838,6 +876,10 @@ impl<'l> Reader<'l> {
         links::keep_copies(self, &mut doc, &index)?;
         // The font faces, `meta.xml`, `settings.xml`, the roots, the manifest's rows and the entries nothing else reads (`keep.rs`).
         // (A fill image's picture is one of the definitions' bytes, and no part beside.)
+        // The PNG beside each SVG and WebP picture is what shows it; a cache of the drawing and no content.
+        for (original, png) in shared.take_stand_ins() {
+            doc.stand_ins.insert(original, png, true);
+        }
         let mut pictures: HashSet<&str> = shared.picture_entries().collect();
         pictures.extend(fill_entries.iter().map(String::as_str));
         keep::apply(self, &mut doc, held, Some(&package), &pictures)?;
@@ -886,6 +928,50 @@ mod tests {
     thread_local! {
         /// Test hook: every list of tab stops hashes to 0, so that lists found by the same hash are told apart by comparing them alone.
         pub(super) static COLLIDE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// **The records of glue DiaCraft's formulas make are not all built before the items are charged** (CodeRabbit s3-05 #2): past the items left the read is refused, with no more records
+    /// made than the items pay for and one.
+    #[test]
+    fn glue_records_past_the_items_left_are_not_all_made_before_the_read_refuses() {
+        use std::sync::Arc;
+
+        use diacraft_doc::{Cell as Held, CellName, Document, Page, Row, Section, Shape, SharedVec, Value};
+
+        use crate::{LimitKind, Limits};
+
+        let pin = "LOCTOPAR(PNT(Sheet.1!Connections.X1,Sheet.1!Connections.Y1),Sheet.1!EventXFMod,EventXFMod)";
+        let mut target = Shape::new(1);
+        let mut section = Section::new("Connection", None);
+        section.rows.push(Arc::new(Row { ix: Some(0), ..Row::default() }));
+        Arc::make_mut(&mut target.sheet).sections.push(Arc::new(section));
+        let mut pages = Vec::new();
+        for at in 0..3u32 {
+            let mut page = Page::new(at, "Page");
+            page.shapes.push(Arc::new(target.clone()));
+            for id in 2..102 {
+                let mut shape = Shape::new(id);
+                for name in ["PinX", "PinY"] {
+                    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(name), Held::with_formula(pin, Some(Value::from_text("1"))));
+                }
+                page.shapes.push(Arc::new(shape));
+            }
+            pages.push(Arc::new(page));
+        }
+        let mut doc = Document::new_blank();
+        doc.pages = SharedVec::from_vec(pages);
+        // Enough records for a page and a half: the second page's are the last made, and no more than the items left pay for and one.
+        let limits = Limits { max_items: 150 * super::cost::CONNECT, ..Limits::default() };
+        let mut r = Reader::new(&limits);
+        let refused = r.derive_glue(&mut doc).unwrap_err().to_string();
+        assert!(refused.contains(LimitKind::Items.what()), "{refused}");
+        assert!(r.report.work.glue_records <= 151, "{} records made", r.report.work.glue_records);
+        // With the items to pay for them all, all are made and kept.
+        let roomy = Limits::default();
+        let mut r = Reader::new(&roomy);
+        r.derive_glue(&mut doc).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(r.report.work.glue_records, 300);
+        assert_eq!(doc.pages.iter().map(|p| p.connects.len()).sum::<usize>(), 300);
     }
 
     use super::Reader;

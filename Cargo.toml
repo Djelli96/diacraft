@@ -7,7 +7,7 @@ members = ["crates/*", "apps/*", "xtask"]
 default-members = ["crates/*", "apps/diacraft", "apps/diacraft-cli", "xtask"]
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -17,9 +17,12 @@ repository = "https://github.com/intergrado/diacraft"
 # internal: one `diacraft-<short> = { path = "crates/<short>" }` line per crate, added with the crate
 # (every crate must also be registered in xtask/src/layers.rs TABLE)
 diacraft-calc = { path = "crates/calc" }
+diacraft-clipboard = { path = "crates/clipboard" }
 diacraft-color = { path = "crates/color" }
 diacraft-container = { path = "crates/container" }
+diacraft-data = { path = "crates/data" }
 diacraft-doc = { path = "crates/doc" }
+diacraft-emf = { path = "crates/emf" }
 diacraft-engine = { path = "crates/engine" }
 diacraft-fonts = { path = "crates/fonts" }
 diacraft-formula = { path = "crates/formula" }
@@ -44,27 +47,29 @@ diacraft-ui-egui = { path = "crates/ui-egui" }
 diacraft-units = { path = "crates/units" }
 diacraft-vsdx = { path = "crates/vsdx" }
 
-# craft-libs, pinned to an immutable revision. No craft-update: it forces another app's id.
-craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-craft-print = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-craft-window = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a", features = ["ui"] }
-# craft-pathops (path operations on kurbo paths: the shape operations of the engine), from the one-bit fork pinned by full revision until
-# its pull request (storytold/craft-libs#677) merges; then this line moves to storytold/craft-libs at the merged revision and `deny.toml` drops the fork.
-craft-pathops = { git = "https://github.com/one-bit/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }
-# craft-snap (snapping and smart guides on kurbo types: the engine's snapping), from the same one-bit fork on its `craft-snap` branch, pinned by full
-# revision until the crate's pull request to storytold/craft-libs merges; then this line moves to storytold/craft-libs at the merged revision. Its only
+# craft-libs, pinned to an immutable revision, from the intergrado fork of storytold/craft-libs. Every Git source of this manifest is a repository of the
+# intergrado organisation (the owner's ruling of 2026-11-29; `xtask/tests/it/workspace.rs` holds the lock and the manifests to it). No craft-update: it forces
+# another app's id.
+craft-atomic = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+craft-pdf = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+craft-print = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+craft-window = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a", features = ["ui"] }
+# craft-pathops (path operations on kurbo paths: the shape operations of the engine), from the fork's `pathops` branch pinned by full revision until
+# its pull request (storytold/craft-libs#4286, which replaced #677) merges; then this line moves to storytold/craft-libs at the merged revision.
+craft-pathops = { git = "https://github.com/intergrado/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }
+# craft-snap (snapping and smart guides on kurbo types: the engine's snapping), from the same fork on its `craft-snap` branch, pinned by full
+# revision until the crate's pull request to storytold/craft-libs (not opened yet) merges; then this line moves to storytold/craft-libs at the merged revision. Its only
 # dependency is kurbo (one version here), so it needs no patch line.
-craft-snap = { git = "https://github.com/one-bit/craft-libs", rev = "70d5863acf50d8a22963323815b4737e6ca272ac" }
+craft-snap = { git = "https://github.com/intergrado/craft-libs", rev = "70d5863acf50d8a22963323815b4737e6ca272ac" }
 # craft-settings: `config.toml` in the platform's config folder, atomic saves, a backup, recovery of a broken file, schema migration; the one settings store of DiaCraft.
 # On the web it has only the trait and the TOML helpers; `crates/prefs` keeps the same text in `localStorage` there. It brings `dirs` 7 and, through it, `option-ext` (MPL-2.0,
 # unmodified: NOTICE).
-craft-settings = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+craft-settings = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
 
 # foundation
 thiserror = "2.0.21"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 log = "0.4.35"
 # The settings file's TOML, read and written key by key with its comments kept (`crates/prefs`): the version craft-settings uses, so the build holds one.
 toml_edit = { version = "0.25.21", features = ["serde"] }
@@ -102,6 +107,18 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "fs",
 # A counting allocator (MIT), the global allocator of `crates/sheetxml`'s test binary and of nothing else: the model's memory tests count the bytes
 # and the allocations a decode keeps, which the resident size of the process does not show. It passes every call on to the system's allocator. A dev-dependency only.
 stats_alloc = "0.1.10"
+# The system clipboard of the desktop programs (`crates/clipboard`, CLIP.LIB), one client per system, each behind a safe API and in the lock already through eframe's
+# `clipboard` feature (arboard) or winit. X11: x11rb's pure-Rust `RustConnection`, so that the selection is owned and answered by our own code, with several formats made on
+# request and large ones in pieces (MIT OR Apache-2.0).
+x11rb = { version = "0.13.2", default-features = false }
+# Wayland: the data-control protocol (MIT OR Apache-2.0), which GNOME's compositor does not have.
+wl-clipboard-rs = "0.9.5"
+# Windows: the clipboard's own calls, safe ones (BSL-1.0).
+clipboard-win = "5.4.3"
+# macOS: the pasteboard, its safe calls only (Zlib OR Apache-2.0 OR MIT).
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSEnumerator", "NSString"] }
 # CPU rasteriser (0.3, 0.4): without the `text` (glifo), `png` and `multithreading` features. The renderer draws glyph
 # outlines as paths, so it needs none of them; the web build has no threads. `std` and `u8_pipeline` are still the names in 0.4. It re-exports
 # `vello_common`'s filter types (the Gaussian blur of the shadows) and `PixmapMut`, so there is no direct dependency on `vello_common` any more.
@@ -118,6 +135,9 @@ harfrust = "0.16.2"
 unicode-bidi = "0.3.18"
 unicode-linebreak = "0.1.5"
 unicode-segmentation = "1.13.3"
+# The values of SVG attributes, for the reader of pasted SVG (`crates/svg`): path data, transforms, lengths, colours and paints, as `usvg` reads them (MIT OR Apache-2.0, pure
+# Rust, on the workspace's kurbo).
+svgtypes = "0.16.2"
 # Folding for the help search (`diacraft-help`): decomposition, with the combining marks dropped. Pure Rust, in the lock already through the UI stack.
 unicode-normalization = "0.1.26"
 
@@ -126,6 +146,18 @@ egui = "0.37.0"
 eframe = { version = "0.37.0", default-features = false }
 egui_kittest = "0.37.0"
 rfd = "0.18.0"
+# The system's bin (the Recycle Bin, the Trash), where Delete file on a recent drawing's row moves a file: only the desktop app names it. Its default
+# features: the freedesktop trash on Linux, with the deletion time jiff gives, and COM in the apartment model on Windows.
+trash = "5.4.0"
+# The current user's Recycle Bin settings (`apps/diacraft`, `src/system_bin.rs`; Windows only, MIT OR Apache-2.0): the safe registry calls of the
+# windows-rs family. Delete file reads whether a policy turns the bin off, whether the drive's bin removes files at once and how much it holds, before it moves a file.
+# In the lock already through craft-i18n, so naming it adds no package; `windows` and `windows-sys` would need `unsafe`, which the workspace forbids.
+windows-registry = "0.6.1"
+# Opening a web or mail address a click asks for (`apps/diacraft`, `src/open_link.rs`; desktop only, MIT OR Apache-2.0): `webbrowser` starts the
+# system's browser, pinned at 1.2.7 in the lock, and `url` reads every address first, since webbrowser takes text it cannot read for the path of a file and hands that
+# to the browser. Not egui-winit's `links` feature, which calls webbrowser on the window's thread and only logs a failure.
+webbrowser = "1.2.7"
+url = "2.5.9"
 # The window layer, named only where eframe does not reach: the desktop app's macOS event loop (Quit asks the window to close). The fork in
 # `[patch.crates-io]` below is the one eframe uses.
 winit = { version = "0.30.13", default-features = false }
@@ -134,6 +166,12 @@ winit = { version = "0.30.13", default-features = false }
 epaint_default_fonts = "0.37.0"
 # PNG files: the control channel's window screenshots, and the pictures the renderer decodes.
 png = "0.18.1"
+# WebP pictures, decoded for the PNG stand-in of a save (MIT OR Apache-2.0): the version the lock already holds through `krilla`.
+image-webp = "0.2.4"
+# The Mac's bitmap of a copy: `diacraft-ui-egui` writes it with the crate's encoder, which the tests read back with its decoder.
+tiff = { version = "0.11.3", default-features = false, features = ["lzw"] }
+# The picture of a copy inside its HTML, as a data URI.
+base64 = "0.22.1"
 # Blocks on wgpu's futures where the desktop app needs an answer at once (the graphics probe), as eframe does.
 pollster = "1.0.3"
 # JPEG pictures: the version the lock already holds through `image`'s TIFF reader (MIT, Apache-2.0 or Zlib).
@@ -202,35 +240,57 @@ panic = "abort"
 # The PDF writer (`craft-pdf`'s `write` feature) needs the suite's patched Krilla, at the revision `craft-pdf` is pinned to (its README: writer
 # consumers patch `krilla`). The patch is used only by `diacraft-pdf`. The `hayro-*` lines are the reader's, which `diacraft-pdf`'s tests use
 # to read back the PDF it wrote (`craft-pdf`'s `interpret` feature, a dev-dependency only): its README has reader consumers patch these.
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+krilla = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+hayro-syntax = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+hayro-interpret = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+hayro-jbig2 = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+hayro-cmap = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+hayro-postscript = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
 # The sweep line behind `craft-pathops`, vendored in the fork the crate is pinned to (MIT OR Apache-2.0): the crate's README has an app that depends
 # on it by git add this entry. It moves with the `craft-pathops` line in `[workspace.dependencies]`.
-linesweeper = { git = "https://github.com/one-bit/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }
-# The one-bit release/craft-0.37-windows-ctrl-alt branch combines the maintained 0.37 suite revision
-# 932a73b2 with the Windows Ctrl+left Alt text-input fix. The ten UI crates share one immutable revision.
-ecolor = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-emath = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-epaint = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-epaint_default_fonts = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-egui = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-egui-winit = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-egui-wgpu = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-egui_glow = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-egui_kittest = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-eframe = { git = "https://github.com/one-bit/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
-# The stable 0.30.13 fork includes the macOS callback for opening documents from Finder.
-winit = { git = "https://github.com/one-bit/winit.git", rev = "f5b45c1862b3771b6946939505589fb04c011c01" }
-# The native file dialogs (`rfd`, used by `apps/diacraft` only), from the one-bit fork at the head of its `craft/0.18.0` branch: rfd 0.18.0 plus the Save dialog's chosen format
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "533839399341547b29ababfb8ef030298b133914" }
+# The intergrado fork's `release/craft-0.37-windows-ctrl-alt` branch combines the maintained 0.37 suite revision
+# 932a73b2 with the Windows Ctrl+left Alt text-input fix (offered upstream as emilk/egui#8970). The ten UI crates share one immutable revision.
+ecolor = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+emath = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+epaint = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+egui = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+egui-winit = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+egui-wgpu = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+egui_glow = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+egui_kittest = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+eframe = { git = "https://github.com/intergrado/egui.git", rev = "d08f107c062296cf7ea6b4a7c3dbdcc9e987ef9f" }
+# The stable 0.30.13 fork (the intergrado repository's `release/craft-0.30.13-activation-serial` branch) includes the macOS callback for opening documents from Finder, and
+# on Wayland puts the serial of the person's last key press, button press or touch on an activation token (the port of rust-windowing/winit#4783), so that a
+# desktop that checks the serial accepts the token the browser of a followed link is handed.
+winit = { git = "https://github.com/intergrado/winit.git", rev = "ae85f46c9d321dbc5de16bf9b6c139905b1a8240" }
+# The native file dialogs (`rfd`, used by `apps/diacraft` only), from the intergrado fork at the head of its `craft/0.18.0-saveext` branch: rfd 0.18.0 plus the Save dialog's chosen format
 # setting the file's extension on each system. The XDG portal part is the open upstream pull request PolyMeilex/rfd#341 (by itsF4LCON, a cherry-pick that keeps its
-# author); the macOS and Windows parts are the fork's branches `macos-save-format-extension` and `windows-save-format-extension`, each offered upstream as a pull request of its own.
+# author); the macOS and Windows parts are the fork's branches `macos-save-format-extension` and `windows-save-format-extension`, offered upstream as PolyMeilex/rfd#369 and #370.
 # Without them the Save dialog returns the name it was given, with the old extension, once another format is chosen (Linux, and Windows where the dialog does not swap it), or the
-# macOS panel refuses that name. The macOS part also gives the panel no types for a format whose system type prefers another extension (a type an installed application declares, or
-# the system's own for `jpg`), because the panel would change the extension of the name it returns to that one. The panel can still return another extension with the extension shown,
-# so the fork uses the name field's extension then, and asks whether to replace a file that has that name. Pinned by full revision; the line goes, and the dependency returns to
-# crates.io, when the next rfd release holds the changes.
-rfd = { git = "https://github.com/one-bit/rfd", rev = "8a7a7551ad0beabadb5c1c65facbeab99bd919da" }
+# macOS panel refuses that name. For a format whose system type prefers another extension (a type an installed application declares, as LibreOffice does for the VSDX types, or the
+# system's own for `jpg`), the panel would change the extension of the name to that one: the macOS part gives it types of its own that prefer the format's extensions, and sets its
+# current type to the chosen one after a format switch (two commits on this branch that are not in #369). Where no such type can be made the panel gets no types.
+# The panel can still return another extension, so the fork then uses the format's, and asks whether to replace a file that has that name. Two commits more, not offered upstream, take
+# an extension of two parts (`drawio.svg`) as one on each system, since the system's dialogs see only its last part, and show it whole in a line under the macOS panel's format list
+# One commit more, not offered upstream, sets the name in the Windows dialog again after a switch of format, since the dialog
+# itself puts the new extension in place of only the last part of one of two parts. Pinned by full revision; the line goes, and
+# the dependency returns to crates.io, when the next rfd release holds the changes.
+rfd = { git = "https://github.com/intergrado/rfd", rev = "735ebd918020ee174fe14b8a574cf59d32707241" }
+# The Windows clipboard (`clipboard-win`, used by `diacraft-clipboard` on Windows only), from the intergrado fork at the head of its `enh-metafile-get` branch: clipboard-win 5.4.3
+# (DoumanAsh/clipboard-win at `ed27008a`) plus two safe calls. A setter, `raw::set_enh_metafile_with` (the `enh-metafile` branch, `8e943b1`), makes a metafile handle from the
+# bytes of an EMF with `SetEnhMetaFileBits`, puts it as `CF_ENHMETAFILE` and deletes it when the clipboard does not take it (the owner's ruling Q1 (a)). A getter,
+# `raw::get_enh_metafile`, copies the bytes of the EMF behind the clipboard's handle with `GetEnhMetaFileBits`, within a limit, and leaves the handle the
+# system's. 5.4.3 has neither: its `raw::set` would put the bytes as a block of memory, which no program pasting reads as a metafile, and its `raw::get_vec` reads only a block of
+# memory. The `unsafe` code stays in the fork; DiaCraft's crates keep `forbid(unsafe_code)`. The setter is offered upstream as DoumanAsh/clipboard-win#43 (approved there, not
+# merged; review changed its API), and the getter has no pull request yet. Pinned by full revision; the line goes, and the dependency returns to crates.io, when a clipboard-win
+# release holds both calls.
+clipboard-win = { git = "https://github.com/intergrado/clipboard-win", rev = "12975acab94c18fedff611d01ffab3c40c16921f" }
+
+# winprint (`craft-print`'s calls to the Windows print system) is named by craft-libs' own manifests, which still point at storytold/winprint.rs. These two lines
+# take the same two revisions from the intergrado fork of it. They are two different packages, so one table holds both; a third revision or package that
+# craft-libs names needs a line here.
+[patch."https://github.com/storytold/winprint.rs"]
+winprint = { git = "https://github.com/intergrado/winprint.rs", rev = "8ae097ef941b432b0e7671b1ec3a506800e65e57" }
+craft-winprint-gdi = { git = "https://github.com/intergrado/winprint.rs", rev = "64e7afd4d1483512385012c340ecaaaf0f3beb7f" }

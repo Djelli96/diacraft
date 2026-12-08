@@ -353,29 +353,39 @@ fn font_scale_letterspace_and_fields_are_measured_as_drawn() {
     assert!(near(width(field(shape("", 12.0)), "TEXTWIDTH(TheText)"), 5.0 / 6.0 + 1.0 / 6.0 + m + TERM));
 }
 
-/// A shape with no text of its own shows its master's, measured with its own formats. And its field values are its own, which are
-/// not worked out here: such a text is unsupported and the saved value stands.
+/// A shape with no text of its own shows its master's, measured with its own formats. And its field values are its own:
+/// a field shows the shape's own row through its format, and the master's characters where the shape holds no cell of the row.
 #[test]
 fn an_instance_measures_its_masters_text() {
     let master_shape = ShapeBuilder::new(5).text_parts(parts("abc\n"));
-    let field_shape = ShapeBuilder::new(5).text_parts(vec![TextPart::Cp(0), TextPart::Pp(0), TextPart::Fld { ix: 0, text: Arc::from("12") }]);
-    for (master, expect_unsupported) in [(master_shape, false), (field_shape, true)] {
-        let instance = ShapeBuilder::new(1)
+    let field_shape = || {
+        ShapeBuilder::new(5).text_parts(vec![TextPart::Cp(0), TextPart::Pp(0), TextPart::Fld { ix: 0, text: Arc::from("12") }]).row_formula(
+            "Field",
+            None,
+            RowKey::Ix(0),
+            "Value",
+            "12",
+            "12",
+        )
+    };
+    let own_row = |s: ShapeBuilder| s.row_inh("Field", None, RowKey::Ix(0), "Value", Some("1234"));
+    // The characters the instance shows: `abc` and a line feed of the master's text, the master's `12` where the instance holds no row, and its own `1234`.
+    for (master, own, chars) in [(master_shape, false, 4.0), (field_shape(), false, 2.0), (field_shape(), true, 4.0)] {
+        let mut instance = ShapeBuilder::new(1)
             .master(1)
             .row_cell("Character", None, RowKey::Ix(0), "Font", "Em")
             .row_cell("Character", None, RowKey::Ix(0), "Size", &pt(12.0).to_string())
             .row_cell("Paragraph", None, RowKey::Ix(0), "SpLine", "-1.2")
             .row_formula("User", None, RowKey::name("Probe"), "Value", "TEXTWIDTH(TheText)", "0");
+        if own {
+            instance = own_row(instance);
+        }
         let doc = DocBuilder::new().master(1, MasterBuilder::new().shape(master)).page(1, PageBuilder::new().shape(instance)).build();
         let at = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), probe_addr());
         let mut ctx = EvalCtx::new(options(em()), Budget::default());
         let v = Evaluator::new(&doc, &mut ctx).evaluate(&at);
-        if expect_unsupported {
-            assert!(matches!(v, Value::Unsupported(_)), "{v:?}");
-        } else {
-            let Value::Number(q) = v else { panic!("{v:?}") };
-            assert!(near(q.stored, 0.5 + 1.0 / 6.0 + TERM), "{q:?}");
-        }
+        let Value::Number(q) = v else { panic!("{v:?}") };
+        assert!(near(q.stored, chars / 6.0 + TERM), "{chars} characters: {q:?}");
     }
 }
 

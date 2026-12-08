@@ -43,9 +43,14 @@ mod glue_cost;
 #[cfg(test)]
 mod hostile;
 pub mod org;
+pub mod org_family;
+pub mod org_group;
 #[cfg(test)]
 mod org_hostile;
 pub mod org_picture;
+#[cfg(test)]
+mod org_review_tests;
+pub mod org_style;
 mod scope;
 mod spacing;
 #[cfg(test)]

@@ -149,7 +149,7 @@ fn a_connectors_own_zero_follows_the_page_and_any_other_style_is_its_own() {
     put_page(&mut s, "RouteStyle", "0");
     assert_eq!(connector_style(doc(&s), 1, c).unwrap().route, RouteStyle::RightAngle);
     // A shape that is no connector, a shape that is not there and a page that is not there have no style.
-    let a = drop_shape(&mut s, "rectangle", 1.0, 1.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 1.0, 1.0);
     assert!(connector_style(doc(&s), 1, a).is_err() && connector_style(doc(&s), 1, 99).is_err() && connector_style(doc(&s), 9, c).is_err());
 }
 
@@ -335,10 +335,10 @@ fn a_length_that_is_not_more_than_nothing_is_refused_in_words() {
 /// Six connectors from one shape to six: [follower, own style, as needed, never, on crossover, on a locked layer], each a Z of four points.
 fn six() -> (Session, Vec<u32>) {
     let mut s = blank_session();
-    let from = drop_shape(&mut s, "rectangle", 2.0, 4.0);
+    let from = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
     let mut wires = Vec::new();
     for i in 0..6 {
-        let to = drop_shape(&mut s, "rectangle", 9.0, 2.5 + f64::from(i));
+        let to = drop_shape(&mut s, "legacy.rectangle", 9.0, 2.5 + f64::from(i));
         wires.push(id_of(&run(&mut s, "connector.add", json!({"from": {"id": from, "point": 3}, "to": {"id": to, "point": 1}}))));
     }
     run(&mut s, "connector.style", json!({"style": "right_angle", "ids": [wires[1]]}));
@@ -376,8 +376,8 @@ fn a_new_page_style_routes_the_followers_set_to_freely_and_no_other() {
     assert_eq!(r["routed"], 0, "the same style again asks nothing");
     // 0 and 1 are the same style: a page that reads 0 asked for right angle writes its 1 and routes nothing.
     let mut fresh = blank_session();
-    let from = drop_shape(&mut fresh, "rectangle", 2.0, 4.0);
-    let to = drop_shape(&mut fresh, "rectangle", 9.0, 6.0);
+    let from = drop_shape(&mut fresh, "legacy.rectangle", 2.0, 4.0);
+    let to = drop_shape(&mut fresh, "legacy.rectangle", 9.0, 6.0);
     run(&mut fresh, "connector.add", json!({"from": {"id": from, "point": 3}, "to": {"id": to, "point": 1}}));
     let r = run(&mut fresh, "page.set_routing", json!({"style": "right_angle"}));
     assert_eq!((r["routed"].as_u64(), page_cell(doc(&fresh), "RouteStyle")), (Some(0), Some(1.0)));
@@ -505,8 +505,8 @@ fn connector_path_gives_the_corners_in_paper_inches() {
             // masters' own, so the shapes keep their size in the drawing; at 10 a drop keeps the master's size on paper, and the cells would say the same thing.)
             let mut s = blank_session();
             run(&mut s, "page.scale", json!({"paper": 1, "paper_unit": "in", "drawing": 4, "drawing_unit": "in"}));
-            let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-            let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+            let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+            let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
             let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
             (s, c)
         } else {
@@ -628,7 +628,7 @@ fn the_words_of_a_style_are_the_codes_of_route_r1_and_a_lean_is_the_way_it_says(
 // ------------------------------------------------------------------------------------------------------------------ saved and reopened
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
@@ -642,8 +642,8 @@ fn facts(s: &mut Session) -> Json {
 fn routed_drawing() -> Session {
     let mut s = blank_session();
     s.pin_clock(Some(PINNED));
-    let a = drop_shape(&mut s, "rectangle", 2.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}}));
     run(
         &mut s,

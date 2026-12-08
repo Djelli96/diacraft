@@ -59,7 +59,9 @@ fn connector_add_between_two_new_shapes_saves_as_a_glued_draw_connector_and_save
         })
         .collect();
     assert_eq!(glued.len(), 2, "{glued:?}");
-    assert!(glued.iter().all(|(_, to)| to.starts_with("Rectangle.")) && glued[0].1 != glued[1].1, "{glued:?}");
+    let mut to: Vec<&str> = glued.iter().map(|(_, to)| to.as_str()).collect();
+    to.sort_unstable();
+    assert_eq!(to, ["Rectangle", format!("Rectangle.{}", two["id"]).as_str()], "{glued:?}");
     assert!(glued.iter().any(|(from, _)| from.starts_with("Begin")) && glued.iter().any(|(from, _)| from.starts_with("End")), "{glued:?}");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     // The arrowhead at its end is written: the connector's style names DiaCraft's marker for the number the connector resolves to, `styles.xml`

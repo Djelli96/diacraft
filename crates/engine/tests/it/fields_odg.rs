@@ -148,13 +148,13 @@ fn a_date_fields_element_and_value_survive_a_save_as_odg_through_a_diacraft_file
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "dated.odg", &dated_bytes(DATE, None));
     run(&mut s, "file.save_as", json!({ "path": dir.path("between.diacraft") }));
-    let mut native = Session::new();
+    let mut native = Session::isolated();
     run(&mut native, "file.open", json!({ "path": dir.path("between.diacraft") }));
     let saved = run(&mut native, "file.save_as", json!({ "path": dir.path("back.odg") }));
     assert_eq!(checked_classes(&saved), json!([]), "{saved}");
     let content = part_of(&dir.read("back.odg"), "content.xml");
     assert!(content.contains(r#"<text:date text:date-value="2026-03-04">4 March 2026</text:date>"#), "{content}");
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({ "path": dir.path("back.odg") }));
     assert_eq!(field_of(&back), (date_value("2026-03-04T00:00:00"), "4 March 2026".to_owned()));
 }
@@ -176,7 +176,7 @@ fn aliased_field_values_survive_two_native_visits() {
         for turn in 1..=2 {
             let native = dir.path(&format!("visit-{turn}.diacraft"));
             run(&mut session, "file.save_as", json!({ "path": native }));
-            session = Session::new();
+            session = Session::isolated();
             run(&mut session, "file.open", json!({ "path": native }));
             let out = format!("visit-{turn}.odg");
             run(&mut session, "file.save_as", json!({ "path": dir.path(&out) }));
@@ -189,7 +189,7 @@ fn aliased_field_values_survive_two_native_visits() {
             let values: Vec<_> =
                 fields[0].attrs.iter().filter(|(_, local, _)| *local == value_name).map(|(uri, _, value)| (uri.as_str(), value.as_str())).collect();
             assert_eq!(values, [("urn:example:extension:of:somebody:else", "metadata"), (text_uri, authored)], "{content}");
-            session = Session::new();
+            session = Session::isolated();
             run(&mut session, "file.open", json!({ "path": dir.path(&out) }));
             assert_eq!(field_of(&session), (date_value(normalized), "shown".to_owned()));
         }
@@ -208,7 +208,7 @@ fn checked_classes(saved: &Json) -> Json {
 fn edit_before_the_field(dir: &Dir, text: &str) -> Json {
     let mut s = open_bytes_in(dir, "dated.odg", &dated_bytes(text, None));
     run(&mut s, "file.save_as", json!({ "path": dir.path("between.diacraft") }));
-    let mut native = Session::new();
+    let mut native = Session::isolated();
     run(&mut native, "file.open", json!({ "path": dir.path("between.diacraft") }));
     let (page, id) = {
         let doc = native.document().unwrap();
@@ -234,7 +234,7 @@ fn a_text_edit_before_a_date_field_writes_the_fields_element_with_its_value() {
         assert_eq!(checked_classes(&saved), of_a_page_number, "{saved}");
         let content = part_of(&dir.read("edited.odg"), "content.xml");
         assert!(content.contains(element), "{content}");
-        let mut back = Session::new();
+        let mut back = Session::isolated();
         run(&mut back, "file.open", json!({ "path": dir.path("edited.odg") }));
         assert_eq!(field_of(&back), (date_value(value), shown.to_owned()), "{content}");
     }

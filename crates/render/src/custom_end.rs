@@ -14,18 +14,23 @@
 //!   places a numbered mark at either end). An upright end (bit 256) keeps the page's orientation.
 //! * **The shaft.** A turning end cuts the line where its drawing's back is (the geometry's back along the line, the project rule); an upright end does not trim it.
 //!
+//! **DiaCraft's own line ends** (the 30 designs of `diacraft_engine::line_styles`) are masters whose top shape holds the `User` row [`END_ROW`]. DiaCraft draws each shape of
+//! such a master with **its own width**: its outline is as wide as the shape's `LineWeight` (a length of the master, scaled with the drawing), and a shape that holds [`END_PAINT_ROW`]
+//! `own` keeps **its own fill and line colours**, under the line's transparency; every other shape takes the line's colour, as any custom end does. A program that knows no such rows draws
+//! the whole figure in the line's colour at the line's weight.
+//!
 //! **Caps.** The master is counted before anything is built ([`survey`]): at most [`MAX_END_SECTIONS`] sections and [`MAX_END_ROWS`] rows in all its shapes, at most [`MAX_END_SHAPES`]
 //! shapes and [`MAX_END_DEPTH`] levels of groups. A master past a cap, one that is no line end, one with no geometry and one the line's sizes cannot draw are **number 4** with the note
 //! The frame charges the counted rows as work before the master is built, so a page of lines that name one master is counted.
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Master, Owner, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Document, FormulaSlot, Master, Owner, RowKey, ShapeRef, SheetRef};
 use diacraft_formula::Expr;
 use diacraft_geom::{combined_fill, kurbo::Size};
 use kurbo::{Affine, BezPath, Shape as _};
 
-use crate::ends::CustomEnd;
+use crate::ends::{CustomEnd, EndPart};
 use crate::frame::local_transform;
 use crate::geometry;
 use crate::limits::{MAX_END_DEPTH, MAX_END_ROWS, MAX_END_SECTIONS, MAX_END_SHAPES};
@@ -38,6 +43,13 @@ const IS_END: u32 = 2;
 const UPRIGHT: u32 = 256;
 /// The bit that makes the end scaled (`0x400`).
 const SCALED: u32 = 1024;
+
+/// The name of the `User` row of the top shape of a line-end master of DiaCraft's own: its `Value` is the design's id.
+pub const END_ROW: &str = "DiaCraftLineEnd";
+/// The name of the `User` row of a shape of such a master that keeps its own colours.
+pub const END_PAINT_ROW: &str = "DiaCraftEndPaint";
+/// What [`END_PAINT_ROW`] holds for a shape that keeps its own colours.
+pub const END_PAINT_OWN: &str = "own";
 
 /// How far from the pin a coordinate of a sized end may be, in paper inches: past it the end is one the line's size cannot draw.
 const MOST_REACH: f64 = 1.0e7;
@@ -95,20 +107,45 @@ impl Survey {
     }
 }
 
-/// Counts what `master` holds, and refuses it when it is no line end or is past a cap. A look at each layer of each shape, not at each row, so a master of a million rows
-/// costs what a master of ten does; nothing is built.
-pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal> {
-    let flags = master.pattern_flags.unwrap_or(0);
-    if flags & IS_END == 0 {
-        return Err(Refusal::NotAnEnd);
-    }
+/// The caps a master drawn as a pattern is counted against before anything of it is built: a line end's or a fill or line pattern's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Caps {
+    pub sections: usize,
+    pub rows: usize,
+    pub shapes: usize,
+    pub depth: usize,
+    /// Whether the master must hold exactly one top shape (a line end is one shape or one group); a pattern's tile may hold several.
+    pub one_top: bool,
+}
+
+/// A line end's caps.
+pub(crate) const END_CAPS: Caps =
+    Caps { sections: MAX_END_SECTIONS, rows: MAX_END_ROWS, shapes: MAX_END_SHAPES, depth: MAX_END_DEPTH, one_top: true };
+
+/// What a master holds, counted against [`Caps`] before it is built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Count {
+    /// Shapes of the master, a group's members counted.
+    pub shapes: usize,
+    /// Rows of geometry over all of them.
+    pub rows: usize,
+}
+
+/// Counts what `master` holds against `caps`: `Err(PastCaps)` past one, `Err(NoGeometry)` for a master with no top shape (or not exactly one where `caps` asks for one) or no section in any
+/// shape. A look at each layer of each shape, not at each row, so a master of a million rows costs what a master of ten does; nothing is built. **The one count** a line end and a pattern share.
+pub(crate) fn count(cx: &Cx<'_, '_>, master: &Master, caps: &Caps) -> Result<Count, Refusal> {
     let owner = Owner::Master(master.id);
-    match cx.res.shapes(owner).map(|tops| tops.len()) {
-        Some(1) => {}
-        _ => return Err(Refusal::NoGeometry),
+    let tops = cx.res.shapes(owner).map_or(0, |tops| tops.len());
+    if tops == 0 || (caps.one_top && tops != 1) {
+        return Err(Refusal::NoGeometry);
+    }
+    // The tops are held to the cap of shapes before any is listed.
+    if tops > caps.shapes {
+        return Err(Refusal::PastCaps);
     }
     let (mut shapes, mut sections, mut rows) = (0usize, 0usize, 0usize);
-    let mut stack = vec![(ShapeRef::top(owner, 0), 0usize)];
+    let mut stack: Vec<(ShapeRef, usize)> =
+        (0..tops).rev().filter_map(|i| u32::try_from(i).ok()).map(|i| (ShapeRef::top(owner, i), 0usize)).collect();
     while let Some((at, depth)) = stack.pop() {
         let Some(shape) = cx.res.shape(&at) else { return Err(Refusal::NoGeometry) };
         if shape.del {
@@ -117,16 +154,16 @@ pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal
         shapes = shapes.saturating_add(1);
         // The shapes counted, and the ones waiting, are held to the cap before any member is listed: a group of a million members is refused at once.
         let pending = shapes.saturating_add(stack.len()).saturating_add(shape.children.len());
-        if depth >= MAX_END_DEPTH || pending > MAX_END_SHAPES {
+        if depth >= caps.depth || pending > caps.shapes {
             return Err(Refusal::PastCaps);
         }
         let sheet = sheet_of(&at);
-        match cx.res.effective_sections_within(&sheet, "Geometry", MAX_END_SECTIONS.saturating_sub(sections)) {
+        match cx.res.effective_sections_within(&sheet, "Geometry", caps.sections.saturating_sub(sections)) {
             Some(Ok(keys)) => {
                 sections = sections.saturating_add(keys.len());
                 for key in &keys {
                     rows = rows.saturating_add(cx.res.rows_held(&sheet, key).unwrap_or(0));
-                    if rows > MAX_END_ROWS {
+                    if rows > caps.rows {
                         return Err(Refusal::PastCaps);
                     }
                 }
@@ -140,10 +177,20 @@ pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal
             }
         }
     }
-    // A master with no section in any shape has nothing to draw, and is counted as number 4 before any work is charged.
+    // A master with no section in any shape has nothing to draw, and is refused before any work is charged.
     if sections == 0 {
         return Err(Refusal::NoGeometry);
     }
+    Ok(Count { shapes, rows })
+}
+
+/// Counts what `master` holds, and refuses it when it is no line end or is past a cap, by [`count`] with [`END_CAPS`].
+pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal> {
+    let flags = master.pattern_flags.unwrap_or(0);
+    if flags & IS_END == 0 {
+        return Err(Refusal::NotAnEnd);
+    }
+    let Count { shapes, rows } = count(cx, master, &END_CAPS)?;
     Ok(Survey { shapes, rows, flags, master: master.id })
 }
 
@@ -152,6 +199,8 @@ pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal
 pub(crate) struct Form {
     fill: BezPath,
     stroke: BezPath,
+    /// The shapes of a DiaCraft line end, each drawn with its own width and, where it keeps them, colours: empty for any other master, whose drawing is `fill` and `stroke`.
+    parts: Vec<EndPart>,
     /// The height of the master's alignment box, in inches: what an unscaled end is as tall as the weight by.
     pub box_height: f64,
     upright: bool,
@@ -165,13 +214,20 @@ fn finite(n: f64) -> f64 {
     if n.is_finite() { n } else { 0.0 }
 }
 
+/// The text of the `Value` of the `User` row `name` of the shape at `at`.
+fn user_text(cx: &Cx<'_, '_>, at: &SheetRef, name: &str) -> Option<Arc<str>> {
+    cx.text_at(at, &CellAddr::in_row("User", None, RowKey::name(name), "Value"))
+}
+
 /// Builds the master `survey` counted: the sections of each shape as a shape draws them, moved to the pin of the master's top shape. `rows_left` is what the frame may still build; the build
 /// is within the counts, which were held to the caps.
 pub(crate) fn build(cx: &Cx<'_, '_>, survey: &Survey, rows_left: usize) -> Result<Form, Refusal> {
     let owner = Owner::Master(survey.master);
     let who = || "a line end's master".to_owned();
     let (mut fill, mut stroke) = (BezPath::new(), BezPath::new());
+    let mut parts: Vec<EndPart> = Vec::new();
     let (mut rows, mut box_height) = (0usize, 0.0);
+    let styled = user_text(cx, &sheet_of(&ShapeRef::top(owner, 0)), END_ROW).is_some_and(|id| !id.is_empty());
     // The top shape's frame to the pin: the shape's own transform without the move to its pin (the pin is the origin).
     let mut stack = vec![(ShapeRef::top(owner, 0), Affine::IDENTITY, 0usize)];
     while let Some((at, parent, depth)) = stack.pop() {
@@ -194,11 +250,29 @@ pub(crate) fn build(cx: &Cx<'_, '_>, survey: &Survey, rows_left: usize) -> Resul
         let no_fill = matches!(Looks::fill(cx, &sheet, None, &who), FillLook::None);
         let outlined = Looks::line(cx, &sheet, None, &who).is_some();
         let filled = combined_fill(geom.sections.iter().filter(|s| s.flags.paint(no_fill).fill).map(|s| (&s.fill, s.flags)));
-        fill.extend((affine * filled).elements().iter().copied());
+        let mut outline = BezPath::new();
         if outlined {
             for section in geom.sections.iter().filter(|s| s.flags.paint(false).stroke) {
-                stroke.extend((affine * section.stroke.clone()).elements().iter().copied());
+                outline.extend((affine * section.stroke.clone()).elements().iter().copied());
             }
+        }
+        if styled {
+            let own = user_text(cx, &sheet, END_PAINT_ROW).is_some_and(|word| &*word == END_PAINT_OWN);
+            let colour = |name: &str| own.then(|| cx.colour(&sheet, name)).flatten();
+            let part = EndPart {
+                fill: affine * filled,
+                stroke: outline,
+                fill_color: colour("FillForegnd"),
+                stroke_color: colour("LineColor"),
+                width: finite(cx.num(&sheet, "LineWeight")).max(0.0),
+                cap: finite(cx.num(&sheet, "LineCap")).clamp(0.0, 2.0) as u8,
+            };
+            if !(part.fill.is_empty() && part.stroke.is_empty()) {
+                parts.push(part);
+            }
+        } else {
+            fill.extend((affine * filled).elements().iter().copied());
+            stroke.extend(outline.elements().iter().copied());
         }
         for i in (0..shape.children.len()).rev() {
             if let Ok(i) = u32::try_from(i) {
@@ -206,13 +280,13 @@ pub(crate) fn build(cx: &Cx<'_, '_>, survey: &Survey, rows_left: usize) -> Resul
             }
         }
     }
-    if fill.is_empty() && stroke.is_empty() {
+    if fill.is_empty() && stroke.is_empty() && parts.is_empty() {
         return Err(Refusal::NoGeometry);
     }
-    if !(fill.is_finite() && stroke.is_finite()) {
+    if !(fill.is_finite() && stroke.is_finite() && parts.iter().all(|p| p.fill.is_finite() && p.stroke.is_finite())) {
         return Err(Refusal::Unusable);
     }
-    Ok(Form { fill, stroke, box_height, upright: survey.flags & UPRIGHT != 0, scaled: survey.flags & SCALED != 0, rows })
+    Ok(Form { fill, stroke, parts, box_height, upright: survey.flags & UPRIGHT != 0, scaled: survey.flags & SCALED != 0, rows })
 }
 
 /// How an end is sized: what the drawing is multiplied by to be in paper inches (inches of the master to inches of paper).
@@ -248,13 +322,18 @@ impl Form {
     pub(crate) fn sized(&self, factor: f64) -> Option<CustomEnd> {
         let scale = Affine::scale(factor);
         let (fill, strokes) = (scale * self.fill.clone(), scale * self.stroke.clone());
-        let boxes = [&fill, &strokes].into_iter().filter(|p| !p.is_empty()).map(|p| p.bounding_box()).reduce(|a, b| a.union(b))?;
+        let parts: Vec<EndPart> = self.parts.iter().map(|p| p.scaled(factor)).collect();
+        let paths = [&fill, &strokes].into_iter().chain(parts.iter().flat_map(|p| [&p.fill, &p.stroke]));
+        let boxes = paths.filter(|p| !p.is_empty()).map(|p| p.bounding_box()).reduce(|a, b| a.union(b))?;
         if ![boxes.x0, boxes.y0, boxes.x1, boxes.y1].iter().all(|c| c.is_finite() && c.abs() <= MOST_REACH) {
             return None;
         }
         // The shaft is cut where the drawing's back is: the farthest the geometry reaches behind the pin (the project rule), and not at all for an upright end.
         let trim = if self.upright { 0.0 } else { (-boxes.x0).max(0.0) };
-        Some(CustomEnd { fill, strokes, upright: self.upright, trim })
+        if !parts.iter().all(|p| p.width.is_finite() && p.width <= MOST_REACH) {
+            return None;
+        }
+        Some(CustomEnd { fill, strokes, parts, upright: self.upright, trim })
     }
 }
 

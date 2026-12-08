@@ -21,7 +21,8 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    # The build takes about 36 minutes, and the whole suite runs with no fail-fast.
+    timeout-minutes: 150
     # What the shared gate sets. The CARGO_* and RUST* variables are part of the dependency cache's
     # key, so they are set here, before the cache step.
     env:
@@ -33,6 +34,8 @@ jobs:
       # The Rust release the gate runs on; a rust-toolchain.toml with a channel, if the repository
       # gets one, wins. Keep it at the release the developers run (docs/development.md).
       RUST_VERSION: 1.100.1
+      # The CI profile is in `.config/nextest.toml`.
+      NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

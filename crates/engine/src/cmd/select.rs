@@ -28,8 +28,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              layers: array of layer names or numbers, optional, the numbers being the IX of the page's layers: the shapes on any of them; \
              page: whole number, optional, the id of the page (default: the first page). \
              The three lists are put together by and, an empty one asks nothing, and at least one must be given. \
-             The answer is {page, ids, count, looked_at, unread?, locked?}: the ids of the page's top-level shapes in its order (back to front) that the query takes, and nothing is changed. \
-             A shape on a locked layer is never taken, and locked says how many that left out",
+             The answer is {page, ids, count, looked_at, unread?, locked?, protected?}: the ids of the page's top-level shapes in its order (back to front) that the query takes, and nothing is changed. \
+             A shape on a locked layer is never taken, and locked says how many that left out, nor is a shape whose LockSelect is set while the drawing's Protect Document protects shapes, \
+             and protected says how many that left out",
             has_document,
             by_type_command
         ),
@@ -43,8 +44,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              rect: array of four numbers [x0, y0, x1, y1], inches, the corners of a rectangle in any order, instead of polygon (give polygon or rect, not both); \
              partial: true or false, optional (default false): a shape is taken only when it lies wholly inside the region, and with partial also when the region touches, crosses or lies inside it; \
              page: whole number, optional, the id of the page (default: the first page). \
-             The answer is {page, ids, count, partial, looked_at, work, unread?, locked?, coarse?}: the ids of the page's top-level shapes in its order (back to front), and nothing is changed. \
-             A shape on a locked layer is never taken, and coarse counts the shapes taken by their box because their paths could not be paid for",
+             The answer is {page, ids, count, partial, looked_at, work, unread?, locked?, protected?, coarse?}: the ids of the page's top-level shapes in its order (back to front), and nothing is changed. \
+             A shape on a locked layer is never taken, nor is one whose LockSelect is set while the drawing's Protect Document protects shapes (protected counts them), \
+             and coarse counts the shapes taken by their box because their paths could not be paid for",
             has_document,
             by_region_command
         ),
@@ -131,9 +133,14 @@ fn answer(picked: &Picked) -> Map<String, Value> {
     map.insert("ids".to_owned(), json!(picked.ids));
     map.insert("count".to_owned(), json!(picked.ids.len()));
     map.insert("looked_at".to_owned(), json!(picked.looked_at));
-    for (key, n) in
-        [("unread", picked.unread), ("locked", picked.locked), ("coarse", picked.coarse), ("read", picked.read), ("overlong", picked.overlong)]
-    {
+    for (key, n) in [
+        ("unread", picked.unread),
+        ("locked", picked.locked),
+        ("protected", picked.protected),
+        ("coarse", picked.coarse),
+        ("read", picked.read),
+        ("overlong", picked.overlong),
+    ] {
         if n > 0 {
             map.insert(key.to_owned(), json!(n));
         }

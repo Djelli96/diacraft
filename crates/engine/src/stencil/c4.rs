@@ -27,7 +27,7 @@ use super::{
 };
 
 /// The series of this stencil's masters in their GUIDs (`MasterSpec::guid`).
-const SERIES: u8 = 16;
+const SERIES: u16 = 16;
 
 // ---- colours (design section 4.7) ------------------------------------------------------------------------------------------------------
 

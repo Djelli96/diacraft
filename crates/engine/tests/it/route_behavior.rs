@@ -60,7 +60,7 @@ fn refused(s: &mut Session, command: &str, params: Json) -> String {
 }
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -103,7 +103,12 @@ fn the_flowchart_masters_hold_objtype_1() {
 #[test]
 fn the_basic_org_chart_and_gane_sarson_masters_hold_objtype_1() {
     all_hold("basic", Some(1.0), 10);
-    all_hold("orgchart", Some(1.0), 4);
+    // The positions; the team frame, the groups and the titles are no shape people join (M12: ObjType 4) and hold none.
+    let positions: Vec<_> = dropped("orgchart")
+        .into_iter()
+        .filter(|(id, _)| !["team-frame", "multiple-shapes", "three-positions", "title", "title-date"].iter().any(|k| id.ends_with(k)))
+        .collect();
+    assert!(positions.len() >= 4 && positions.iter().all(|(_, got)| *got == Some(1.0)), "{positions:?}");
     // Gane-Sarson's data flow is a connector, and holds none: the three shapes people join hold 1.
     all_hold("gane-sarson", Some(1.0), 3);
 }
@@ -164,7 +169,7 @@ fn the_lanes_the_phases_and_both_lists_a_window_made_hold_objtype_4_and_the_fram
 #[test]
 fn the_cross_functional_template_opens_with_lanes_and_lists_that_hold_4_and_a_frame_that_holds_1() {
     // The template builds its structure with `swimlane.create`'s own code and is read back from the bytes of a template file, so what it holds is what a file holds.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({"template": "cross_functional_flowchart"}));
     let found = run(&mut s, "swimlane.info", json!({}));
     let structure = &found["structures"][0];
@@ -205,21 +210,20 @@ fn a_swimlane_and_a_separator_dropped_on_a_page_with_lanes_make_lanes_and_phases
 }
 
 #[test]
-fn the_swimlane_and_separator_masters_hold_objtype_4_and_a_drop_reads_it_from_its_master() {
-    // A Swimlane dropped from the stencil (on a page with no lanes, where it is the shape it is drawn as) reads 4 from its master, with no local cell.
+fn the_cross_functional_hidden_parts_hold_their_objtype_and_a_drop_reads_it_from_its_master() {
+    // A drop of the Swimlane makes a structure (`stencil_xfunc.rs` holds its cells); a hidden part dropped by its id reads its `ObjType` from its master, with no local cell.
     let spec = stencil::builtin_stencil("cross-functional").unwrap();
-    let masters: Vec<&str> = spec.masters().iter().map(|m| m.id).collect();
-    assert_eq!(masters, ["xfunc.swimlane", "xfunc.separator"]);
-    for master in masters {
+    // `shape.behavior` says `route_around` for `ObjType` 1 (placeable) and `none` for 4.
+    for (master, want, placement) in [("xfunc.frame", 1.0, "route_around"), ("xfunc.lane-list", 4.0, "none"), ("xfunc.phase-list", 4.0, "none")] {
+        assert!(spec.masters().iter().any(|m| m.id == master && m.is_hidden()));
         let mut s = blank_session();
         let id = id_of(&run(&mut s, "shape.drop", json!({"master": master, "stencil": "cross-functional", "page": 1, "x": 4.0, "y": 4.0})));
-        assert_eq!((objtype(doc(&s), id), own(doc(&s), id, "ObjType")), (Some(4.0), None), "{master}");
-        assert_eq!(behavior(&mut s, id)["placement"], "none", "{master}");
+        assert_eq!((objtype(doc(&s), id), own(doc(&s), id, "ObjType")), (Some(want), None), "{master}");
+        assert_eq!(behavior(&mut s, id)["placement"], placement, "{master}");
         // The cell is the master's own in the document, and every drop shares it.
         let d = doc(&s);
-        let held = d.masters.iter().find(|m| m.name.as_deref() == Some(if master == "xfunc.swimlane" { "Swimlane" } else { "Separator" })).unwrap();
-        let shape = held.shapes.get(0).unwrap();
-        assert_eq!(shape.sheet.cell("ObjType").and_then(|c| c.value.as_ref()?.number()), Some(4.0), "{master}");
+        let shape = d.masters.iter().next().unwrap().shapes.get(0).unwrap();
+        assert_eq!(shape.sheet.cell("ObjType").and_then(|c| c.value.as_ref()?.number()), Some(want), "{master}");
     }
 }
 
@@ -292,12 +296,12 @@ fn a_structure_an_earlier_build_made_keeps_what_it_holds_in_each_format_and_a_la
 }
 
 #[test]
-fn a_swimlane_master_an_older_drawing_holds_is_found_again_and_keeps_what_it_holds() {
+fn a_cross_functional_master_an_older_drawing_holds_is_found_again_and_keeps_what_it_holds() {
     // The masters are found again by their identity (a drop copies one in only when the document has none), so a drawing saved before this holds its own master with no `ObjType`, and a drop
     // of it reads none: only a master DiaCraft puts into a document now holds 4.
     let mut s = blank_session();
     let drop = |s: &mut Session| {
-        id_of(&run(s, "shape.drop", json!({"master": "xfunc.swimlane", "stencil": "cross-functional", "page": 1, "x": 4.0, "y": 4.0})))
+        id_of(&run(s, "shape.drop", json!({"master": "xfunc.lane-list", "stencil": "cross-functional", "page": 1, "x": 4.0, "y": 4.0})))
     };
     let first = drop(&mut s);
     assert_eq!(objtype(doc(&s), first), Some(4.0));
@@ -418,7 +422,7 @@ fn a_glue_writes_no_route_of_another_connector() {
 #[test]
 fn set_behavior_writes_objtype_and_the_pass_cells_in_one_step() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let steps = s.history().unwrap().undo_len();
     let params = json!({"ids": [a], "placement": "none", "route_through_x": true, "route_through_y": true, "do_not_move": true, "allow_on_top": true, "plow": "never"});
     let r = run(&mut s, "shape.set_behavior", params.clone());
@@ -452,7 +456,7 @@ fn set_behavior_writes_objtype_and_the_pass_cells_in_one_step() {
 #[test]
 fn set_behavior_writes_only_what_it_is_given_and_what_differs() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     // Placement `route_around` is what the master gives already, so no local cell is written; the pass flag is.
     let r = run(&mut s, "shape.set_behavior", json!({"ids": [a], "placement": "route_around", "route_through_x": true}));
     assert_eq!(r["changed"], 1);
@@ -489,7 +493,7 @@ fn set_behavior_keeps_the_flags_outside_1_2_and_4() {
 #[test]
 fn set_behavior_takes_the_words_of_each_list_and_refuses_the_others_in_words() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     for (word, want) in [("as_page", 0.0), ("never", 1.0), ("always", 2.0)] {
         run(&mut s, "shape.set_behavior", json!({"ids": [a], "plow": word}));
         assert_eq!(behavior(&mut s, a)["plow"], word);
@@ -536,7 +540,7 @@ fn set_behavior_refuses_a_guide_in_words() {
 #[test]
 fn set_behavior_takes_a_member_of_a_group_as_it_takes_any_shape() {
     let mut s = blank_session();
-    let (a, b) = (drop_shape(&mut s, "rectangle", 3.0, 4.0), drop_shape(&mut s, "rectangle", 6.0, 4.0));
+    let (a, b) = (drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0), drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0));
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [a, b]})));
     let r = run(&mut s, "shape.set_behavior", json!({"ids": [a], "route_through_y": true}));
     assert_eq!(r["changed"], 1);
@@ -552,7 +556,7 @@ fn set_behavior_takes_a_member_of_a_group_as_it_takes_any_shape() {
 fn set_behavior_routes_nothing() {
     // A setting, not a command: the route of a connector that crosses the shape is as it was (the next change of the shape asks).
     let (mut s, a, b, c) = z_pair();
-    let m = drop_shape(&mut s, "rectangle", 6.0, 5.0);
+    let m = drop_shape(&mut s, "legacy.rectangle", 6.0, 5.0);
     let before = doc(&s).clone();
     for params in [
         json!({"ids": [m], "placement": "none"}),
@@ -569,7 +573,7 @@ fn set_behavior_routes_nothing() {
 #[test]
 fn shape_behavior_says_what_a_shape_holds_and_why_it_is_no_obstacle() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let t = text_box(&mut s, 7.0, 4.0);
     let r = run(&mut s, "shape.behavior", json!({"ids": [a, t]}));
     assert_eq!(r["page"], 1);
@@ -600,7 +604,7 @@ fn shape_behavior_says_what_a_shape_holds_and_why_it_is_no_obstacle() {
 #[test]
 fn shape_behavior_is_a_query_that_changes_nothing_and_refuses_in_words() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let before = quiet(&s);
     run(&mut s, "shape.behavior", json!({"ids": [a]}));
     assert_eq!(quiet(&s), before, "a query: no step, no journal entry");
@@ -614,7 +618,7 @@ fn shape_behavior_is_a_query_that_changes_nothing_and_refuses_in_words() {
 #[test]
 fn a_shape_on_a_hidden_layer_is_no_obstacle_and_says_so() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     run(&mut s, "layer.add", json!({"name": "Notes"}));
     run(&mut s, "layer.add", json!({"name": "Plan"}));
     run(&mut s, "layer.assign", json!({"ids": [a], "layers": ["Notes"]}));
@@ -645,7 +649,7 @@ fn a_one_d_shape_and_a_guide_are_no_obstacle_and_say_so() {
 fn the_cells_set_behavior_writes_come_back_from_a_new_drawing_saved_in_each_format() {
     for ext in FORMATS {
         let mut s = blank_session();
-        let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+        let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
         let t = text_box(&mut s, 7.0, 4.0);
         run(
             &mut s,
@@ -673,7 +677,7 @@ fn an_object_type_that_a_glue_wrote_and_one_a_master_holds_come_back_in_each_for
     for ext in FORMATS {
         let mut s = blank_session();
         let (a, b) = (text_box(&mut s, 3.0, 4.0), text_box(&mut s, 9.0, 6.0));
-        let r = drop_shape(&mut s, "rectangle", 6.0, 1.0);
+        let r = drop_shape(&mut s, "legacy.rectangle", 6.0, 1.0);
         run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
         let dir = Dir::new();
         let path = dir.path(&format!("glued.{ext}"));

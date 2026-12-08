@@ -23,7 +23,7 @@ fn a_diacraft_file_is_sniffed_first() {
     let dir = Dir::new();
     // Whatever the file is called: the bytes decide, and the extension gets a warning.
     let path = dir.write("x.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": path }));
     assert_eq!(result["file"]["variant"], "diacraft", "{result}");
     assert_eq!(result["file"]["kind"], "drawing");
@@ -36,7 +36,7 @@ fn a_diacraft_file_is_sniffed_first() {
     assert_eq!(result["pages"].as_array().unwrap().len(), 2, "the drawing is the file's");
     // A name that is right says nothing.
     let right = dir.write("y.diacraft", &bytes);
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     let result = run(&mut t, "file.open", json!({ "path": right }));
     assert_eq!(result["file"]["warning_count"], 0, "{result}");
     assert_eq!(result["file"]["warnings"], json!([]));
@@ -52,7 +52,7 @@ fn the_odg_and_vsdx_readers_refuse_a_diacraft_file() {
     let vsdx = vsdx_drawing();
     assert!(diacraft_native::sniff(&vsdx).is_none());
     let dir = Dir::new();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx) }));
     assert_eq!(result["file"]["variant"], "vsdx");
 }
@@ -95,6 +95,6 @@ fn a_file_of_a_major_version_this_build_does_not_know_is_refused_naming_it() {
     }
     let dir = Dir::new();
     let path = dir.write("new.diacraft", &w.finish().unwrap());
-    let error = Session::new().execute("file.open", &json!({ "path": path })).unwrap_err();
+    let error = Session::isolated().execute("file.open", &json!({ "path": path })).unwrap_err();
     assert!(error.to_string().contains("made by a newer DiaCraft (format 2.0)"), "{error}");
 }

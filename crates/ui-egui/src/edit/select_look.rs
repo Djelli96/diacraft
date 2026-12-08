@@ -12,6 +12,7 @@
 //! handle starts turning them about the middle of their joint box (`Mode::RotateSet`, `shape.rotate` with `by` and `about`). The box drawn is the joint box the engine
 //! stretches from, grown by `select::BOX_MARGIN` (a connector counting by its two ends), so what is drawn is what is resized. A group's handles are a shape's own.
 
+use diacraft_engine::draw::left_alone;
 use egui::{CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
 
 use super::geom::{self, Basis, Handle, P};
@@ -32,7 +33,7 @@ const HEAD_HALF_WIDTH: f32 = 4.0;
 
 /// The places that make a shape's part of the joint box of a selection, as the engine takes them (`shape.resize` with `ids`, `shape.rotate`): the four corners of its box
 /// on the page, and for a connector its two ends and nothing else.
-fn joint_points(item: &Item) -> Vec<P> {
+pub(super) fn joint_points(item: &Item) -> Vec<P> {
     match (item.kind, item.ends) {
         (Kind::Connector, Some((begin, end))) => vec![begin, end],
         _ => item.corners.to_vec(),
@@ -54,14 +55,15 @@ pub(super) fn combined_box(items: &[&Item], margin: f64) -> Option<(P, P)> {
 }
 
 /// Where the marks of a combined box are on the page: the box, its handles that are shown (`geom::visible_handles` at the handle size) and where the rotation handle's
-/// glyph is, above the top middle. `joint` is the joint box inside it, which the handles stand `margin` inches off.
+/// glyph is, above the top middle (`None`, and no rotation handle, when every shape of the set is locked against turning). `joint` is the
+/// joint box inside it, which the handles stand `margin` inches off.
 pub(super) struct Combined {
     pub lo: P,
     pub hi: P,
     pub joint: (P, P),
     pub margin: f64,
     pub handles: Vec<(Handle, P)>,
-    pub glyph: P,
+    pub glyph: Option<P>,
 }
 
 impl Combined {
@@ -70,8 +72,17 @@ impl Combined {
         let joint = joint_box(items)?;
         let (lo, hi) = combined_box(items, margin)?;
         let handles = geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE)).into_iter().map(|h| (h, h.at(lo, hi))).collect();
-        let glyph = ((lo.0 + hi.0) / 2.0, hi.1 + cx.reach(select::ROTATE_CENTRE));
+        let glyph = items.iter().any(|item| !item.rotate_locked).then(|| ((lo.0 + hi.0) / 2.0, hi.1 + cx.reach(select::ROTATE_CENTRE)));
         Some(Combined { lo, hi, joint, margin, handles, glyph })
+    }
+
+    /// The handle of the box nearest `p` within `reach` inches, with its distance: **none when a stretch would leave every shape alone** (their size locks: the
+    /// release would be refused in words), so that a press there is what lies under it.
+    fn handle_at(&self, items: &[&Item], p: P, reach: f64) -> Option<(Handle, f64)> {
+        if items.iter().all(|item| left_alone(item.kind == Kind::Connector, item.size_locks)) {
+            return None;
+        }
+        self.handles.iter().map(|(handle, at)| (*handle, geom::distance(*at, p))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// The joint box laid on the page's own axes, the frame a stretch of it works in.
@@ -160,7 +171,8 @@ fn paint_single(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, handles: bo
     }
     let Some(corners) = screen_corners(cx, item) else { return };
     paint_outline(painter, corners, Stroke::new(select::BOX_LINE, t.select_box));
-    if !handles || !item.rotatable() {
+    // The sizing handles go by `resizable`: a shape locked against turning keeps them and loses the rotation handle alone.
+    if !handles || !item.resizable() {
         return;
     }
     // The eight handles sit on the shape's own box where its turn and its flips carry it (gap U9).
@@ -197,8 +209,10 @@ fn paint_several(painter: &Painter, t: &Tokens, cx: &Cx, items: &[&Item], handle
         north |= *handle == Handle::North;
         paint_handle(painter, t, cx.screen_at(*at));
     }
-    let top = ((combined.lo.0 + combined.hi.0) / 2.0, combined.hi.1);
-    paint_rotation(painter, t, cx.screen_at(top), cx.screen_at(combined.glyph), north);
+    if let Some(glyph) = combined.glyph {
+        let top = ((combined.lo.0 + combined.hi.0) / 2.0, combined.hi.1);
+        paint_rotation(painter, t, cx.screen_at(top), cx.screen_at(glyph), north);
+    }
 }
 
 /// The frame of a member of several shapes: its own box, `width` points thick, with no fill; a connector's path drawn again in the same colour.
@@ -298,15 +312,9 @@ impl DiacraftApp {
         }
         let Some(combined) = Combined::of(&items, cx) else { return OnBox::Off };
         let reach = cx.reach(HANDLE_REACH);
-        let handle = combined
-            .handles
-            .iter()
-            .map(|(handle, at)| (geom::distance(*at, p), *handle))
-            .filter(|(d, _)| *d <= reach)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, handle)| handle);
-        let on_glyph = geom::distance(combined.glyph, p) <= reach;
-        if handle.is_none() && !on_glyph {
+        let handle = combined.handle_at(&items, p, reach).map(|(handle, _)| handle);
+        let glyph = combined.glyph.filter(|glyph| geom::distance(*glyph, p) <= reach);
+        if handle.is_none() && glyph.is_none() {
             return OnBox::Off;
         }
         let (lo, hi) = combined.joint;
@@ -314,9 +322,10 @@ impl DiacraftApp {
             return OnBox::Dead;
         }
         let ids: Vec<u32> = items.iter().map(|item| item.id).collect();
-        match handle {
-            Some(handle) => OnBox::Start(Mode::ResizeSet { ids, handle, basis: combined.basis(), margin: combined.margin }),
-            None => OnBox::Start(Mode::RotateSet { ids, pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), grab: combined.glyph }),
+        match (handle, glyph) {
+            (Some(handle), _) => OnBox::Start(Mode::ResizeSet { ids, handle, basis: combined.basis(), margin: combined.margin }),
+            (None, Some(grab)) => OnBox::Start(Mode::RotateSet { ids, pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), grab }),
+            (None, None) => OnBox::Off,
         }
     }
 
@@ -329,12 +338,10 @@ impl DiacraftApp {
         }
         let combined = Combined::of(&items, cx)?;
         let reach = cx.reach(HANDLE_REACH);
-        if let Some((handle, _)) =
-            combined.handles.iter().map(|(h, at)| (*h, geom::distance(*at, p))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1))
-        {
+        if let Some((handle, _)) = combined.handle_at(&items, p, reach) {
             return Some(page_cursor(handle));
         }
-        (geom::distance(combined.glyph, p) <= reach).then_some(egui::CursorIcon::Grab)
+        combined.glyph.is_some_and(|glyph| geom::distance(glyph, p) <= reach).then_some(egui::CursorIcon::Grab)
     }
 }
 
@@ -351,10 +358,14 @@ mod tests {
         Item {
             id: 1,
             kind: Kind::Shape,
+            open_line: false,
             corners: [lo, (hi.0, lo.1), hi, (lo.0, hi.1)],
             frame: (lo, hi),
             turned: false,
             in_turned_group: false,
+            rotate_locked: false,
+            svg_picture: false,
+            size_locks: Default::default(),
             pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0),
             parent: None,
             select_mode: 1,

@@ -32,7 +32,7 @@ fn shape_xml() -> String {
 fn opened(dir: &Dir) -> Session {
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&shape_xml())).build();
     let path = dir.write("in.vsdx", &bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }

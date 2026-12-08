@@ -137,7 +137,7 @@ pub(crate) fn open_page(shapes: &str, connects: &str) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.path("in.vsdx");
     std::fs::write(&path, VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(shapes).connects(connects)).build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     (s, dir)
 }
@@ -371,7 +371,7 @@ fn a_pin_and_a_size_and_the_end_of_a_line_survive_a_save_and_an_open() {
     let (was_a, was_b) = (corners(doc(&s), a), corners(doc(&s), b));
     let path = dir.path("pinned.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let d = doc(&t);
     assert_same_corners("a", &was_a, &corners(d, a));
@@ -966,7 +966,7 @@ fn the_placement_names_the_shape_for_the_title_and_cuts_a_name_a_file_made_very_
     assert_eq!(name(32), "OnlyUniversal", "NameU when there is no Name");
     assert_eq!(name(33), "Sheet.33", "NAME() of a shape with none");
     assert_eq!(name(34).chars().count(), 256, "cut");
-    assert_eq!(name(dropped), format!("Ellipse.{dropped}"));
+    assert_eq!(name(dropped), "Ellipse");
 }
 
 #[test]

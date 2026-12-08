@@ -134,18 +134,73 @@ pub(crate) fn declared(doc: &Document) -> Option<Tag> {
     [doc_lang_id, core].into_iter().flatten().find_map(|text| if lang::is_no_language(text) { None } else { lang::parse(text).ok() })
 }
 
-/// The default graphic style a drawing with a language and no default style of its own is written with: its language in the triplet of the Latin type, which is where a run with
-/// no letters, and every run that no style of its own says, reads its language from. `None` for a drawing that holds a default graphic style (it says its own) or declares no language.
+/// The number the root style holds in row 0 of `section`'s cell `name`, when it holds a finite number there.
+fn root_number(doc: &Document, section: &str, name: &str) -> Option<f64> {
+    use diacraft_doc::{CellAddr, Lookup, RowKey};
+    match doc.style(0)?.sheet.lookup(&CellAddr::in_row(section, None, RowKey::Ix(0), name)) {
+        Lookup::Found(cell) => cell.value.as_ref().and_then(Value::number).filter(|v| v.is_finite()),
+        _ => None,
+    }
+}
+
+/// The `fo:text-align` word of the root's `HorzAlign` (0 left, 1 centre, 2 right, 3 justified).
+fn text_align(align: f64) -> Option<&'static str> {
+    [(0.0, "left"), (1.0, "center"), (2.0, "right"), (3.0, "justify")].into_iter().find(|(n, _)| (n - align).abs() < 1e-9).map(|(_, word)| word)
+}
+
+/// The attributes of the root style's paragraph defaults ([`default_style`]): the alignment and the line spacing of the first paragraph; each is left out when the root states none. **The size of
+/// the first run is not said**: LibreOffice takes no size from the default graphic style (measured, 26.8.3.1: it draws such text at 18 points), and a default style that sets a text property
+/// makes the reader build the root's `Character` row from that property alone, so DiaCraft's document file would have to carry the rest of the row.
+fn root_properties(doc: &Document) -> String {
+    let mut paragraph = String::new();
+    if let Some(word) = root_number(doc, "Paragraph", "HorzAlign").and_then(text_align) {
+        paragraph.push_str(&format!(" fo:text-align=\"{word}\""));
+    }
+    // A negative `SpLine` is a share of a line: -1.2 is 120 %.
+    if let Some(line) = root_number(doc, "Paragraph", "SpLine").filter(|v| *v < 0.0) {
+        let percent = ((-line) * 100.0 * 1e9).round() / 1e9;
+        paragraph.push_str(&format!(" fo:line-height=\"{percent}%\""));
+    }
+    paragraph
+}
+
+/// The default graphic style a drawing with no default style of its own is written with: **the root style's text defaults** and the drawing's language.
+///
+/// DiaCraft's root style centres a paragraph that says nothing and spaces its lines 1.2 to the line (`diacraft_doc::root_text`). A shape's text with no row of its own says neither in the markup, and
+/// LibreOffice draws such text left and at a single line (a plain rectangle's words, and a Class's keyword line, which DiaCraft centres). The reader makes the root from the default graphic style
+/// So saying the two there changes nothing that DiaCraft reads, and puts them on the page of a program that draws the markup: LibreOffice applies the paragraph properties of the default graphic
+/// style to the text of every shape (measured, 26.8.3.1). The language is the triplet of the Latin type, which is where a run with no
+/// letters, and every run that no style of its own says, reads its language from. `None` for a drawing that holds a default graphic style (it says its own), and for a drawing whose root states
+/// neither and that declares no language.
 pub(crate) fn default_style(doc: &Document) -> Option<String> {
     if doc.ext.get().is_some_and(|d| d.odf.styles.iter().any(|s| &*s.family == "common:graphic" && s.name.is_empty())) {
         return None;
     }
-    let tag = declared(doc)?;
-    let attributes: String = pairs(&said(tag.as_str())?, FontSlot::Latin)
-        .into_iter()
-        .map(|(ns, local, value)| format!(" {}:{local}=\"{value}\"", if ns == Ns::Fo { "fo" } else { "style" }))
-        .collect();
-    Some(format!("<style:default-style style:family=\"graphic\"><style:text-properties{attributes}/></style:default-style>"))
+    // **A drawing read from an `.odg` keeps the file's styles as they were** (a visit through DiaCraft is no edit of `styles.xml`): its root is the one the reader makes from the file, DiaCraft's own
+    // where the file says none, and a default graphic style the file lacks is not made for it. The root's defaults are said for a drawing that has no such file: a new one, and one read from
+    // another format.
+    let from_odg = doc.ext.get().is_some_and(|d| d.odf != diacraft_doc::OdfDoc::default());
+    let paragraph = if from_odg { String::new() } else { root_properties(doc) };
+    let mut text = String::new();
+    if let Some(said) = declared(doc).and_then(|tag| said(tag.as_str())) {
+        text.extend(
+            pairs(&said, FontSlot::Latin)
+                .into_iter()
+                .map(|(ns, local, value)| format!(" {}:{local}=\"{value}\"", if ns == Ns::Fo { "fo" } else { "style" })),
+        );
+    }
+    if paragraph.is_empty() && text.is_empty() {
+        return None;
+    }
+    let mut style = String::from("<style:default-style style:family=\"graphic\">");
+    if !paragraph.is_empty() {
+        style.push_str(&format!("<style:paragraph-properties{paragraph}/>"));
+    }
+    if !text.is_empty() {
+        style.push_str(&format!("<style:text-properties{text}/>"));
+    }
+    style.push_str("</style:default-style>");
+    Some(style)
 }
 
 #[cfg(test)]
@@ -210,14 +265,20 @@ mod tests {
     }
 
     #[test]
-    fn a_default_graphic_style_is_made_for_a_declared_language_and_for_no_other() {
+    fn a_default_graphic_style_is_made_of_the_roots_text_defaults_and_a_declared_language() {
         let mut doc = Document::new_blank();
-        assert_eq!(default_style(&doc), None);
+        // No language: the root's paragraph defaults alone (centred, 1.2 lines to a line; before, none).
+        assert_eq!(
+            default_style(&doc).as_deref(),
+            Some(
+                r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/></style:default-style>"#
+            )
+        );
         std::sync::Arc::make_mut(&mut doc.props).language = Some("sr-Latn-RS".into());
         assert_eq!(
             default_style(&doc).as_deref(),
             Some(
-                r#"<style:default-style style:family="graphic"><style:text-properties fo:language="sr" fo:script="Latn" fo:country="RS"/></style:default-style>"#
+                r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:language="sr" fo:script="Latn" fo:country="RS"/></style:default-style>"#
             )
         );
         std::sync::Arc::make_mut(&mut doc.props).language = Some("de-CH-1996".into());

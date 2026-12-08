@@ -1,14 +1,11 @@
-//! Computers and Devices (`computers`, GUID series 18): sixteen masters drawn in code (design section 6.4).
+//! Computers and Monitors (`computers`, GUID series 18; the Computers and Devices, renamed): the 12 masters of
+//! in DiaCraft's order, drawn by the Network family (`family_network.rs`), and DiaCraft's own Storage, which stays.
 //!
-//! **Original figures.** Each is a pictogram made by the functions of `network::glyphs` (the glyph kit Network Devices shares), with the label under it. A server of a role is a tower with a
-//! small badge of the role (a cylinder, a globe, a folder, an envelope, a window, a printer): generic metaphors, no vendor's mark. The sample names of the inventory's C32 (Server, Database
-//! server, PC, Laptop, Printer, Web server, Application server, File server, Mail server, Print server) are search words of the master that serves each purpose.
+//! Laptop keeps the identity the first batch gave it. Desktop, Tablet, the servers, the phones, the printer and the user move to the stencils where the reference has them: their masters
+//! stay here, **hidden**, under their old identities, so that a drawing that holds one opens as it was, and their old ids and names find the masters that replace them.
 //!
-//! * **The order** is the Shapes window's, and the Quick Shapes are the first four: Server, Desktop, Laptop, Database Server.
-//! * **The Shape Data** is the reference application's rows in its groups (`network::fields`): every device the equipment and the network group; the servers (all seven), the rack server,
-//!   the desktop, the laptop and the tablet the computer group and `Department` too. The label shows `NetworkName` over `IPAddress`, and `NetworkName` starts as the device's kind.
-//! * **The points** are the middles of the sides of the box ([`SIDES`]) where the outline reaches them: the laptop's lid and the user's shoulders have them at the middle of the part that
-//!   does, the telephone's handset rests on its base at the box's middle height.
+//! **Original figures.** Each master of the first batch is a pictogram made by the functions of `network::glyphs` (the glyph kit Network Devices shares), with the label under it. A server of a
+//! role is a tower with a small badge of the role (a cylinder, a globe, a folder, an envelope, a window, a printer): generic metaphors, no vendor's mark.
 
 use super::kit;
 use super::network::fields::device;
@@ -16,12 +13,11 @@ use super::network::glyphs::{self, Pane};
 use super::{MasterSpec, More, Outline, OwnedPath, Point, SIDES, pt};
 
 /// The series of the stencil's masters in their GUIDs (`D1AC0012-...`).
-const SERIES: u8 = 18;
+const SERIES: u16 = 18;
 
 // The statics of the devices. A computer holds the computer group; a phone, a telephone, a printer, storage and a user do not.
 device!(server, "Server", Computer);
 device!(desktop, "Desktop", Computer);
-device!(laptop, "Laptop", Computer);
 device!(database_server, "Database Server", Computer);
 device!(web_server, "Web Server", Computer);
 device!(file_server, "File Server", Computer);
@@ -58,18 +54,135 @@ const fn device_master(
     }
 }
 
-/// The laptop's places: the lid's top, the lid's sides at half the box's height (the lid is a little narrower than the base), and the base's front edge.
-static LAPTOP_POINTS: [Point; 4] =
-    [pt(0.5, 1.0, 0.0, 1.0), pt(0.127_272_727, 0.666_666_667, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(0.872_727_273, 0.666_666_667, 1.0, 0.0)];
-
 /// The user's places: the top of the head, the shoulders' sides low down (the head and the shoulders are narrower than the box at its middle), and the shoulders' foot.
 static USER_POINTS: [Point; 4] =
     [pt(0.5, 1.0, 0.0, 1.0), pt(0.033_333_333, 0.1, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(0.966_666_667, 0.1, 1.0, 0.0)];
 
-pub(super) static MASTERS: [MasterSpec; 16] = [
-    device_master(1, "computers.server", super::names::master("computers.server"), glyphs::SERVER, glyphs::server, &SIDES, &server::MORE),
-    device_master(2, "computers.desktop", super::names::master("computers.desktop"), glyphs::DESKTOP, glyphs::desktop, &SIDES, &desktop::MORE),
-    device_master(3, "computers.laptop", super::names::master("computers.laptop"), glyphs::LAPTOP, glyphs::laptop, &LAPTOP_POINTS, &laptop::MORE),
+/// The masters: the spec's 12 in DiaCraft's order and DiaCraft's own Storage, then the masters of Computers and Devices that other stencils replace, hidden.
+pub(super) static MASTERS: [MasterSpec; 27] = [
+    MasterSpec {
+        identity: (18, 17),
+        id: "computers.pc",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.pc"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_PC_MORE,
+    },
+    MasterSpec {
+        identity: (18, 18),
+        id: "computers.virtual-pc",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.virtual-pc"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_VIRTUAL_PC_MORE,
+    },
+    MasterSpec {
+        identity: (18, 3),
+        id: "computers.laptop",
+        name: super::names::master("computers.laptop"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_LAPTOP_MORE,
+    },
+    MasterSpec {
+        identity: (18, 19),
+        id: "computers.terminal",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.terminal"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_TERMINAL_MORE,
+    },
+    MasterSpec {
+        identity: (18, 20),
+        id: "computers.slate-device",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.slate-device"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_SLATE_DEVICE_MORE,
+    },
+    MasterSpec {
+        identity: (18, 21),
+        id: "computers.tablet-device",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.tablet-device"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_TABLET_DEVICE_MORE,
+    },
+    MasterSpec {
+        identity: (18, 22),
+        id: "computers.pda",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.pda"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_PDA_MORE,
+    },
+    MasterSpec {
+        identity: (18, 23),
+        id: "computers.crt-monitor",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.crt-monitor"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_CRT_MONITOR_MORE,
+    },
+    MasterSpec {
+        identity: (18, 24),
+        id: "computers.lcd-monitor",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.lcd-monitor"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_LCD_MONITOR_MORE,
+    },
+    MasterSpec {
+        identity: (18, 25),
+        id: "computers.wdm",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.wdm"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_WDM_MORE,
+    },
+    MasterSpec {
+        identity: (18, 26),
+        id: "computers.data-pipe",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.data-pipe"),
+        width: 0.984251969,
+        height: 0.984251969,
+        outline: super::family_network::FIGURE,
+        points: &[pt(0.5, 0.5, 0.0, 0.0)],
+        more: &super::family_network::tables::COMPUTERS_DATA_PIPE_MORE,
+    },
+    MasterSpec {
+        identity: (18, 27),
+        id: "computers.dynamic-connector",
+        name: super::names::in_table(&super::family_network::tables::MASTER_NAMES, "computers.dynamic-connector"),
+        width: 1.447637795,
+        height: 0.0,
+        outline: Outline::Connector(super::family_network::DYNAMIC),
+        points: &[],
+        more: &super::family_network::tables::COMPUTERS_DYNAMIC_CONNECTOR_MORE,
+    },
+    device_master(15, "computers.storage", super::names::master("computers.storage"), glyphs::STORAGE, glyphs::storage, &SIDES, &storage::MORE),
+    device_master(1, "computers.server", super::names::master("computers.server"), glyphs::SERVER, glyphs::server, &SIDES, &server::HIDDEN),
+    device_master(2, "computers.desktop", super::names::master("computers.desktop"), glyphs::DESKTOP, glyphs::desktop, &SIDES, &desktop::HIDDEN),
     device_master(
         4,
         "computers.database-server",
@@ -77,7 +190,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::database_server,
         &SIDES,
-        &database_server::MORE,
+        &database_server::HIDDEN,
     ),
     device_master(
         5,
@@ -86,7 +199,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::web_server,
         &SIDES,
-        &web_server::MORE,
+        &web_server::HIDDEN,
     ),
     device_master(
         6,
@@ -95,7 +208,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::file_server,
         &SIDES,
-        &file_server::MORE,
+        &file_server::HIDDEN,
     ),
     device_master(
         7,
@@ -104,7 +217,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::mail_server,
         &SIDES,
-        &mail_server::MORE,
+        &mail_server::HIDDEN,
     ),
     device_master(
         8,
@@ -113,7 +226,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::application_server,
         &SIDES,
-        &application_server::MORE,
+        &application_server::HIDDEN,
     ),
     device_master(
         9,
@@ -122,7 +235,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TOWER,
         glyphs::print_server,
         &SIDES,
-        &print_server::MORE,
+        &print_server::HIDDEN,
     ),
     device_master(
         10,
@@ -131,9 +244,9 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::RACK,
         glyphs::rack_server,
         &SIDES,
-        &rack_server::MORE,
+        &rack_server::HIDDEN,
     ),
-    device_master(11, "computers.tablet", super::names::master("computers.tablet"), glyphs::TABLET, glyphs::tablet, &SIDES, &tablet::MORE),
+    device_master(11, "computers.tablet", super::names::master("computers.tablet"), glyphs::TABLET, glyphs::tablet, &SIDES, &tablet::HIDDEN),
     device_master(
         12,
         "computers.mobile-phone",
@@ -141,7 +254,7 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::PHONE,
         glyphs::mobile_phone,
         &SIDES,
-        &mobile_phone::MORE,
+        &mobile_phone::HIDDEN,
     ),
     device_master(
         13,
@@ -150,11 +263,10 @@ pub(super) static MASTERS: [MasterSpec; 16] = [
         glyphs::TELEPHONE,
         glyphs::telephone,
         &SIDES,
-        &telephone::MORE,
+        &telephone::HIDDEN,
     ),
-    device_master(14, "computers.printer", super::names::master("computers.printer"), glyphs::PRINTER, glyphs::printer, &SIDES, &printer::MORE),
-    device_master(15, "computers.storage", super::names::master("computers.storage"), glyphs::STORAGE, glyphs::storage, &SIDES, &storage::MORE),
-    device_master(16, "computers.user", super::names::master("computers.user"), glyphs::USER, glyphs::user, &USER_POINTS, &user::MORE),
+    device_master(14, "computers.printer", super::names::master("computers.printer"), glyphs::PRINTER, glyphs::printer, &SIDES, &printer::HIDDEN),
+    device_master(16, "computers.user", super::names::master("computers.user"), glyphs::USER, glyphs::user, &USER_POINTS, &user::HIDDEN),
 ];
 
 /// The search words of the master with this id, space separated, or `""`. Plain English: what the figure is called elsewhere and what it is used for, and the names of the

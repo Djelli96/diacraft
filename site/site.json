@@ -18,6 +18,7 @@
     "macos-arm64-dmg": "diacraft-{version}-macos-arm64.dmg",
     "macos-arm64-zip": "diacraft-{version}-macos-arm64.zip",
     "macos-x86_64-dmg": "diacraft-{version}-macos-x86_64.dmg",
-    "macos-x86_64-zip": "diacraft-{version}-macos-x86_64.zip"
+    "macos-x86_64-zip": "diacraft-{version}-macos-x86_64.zip",
+    "web-zip": "diacraft-{version}-web.zip"
   }
 }

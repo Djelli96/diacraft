@@ -209,13 +209,14 @@ impl DiacraftApp {
     /// A small label by the pointer with where a guide being placed is, as the ruler reads it (the page's unit, at the drawing's scale).
     fn paint_guide_tag(&self, painter: &Painter, t: &Tokens, cx: &Cx, axis: Axis, at: f64, pointer: P) {
         let s = &cx.settings;
-        let per_unit = s.ruler_unit.base_per_unit();
+        let unit = diacraft_engine::lengths::ruler_unit(s.ruler_unit);
+        let per_unit = diacraft_engine::lengths::inches_per_unit(unit);
         let (scale, origin) = (s.drawing_scale, if axis == Axis::X { s.ruler_origin.0 } else { s.ruler_origin.1 });
         let value = (at / scale - origin) / per_unit;
         if !value.is_finite() {
             return;
         }
-        let words = format!("{} {}", ruler_label(value), s.ruler_unit.code().to_lowercase());
+        let words = format!("{} {}", ruler_label(value), diacraft_engine::lengths::short_name(unit));
         let galley = painter.layout_no_wrap(words, theme::font(11.0), t.text);
         let p = cx.screen_at(pointer);
         let size = galley.size() + vec2(10.0, 6.0);

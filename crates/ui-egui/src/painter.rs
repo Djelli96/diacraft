@@ -90,6 +90,16 @@ fn held_from(look: &Value) -> (Map<String, Value>, Map<String, Value>) {
             }
         }
     }
+    // DiaCraft's own styles are named by their ids, and the numbers they stand on are not sent beside them (`shape.format` refuses the two together). A custom end that is not one of them
+    // names a master the painter cannot send, and is left as the target has it.
+    for (number, named) in [("pattern", "dash_style"), ("begin_arrow", "begin_marker"), ("end_arrow", "end_marker")] {
+        if let Some(id) = look.get(named).filter(|v| v.is_string()) {
+            shape.remove(number);
+            shape.insert(named.to_owned(), id.clone());
+        } else if number != "pattern" && shape.get(number).and_then(Value::as_u64).is_some_and(|n| n > 45) {
+            shape.remove(number);
+        }
+    }
     // A line that has no weight (a shape with no line) holds none: `shape.format` takes a weight above 0.
     if shape.get("weight").and_then(Value::as_f64).is_some_and(|w| w <= 0.0) {
         shape.remove("weight");

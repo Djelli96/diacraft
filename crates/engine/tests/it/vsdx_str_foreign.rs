@@ -99,10 +99,10 @@ fn package_with(properties: &str, where_: char, kind: char) -> VsdxBuilder {
 /// The package taken through `.diacraft` and written as a VSDX file again: the trip the content check of the corpus makes.
 fn through_diacraft(bytes: &[u8], dir: &Dir) -> Vec<u8> {
     let path = dir.write("in.vsdx", bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("between.diacraft") }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("between.diacraft") }));
     run(&mut again, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
     dir.read("out.vsdx")
@@ -111,7 +111,7 @@ fn through_diacraft(bytes: &[u8], dir: &Dir) -> Vec<u8> {
 /// The package opened and saved with no edit: a save into the file.
 fn splice(bytes: &[u8], dir: &Dir) -> Vec<u8> {
     let path = dir.write("spliced.vsdx", bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     run(&mut s, "file.save", json!({}));
     dir.read("spliced.vsdx")
@@ -222,7 +222,7 @@ fn a_date_field_whose_text_no_date_is_read_from_is_not_given_str() {
     // No time in the drawing, and a text that is no date this program reads: nothing says the date, so the cell stays as it was read (no unit), as before, and is not a string.
     let dir = Dir::new();
     let path = dir.write("fields.odg", &odg_with("27 novembre 2026", ""));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     run(&mut s, "file.save_as", json!({ "path": dir.path("across.vsdx") }));
     let (kind, value) = the_date_row(&dir.read("across.vsdx"));
@@ -234,7 +234,7 @@ fn a_date_field_whose_text_no_date_is_read_from_is_not_given_str() {
     );
     // The same through a `.diacraft` file: the first save stamped the drawing with its time, so the date is the one the save gave it with the unit of a date, and never a string.
     run(&mut s, "file.save_as", json!({ "path": dir.path("between.diacraft") }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("between.diacraft") }));
     run(&mut again, "file.save_as", json!({ "path": dir.path("from-native.vsdx") }));
     let (_, value) = the_date_row(&dir.read("from-native.vsdx"));
@@ -246,7 +246,7 @@ fn a_date_field_whose_text_is_a_date_keeps_the_unit_of_a_date() {
     for meta in ["", "<meta:creation-date>2026-03-01T09:00:00</meta:creation-date><dc:date>2026-03-04T10:30:00</dc:date>"] {
         let dir = Dir::new();
         let path = dir.write("fields.odg", &odg_with("11/27/2026 3:28 PM", meta));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({ "path": path }));
         run(&mut s, "file.save_as", json!({ "path": dir.path("across.vsdx") }));
         let (kind, (v, u, f)) = the_date_row(&dir.read("across.vsdx"));

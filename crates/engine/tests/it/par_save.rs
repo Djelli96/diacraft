@@ -143,7 +143,7 @@ fn par_save_times() {
     let dir = Dir::new();
     let path = dir.write(name, &source);
     drop(source);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("open: {e}"));
     let out = dir.path(target);
@@ -155,7 +155,7 @@ fn par_save_times() {
         if fresh && run > 0 {
             // A session of its own: the drawing the last run edited is let go before this one is read, as a drawing of the size of the capacity tests does not leave room for two.
             drop(s);
-            s = Session::new();
+            s = Session::isolated();
             s.pin_clock(Some(PINNED));
             s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("open again: {e}"));
         }
@@ -188,7 +188,7 @@ fn par_save_digest() {
     let dir = Dir::new();
     let path = dir.write(name, &source);
     drop(source);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("open: {e}"));
     nudge_all(&mut s, 1).unwrap();

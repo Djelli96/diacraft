@@ -10,6 +10,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# A built-in catalogue of thousands of synthetic masters and the counts of the catalogue's work (`stencil::synthetic`, `stencil::work`), for the tests that hold a cost to a count. Never
+# part of the app.
+test-support = []
+
 # The bounded copy proofs replace formatting of refusal messages, after the real budget check.
 [package.metadata.kani.flags]
 unstable = ["stubbing"]
@@ -22,6 +27,7 @@ diacraft-layout = { workspace = true }
 # The kept routing scene (`draw/route_scene.rs`): the obstacles and the wires of a page are held as the router's `Obstacles` and `Wires`, within its `Work` budget.
 diacraft-route = { workspace = true }
 diacraft-color = { workspace = true }
+diacraft-data = { workspace = true }
 diacraft-doc = { workspace = true }
 # The formulas of a shape glued to a guide are read as trees, to tell which cells a pin reads (`snap/hold.rs`).
 diacraft-formula = { workspace = true }
@@ -30,6 +36,8 @@ diacraft-fonts = { workspace = true }
 diacraft-pdf = { workspace = true }
 diacraft-render = { workspace = true }
 diacraft-svg = { workspace = true }
+# The EMF picture of a copy (CLIP.EMF): the same walk written as an Enhanced Metafile, for the Windows clipboard.
+diacraft-emf = { workspace = true }
 diacraft-units = { workspace = true }
 diacraft-vsdx = { workspace = true }
 # `.odg` files: `file.open` reads one and `file.save` splices an edit into its bytes.
@@ -40,8 +48,18 @@ diacraft-native = { workspace = true }
 diacraft-sheetxml = { workspace = true }
 # draw.io files: `file.open` reads one by its bytes and opens it as a new drawing (`drawiofile`). Layer 3, a file format, as `odg` and `native` are.
 diacraft-mxfile = { workspace = true }
+# Data another program put on the system clipboard (`external/`): a metafile is read whole before it is pasted and a device-independent bitmap
+# decoded by the metafile reader; a TIFF is decoded and both are kept as PNG; HTML's embedded picture is a base64 `data:` address.
+diacraft-metafile = { workspace = true }
+base64 = { workspace = true }
+png = { workspace = true }
+tiff = { workspace = true }
+# The pixels of a WebP picture for the PNG stand-in of a save (`picture_standin.rs`).
+image-webp = { workspace = true }
 # The object snaps (`snap/osnap.rs`) work on kurbo paths, which the geometry crate builds a shape's rows into.
 kurbo = { workspace = true }
+# The dates of the Schedule stencils' calendars, Gantt charts and timelines (`schedule/dates.rs`): every calendar step through jiff (AGENTS.md).
+jiff = { workspace = true }
 # Crash-safe replacement of a file: a temporary file beside the target, then a rename (shared with the other craft apps).
 craft-atomic = { workspace = true }
 # The person's settings: `config.toml`, the dictionaries and the AutoCorrect lists, saved atomically and bounded. The engine re-exports the crate as `prefs`.
@@ -69,6 +87,8 @@ libc = { workspace = true }
 same-file = { workspace = true }
 
 [dev-dependencies]
+# This crate's own tests read the synthetic catalogue and its counts, so they turn its `test-support` feature on, whichever package is tested.
+diacraft-engine = { workspace = true, features = ["test-support"] }
 # The counts of the work the model and the recalculation do (`work` in each), which the tests of what a command costs read: a count does not move
 # with the load on the machine, as a time does.
 diacraft-calc = { workspace = true, features = ["test-support"] }
@@ -79,7 +99,7 @@ diacraft-fonts = { workspace = true, features = ["test-support"] }
 # The testkit depends on this crate; Cargo allows that cycle for a dev-dependency.
 diacraft-opc = { workspace = true }
 diacraft-testkit = { workspace = true }
-# The thumbnail an `.odg` save renders is decoded to see what it shows (`tests/it/odg_file.rs`).
-png = { workspace = true }
+# The PDF of a copy's picture is read back with the shared reader and interpreter, which know nothing of the writer (`tests/it/clip_picture.rs`).
+craft-pdf = { workspace = true, features = ["write", "interpret"] }
 # The random chains of saves of `tests/it/resave_sweep.rs`.
 proptest = { workspace = true }

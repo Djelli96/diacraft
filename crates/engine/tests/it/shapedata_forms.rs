@@ -61,7 +61,7 @@ fn forms_vsdx() -> Vec<u8> {
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }

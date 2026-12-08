@@ -43,7 +43,7 @@ fn save_as(s: &mut Session, dir: &Dir, name: &str) {
 }
 
 fn open(dir: &Dir, name: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": dir.path(name) })).unwrap_or_else(|e| panic!("{name} did not open: {e}"));
     s.pin_clock(Some(TEN));
     s

@@ -84,6 +84,16 @@ fn an_outline_is_drawn_or_blank_or_broken_and_the_three_are_told_apart() {
 }
 
 #[test]
+fn replacing_a_point_picture_gives_the_glyph_its_new_outline() {
+    let font = SynthFont::new("Replaced").point_pictures("a", 500).outlined_pictures("a", 500);
+    let db = only(std::slice::from_ref(&font));
+    let face = db.pick("Replaced", REGULAR);
+    let path = face.outline(face.glyph_for('a')).expect("a has an outline");
+    let bounds = kurbo::Shape::bounding_box(&path);
+    assert_eq!((bounds.x0, bounds.y0, bounds.x1, bounds.y1), (0.0, 0.0, 375.0, 700.0));
+}
+
+#[test]
 fn a_face_may_be_embedded_unless_its_licence_bits_forbid_it() {
     // OS/2 fsType: 0 installable, 4 preview and print, 8 editable allow it; 2 (restricted licence) and 0x200 (bitmaps only) do not.
     for (fs_type, allowed) in [(0u16, true), (4, true), (8, true), (2, false), (0x200, false), (0x204, false), (0x0A, false)] {

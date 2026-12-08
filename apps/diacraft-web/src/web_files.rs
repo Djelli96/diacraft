@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use diacraft_engine::memfs::{self, Keep};
-use diacraft_ui_egui::{Delivered, FileHost, Want, place};
+use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, Want, place};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
@@ -34,8 +34,8 @@ const DOWNLOAD_ADDRESS_MS: i32 = 60_000;
 /// What the page keeps between one frame and the next.
 #[derive(Default)]
 struct State {
-    /// Files dropped on the page, read and put in the engine's memory, and not yet taken by the window.
-    dropped: Vec<PathBuf>,
+    /// Files dropped on the page, read and put in the engine's memory, with where each drop was let go, and not yet taken by the window.
+    dropped: Vec<DroppedFile>,
     /// What could not be taken, in words, and not yet said.
     refusals: Vec<String>,
     /// The drawing that was chosen or dropped last and has not been opened: the next one lets it go (one file waits for the question about unsaved changes).
@@ -171,7 +171,7 @@ async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
 
 /// What `want` keeps its file as: a stencil stays while it is open (the window opens it again in each drawing it reads), the others are read once.
 fn keep_for(want: Want) -> Keep {
-    if want == Want::Stencil { Keep::Held } else { Keep::Once }
+    if matches!(want, Want::Stencil | Want::EmployeeTable) { Keep::Held } else { Keep::Once }
 }
 
 /// Lets go of the drawing that was waiting and says `path` is the one that waits now. A file that is not a drawing is not waited for.
@@ -301,6 +301,9 @@ async fn choose_and_take(want: Want) -> Result<Option<PathBuf>, String> {
         choose_with_input(want).await.map_err(|e| files::no_chooser(&describe(&e)))?
     };
     let Some(Chosen { file, handle }) = chosen else { return Ok(None) };
+    if want == Want::EmployeeTable && file.size() > diacraft_engine::data::MAX_INPUT_BYTES as f64 {
+        return Err("An employee table may be at most 16 MiB.".into());
+    }
     let path = take_file(file, keep_for(want)).await?;
     note_chosen(&path, want);
     if let Some(handle) = handle
@@ -311,8 +314,8 @@ async fn choose_and_take(want: Want) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
-/// Starts the reading of the files of a drop, one after another, and puts each in the list the window takes from.
-fn take_dropped(list: web_sys::FileList) {
+/// Starts the reading of the files of a drop, one after another, and puts each in the list the window takes from, with where the drop was let go (CSS pixels from the page's top left).
+fn take_dropped(list: web_sys::FileList, at: (f32, f32)) {
     let mut dropped: Vec<File> = Vec::new();
     for n in 0..list.length().min(MAX_DROPPED as u32) {
         if let Some(file) = list.get(n) {
@@ -327,8 +330,7 @@ fn take_dropped(list: web_sys::FileList) {
         for file in dropped {
             match take_file(file, Keep::Once).await {
                 Ok(path) => {
-                    note_chosen(&path, Want::Drawing);
-                    let _ = with(|s| s.dropped.push(path));
+                    let _ = with(|s| s.dropped.push(DroppedFile { path, at: Some(at) }));
                 }
                 Err(words) => refuse(words),
             }
@@ -342,7 +344,7 @@ fn carries_files(event: &DragEvent) -> bool {
     event.data_transfer().is_some_and(|transfer| transfer.types().iter().any(|t| t.as_string().is_some_and(|t| t == "Files")))
 }
 
-/// Makes the page take files dropped on it: from now on a drop opens the file, and **the browser's own handling of the drop (which would read the file whole into the page with no look at its size, and
+/// Makes the page take files dropped on it: from now on a drop opens each drawing and places each picture on the drawing, and **the browser's own handling of the drop (which would read the file whole into the page with no look at its size, and
 /// would open it in the tab if it were left alone) never sees it**: the handlers are on the window, in the capture phase, so they run first and stop the event.
 pub fn install(ctx: &egui::Context) {
     let _ = with(|s| s.ctx = Some(ctx.clone()));
@@ -361,7 +363,8 @@ pub fn install(ctx: &egui::Context) {
         event.prevent_default();
         event.stop_immediate_propagation();
         if let Some(list) = event.data_transfer().and_then(|transfer| transfer.files()) {
-            take_dropped(list);
+            // The page's canvas fills it, so the pointer's place in the page is its place in the window.
+            take_dropped(list, (event.client_x() as f32, event.client_y() as f32));
         }
     });
     // Both stay as long as the page does.
@@ -441,7 +444,12 @@ impl FileHost for WebFiles {
                     None
                 }
             };
-            send(&tx, answer);
+            if let Err(std::sync::mpsc::SendError(Some(path))) = tx.send(answer)
+                && want == Want::EmployeeTable
+            {
+                memfs::remove(&path);
+            }
+            wake();
         });
         rx
     }
@@ -491,7 +499,7 @@ impl FileHost for WebFiles {
         rx
     }
 
-    fn dropped(&self) -> Vec<PathBuf> {
+    fn dropped(&self) -> Vec<DroppedFile> {
         with(|s| std::mem::take(&mut s.dropped)).unwrap_or_default()
     }
 

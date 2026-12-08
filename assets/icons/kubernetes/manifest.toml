@@ -1,0 +1,325 @@
+# The pinned files of the open Kubernetes icon set that DiaCraft imports with `cargo xtask icons`: one commit of the set's repository, and the SHA-256 of
+# every file taken from it, as they are in that commit (its `icons/svg/` folder). Only the files listed here may be in `labeled/` and `unlabeled/`; the
+# set's logo and its generated stencil and pictures are never taken. The licence text is in LICENSE (the set is offered under Apache-2.0 or CC BY 4.0;
+# DiaCraft takes Apache-2.0), and the notice is in NOTICE. Kubernetes is a registered trademark of The Linux Foundation.
+# `output` is the published data the Icons for Kubernetes stencil is made from: one definition for each icon, which holds its labelled form and, where the
+# set has one, its unlabelled form. `paints` are the colours an icon may paint, from the bottom one up, and `alike` a colour drawn as another.
+# To take another icon or commit: fetch the files at the commit, put them in labeled/ and unlabeled/, add the row with each SHA-256, run the command, and
+# add the ATTRIBUTION.md rows. Nothing here is fetched when the program is built.
+
+[set]
+id = "kubernetes"
+name = "Kubernetes icon set"
+style = "filled"
+repository = "https://github.com/kubernetes/community"
+release = "main, 2026-11-27"
+commit = "f9a2228599b006184b1ae879c5a11f8ce73c1e7e"
+license = "Apache-2.0"
+license_file = "LICENSE"
+license_sha256 = "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+output = "crates/engine/src/stencil/icon_data/kubernetes.rs"
+constant = "KUBERNETES"
+size_in = 1.0
+paints = ["#326ce5", "#ffffff"]
+alike = [["#eeeeee", "#ffffff"]]
+trademark = "Kubernetes is a registered trademark of The Linux Foundation."
+
+[[icon]]
+id = "kubernetes.api"
+name = "api"
+file = "labeled/api.svg"
+sha256 = "da177da264ed0d77e824c0a442cfb19d89bdaa37e40bf9125ef2f6cf26c2ca36"
+
+[[icon]]
+id = "kubernetes.c-c-m"
+name = "c-c-m"
+file = "labeled/c-c-m.svg"
+sha256 = "d00341b001a3304e384f2c580cf15af1f4d08f7a459d5214d5a0b7d2c5f7a855"
+
+[[icon]]
+id = "kubernetes.c-m"
+name = "c-m"
+file = "labeled/c-m.svg"
+sha256 = "0b626876bff943a38c6df66bcd884cfbfb0b7158514a1bd05e767b9024fdf991"
+
+[[icon]]
+id = "kubernetes.sched"
+name = "sched"
+file = "labeled/sched.svg"
+sha256 = "fb4687735bf41fc3cf5e870280ff12bd8e24f1496f036548a1af6ad696bcf2ad"
+
+[[icon]]
+id = "kubernetes.k-proxy"
+name = "k-proxy"
+file = "labeled/k-proxy.svg"
+sha256 = "44661762ab7c8ba4b847c1a87bc3007b10a3b8d408795cc228871d64cb2ced2e"
+
+[[icon]]
+id = "kubernetes.kubelet"
+name = "kubelet"
+file = "labeled/kubelet.svg"
+sha256 = "669b4006009978b8a1a081b2bf722a397d8d1aac6f71731533b7aad5b8ada7a1"
+
+[[icon]]
+id = "kubernetes.etcd"
+name = "etcd"
+file = "labeled/etcd.svg"
+sha256 = "7307b1d1de716fc596505d60c4e26a145345bc34548d695eed728266b5c95433"
+unlabeled = "unlabeled/etcd.svg"
+unlabeled_sha256 = "d700f6d4ca360656b29138fe3424ead6d7e89ce46f2eb3b932df92e67e378d0e"
+
+[[icon]]
+id = "kubernetes.control-plane"
+name = "control-plane"
+file = "labeled/control-plane.svg"
+sha256 = "953e38e6cf7220f52858f7d5e1a75f7b7fbeb8edc895dfecc947bba34404e3f6"
+unlabeled = "unlabeled/control-plane.svg"
+unlabeled_sha256 = "781a768bc7c6f6fcf796e9bebc10692fbabcf3f680945191e6cedc5819ac03e2"
+
+[[icon]]
+id = "kubernetes.node"
+name = "node"
+file = "labeled/node.svg"
+sha256 = "1479301d2ce76fb308ab9f736cc420d26bc1f3d1846436bca18f09fda008fa64"
+unlabeled = "unlabeled/node.svg"
+unlabeled_sha256 = "a99367b8a805d9bbc91ef82cf47c8a243fe4e6dd8ff2ce4342f597c2cbec965a"
+
+[[icon]]
+id = "kubernetes.pod"
+name = "pod"
+file = "labeled/pod.svg"
+sha256 = "7a2b279b73542984d7eddd59b8731f9cc4cb264be3cb303eeb7eadc196fcdd32"
+unlabeled = "unlabeled/pod.svg"
+unlabeled_sha256 = "3356f7ca970f811da2b1aa34a0f13e846255378727809ab6629837a842db0a2d"
+
+[[icon]]
+id = "kubernetes.deploy"
+name = "deploy"
+file = "labeled/deploy.svg"
+sha256 = "cf576665ea0fe11cc7f2ab04f2af10177883c30ee5492042bea58dd810ac659b"
+unlabeled = "unlabeled/deploy.svg"
+unlabeled_sha256 = "d96f6e93a0f57ca9583b2120e3ddb4453afb5a29aa6d8c1360e8eb8e458489f7"
+
+[[icon]]
+id = "kubernetes.rs"
+name = "rs"
+file = "labeled/rs.svg"
+sha256 = "facfa2d96981343e65884004485793ce79f3a38957db8b9f1cefbcae7f503c78"
+unlabeled = "unlabeled/rs.svg"
+unlabeled_sha256 = "234adcccb525efccc79dd996bdc18d73b5ac57c74beb8ee8549726f6b2beb5a7"
+
+[[icon]]
+id = "kubernetes.sts"
+name = "sts"
+file = "labeled/sts.svg"
+sha256 = "610deee7ee76d7fae14bad937f34b9e0d4df44b6aab91b8e5a6f9f718e603e81"
+unlabeled = "unlabeled/sts.svg"
+unlabeled_sha256 = "a35e5fafa0d5d642eeb5edbe4692716e95a763188ef16d0ec1476b7e082ece27"
+
+[[icon]]
+id = "kubernetes.ds"
+name = "ds"
+file = "labeled/ds.svg"
+sha256 = "4614cedd04d7db66b2e583f3e70e1a43b716a977f56b844f8ece8f5aa872df49"
+unlabeled = "unlabeled/ds.svg"
+unlabeled_sha256 = "5acb397d5b55f6a4c1fb6750a7ff5faa6f846f4d82b59ec06f0b80faebfcd19d"
+
+[[icon]]
+id = "kubernetes.job"
+name = "job"
+file = "labeled/job.svg"
+sha256 = "3ed0865f659dc88166b5a678b932d0ef104898725079c763447166c485d3054a"
+unlabeled = "unlabeled/job.svg"
+unlabeled_sha256 = "1f0f273f4271b2a5b22c1422d82187579f548619c8c030f9e2226bccfb3ce67f"
+
+[[icon]]
+id = "kubernetes.cronjob"
+name = "cronjob"
+file = "labeled/cronjob.svg"
+sha256 = "a9067794b45400514b590f17ea25eed575c50f763c8423d6b9db0ff2179abe4d"
+unlabeled = "unlabeled/cronjob.svg"
+unlabeled_sha256 = "7cbd1aba0bfd3570e512ab1a0f1f4ecf11c1148bb96a3e38d93fa0a0ef51f262"
+
+[[icon]]
+id = "kubernetes.hpa"
+name = "hpa"
+file = "labeled/hpa.svg"
+sha256 = "03b9abfef18cd15126cede981a71647147c277f8aece60ee449826aa9142813f"
+unlabeled = "unlabeled/hpa.svg"
+unlabeled_sha256 = "7b92a11ab6050825927bc91bf654499a02e8f8488b059d2578ab22037900fbed"
+
+[[icon]]
+id = "kubernetes.svc"
+name = "svc"
+file = "labeled/svc.svg"
+sha256 = "2218180b926fcbda45963c5304a45f7ab80433dcd4a47a01e5bf935fc15a6775"
+unlabeled = "unlabeled/svc.svg"
+unlabeled_sha256 = "a86fad881253c4d7abbe7413c0efbca2e7dde7e54a55774f79349494bd823990"
+
+[[icon]]
+id = "kubernetes.ep"
+name = "ep"
+file = "labeled/ep.svg"
+sha256 = "7e8a656c6347edbe2027217e03b86f2cca1fb099998c3622bce5ac75fa049498"
+unlabeled = "unlabeled/ep.svg"
+unlabeled_sha256 = "98f6e8adc3859cc625ee5ea67d3858b05dd4841dd8583b195a171c92a6b79bd4"
+
+[[icon]]
+id = "kubernetes.ing"
+name = "ing"
+file = "labeled/ing.svg"
+sha256 = "b5c7fe24b7a9b6e31f8317a1e41a04c45579b3566941c61b8dc76e728e9bf89a"
+unlabeled = "unlabeled/ing.svg"
+unlabeled_sha256 = "66ac75442eff83ef51a8d1ef01edd858cc621b0f43ff60e2170f1d10c4d49813"
+
+[[icon]]
+id = "kubernetes.netpol"
+name = "netpol"
+file = "labeled/netpol.svg"
+sha256 = "5353c7c4afe104ca6b52ec870f9271b13d6b0747fe6aa7c145b0bf2c8e5bcd19"
+unlabeled = "unlabeled/netpol.svg"
+unlabeled_sha256 = "99ec4a960470a6cc38cb78eb571d8f6f39f41622d03e1fc85dadd4a6608e9d3d"
+
+[[icon]]
+id = "kubernetes.cm"
+name = "cm"
+file = "labeled/cm.svg"
+sha256 = "816790a5e250a9f51146a9286905dd407ba22db78a8391d422cb25f88c3a1873"
+unlabeled = "unlabeled/cm.svg"
+unlabeled_sha256 = "79cd881b717aed580d90a83f4c67c7f2c2b5672a26669ef61d0ddd2da6aac2af"
+
+[[icon]]
+id = "kubernetes.secret"
+name = "secret"
+file = "labeled/secret.svg"
+sha256 = "3a5d7ea80748279b7e3177ea4ba037e30347834b43431b4ad34778cf87f8aa40"
+unlabeled = "unlabeled/secret.svg"
+unlabeled_sha256 = "144fb9972d456ef172fcebbe6a6d7d4921254c6586b0381962c9add0b34468c2"
+
+[[icon]]
+id = "kubernetes.vol"
+name = "vol"
+file = "labeled/vol.svg"
+sha256 = "a134225f9ac1ac191ee59207984d74707b16a2e812742f54b1ca127cf5a7af42"
+unlabeled = "unlabeled/vol.svg"
+unlabeled_sha256 = "07624349d456d064e411b3a3710370be6487568808b72e2dfc97ca5c78f5d020"
+
+[[icon]]
+id = "kubernetes.pv"
+name = "pv"
+file = "labeled/pv.svg"
+sha256 = "e67218d130ac845758a65ba3ce8e60310f59a07ae7921f6a4f695a08db099242"
+unlabeled = "unlabeled/pv.svg"
+unlabeled_sha256 = "93d6ccca227c8631eaac916fc37911d5c16e07607cbd4bfb8825e2972c22ad66"
+
+[[icon]]
+id = "kubernetes.pvc"
+name = "pvc"
+file = "labeled/pvc.svg"
+sha256 = "da7d6d99f4ff2954cfdee838e572075db4875327ec8c617264faf2d177eda8b6"
+unlabeled = "unlabeled/pvc.svg"
+unlabeled_sha256 = "1be3839623947b0c6d3283538f213c2793398c720dc8f739436371e96462bb26"
+
+[[icon]]
+id = "kubernetes.sc"
+name = "sc"
+file = "labeled/sc.svg"
+sha256 = "c2494e1fe09a3fc9907e4ec080fa2cd26c05c9c14c7aa156ea670df82b9a3a49"
+unlabeled = "unlabeled/sc.svg"
+unlabeled_sha256 = "829f6a257572269ab97e6967aeabef76dd9ab23d93cfcc4d5f43dd754a8162c6"
+
+[[icon]]
+id = "kubernetes.crd"
+name = "crd"
+file = "labeled/crd.svg"
+sha256 = "1017daf6972a483ebbb634c3506193bdeb6968c2065250d8cd41a48c85b5eb15"
+unlabeled = "unlabeled/crd.svg"
+unlabeled_sha256 = "099c4a2f555134b9cdb2ead2d5d5c2c78da84516c5f0f7c2b2e88d7e9fc825f4"
+
+[[icon]]
+id = "kubernetes.ns"
+name = "ns"
+file = "labeled/ns.svg"
+sha256 = "63752ca5e0c20413f42bec9cf481a726b56ee0ad8e5d89038482cff250f9db35"
+unlabeled = "unlabeled/ns.svg"
+unlabeled_sha256 = "6539e288ca6f5ce9c88aedf8520301618d0b1e0115783483104096b0c5a8ad19"
+
+[[icon]]
+id = "kubernetes.quota"
+name = "quota"
+file = "labeled/quota.svg"
+sha256 = "45f04c16d35452496e656320820f7cb15cfdfd82c89b0ef5c583e8fcb72488dc"
+unlabeled = "unlabeled/quota.svg"
+unlabeled_sha256 = "106a65ac31e998a35316e37a46a531faa2475d3546043c93b418a867fc8f8dd5"
+
+[[icon]]
+id = "kubernetes.limits"
+name = "limits"
+file = "labeled/limits.svg"
+sha256 = "dd6982899e1c9425b3d5df18101a4264a0eb936540625a1a2f3888f363ed3e71"
+unlabeled = "unlabeled/limits.svg"
+unlabeled_sha256 = "5fc6beb333b380c11a38dddb6a94a0b18bb1d4c74f095de1497dcf67c05d9728"
+
+[[icon]]
+id = "kubernetes.psp"
+name = "psp"
+file = "labeled/psp.svg"
+sha256 = "ccde4adbc799d3cbdcb4a2c4f4555f779a15326c53d3615c4a0daab308bf87cb"
+unlabeled = "unlabeled/psp.svg"
+unlabeled_sha256 = "69b1f56421c4b4a6c35858e22e7465dd138c99f38f22aeae02f56fd8a6455485"
+
+[[icon]]
+id = "kubernetes.sa"
+name = "sa"
+file = "labeled/sa.svg"
+sha256 = "2f331e4e66f73e3f57e0d422369a8f8561cc49f8010c63205ce720a9f3bbeac8"
+unlabeled = "unlabeled/sa.svg"
+unlabeled_sha256 = "fd113e685c6842c074f8916cdd2424241fcaa64dabddce82f9ad60f9b1d93285"
+
+[[icon]]
+id = "kubernetes.role"
+name = "role"
+file = "labeled/role.svg"
+sha256 = "63b1480e3252dca543bce32653d6aacd16de2298dfe2412e26877a6144a68e3a"
+unlabeled = "unlabeled/role.svg"
+unlabeled_sha256 = "4b3c4407e2ffe7fac8599aea02e0f45c720ba81a6891c37f1678ba89c75048e6"
+
+[[icon]]
+id = "kubernetes.rb"
+name = "rb"
+file = "labeled/rb.svg"
+sha256 = "5d3b15bc52051b29adda00acd2f72b34c8abf2e2d95c2aac5fcebbacc3b3180b"
+unlabeled = "unlabeled/rb.svg"
+unlabeled_sha256 = "68e9b6ec0f9771ddca87dab21dfc7c66866c1837fa62e703e45a206adfa21f7f"
+
+[[icon]]
+id = "kubernetes.c-role"
+name = "c-role"
+file = "labeled/c-role.svg"
+sha256 = "82ac85daff30fbc083ea423309dea0fef57d9c5168fb1693d453a273a0540cd7"
+unlabeled = "unlabeled/c-role.svg"
+unlabeled_sha256 = "d3c575d16b61b1ec9f4d7c5a053d23a8e259798dc479a3783b7d2af1709c0a8f"
+
+[[icon]]
+id = "kubernetes.crb"
+name = "crb"
+file = "labeled/crb.svg"
+sha256 = "1538d0381a1907a13870573921f7c968daa63b532c5f47f61072e390cd923432"
+unlabeled = "unlabeled/crb.svg"
+unlabeled_sha256 = "43c8ee863fc6d3a690fce223f6e173bed3f988f147370d65e0d15b1c376aafd4"
+
+[[icon]]
+id = "kubernetes.user"
+name = "user"
+file = "labeled/user.svg"
+sha256 = "191349f5d3b3276b54261a1d21f97b8ff8591ca43d4ef69a268ba05548b65692"
+unlabeled = "unlabeled/user.svg"
+unlabeled_sha256 = "be727f58f91ef61aebf1b1bda24fb8efff18bc106a9fc260ddfdb8dc10f5b25f"
+
+[[icon]]
+id = "kubernetes.group"
+name = "group"
+file = "labeled/group.svg"
+sha256 = "1b59c4ff252735570dd620557a7468484ef64b23cb3f14348781f2d4d4101df6"
+unlabeled = "unlabeled/group.svg"
+unlabeled_sha256 = "6227f0fc2b0bfbbd8268828b15c57db15e6faa76ecb3092390e70c6a9ae43e8a"

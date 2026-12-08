@@ -7,10 +7,12 @@ use diacraft_engine::Session;
 use diacraft_testkit::package::{PageSpec, Pkg, VsdxBuilder, shape};
 use serde_json::{Value, json};
 
-use crate::{blank_session, run};
+use crate::run;
 
 /// The clock the tests pin (a day in 2030): a model writer's modified time comes from the session's clock.
 pub const PINNED: i64 = 1_900_000_000;
+/// [`PINNED`] as the model holds a date: the creation date of a drawing made new with the clock pinned.
+pub const PINNED_ISO: &str = "2030-03-17T17:46:40Z";
 
 /// A scratch folder under `TMPDIR`, removed on drop.
 pub struct Dir(PathBuf);
@@ -18,9 +20,15 @@ pub struct Dir(PathBuf);
 impl Dir {
     pub fn new() -> Dir {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("diacraft-engine-native-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir_all(&dir).unwrap();
-        Dir(dir)
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("diacraft-engine-native-{}-{}", std::process::id(), n));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => break Dir(dir),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("a scratch folder: {e}"),
+            }
+        }
     }
 
     pub fn path(&self, name: &str) -> String {
@@ -59,16 +67,17 @@ pub fn vsdx_drawing() -> Vec<u8> {
         .build()
 }
 
-/// A session with the clock pinned and a blank drawing.
+/// A session with the clock pinned and a blank drawing made with the clock pinned, so that its creation date is [`PINNED_ISO`] and two such drawings are one.
 pub fn pinned() -> Session {
-    let mut s = blank_session();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
+    run(&mut s, "file.new", json!({}));
     s
 }
 
 /// A session with the clock pinned that has opened `path`.
 pub fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("{path} did not open: {e}"));
     s

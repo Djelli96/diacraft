@@ -125,7 +125,7 @@ fn a_change_no_attribute_of_the_file_can_say_is_carried_by_the_extension_saved_a
         setup(&mut s);
         let saved = crate::odg_file::save(&mut s);
         assert_eq!(saved["edited"], true, "{case}: {saved}");
-        let mut again = Session::new();
+        let mut again = Session::isolated();
         run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
         let (f, v) = cell_text(&again, "A", cell).unwrap_or_else(|| panic!("{case}: the file has no {cell}"));
         assert_eq!((f.as_deref(), v.as_deref()), (formula, value), "{case}: what the file says of {cell}");

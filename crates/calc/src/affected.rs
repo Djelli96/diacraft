@@ -220,8 +220,9 @@ pub(crate) struct Found {
     /// The readers of cells their text does not name.
     pub(crate) dynamic: Vec<(Reader, u64)>,
     /// The readers with a qualified reference that finds no sheet, each with the `ID` its reference names when it is a plain `Sheet.<id>` of the page
-    /// (and `None` for any other spelling, which a shape taken out may have answered).
-    pub(crate) dangling: Vec<(Reader, u64, Option<u32>)>,
+    /// (and `None` for any other spelling, which a shape taken out may have answered), and whether it is a plain `Sheet.<id>` read for an instance, which a
+    /// shape added to the page does not answer ([`through_members`]).
+    pub(crate) dangling: Vec<(Reader, u64, Option<u32>, bool)>,
     /// What the entries are charged.
     pub(crate) bytes: u64,
 }
@@ -686,6 +687,18 @@ pub(crate) fn plain_sheet_id(r: &diacraft_formula::CellRef, env: &Env) -> Option
     id.name.parse().ok()
 }
 
+/// Whether a reference is a plain `Sheet.<id>` in a formula found on a master and read for an instance: it names the instance or a member of it,
+/// found through the instance's own members (`Resolver::rebind`) and never through the page, so **a shape added to the page is not what it names** (one
+/// that finds no member goes on finding none, whatever the page gains).
+pub(crate) fn through_members(r: &diacraft_formula::CellRef, env: &Env) -> bool {
+    if env.rebind.is_none() {
+        return false;
+    }
+    let [diacraft_formula::Qualifier::Path(segments)] = r.qualifiers.as_slice() else { return false };
+    let [word, id] = segments.as_slice() else { return false };
+    word.index.is_none() && id.index.is_none() && word.name.eq_ignore_ascii_case("Sheet")
+}
+
 /// Records what the formula of the cell `addr` of `sheet` reads beyond the sheet's own cells, if anything: the `ord`-th formula of the sheet.
 fn classify(ev: &mut Evaluator<'_, '_>, found: &mut Found, sheet: &SheetRef, addr: &CellAddr, formula: &Arc<Formula>, env: &Env, ord: u64) {
     // Most formulas name nothing but cells of their own sheet: they are told by a walk that allocates nothing, and their references are not listed.
@@ -730,7 +743,7 @@ fn classify(ev: &mut Evaluator<'_, '_>, found: &mut Found, sheet: &SheetRef, add
                     frames.push(target);
                 }
             }
-            Err(_) => found.dangling.push((reader.clone(), ord, plain_sheet_id(r, env))),
+            Err(_) => found.dangling.push((reader.clone(), ord, plain_sheet_id(r, env), through_members(r, env))),
         }
     }
     // A text measure reads the formats, tab stops and margins of the sheet that holds the text, and the scale of the page or master it is on.

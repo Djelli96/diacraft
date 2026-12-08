@@ -464,7 +464,7 @@ fn the_joined_shape_saves_to_vsdx_and_reopens_with_the_cells_equal() {
     let dir = Dir::new();
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": path}));
     for id in produced {
         assert_eq!(cells_of(doc(&s), id), cells_of(doc(&reopened), id), "shape {id}");

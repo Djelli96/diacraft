@@ -76,6 +76,8 @@
 mod alt;
 mod archive;
 mod attrs;
+mod backgrounds;
+mod budget;
 mod comments;
 mod compare;
 mod convert;
@@ -84,11 +86,13 @@ mod dash;
 mod emit;
 mod first;
 mod flat;
+mod flip;
 mod frame;
 pub(crate) mod fx;
 mod geometry;
 mod glue;
 pub(crate) mod groups;
+pub use groups::group_frame_reads_back;
 mod held;
 pub(crate) mod kept;
 mod layers;
@@ -101,6 +105,7 @@ mod member_places;
 mod meta;
 mod mirrors;
 mod model;
+mod named;
 pub(crate) mod newstyles;
 mod objects;
 mod outline;
@@ -110,18 +115,43 @@ mod parts;
 mod picture;
 mod plan;
 pub(crate) mod poly;
-mod route;
+pub(crate) mod route;
 pub(crate) mod runs;
 mod scan;
+mod scene_turn;
 mod shapes;
 mod splice;
 mod structure;
+pub(crate) use self::backgrounds::{Entries, Paper};
 pub use self::geometry::matches_flipped_outline;
+
+/// Whether `shape` holds the element of a callout, a dimension line or a 3-D scene among its held values: a copy writes such a shape as its own element again (the bullet
+/// on objects written again), so a save is no longer refused for one that the file does not hold.
+pub fn holds_object_element(shape: &diacraft_doc::Shape) -> bool {
+    shapes::holds_object_element(shape)
+}
+
+/// Whether the held value `held` is the turn and the flips the reader gave an object (a callout, a dimension line, a 3-D scene): what was read, which a flip given since changes in the copy.
+pub fn is_object_pose(held: &diacraft_doc::Held) -> bool {
+    held.group == diacraft_doc::HeldGroup::Frame && held.attrs.get("FlipX").is_some()
+}
+
+/// Whether the held value `held` is a path of an outline `sheet` no longer has (a connector's `svg:d` and `draw:line-skew`, a path's `svg:d`): its stamp is not that of the `Geometry`
+/// sections now, so the writer writes the path from the cells, and the save check does not ask for this one.
+pub fn is_stale_path(held: &diacraft_doc::Held, sheet: &diacraft_doc::Sheet) -> bool {
+    held.group == diacraft_doc::HeldGroup::Geometry
+        && (held.attrs.get("svg:d").is_some() || held.attrs.get("draw:line-skew").is_some())
+        // A connector's route and a path's data are stamped alike.
+        && held.stamp != crate::read::HeldValue::Route.stamp(sheet)
+}
 pub(crate) use self::model::style_group_of_cells;
 pub use self::model::{model_refusal, without_carried_objects};
 pub(crate) use self::scan::is_legacy;
+/// The cells of a shape's own style that the writer writes natively: what the reader takes as a group's look from the figure the group draws itself.
+pub(crate) use self::shapes::native_style_as;
 pub use self::shapes::rows_are_listed_glue;
 pub(crate) use self::structure::Structure;
+pub use self::structure::file_order;
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use self::{
@@ -132,9 +162,11 @@ pub(crate) use self::{
     runs::model::field_text_ok,
     shapes::{glue_id, past_frame_point, type_agrees},
 };
+pub use tiles::{PatternTile, TileRepeat};
 mod stylemap;
 mod styles;
 mod text;
+mod tiles;
 mod transform;
 mod unique;
 mod zero;
@@ -205,7 +237,37 @@ pub struct WriteOptions {
     pub content_unchanged: bool,
     /// The caps of the read of the original and of the writer's own.
     pub limits: Limits,
+    /// The tiles of the custom fill patterns the drawing's shapes use, drawn by the caller (this crate draws nothing): a fill whose pattern is one of these masters is
+    /// written as a bitmap fill of its tile, and one with no tile here keeps its cells in DiaCraft's data alone, as before.
+    pub pattern_tiles: Vec<PatternTile>,
+    /// **The figure and the words each group draws itself, as the caller resolved them** (ORG.GROUPS.ODG), by the `ID` of the group's page and the group's
+    /// own: a shape whose sheet holds the group's frame, its `DisplayMode`, the style cells it shows (its fill, its line), the `Geometry` sections it has once its master's are merged in, each cell
+    /// with the value it works out to for the group, and, for a group that shows words, its text block, its margins and its `Character`, `Paragraph`, `Tabs` and `Field` rows merged with its
+    /// master's; and whose text is the words the group shows (its own, or its master's). The writer writes them as one more member of the group, its face ([`groups::Face`]), so that other programs
+    /// draw them. A group that has none here is written from its own sheet and text, as the model holds them; one whose figure is its master's alone and has none here is written with no figure,
+    /// and its entry carries what it has, as before.
+    pub group_figures: GroupFigures,
+    /// **The shapes whose text is hidden** (`HideText` worked out to 1 for the shape, by the caller: a shape that holds no cell of its own for it has it from its master, and this crate reads the model's cells as
+    /// they are), by the `ID` of the page and of the shape. A hidden text takes no part in drawing, so the markup of such a shape holds no character: other programs
+    /// draw nothing of it, as DiaCraft does (a Class's keyword line, which its `User.StereoType` hides, was drawn over its name, and its template parameter box, 0 by 0 and hidden, made LibreOffice
+    /// route every connector glued to the classifier round a rectangle metres wide). The text rides in DiaCraft's data (tier 2) and comes back. A shape that holds a `HideText` cell of its own that
+    /// is not 0 is judged hidden too, with or without an entry here.
+    pub hidden_text: HiddenText,
+    /// **The standard glue ids of the groups whose connection rows 0 to 3 are the four side middles in another order than DiaCraft's**, by the `ID` of the page and
+    /// of the group: element *r* is the id LibreOffice gives the side row *r* is on (0 top, 1 right, 2 bottom, 3 left), as the caller worked the rows out (a classifier's rows come from its master). A
+    /// connector end glued to such a group's row *r* names that id, and the group's entry in DiaCraft's document file says the four, so that a file read again gives the row back. A group with none here
+    /// is numbered as every shape is.
+    pub group_sides: GroupSides,
 }
+
+/// The figures and words groups draw themselves, by the `ID` of the page and of the group ([`WriteOptions::group_figures`]).
+pub type GroupFigures = Arc<HashMap<(u32, u32), Arc<diacraft_doc::Shape>>>;
+
+/// The shapes whose text is hidden, by the `ID` of the page and of the shape ([`WriteOptions::hidden_text`]).
+pub type HiddenText = Arc<HashSet<(u32, u32)>>;
+
+/// The standard glue ids of the four first rows of a group, by the `ID` of the page and of the group ([`WriteOptions::group_sides`]).
+pub type GroupSides = Arc<HashMap<(u32, u32), [u32; 4]>>;
 
 /// What a save said.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,6 +292,20 @@ pub enum SaveNote {
     /// A new shape's outline is not one the writer writes as a path: the file holds a rectangle on its frame as the native outline, and the shape's own
     /// outline as tier 2, which DiaCraft reads and another program does not.
     OutlineApproximated { page: usize, shape: u32 },
+    /// **A shape of a kind the file has an element of its own for** (a callout, a dimension line, a 3-D scene, a form control) **is written as a custom shape in its place** (
+    /// bullet on objects written again, item 4): its element cannot say what the drawing holds now (a text added to it, an outline drawn on it, a change of its dimension), or none is
+    /// held, or it is a form control, which is never written again. The custom shape keeps what the element held in DiaCraft's data, and LibreOffice draws a plain shape in its place.
+    ObjectStandIn { page: usize, shape: u32 },
+    /// **A turned 3-D scene whose fit LibreOffice makes is not predicted** (a perspective scene with no `dr3d:vrp`, an extrusion with a back scale, a scene in a scene, a solid or an outline the writer
+    /// cannot read) **is written with its turn in the upright box of the turned frame** (the bullet on objects written again, item 5): LibreOffice may draw it stretched.
+    SceneTurnApproximate { page: usize, shape: u32 },
+    /// Outlines of new shapes were written as rectangles because a file that held them all as paths could not be read back: a reader keeps at most [`Limits::max_items`] items, and each point of a
+    /// path is a row and two cells of its model. The shapes get their real outlines in the order of the pages until the room is used, and the ones after it are written as rectangles
+    /// with their outlines in DiaCraft's data; each has its [`SaveNote::OutlineApproximated`], and this one note says how many they are.
+    OutlinesOverBudget { shapes: usize },
+    /// A new shape's line is drawn with a master as its pattern (`LinePattern` 254, '): the file holds a solid line in the line's colour for programs other than
+    /// DiaCraft, and the pattern rides in DiaCraft's data, which DiaCraft reads.
+    LinePatternSolid { page: usize, shape: u32 },
     /// Shapes of a page whose own style carries a DiaCraft id that an earlier shape carries too, which is what a LibreOffice copy and paste, or a
     /// conversion to curves, makes: they are read from their native markup alone and hold none of DiaCraft's data.
     DuplicateIds { page: usize, shapes: Vec<u32>, count: usize },
@@ -293,6 +369,10 @@ impl SaveNote {
             SaveNote::MetaNotUpdated => "meta_not_updated",
             SaveNote::NewShapeUnwritten { .. } => "new_shape_unwritten",
             SaveNote::OutlineApproximated { .. } => "outline_approximated",
+            SaveNote::ObjectStandIn { .. } => "object_stand_in",
+            SaveNote::SceneTurnApproximate { .. } => "scene_turn_approximate",
+            SaveNote::OutlinesOverBudget { .. } => "outlines_over_budget",
+            SaveNote::LinePatternSolid { .. } => "line_pattern_solid",
             SaveNote::DuplicateIds { .. } => "duplicate_ids",
             SaveNote::FieldWritten { .. } => "field_written",
             SaveNote::GroupFrameNotKept { .. } => "group_frame_not_kept",
@@ -344,6 +424,23 @@ impl fmt::Display for SaveNote {
             SaveNote::OutlineApproximated { page, shape } => write!(
                 f,
                 "new shape {shape} on page {page} has an outline that is written as a rectangle for programs other than DiaCraft, which read its own outline from the data kept with it"
+            ),
+            SaveNote::ObjectStandIn { page, shape } => write!(
+                f,
+                "shape {shape} on page {page} is written as a custom shape in place of its own element (a callout, a dimension line, a 3-D scene or a form control): LibreOffice draws a plain shape in its place, and DiaCraft reads what the element held from the data kept with it"
+            ),
+            SaveNote::SceneTurnApproximate { page, shape } => {
+                write!(f, "shape {shape} on page {page}: LibreOffice may draw this turned 3-D scene stretched (its box could not be worked out)")
+            }
+            SaveNote::OutlinesOverBudget { shapes } => write!(
+                f,
+                "{shapes} {} written as {} for programs other than DiaCraft, which keeps its own outlines: the file could not be read back with every outline as a path",
+                if *shapes == 1 { "outline is" } else { "outlines are" },
+                if *shapes == 1 { "a rectangle" } else { "rectangles" }
+            ),
+            SaveNote::LinePatternSolid { page, shape } => write!(
+                f,
+                "new shape {shape} on page {page} has a line drawn with a pattern from a stencil: other programs show it as a solid line, and DiaCraft reads the pattern from the data kept with it"
             ),
             SaveNote::DuplicateIds { page, shapes, count } => {
                 let named: Vec<String> = shapes.iter().map(u32::to_string).collect();
@@ -554,7 +651,7 @@ impl fmt::Display for WriteError {
             WriteError::Package(e) => write!(f, "the file cannot be made: {e}"),
             WriteError::Unsupported(what) => write!(f, "saving does not yet write this change: {what}"),
             WriteError::Mismatch(what) => write!(f, "the file on record is not the one this drawing was opened from: {what}"),
-            WriteError::Limit { what, max } => write!(f, "the save is past a limit: more than {max} {what}"),
+            WriteError::Limit { what, max } => write!(f, "{PAST_A_LIMIT}: more than {max} {what}"),
             WriteError::Thumbnail(what) => write!(f, "{what}"),
             WriteError::SelfCheck(why) => write!(f, "the file just made does not read back, so it was not kept: {why}"),
             WriteError::MediaType(what) => write!(f, "the file cannot be saved as the other kind of document: {what}"),
@@ -587,6 +684,9 @@ impl fmt::Display for WriteError {
 }
 
 impl std::error::Error for WriteError {}
+
+/// The words a refusal over one of the save's limits starts with, also when a check of the bytes made says it ([`WriteError::SelfCheck`]): [`budget`] looks for them.
+pub(crate) const PAST_A_LIMIT: &str = "the save is past a limit";
 
 /// What a save cost, in the units each loop walks. Every field only grows; [`WriteWork::default`] is all zeros but the two caps, which a save
 /// sets from its [`Limits`] when it starts.
@@ -638,6 +738,9 @@ pub struct WriteWork {
     /// The comparisons of names those looks made: the units they walked, which is about one a look for a set that is looked up and a pass over
     /// the set for each look for one that is searched (the calls are not the cost).
     pub manifest_compares: u64,
+    /// The entries of the model compared to tell whether the image a frame keeps behind its picture is the PNG replacement of one: one for
+    /// each look, since the entry its link names is found in the index of the names the save holds and not by a walk of the entries.
+    pub replacement_compares: u64,
     /// Looks in the prefixes in force on `meta.xml`'s elements, and among those that name the meta namespace when the generator's prefix is chosen.
     pub meta_probes: u64,
     /// The comparisons of prefixes those looks made.
@@ -733,9 +836,19 @@ pub struct WriteWork {
     pub(crate) formats: std::collections::HashMap<(usize, u32), crate::ext::fingerprint::Fp>,
     /// How many new shapes carried their text in DiaCraft's data: the model writer makes its second pass only when there are some.
     pub(crate) carried_texts: u64,
+    /// A save into a file wrote the words of a shape whose text's formatting rides in DiaCraft's data and had no fingerprint of the markup written: [`write_counted`] reads what it made and saves once more.
+    pub(crate) words_unstamped: bool,
     /// A grouped member carries a formula for a native position, or the input already marks one.
     pub(crate) member_positions: bool,
     pub(crate) member_group_edits: HashSet<(usize, u32)>,
+    /// The shapes of the file that this write is asked to give their `ID`s, by the page's place in the model and the shape's `ID`: those a first writing showed that the file made reads
+    /// under another number than the model's, though something names them. Empty in the first writing.
+    pub(crate) stamps: named::Wanted,
+    /// The pages (by place in the model) whose shapes this write puts, takes away or moves the places of: the reader numbers a shape by its place, so what names a shape on such a page may name another.
+    pub(crate) moved_pages: std::collections::BTreeSet<usize>,
+    /// The groups that this write puts an `ID` on in DiaCraft's document file (item 5), by the page's `ID` and the group's: what the file lacks of them is written even when the
+    /// entries of the model and the file's are the same.
+    pub(crate) stamped_groups: HashSet<(u32, u32)>,
     /// The form of each style sheet the model writer writes in ODF 1.4's form where the drawing holds an earlier version's, by its place (`ext::odf14::prepare`): worked out
     /// once a save, before anything is written, and read by the step that writes the styles and by the document file's. Empty for a save into a file.
     pub(crate) odf14: std::sync::Arc<Vec<Option<std::sync::Arc<crate::ext::odf14::Form14>>>>,
@@ -764,6 +877,28 @@ pub struct WriteWork {
     /// The largest number among the ids of the form `id` and digits that the shapes of the model hold (the model writer writes the ids a shape was read with, and a new target
     /// is given one above them): found once for a save, at the first page that has a new shape.
     pub(crate) held_id_max: Option<u64>,
+    /// The figures groups draw themselves, as the caller resolved them ([`WriteOptions::group_figures`]).
+    pub(crate) figures: GroupFigures,
+    /// The shapes whose text is hidden ([`WriteOptions::hidden_text`]).
+    pub(crate) hidden_text: HiddenText,
+    /// The standard glue ids of the groups' rows ([`WriteOptions::group_sides`]).
+    pub(crate) sides: GroupSides,
+    /// The shapes whose polyline outlines are past what a read of the file takes ([`budget::over_budget`]), by page place and `ID`.
+    pub(crate) outline_over: Arc<HashSet<(usize, u32)>>,
+    /// How many of them the save wrote as rectangles, for the one note that says so.
+    pub(crate) outline_rectangles: usize,
+    /// The writes made with every polyline outline a rectangle to measure a drawing whose outlines may not fit a read: none for an ordinary drawing.
+    pub outline_trials: u64,
+    /// The reads of such a file.
+    pub outline_reads: u64,
+    /// The reads of a first file a save made for the formatting of its words ([`model::formats_of`]), started: a read refused before it inflates anything is not counted.
+    pub format_reads: u64,
+    /// The reads of a file a save made for the positions of its group members ([`member_places`]), started.
+    pub member_reads: u64,
+    /// The bytes those two reads inflated out of the files they read, whether they read them or refused them.
+    pub reread_inflated: u64,
+    /// The rectangles a first pass over the same drawing chose, for the next one to take with no measure.
+    pub(crate) outline_known: Option<Arc<HashSet<(usize, u32)>>>,
 }
 
 impl Default for WriteWork {
@@ -789,6 +924,7 @@ impl Default for WriteWork {
             zero_steps: 0,
             manifest_probes: 0,
             manifest_compares: 0,
+            replacement_compares: 0,
             meta_probes: 0,
             meta_compares: 0,
             checked_tag_bytes: 0,
@@ -828,8 +964,12 @@ impl Default for WriteWork {
             text_names_written: std::collections::HashSet::new(),
             formats: std::collections::HashMap::new(),
             carried_texts: 0,
+            words_unstamped: false,
             member_positions: false,
             member_group_edits: HashSet::new(),
+            stamps: named::Wanted::new(),
+            moved_pages: std::collections::BTreeSet::new(),
+            stamped_groups: HashSet::new(),
             odf14: std::sync::Arc::new(Vec::new()),
             forms_1_4: false,
             carried_shapes: 0,
@@ -842,6 +982,17 @@ impl Default for WriteWork {
             built: None,
             graphic_remainders_written: std::collections::HashSet::new(),
             held_id_max: None,
+            figures: GroupFigures::default(),
+            hidden_text: HiddenText::default(),
+            sides: GroupSides::default(),
+            outline_over: Arc::default(),
+            outline_rectangles: 0,
+            outline_trials: 0,
+            outline_reads: 0,
+            format_reads: 0,
+            member_reads: 0,
+            reread_inflated: 0,
+            outline_known: None,
         }
     }
 }
@@ -850,6 +1001,27 @@ impl WriteWork {
     /// The steps of every loop charged to [`Limits::max_write_steps`]: shapes and cells compared, steps along a chain of declarations, and the pages a save works on.
     pub fn steps_used(&self) -> u64 {
         self.shapes_compared.saturating_add(self.cells_compared).saturating_add(self.scope_steps).saturating_add(self.page_steps)
+    }
+
+    /// Takes from `attempt`, a write that started from a copy of this work, what it used of what the caps bound, so that the caps hold over all the writes of one save. What says how the
+    /// output was made stays as it was.
+    pub(crate) fn carry_consumed(&mut self, attempt: &WriteWork) {
+        self.package = attempt.package;
+        self.scan_bytes = attempt.scan_bytes;
+        self.attribute_bytes = attempt.attribute_bytes;
+        self.checked_name_bytes = attempt.checked_name_bytes;
+        self.bytes_copied = attempt.bytes_copied;
+        self.shapes_compared = attempt.shapes_compared;
+        self.cells_compared = attempt.cells_compared;
+        self.scope_steps = attempt.scope_steps;
+        self.page_steps = attempt.page_steps;
+        self.attributes_written = attempt.attributes_written;
+        self.tier2_items = attempt.tier2_items;
+        self.outline_trials = attempt.outline_trials;
+        self.outline_reads = attempt.outline_reads;
+        self.format_reads = attempt.format_reads;
+        self.member_reads = attempt.member_reads;
+        self.reread_inflated = attempt.reread_inflated;
     }
 
     /// One step along a chain of namespace declarations, charged before it is taken: `false` when it is past the step cap, and the walk stops
@@ -1034,16 +1206,199 @@ pub fn write_counted(
     options: &WriteOptions,
     work: &mut WriteWork,
 ) -> Result<Written, WriteError> {
+    // The tiles of the custom fill patterns, for the style writers of this save (`tiles.rs`).
+    let _tiles = tiles::in_force(&options.pattern_tiles);
     // No original: the drawing is written from the model alone (`model`).
     let Some(original) = original else { return model::write(doc, options, work) };
+    // The pages in the order a file reads them, the background pages after the others (a drawing of a VSDX or a draw.io file lists them first).
+    let ordered = structure::file_order(doc);
+    let doc = ordered.as_ref().unwrap_or(doc);
+    let before = work.clone();
+    work.words_unstamped = false;
+    let first = write_stamped(doc, original, options, work);
+    // **The words of a shape whose formatting rides in DiaCraft's data are fingerprinted from what was written**: the file made is read as any file is, and the save is made once
+    // more with what the read gave. A read that cannot be made (a file past what a save may hold beside the model) leaves the first file, whose rows are taken as they are. The model writer's
+    // own splice stamps its new shapes itself.
+    if !work.words_unstamped || work.model_path {
+        return first;
+    }
+    let mut made = first?;
+    // **The read of the file made, and the second pass, are held to what the save has left** (the security review): the first file is held beside both, the read is given a share of
+    // the room of the first pass and the second pass what is left of its memory, steps and bytes. A save past that keeps the first file.
+    let held = u64::try_from(made.bytes.len()).unwrap_or(u64::MAX);
+    let share = work.memory_room.saturating_sub(held) / 3;
+    let Some(formats) = model::formats_of(&made.bytes, doc, &formats_limits(&options.limits, share), work) else {
+        made.work = work.clone();
+        return Ok(made);
+    };
+    let second_options = beside_first(options, made.bytes.len());
+    let after_first = work.clone();
+    // The second pass is of the same drawing: the outlines the first wrote as rectangles are its too, with no second measure.
+    let chosen = Arc::clone(&work.outline_over);
+    // It starts with what the first took of the caps (CodeRabbit s3-05 #10), so that the two passes share one save's.
+    *work = before;
+    work.carry_consumed(&after_first);
+    work.formats = formats;
+    work.outline_known = Some(chosen);
+    let second = write_stamped(doc, original, &second_options, work);
+    work.formats = std::collections::HashMap::new();
+    // Never a refusal: a second pass that cannot be made keeps the first, and what it took stays counted.
+    match second {
+        Ok(second) => Ok(second),
+        Err(_) => {
+            let attempt = std::mem::replace(work, after_first);
+            work.carry_consumed(&attempt);
+            made.work = work.clone();
+            Ok(made)
+        }
+    }
+}
+
+/// The options of the second pass of a save that stamps its words: **the first pass's file, of `first` bytes, is held beside it**, so it may hold less memory by twice that (the model
+/// writer's second pass too).
+fn beside_first(options: &WriteOptions, first: usize) -> WriteOptions {
+    let held = (first as u64).saturating_mul(2);
+    let limits = Limits { max_write_memory: options.limits.max_write_memory.saturating_sub(held), ..options.limits.clone() };
+    WriteOptions { limits, ..options.clone() }
+}
+
+/// [`write_within_a_read`], made again while the file it made numbers a shape that something names otherwise than the model does ([`named`]). The reader numbers the shapes of a page
+/// by their place unless a number is carried, so a shape put, or taken away, before a shape that a formula or a `Connect` row names moves the place: the first writing says which shapes (the file made
+/// is read), and the next writes their `ID`s on them. Each writing after the first starts from the state the first did and keeps what the caps counted of those before it. The last gives a number to
+/// every shape that something names on the pages that moved, which leaves none to be numbered otherwise; a file past what a read back reads has only that one.
+fn write_stamped(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
+    work.stamps.clear();
+    let clean = work.clone();
+    let mut made = write_within_a_read(doc, original, options, work)?;
+    // The model writer's own splice has every shape new, and gives each its number as it writes it.
+    if work.model_path {
+        return Ok(made);
+    }
+    for pass in 1..=named::MOST_PASSES {
+        if work.moved_pages.is_empty() {
+            return Ok(made);
+        }
+        let held = u64::try_from(made.bytes.len()).unwrap_or(u64::MAX);
+        let share = work.memory_room.saturating_sub(held) / 3;
+        let last = pass == named::MOST_PASSES;
+        let found = named::misread(&made.bytes, doc, &made.index, (&options.limits, share), work, last)?;
+        let more: named::Wanted = found.wrong.difference(&work.stamps).copied().collect();
+        if more.is_empty() {
+            return Ok(made);
+        }
+        let mut stamps = work.stamps.clone();
+        stamps.extend(more);
+        let chosen = Arc::clone(&work.outline_over);
+        let attempt = std::mem::replace(work, clean.clone());
+        work.carry_consumed(&attempt);
+        work.outline_known = Some(chosen);
+        work.stamps = stamps;
+        made = write_within_a_read(doc, original, options, work)?;
+        if last || !found.told {
+            return Ok(made);
+        }
+    }
+    Ok(made)
+}
+
+/// What the read of the first file, for the formatting of its words, is held to: `share` bytes of memory for all it holds, the XML it parses among them (CodeRabbit s3-05 #13).
+fn formats_limits(limits: &Limits, share: u64) -> Limits {
+    Limits {
+        max_write_memory: share,
+        max_xml_bytes: limits.max_xml_bytes.min(share),
+        max_small_part_bytes: limits.max_small_part_bytes.min(share),
+        max_manifest_bytes: limits.max_manifest_bytes.min(share),
+        max_items: limits.max_items.min(usize::try_from(share / ITEM_BYTES).unwrap_or(usize::MAX)),
+        max_media_bytes: limits.max_media_bytes.min(share),
+        max_read_xml_nodes: limits.max_read_xml_nodes.min(usize::try_from(share / crate::index::TREE_NODE_BYTES).unwrap_or(usize::MAX)),
+        ..limits.clone()
+    }
+}
+
+/// [`splice_into`] with the polyline outlines a read of the file cannot take written as rectangles ([`budget`]). A drawing whose outlines surely fit is written once; when that write is
+/// refused all the same, for what a save may take, it is measured. Any other is measured first ([`measured`]). A caller that already measured the drawing (the model writer's second pass) says
+/// so in [`WriteWork::outline_known`].
+fn write_within_a_read(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
+    if let Some(over) = work.outline_known.take() {
+        work.outline_over = over;
+        return splice_into(doc, original, options, work);
+    }
+    work.outline_over = Arc::default();
+    let shapes = budget::polylines(doc);
+    if shapes.is_empty() {
+        return splice_into(doc, original, options, work);
+    }
+    if budget::surely_fits(doc, &shapes, &options.limits) {
+        let before = work.clone();
+        match splice_into(doc, original, options, work) {
+            // The cheap count was short for this drawing (a read takes more items, or the save more memory, than it said): it is measured as any drawing above it is, with what this write used of the
+            // caps used.
+            Err(e) if budget::past_what_a_save_may_take(&e) => {
+                let attempt = std::mem::replace(work, before);
+                work.carry_consumed(&attempt);
+            }
+            result => return result,
+        }
+    }
+    measured(doc, original, options, work, &shapes)
+}
+
+/// The drawing written first with every polyline outline a rectangle, that file read to learn what the drawing itself takes, and written again with the outlines that fit beside it. A file of
+/// rectangles the read cannot take (the drawing alone is past it) is refused as it was before the polylines were written. A second write refused by a limit of the save, or whose file a read refuses,
+/// gives the rectangles, and so does a measure that cannot be made. The writes and the read share the caps of one save.
+fn measured(
+    doc: &Document,
+    original: &OriginalPackage<'_>,
+    options: &WriteOptions,
+    work: &mut WriteWork,
+    shapes: &[budget::Polyline],
+) -> Result<Written, WriteError> {
+    let limits = &options.limits;
+    let all = budget::past(shapes, 0);
+    let mut trial = work.clone();
+    trial.outline_over = Arc::new(all.clone());
+    trial.outline_trials = trial.outline_trials.saturating_add(1);
+    let mut rectangles = splice_into(doc, original, options, &mut trial)?;
+    let over = match budget::items_of_a_read(&rectangles.bytes, limits, &mut trial) {
+        Some(items) => budget::past(shapes, budget::room(limits, items)),
+        None => all.clone(),
+    };
+    if over == all {
+        *work = trial;
+        rectangles.work = work.clone();
+        return Ok(rectangles);
+    }
+    work.carry_consumed(&trial);
+    work.outline_over = Arc::new(over);
+    // The rectangles stay held beside the second write, in case it is refused.
+    let held = budget::beside(options, rectangles.bytes.len(), trial.model_shapes);
+    match splice_into(doc, original, &held, work) {
+        Err(e) if budget::past_what_a_save_may_take(&e) => {
+            trial.carry_consumed(work);
+            *work = trial;
+            rectangles.work = work.clone();
+            Ok(rectangles)
+        }
+        result => result,
+    }
+}
+
+/// The splice of `doc` into the file it was read from: [`write_counted`] with the outlines of [`WriteWork::outline_over`] as rectangles.
+fn splice_into(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
     let limits = &options.limits;
     work.member_positions = false;
     work.member_group_edits.clear();
+    work.moved_pages.clear();
+    work.stamped_groups.clear();
     work.step_cap = limits.max_write_steps;
     work.byte_cap = limits.max_write_bytes;
+    work.figures = Arc::clone(&options.group_figures);
+    work.hidden_text = Arc::clone(&options.hidden_text);
+    work.sides = crate::ext::docfile::keyed_sides(doc, &options.group_sides, work)?;
     // A save into a file whose macro project of the other format the caller chose to leave out leaves it out of DiaCraft's document file (the file a model save made with
     // `drop_macros`, saved into again, is as that save made it).
     work.drop_macros = options.drop_macros;
+    work.outline_rectangles = 0;
     if let Some(thumbnail) = &options.thumbnail {
         meta::check_thumbnail(thumbnail, limits)?;
     }
@@ -1087,6 +1442,8 @@ pub fn write_counted(
     work.set_tree_room(&cost, limits);
     work.baseline_read = report.work;
     let mut diff = compare::compare(doc, &baseline, original.index, &report.index, limits, work)?;
+    // The master pages and layouts of the pages, and those of the background pages.
+    diff.pages_plan = pages::plan(&mut Source::Package(&mut opened), &diff, doc, (original.index, &report.masters.0), limits, work)?;
     // DiaCraft's document file: what the model holds of the document that the file lacks, or lacks now.
     let old_file = match opened.archive.position(crate::ext::docfile::PATH) {
         Some(at) => Some(opened.archive.inflate(at, &mut work.package).map_err(WriteError::Package)?),
@@ -1105,7 +1462,7 @@ pub fn write_counted(
         &declared
     };
     let elements = crate::ext::docfile::Elements { st: &diff.structure, held: original.index, fresh: &report.index };
-    diff.docfile = crate::ext::docfile::plan(doc, &baseline, native, &elements, old_file.as_deref(), limits, work)?;
+    diff.docfile = crate::ext::docfile::plan(doc, &baseline, native, (&elements, &diff.pages_plan.back.entries), old_file.as_deref(), limits, work)?;
     // The style sheets the file lacks: each is an empty common style of `styles.xml` (`newstyles.rs`), and the document file carries its sheet.
     diff.styles = newstyles::plan(doc, &baseline, &work.file_styles, &mut work.cells_compared, work.model_path).map_err(WriteError::Unsupported)?;
     // The names a shape's parent is written with: for a shape of the file whose links changed, and for a new shape whose links name a style sheet.
@@ -1224,6 +1581,36 @@ fn carry_entries(
         }
         let method = if blob.bytes.len() >= crate::ext::items::STORED_FROM { Method::Stored } else { Method::Deflated };
         changes.pictures.push((blob.name.clone(), Arc::clone(&blob.bytes), method));
+    }
+    Ok(())
+}
+
+/// Adds the picture of each tile of DiaCraft's own that `styles.xml` names after the save and the package lacks, with its row of the manifest. A tile is named by a hash of
+/// its bytes, so an entry of that name is the tile's, kept as it is.
+fn put_tile_pictures(
+    opened: &Opened<'_>,
+    outs: &[(PartKind, PartOut)],
+    changes: &mut Changes,
+    rows_new: &mut Vec<(String, String)>,
+    work: &mut WriteWork,
+) -> Result<(), WriteError> {
+    for (_, out) in outs.iter().filter(|(kind, _)| *kind == PartKind::Styles) {
+        for def in &out.markers {
+            let markers::Def::Fx(fx::Fx::Tile(tile)) = def else { continue };
+            let name = tiles::picture_name(tile.hash);
+            if opened.archive.position(&name).is_some() || changes.pictures.iter().any(|(n, ..)| *n == name) {
+                continue;
+            }
+            let Some(bytes) = tiles::picture(tile.hash) else {
+                return Err(WriteError::Unsupported("a fill image of DiaCraft's own whose picture the save was not given"));
+            };
+            work.hold((bytes.len() as u64).saturating_mul(2), "bytes of memory a save holds for the pictures it adds to a package")?;
+            changes.pictures.push((name.clone(), bytes, Method::Deflated));
+            // A manifest that lists the picture already (a damaged package: a row for a file it lacks) gets no second row, as a first thumbnail does (CodeRabbit s3-05 #6).
+            if opened.manifest.entry(&name).is_none() {
+                rows_new.push((name, "image/png".to_owned()));
+            }
+        }
     }
     Ok(())
 }
@@ -1462,11 +1849,12 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
             })
             .collect()
     };
-    let added: Vec<&PageDiff> = diff.pages.iter().filter(|p| p.held_at.is_none()).collect();
+    // (A background page the model added has no element among the pages: its master page is the plan's.)
+    let added: Vec<&PageDiff> = diff.pages.iter().filter(|p| p.held_at.is_none() && matches!(p.source, PageSource::Page(_))).collect();
     let mut outs: Vec<(PartKind, PartOut)> = Vec::new();
     let mut taken: Vec<(Fam, String)> = Vec::new();
     // The pages whose size was edited, and the pages the model added: which master page and layout each goes into (the layout is in `styles.xml`, the page in `content.xml`).
-    let pages_plan = pages::plan(&mut Source::Package(opened), diff, doc, limits, work)?;
+    let pages_plan = &diff.pages_plan;
     let plans = &pages_plan.plans;
     let mut needs: std::collections::BTreeSet<markers::Def> = std::collections::BTreeSet::new();
     // The markers of DiaCraft's name that a style of `content.xml` named before the save and none names after it: `styles.xml` is asked to take them out.
@@ -1482,15 +1870,17 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
         let pages = by_part(kind);
         // (A page the model adds is a page of the structure: `any` holds for it.)
         let structural = kind == PartKind::Content && diff.structure.any();
+        let masters_wanted = kind == PartKind::Content && !pages_plan.back.pages.is_empty();
         let styles_wanted = kind == PartKind::Styles
             && (!plans.is_empty()
+                || pages_plan.back.any()
                 || !needs.is_empty()
                 || !orphans.is_empty()
                 || !diff.styles.new.is_empty()
                 || !diff.styles.gone.is_empty()
                 || !diff.new_layers.is_empty()
                 || !diff.layer_flags.is_empty());
-        if pages.is_empty() && !structural && !styles_wanted {
+        if pages.is_empty() && !structural && !styles_wanted && !masters_wanted {
             continue;
         }
         if kind == PartKind::Styles && !needs.is_empty() && opened.archive.position(name).is_none() {
@@ -1503,7 +1893,7 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
             return Err(WriteError::Unsupported("a new layer in a package with no styles.xml to declare it in"));
         }
         let ctx = PartCtx {
-            plans: &pages_plan,
+            plans: pages_plan,
             structure: &diff.structure,
             added: &added,
             doc,
@@ -1530,6 +1920,8 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
     // The entries of the new pictures and their rows come first among the new ones (the order: the pictures, then the thumbnail).
     let new_pictures = book.map(picture::PictureBook::finish).unwrap_or_default();
     let mut rows_new: Vec<(String, String)> = picture::put_in(&new_pictures, &mut changes);
+    // The pictures of the tiles the styles name: each one the package lacks, with its row (`tiles.rs`).
+    put_tile_pictures(opened, &outs, &mut changes, &mut rows_new, work)?;
     match &diff.docfile {
         Some(crate::ext::docfile::Change::Write(bytes)) => {
             if opened.archive.position(crate::ext::docfile::PATH).is_some() {
@@ -1580,7 +1972,7 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
     if let Some(retype) = retype {
         media::check_made(&bytes, retype, limits, work)?;
     }
-    let mut index = new_index(original.index, &outs, cost, doc, diff, fingerprint_of_made(&bytes, limits, work)?);
+    let mut index = new_index(original.index, &outs, cost, (doc, diff), (fingerprint_of_made(&bytes, limits, work)?, &work.sides));
     drop(changes);
     let bytes = if let Some(stamped) = member_places::stamp(&bytes, false, doc, &index, &outs, limits, work)? {
         index = index.with_fingerprint(fingerprint_of_made(&stamped, limits, work)?);
@@ -1588,7 +1980,7 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
     } else {
         bytes
     };
-    check_pages(&bytes, false, &pages_plan, limits, work)?;
+    check_pages(&bytes, false, pages_plan, limits, work)?;
 
     let mut tags: Vec<EditedTag> = Vec::new();
     let held: usize = outs.iter().map(|(_, out)| out.edited.len()).sum();
@@ -1606,6 +1998,10 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
     check_made_kids(&bytes, false, &outs, limits, work)?;
     check_made_markers(&bytes, false, &outs, limits, work)?;
     newstyles::check(&bytes, doc, &newstyles::Expect { plan: Some(&diff.styles), links: newstyles::links_written(diff) }, &index, limits, work)?;
+    // First among the writer's notes: a caller shows the first of them, and there is one note for each rectangle.
+    if work.outline_rectangles > 0 {
+        notes.insert(0, SaveNote::OutlinesOverBudget { shapes: work.outline_rectangles });
+    }
     Ok(Written { bytes, index, notes, edited: true, work: work.clone() })
 }
 
@@ -1773,7 +2169,8 @@ impl PageOutputs {
         // The ends of connectors of the file that were glued or taken off their shapes: where each connector and each shape it is glued to stands after the save (a shape the model made
         // stands after the elements of the file, at the place its number among the new shapes gives).
         if !diff.glue.is_empty() {
-            let pseudo = done.new_ord.len().saturating_sub(diff.new.len());
+            // Not `new_ord.len() - diff.new.len()`: the figures of groups are numbered after the new shapes.
+            let pseudo = done.first_new;
             let new_at: HashMap<u32, usize> = diff.new.iter().enumerate().map(|(k, n)| (n.shape.id, k)).collect();
             for edit in &diff.glue {
                 let Some(connector) = done.new_ord.get(edit.ord as usize).copied().filter(|o| *o != 0) else { continue };
@@ -1791,6 +2188,12 @@ impl PageOutputs {
                     }
                 };
                 self.glued.push(GluedBack { page_at: diff.page_at, connector, start: edit.start, to });
+            }
+            // The ends of a group whose side ids the save changed are read back too: they stand as the model has them.
+            let after = |o: u32| done.new_ord.get(o as usize).copied().filter(|n| *n != 0);
+            for end in diff.renumber.iter().filter(|end| end.id.is_some()) {
+                let (Some(connector), Some(target)) = (after(end.ord), after(end.target)) else { continue };
+                self.glued.push(GluedBack { page_at: diff.page_at, connector, start: end.start, to: Some((target, end.row.saturating_add(100))) });
             }
         }
         for (ordinal, attrs) in &done.new_tags {
@@ -1883,9 +2286,17 @@ fn splice_part(
     // A retext of a custom shape writes into its style too (`draw:auto-grow-height`), so the styles are looked at for one.
     let content = kind == PartKind::Content;
     let structural = content && part_ctx.structure.any();
-    let restyled = pages.iter().any(|p| p.shapes.iter().any(|s| s.style.is_some() || s.text.is_some() || s.tier2.is_some()) || !p.new.is_empty())
-        || (content && part_ctx.added.iter().any(|p| !p.new.is_empty()));
-    let puts_styles = restyled || pages.iter().any(|p| !p.deleted.is_empty()) || (content && !part_ctx.structure.deleted.is_empty());
+    let backing = &part_ctx.plans.back;
+    let restyled = pages.iter().any(|p| {
+        // A flipped picture's mirror is in its own style.
+        let mirrored = |s: &compare::ShapeDiff| s.flip.as_ref().is_some_and(|f| f.changed() || f.now != (false, false));
+        p.shapes.iter().any(|s| s.style.is_some() || s.text.is_some() || s.tier2.is_some() || mirrored(s)) || !p.new.is_empty() || !p.faces.is_empty()
+    }) || (content && part_ctx.added.iter().any(|p| !p.new.is_empty()))
+        || (!content && backing.masters.iter().any(|m| m.contents.as_ref().is_some_and(|d| !d.new.is_empty())));
+    let puts_styles = restyled
+        || pages.iter().any(|p| !p.deleted.is_empty())
+        || (content && !part_ctx.structure.deleted.is_empty())
+        || (!content && !backing.removed.is_empty());
     // **A connector of the file glued to a shape is numbered by the shape's style** (`diacraft:glue="own"` says the shape's glue ids start at its own points): the styles of the
     // part are looked at for it, and none is written.
     let wants_book = puts_styles || pages.iter().any(|p| p.glue.iter().any(|g| g.to.is_some()));
@@ -1911,7 +2322,12 @@ fn splice_part(
         .iter()
         .flat_map(|p| {
             let (PageSource::Page(at) | PageSource::MasterPage(at)) = p.source;
-            p.shapes.iter().filter(|s| s.text.is_some() || s.geo.is_some() || s.alt.is_some() || s.glue_rows.is_some()).map(move |s| (at, s.ord))
+            p.shapes
+                .iter()
+                .filter(|s| s.text.is_some() || s.geo.is_some() || s.alt.is_some() || s.glue_rows.is_some() || s.flip.is_some())
+                .map(move |s| (at, s.ord))
+                // What a shape glued to anew holds says how its points are named (`flip::Editor::placed_glue`).
+                .chain(p.survivors.iter().filter(|(id, _)| p.target_flips.contains_key(id)).map(move |(_, ord)| (at, *ord)))
         })
         .collect();
     // The styles of `styles.xml` are looked at for the markers they name when a marker may be taken out.
@@ -1943,12 +2359,16 @@ fn splice_part(
     // A save that writes a page's comments asks for the prefixes the pages' holder binds to the namespaces an annotation is in.
     let writes_comments = |p: &&PageDiff| p.comments.as_ref().is_some_and(|c| !c.list.is_empty());
     let holder_names = content && (pages.iter().any(writes_comments) || part_ctx.added.iter().any(writes_comments));
+    // A save that puts a new callout, dimension line or 3-D scene writes the markup it kept against the bindings of the element that holds the pages.
+    let writes_objects = |p: &&PageDiff| p.new.iter().any(|n| shapes::writes_kept_markup(&n.shape));
+    let holder = content && (pages.iter().any(writes_objects) || part_ctx.added.iter().any(writes_objects));
     let ask = Ask {
-        styles: wants_book || !part_ctx.plans.plans.is_empty() || looks_for_orphans || structural,
+        styles: wants_book || !part_ctx.plans.plans.is_empty() || part_ctx.plans.back.any() || looks_for_orphans || structural,
         inside,
         page_layers,
         annotation_pages,
         holder_names,
+        holder,
     };
     let scan = scan_part_asking(bytes, kind, &ask, limits, work)?;
     let scan::Scan {
@@ -2051,11 +2471,33 @@ fn splice_part(
     if structural {
         structure::apply(&mut editor, &mut out, &scan_pages, drawing_scope, part_ctx, &ord_map)?;
     }
+    // The master pages of the background pages, with the shapes each new one holds.
+    if kind == PartKind::Styles {
+        let wrote = editor.write_backgrounds(&part_ctx.plans.back, &scan_pages, &layouts, master_styles.as_ref())?;
+        for (page_at, done) in wrote.pages {
+            for (ordinal, carried) in done.new_tier2 {
+                out.tier2.push((page_at, ordinal, carried));
+            }
+            out.applied.push((page_at, done.shapes));
+        }
+        for &at in &part_ctx.plans.back.gone {
+            let page = scan_pages.get(at).ok_or(WriteError::Mismatch("a master page taken out is not in the part"))?;
+            let mut all = Vec::new();
+            all.try_reserve_exact(page.shapes.len().saturating_add(1))
+                .map_err(|_| WriteError::Limit { what: "memory for the pages taken away", max: page.shapes.len() as u64 })?;
+            all.resize(page.shapes.len().saturating_add(1), true);
+            out.gone.insert(u32::try_from(at).unwrap_or(u32::MAX), all);
+        }
+    }
     let PageOutputs { applied, gone, new_ords, texts, inserted, zero: zeros, read_back, kid_edits, tier2, new_tags, glued } = out;
     let (mut masters_inserted, mut masters_removed) = (Vec::new(), Vec::new());
     match kind {
         // The pages of `content.xml` that were resized name their master page.
         PartKind::Content => {
+            for (at, name) in &part_ctx.plans.back.pages {
+                let page = scan_pages.get(*at).ok_or(WriteError::Mismatch("the part holds fewer pages than the file was read with"))?;
+                editor.set_master(page, name)?;
+            }
             for plan in &part_ctx.plans.plans {
                 if let (Some(split), Some(at)) = (&plan.split, plan.scan_page) {
                     let page = scan_pages.get(at).ok_or(WriteError::Mismatch("the part holds fewer pages than the file was read with"))?;
@@ -2088,7 +2530,7 @@ fn splice_part(
     }
     editor.remove_orphans()?;
     // The paragraph styles the shapes of the file named for their text that the text writer has not made.
-    if content && editor.work.model_path {
+    if editor.work.model_path && (content || !part_ctx.plans.back.masters.is_empty()) {
         editor.put_held_paragraphs()?;
     }
     editor.finish_styles();
@@ -2383,7 +2825,20 @@ fn fingerprint_of_made(bytes: &[u8], limits: &Limits, work: &mut WriteWork) -> R
 /// id the model has not; a page that moved to a copy of its master page comes back naming it). So each page this save made or changed carries the
 /// model's page as the model had it, which is what the next save compares the model with for that page; the file read again still says how many
 /// elements there are, and the package's fingerprint says the index goes with the bytes. A page this save did not change keeps what it had.
-fn new_index(held: &ShapeIndex, outs: &[(PartKind, PartOut)], cost: ReadCost, doc: &Document, diff: &Diff, fingerprint: Fingerprint) -> ShapeIndex {
+///
+/// **Every page carries the glue ids the save gave its groups** (`sides`), whether or not the save changed the page: the document file says them, and the next save compares them
+/// with the ones it writes to know whether the connectors glued to a group are to be named again.
+fn new_index(
+    held: &ShapeIndex,
+    outs: &[(PartKind, PartOut)],
+    cost: ReadCost,
+    (doc, diff): (&Document, &Diff),
+    (fingerprint, sides): (Fingerprint, &GroupSides),
+) -> ShapeIndex {
+    let mut sides_of: HashMap<u32, HashMap<u32, [u32; 4]>> = HashMap::new();
+    for ((page, group), ids) in sides.iter() {
+        sides_of.entry(*page).or_default().insert(*group, *ids);
+    }
     let mut changed: HashMap<usize, &PageShapes> = HashMap::new();
     for (_, out) in outs {
         for (at, shapes) in &out.applied {
@@ -2396,6 +2851,10 @@ fn new_index(held: &ShapeIndex, outs: &[(PartKind, PartOut)], cost: ReadCost, do
     inserted.sort_unstable();
     let mut removed: Vec<usize> = outs.iter().flat_map(|(_, out)| out.masters_removed.iter().copied()).collect();
     removed.sort_unstable();
+    let mut places: HashMap<&str, usize> = HashMap::new();
+    for (place, name) in diff.pages_plan.order.iter().enumerate() {
+        places.entry(name.as_str()).or_insert(place);
+    }
     // A page of the file that stays is put at the place its element has after the save, and each carries the `ID` of the page of the model it is.
     let mut foreground = 0usize;
     let pages = doc
@@ -2408,13 +2867,20 @@ fn new_index(held: &ShapeIndex, outs: &[(PartKind, PartOut)], cost: ReadCost, do
                 // A page this save changed (every page it applied is one that has a change) or added is read back as more than the model had of it (what its new shapes were
                 // written with, the markup of its element): the next save compares the model with the model as it was saved.
                 (Some(shapes), _) => (*shapes).clone().with_saved(Arc::clone(model)),
+                // A page that names another master page now is the model as saved too: the file read again says the page's own markup, which names it.
+                (None, Some(h)) if diff.pages_plan.back.repointed.contains(&at) => held.page(h).cloned()?.with_saved(Arc::clone(model)),
                 (None, Some(h)) => held.page(h).cloned()?,
                 (None, None) => return None,
             };
-            let mut page = shifted(page, &inserted, &removed).with_page_id(model.id);
+            let mut page = shifted(page, &inserted, &removed).with_page_id(model.id).with_sides(sides_of.remove(&model.id).unwrap_or_default());
             if !model.background {
                 page.source = PageSource::Page(foreground);
                 foreground += 1;
+            } else if let Some((name, _)) = diff.pages_plan.back.entries.backgrounds.get(&at)
+                && let Some(&place) = places.get(name.as_str())
+            {
+                // The master pages are not where the file had them once some are added or taken out: each background page's is found by its name.
+                page.source = PageSource::MasterPage(place);
             }
             Some(page)
         })
@@ -3881,6 +4347,216 @@ mod tests {
         assert!(text.contains("svg1:x=") && text.contains("svg1:y="), "{text}");
         let twice = why(save(attrs::fault::Fault::DeclaredTwice).map(|_| ()));
         assert!(twice.contains("the document has an element") && twice.contains("declares one namespace prefix twice"), "{twice}");
+    }
+
+    /// A flat drawing of one rectangle with the word `one`.
+    fn one_word_flat() -> Vec<u8> {
+        concat!(
+            r#"<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
+            r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" "#,
+            r#"xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" "#,
+            r#"office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.graphics"><office:automatic-styles><style:page-layout style:name="PM1">"#,
+            r#"<style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm"/></style:page-layout></office:automatic-styles>"#,
+            r#"<office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1"/></office:master-styles>"#,
+            r#"<office:body><office:drawing><draw:page draw:name="p" draw:master-page-name="Default">"#,
+            r#"<draw:rect draw:name="a" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="1cm"><text:p>one</text:p></draw:rect>"#,
+            r#"</draw:page></office:drawing></office:body></office:document>"#
+        )
+        .as_bytes()
+        .to_vec()
+    }
+
+    /// The shape's words, typed again.
+    fn retype_words(doc: &mut Document, text: &str) {
+        use diacraft_doc::{Text, TextPart};
+        let Some(page) = doc.pages.get_mut(0) else { panic!("no page") };
+        let Some(shape) = Arc::make_mut(page).shapes.get_mut(0) else { panic!("no shape") };
+        Arc::make_mut(shape).text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(text))], ..Default::default() }));
+    }
+
+    /// The colour of the text, a formula, which the markup cannot say: the rows ride in DiaCraft's data.
+    const COLOUR: &str = "RGB(200,30,30)";
+
+    fn colour_words(doc: &mut Document) {
+        use diacraft_doc::{Cell, CellName, Row, Section};
+        let Some(page) = doc.pages.get_mut(0) else { panic!("no page") };
+        let Some(shape) = Arc::make_mut(page).shapes.get_mut(0) else { panic!("no shape") };
+        let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
+        let mut row = Row { ix: Some(0), ..Row::default() };
+        row.cells.insert(CellName::new("Color"), Cell::read(Some(COLOUR), Some("#c81e1e"), None, None, &mut 1_000));
+        let mut character = Section::new("Character", None);
+        character.rows.push(Arc::new(row));
+        sheet.sections.retain(|s| s.name.as_str() != "Character");
+        sheet.sections.push(Arc::new(character));
+    }
+
+    /// The flat drawing after a save that colours the words and one that changes the shape's data: its rows are stamped with the formatting of the markup, so a save that types the words again makes a second pass.
+    fn stamped_words_flat() -> Vec<u8> {
+        use diacraft_doc::{Cell, CellName};
+        let limits = Limits::default();
+        let bytes = one_word_flat();
+        let Ok((mut doc, report)) = read(&bytes, &limits) else { panic!("the flat document did not read") };
+        colour_words(&mut doc);
+        let saved = write_with(&doc, Some(&OriginalPackage { bytes: &bytes, index: &report.index }), &WriteOptions::default());
+        let first = saved.unwrap_or_else(|e| panic!("not saved: {e}")).bytes;
+        let Ok((mut doc, report)) = read(&first, &limits) else { panic!("the first save did not read") };
+        let Some(page) = doc.pages.get_mut(0) else { panic!("no page") };
+        let Some(shape) = Arc::make_mut(page).shapes.get_mut(0) else { panic!("no shape") };
+        let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
+        sheet.cells.insert(CellName::new("Comment"), Cell::constant(diacraft_doc::Value::from_text("noted")));
+        let saved = write_with(&doc, Some(&OriginalPackage { bytes: &first, index: &report.index }), &WriteOptions::default());
+        saved.unwrap_or_else(|e| panic!("not saved: {e}")).bytes
+    }
+
+    /// The most of a save's byte counters, each held to `max_write_bytes` on its own.
+    fn most_bytes(work: &WriteWork) -> u64 {
+        work.scan_bytes.max(work.bytes_copied).max(work.attribute_bytes).max(work.checked_name_bytes)
+    }
+
+    /// The checks of CodeRabbit s3-05 #10 and #12, on a save that makes a second pass to stamp the words: `save` makes it under the options given and adds what it cost to the work.
+    fn the_second_pass_spends_what_the_first_left(save: &dyn Fn(&WriteOptions, &mut WriteWork) -> Result<Written, WriteError>) {
+        let stamped = |w: &Written| {
+            // A flat drawing is one part, its bytes.
+            let part = crate::package::Package::read(&w.bytes, &Limits::default()).ok().and_then(|p| p.part("content.xml").map(<[u8]>::to_vec));
+            String::from_utf8_lossy(part.as_deref().unwrap_or(&w.bytes)).contains("fp-format")
+        };
+        // One pass: the read of what it wrote is refused, so no second pass is made.
+        model::REFUSE_NEXT_FORMATS.set(true);
+        let mut one = WriteWork::default();
+        let first = save(&WriteOptions::default(), &mut one).unwrap_or_else(|e| panic!("one pass: {e}"));
+        assert!(!model::REFUSE_NEXT_FORMATS.get() && !stamped(&first), "one pass and no stamp");
+        // Room for 1.8 passes of bytes: the second pass cannot be made, the first file is kept, and the two passes together stay within the cap. (Not 1.5: a save that lowers the second pass's cap by the
+        // bytes of start tags the first looked at would hide the fault at that figure.)
+        let cap = most_bytes(&one) + most_bytes(&one) * 4 / 5;
+        let tight = WriteOptions { limits: Limits { max_write_bytes: cap, ..Limits::default() }, ..WriteOptions::default() };
+        let mut work = WriteWork::default();
+        let kept = save(&tight, &mut work).unwrap_or_else(|e| panic!("never a refusal: {e}"));
+        assert!(!stamped(&kept), "the second pass is past the cap, so the first file is kept");
+        assert!(most_bytes(&work) <= cap, "{} within {cap}", most_bytes(&work));
+        assert!(
+            work.steps_used() > one.steps_used() || work.scan_bytes > one.scan_bytes,
+            "what the refused pass took stays counted: {} {}",
+            work.steps_used(),
+            work.scan_bytes
+        );
+        // Both passes: what the second took is added to what the first took (at least a quarter more of each counter: the model writer's first pass holds the making of its package too, which the second does not repeat).
+        let mut both = WriteWork::default();
+        let second = save(&WriteOptions::default(), &mut both).unwrap_or_else(|e| panic!("two passes: {e}"));
+        assert!(stamped(&second), "two passes stamp the words");
+        let more = |a: u64, b: u64| a >= b + b / 4;
+        assert!(
+            more(both.scan_bytes, one.scan_bytes) && more(both.bytes_copied, one.bytes_copied) && more(both.steps_used(), one.steps_used()),
+            "two passes {} {} {} against one {} {} {}",
+            both.scan_bytes,
+            both.bytes_copied,
+            both.steps_used(),
+            one.scan_bytes,
+            one.bytes_copied,
+            one.steps_used()
+        );
+    }
+
+    /// **A save into a file whose second pass stamps the words spends in it only what the first left of the caps** (CodeRabbit s3-05 #10), and what a refused second pass took is not forgotten.
+    #[test]
+    fn the_second_pass_of_a_save_into_a_file_spends_what_the_first_left_of_the_caps() {
+        let first = stamped_words_flat();
+        the_second_pass_spends_what_the_first_left(&|options, work| {
+            let Ok((mut doc, report)) = read(&first, &Limits::default()) else { panic!("the first save did not read") };
+            retype_words(&mut doc, "one and a half");
+            write_counted(&doc, Some(&OriginalPackage { bytes: &first, index: &report.index }), options, work)
+        });
+    }
+
+    /// The same for the model writer, which writes a drawing that has no file (CodeRabbit s3-05 #12).
+    #[test]
+    fn the_second_pass_of_the_model_writer_spends_what_the_first_left_of_the_caps() {
+        let Ok((mut doc, _)) = read(&one_word_flat(), &Limits::default()) else { panic!("the flat document did not read") };
+        colour_words(&mut doc);
+        the_second_pass_spends_what_the_first_left(&|options, work| write_counted(&doc, None, options, work));
+    }
+
+    /// The read of the first file is held to the share of memory in its XML bytes too, not in its items, nodes and pictures alone (CodeRabbit s3-05 #13).
+    #[test]
+    fn the_read_for_the_formatting_holds_the_xml_it_parses_to_its_share_of_memory() {
+        let (limits, share) = (Limits::default(), 4_096);
+        let held = formats_limits(&limits, share);
+        assert!(held.max_xml_bytes <= share && held.max_small_part_bytes <= share && held.max_manifest_bytes <= share, "{held:?}");
+        // A larger share leaves the caller's limits as they are.
+        let roomy = formats_limits(&limits, u64::MAX);
+        assert_eq!(
+            (roomy.max_xml_bytes, roomy.max_small_part_bytes, roomy.max_manifest_bytes),
+            (limits.max_xml_bytes, limits.max_small_part_bytes, limits.max_manifest_bytes)
+        );
+    }
+
+    /// A first pass that cannot be read for the formatting of the words it wrote leaves the file that pass made: no fingerprint, the rows taken as they are, and never a refusal. A pass
+    /// that can be read stamps the words.
+    #[test]
+    fn a_first_pass_that_cannot_be_read_keeps_the_rows_and_refuses_nothing() {
+        use diacraft_doc::{Cell, CellName};
+        let limits = Limits::default();
+        let bytes = one_word_flat();
+        let words = retype_words;
+        // The shape is given rows the markup cannot say: a colour that is a formula.
+        let (first, formula) = {
+            let Ok((mut doc, report)) = read(&bytes, &limits) else { panic!("the flat document did not read") };
+            colour_words(&mut doc);
+            let saved = write_with(&doc, Some(&OriginalPackage { bytes: &bytes, index: &report.index }), &WriteOptions::default());
+            (saved.unwrap_or_else(|e| panic!("not saved: {e}")).bytes, COLOUR)
+        };
+        // **Rows the file holds no fingerprint for cost no second pass**: nothing is read for their formatting (the hook is left set).
+        {
+            assert!(!String::from_utf8_lossy(&first).contains("fp-format"), "rows added by a save have none");
+            let Ok((mut doc, report)) = read(&first, &limits) else { panic!("the first save did not read") };
+            words(&mut doc, "one and a half");
+            model::REFUSE_NEXT_FORMATS.set(true);
+            let saved = write_with(&doc, Some(&OriginalPackage { bytes: &first, index: &report.index }), &WriteOptions::default());
+            assert!(saved.is_ok() && model::REFUSE_NEXT_FORMATS.replace(false), "one pass, and no read for the formatting");
+        }
+        // A save that changes the shape's data and not its words stamps the rows with the formatting of the markup.
+        let first = {
+            let Ok((mut doc, report)) = read(&first, &limits) else { panic!("the first save did not read") };
+            let Some(page) = doc.pages.get_mut(0) else { panic!("no page") };
+            let Some(shape) = Arc::make_mut(page).shapes.get_mut(0) else { panic!("no shape") };
+            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
+            sheet.cells.insert(CellName::new("Comment"), Cell::constant(diacraft_doc::Value::from_text("noted")));
+            let saved = write_with(&doc, Some(&OriginalPackage { bytes: &first, index: &report.index }), &WriteOptions::default());
+            saved.unwrap_or_else(|e| panic!("not saved: {e}")).bytes
+        };
+        assert!(String::from_utf8_lossy(&first).contains("fp-format"), "the rows are stamped");
+        // What a save of the retyped words costs, to give one no room to read what it made.
+        let retype = |options: &WriteOptions, work: &mut WriteWork| {
+            let Ok((mut doc, report)) = read(&first, &limits) else { panic!("the first save did not read") };
+            words(&mut doc, "one and a half");
+            write_counted(&doc, Some(&OriginalPackage { bytes: &first, index: &report.index }), options, work)
+        };
+        let mut cost = WriteWork::default();
+        let made = retype(&WriteOptions::default(), &mut cost).unwrap_or_else(|e| panic!("not saved: {e}"));
+        let tight = WriteOptions {
+            limits: Limits { max_write_memory: cost.estimated_memory.saturating_add(10 * made.bytes.len() as u64), ..Limits::default() },
+            ..WriteOptions::default()
+        };
+        for (case, refuse, options, stamped) in [
+            ("a first pass that cannot be read", true, &WriteOptions::default(), false),
+            ("no room left for the read", false, &tight, false),
+            ("a first pass that is read", false, &WriteOptions::default(), true),
+        ] {
+            model::REFUSE_NEXT_FORMATS.set(refuse);
+            let saved = retype(options, &mut WriteWork::default()).unwrap_or_else(|e| panic!("{case}: {e}"));
+            assert!(!model::REFUSE_NEXT_FORMATS.get(), "{case}: the first pass was read for its formatting");
+            let text = String::from_utf8_lossy(&saved.bytes).into_owned();
+            assert_eq!(text.contains("fp-format"), stamped, "{case}: {text}");
+            let Ok((back, _)) = read(&saved.bytes, &limits) else { panic!("{case}: the save did not read") };
+            let held = back
+                .pages
+                .get(0)
+                .and_then(|p| p.shapes.get(0))
+                .and_then(|s| s.sheet.sections.iter().find(|x| x.name.as_str() == "Character"))
+                .and_then(|x| x.rows.first())
+                .and_then(|r| r.cells.get("Color"))
+                .and_then(|c| c.formula.text().map(str::to_owned));
+            assert_eq!(held.as_deref(), Some(formula), "{case}: the formula rides on");
+        }
     }
 
     #[test]

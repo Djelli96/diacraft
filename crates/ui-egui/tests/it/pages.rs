@@ -1,10 +1,10 @@
 //! The page tabs along the bottom of the drawing area, the status bar's page count and zoom, and the Shapes window.
 
-use egui::{Rect, vec2};
+use egui::{Event, Modifiers, PointerButton, Rect, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::support::{Rest, click, drag, drawing_window, drawing_window_with_page_name, elements_named, run_command};
+use crate::support::{Rest, Window, click, drag, drawing_window, drawing_window_with_page_name, elements_named, input, move_to, run_command};
 
 fn tab_names(window: &crate::support::Window) -> Vec<String> {
     let mut tabs = elements_named(window, "page-tab.");
@@ -108,7 +108,7 @@ fn the_status_bar_zoom_controls_work() {
     window.rest();
     assert_eq!(window.state().window_state()["zoomPercent"], 10.0);
     // Fit brings the page back inside the drawing area.
-    window.get_by_label("Fit Page to Window").click();
+    window.get_by_label("Zoom to Fit").click();
     window.step();
     window.step();
     let area = window.state().element("canvas").unwrap().rect;
@@ -123,11 +123,12 @@ fn the_status_bar_zoom_controls_work() {
 #[test]
 fn the_status_bar_buttons_that_do_nothing_are_disabled() {
     let window = drawing_window([1280.0, 720.0]);
-    for name in ["status.presentation", "status.view1", "status.view2", "status.language", "status.macro"] {
+    for name in ["status.view1", "status.view2", "status.language", "status.macro"] {
         let e = window.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn"));
         assert!(!e.enabled, "{name} does nothing yet");
     }
-    for name in ["status.zoom_in", "status.zoom_out", "status.fit", "status.zoom_slider"] {
+    // Presentation Mode works (`presentation.rs`).
+    for name in ["status.presentation", "status.zoom_in", "status.zoom_out", "status.fit", "status.zoom_slider"] {
         assert!(window.state().element(name).unwrap().enabled, "{name} works");
     }
 }
@@ -183,7 +184,7 @@ fn the_file_view_has_a_rail_a_blank_drawing_tile_that_works_and_a_back_button() 
     assert!(y("backstage.back") < y("backstage.Home") && y("backstage.Home") < y("backstage.New") && y("backstage.New") < y("backstage.Open"));
     assert!(y("backstage.Open") < y("backstage.Save") && y("backstage.Save") < y("backstage.Save As"));
     assert!(y("backstage.Save As") < y("backstage.Account") && y("backstage.Account") < y("backstage.Options"));
-    for (name, enabled) in [("Home", true), ("New", true), ("Open", false), ("Save", true), ("Save As", false), ("Account", false), ("Options", true)]
+    for (name, enabled) in [("Home", true), ("New", true), ("Open", true), ("Save", true), ("Save As", false), ("Account", false), ("Options", true)]
     {
         assert_eq!(window.state().element(&format!("backstage.{name}")).unwrap().enabled, enabled, "{name}");
     }
@@ -194,9 +195,10 @@ fn the_file_view_has_a_rail_a_blank_drawing_tile_that_works_and_a_back_button() 
     // The Blank drawing tile makes a new drawing, named for the window's second.
     // A drawing with a change that is not saved is asked about first.
     run_command(&mut window, "page.add", json!({}));
-    window.get_by_label("Blank drawing").click();
-    window.step();
-    window.step();
+    window.get_by_label("Blank Drawing").click();
+    window.rest();
+    window.get_by_label("Create").click();
+    window.rest();
     assert!(window.state().prompt_open(), "the drawing has an edit that is not saved: the window asks");
     assert_eq!(window.state().window_state()["backstage"], "New", "and nothing has happened yet");
     window.get_by_label("Don't Save").click();
@@ -255,4 +257,42 @@ fn home_cover_preserves_aspect_and_the_blank_action_on_small_windows() {
         assert!(window.state().window_state()["backstage"].is_null());
         window.get_by_label("Drawing2 - DiaCraft");
     }
+}
+
+/// The status bar's fit button is named Zoom to Fit.
+#[test]
+fn the_status_bar_fit_button_is_named_zoom_to_fit() {
+    let window = drawing_window([1280.0, 720.0]);
+    window.get_by_label("Zoom to Fit");
+}
+
+// The page tab's menu rows read "Page Setup..." and "Reorder Pages...".
+
+/// A right click on a page tab lists the two rows with their dots, and Page Setup... opens the dialog.
+#[test]
+fn the_page_tab_menu_rows_read_page_setup_and_reorder_pages_with_their_dots() {
+    let mut window = drawing_window([1280.0, 720.0]);
+    run_command(&mut window, "page.add", json!({"name": "Second"}));
+    right_click_on(&mut window, "page-tab.1");
+    assert!(window.state().element("page-menu.Page Setup...").is_some(), "the row reads Page Setup...");
+    assert!(window.state().element("page-menu.Reorder Pages...").is_some(), "the row reads Reorder Pages...");
+    assert!(window.state().element("page-menu.Page Setup").is_none(), "no row reads an undotted Page Setup");
+    assert!(window.state().element("page-menu.Reorder Pages").is_none(), "no row reads an undotted Reorder Pages");
+    let row = window.state().element("page-menu.Page Setup...").unwrap().rect.center();
+    click(&mut window, row);
+    window.rest();
+    assert_eq!(window.state().window_state()["pageSetup"], "Page Size", "Page Setup... opens the dialog");
+}
+
+/// A right click with the secondary button, in the middle of the control named `name`.
+fn right_click_on(window: &mut Window, name: &str) {
+    let at = window.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
+    for _ in 0..3 {
+        move_to(window, at);
+    }
+    for pressed in [true, false] {
+        input(window, Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+    }
+    window.step();
+    window.step();
 }

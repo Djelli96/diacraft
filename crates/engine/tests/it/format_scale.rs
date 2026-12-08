@@ -26,7 +26,7 @@ fn session_with_runs(runs: u32) -> Session {
             shape.row_cell("Character", None, RowKey::Ix(ix), "Size", "0.1666666666666667").row_cell("Character", None, RowKey::Ix(ix), "Style", "0");
     }
     let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape.text_parts(parts))).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = doc;
@@ -138,7 +138,7 @@ fn session_with_far_rows(n: u32) -> Session {
         shape = shape.row_cell("Character", None, RowKey::Ix(ix), "Size", "0.1666666666666667");
     }
     let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape.text_parts(parts))).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = doc;
@@ -180,7 +180,7 @@ fn session_with_group(members: u32) -> Session {
         group = group.child(ShapeBuilder::new(id));
     }
     let doc = DocBuilder::new().page(1, PageBuilder::new().shape(group)).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = doc;
@@ -222,7 +222,7 @@ fn what_a_command_looks_at_is_charged_to_one_budget_whatever_it_keeps() {
         inner = Some(group);
     }
     let doc = DocBuilder::new().page(1, PageBuilder::new().shape(inner.unwrap())).build();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.new", &json!({})).unwrap();
     s.edit("fixture", |d| {
         *d = doc;

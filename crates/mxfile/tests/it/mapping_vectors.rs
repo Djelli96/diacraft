@@ -1209,7 +1209,7 @@ pub(crate) mod shapes_model {
     // ------------------------------------------------------------------------------------------------------------------------------------------------ the stubs and the budgets
 
     #[test]
-    fn what_a_later_task_reads_is_counted_and_not_dropped_without_a_word() {
+    fn no_stub_is_left_to_count_what_a_later_task_would_read() {
         let edge = "<mxCell id=\"e\" edge=\"1\" parent=\"1\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>";
         let label = "<mxCell id=\"l\" value=\"x\" vertex=\"1\" connectable=\"0\" parent=\"e\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>";
         let text = "<mxCell id=\"t\" value=\"hello\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"0\" y=\"0\" width=\"10\" height=\"10\" as=\"geometry\"/></mxCell>";
@@ -1224,9 +1224,9 @@ pub(crate) mod shapes_model {
         assert_eq!(by.get("edges"), None, "connectors are made: the connector and its label are no stub's: {cases:?}");
         assert_eq!(by.get("text"), None, "the shape's label and the connector's are read: they are no stub's: {cases:?}");
         assert_eq!(by.get("data"), None, "and so is the wrapper's data: {cases:?}");
-        assert_eq!(by.get("images").map(String::as_str), Some("3"), "a picture, an image on a label, and the page's colour: {cases:?}");
-        assert_eq!(by.get("stencil").map(String::as_str), Some("1"));
-        assert_eq!(count, 4, "the sum of them all");
+        assert_eq!(by.get("images"), None, "pictures and the page's colour are read: they are no stub's: {cases:?}");
+        assert_eq!(by.get("stencil"), None, "inline stencils are read: they are no stub's: {cases:?}");
+        assert_eq!(count, 0, "no stub is left");
         // The shapes themselves are on the page, with their frames, and the connector.
         assert_eq!(top(&read).len(), 6);
         // A page with nothing a later task reads says nothing.

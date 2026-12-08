@@ -52,6 +52,9 @@ pub enum End {
     Shape { id: u32, point: Option<u32> },
     /// Free, at this place on the page.
     Point { x: f64, y: f64 },
+    /// Glued to a one-dimensional shape (a connector or a line) at the point of its path nearest this place on the page, by point glue to the connection point it has there or one added
+    /// for the end (`connector_glue.rs`).
+    Along { id: u32, x: f64, y: f64 },
 }
 
 /// Which end of a connector.
@@ -121,6 +124,9 @@ struct Anchor {
     side: Option<Dir>,
     /// Whether a connector other than the one being made already holds this connection point.
     taken: bool,
+    /// An end let go on a connector or a line at a place that has no connection point yet: where the row that is added for it goes, in the frame of the shape. The
+    /// glue's index is not known until the row is added ([`with_row`]).
+    new_row: Option<P>,
 }
 
 /// The connection points of shape `id` that a connector other than `except` is glued to.
@@ -133,13 +139,45 @@ fn taken_points(doc: &Document, page: u32, id: u32, except: Option<u32>) -> Hash
 /// of it ([`whole_anchor`]). `except` is the connector being moved, whose own place does not count as taken. `other` is the connector's other end, which a place on a box faces.
 fn candidates(reader: &Reader<'_>, page: u32, end: &End, except: Option<u32>, other: &End) -> Result<Vec<Anchor>, Problem> {
     match *end {
-        End::Point { x, y } => Ok(vec![Anchor { glue: None, at: (checked("x", x)?, checked("y", y)?), side: None, taken: false }]),
+        End::Point { x, y } => Ok(vec![Anchor { glue: None, at: (checked("x", x)?, checked("y", y)?), side: None, taken: false, new_row: None }]),
         End::Shape { id, point } => {
             let at = reader.find(page, id).ok_or_else(|| Problem::bad(format!("page {page} has no shape {id}")))?;
             let taken = taken_points(reader.doc(), page, id, except);
-            shape_anchors(reader, page, (id, &at), &taken, point, other)
+            shape_anchors(reader, page, (id, &at), &taken, point, other, except)
+        }
+        End::Along { id, x, y } => {
+            let at = reader.find(page, id).ok_or_else(|| Problem::bad(format!("page {page} has no shape {id}")))?;
+            // A shape whose layers allow no glue is glued to by no new end, a place on it too.
+            if let Some(layer) = super::layers::glue_barred(reader.worked(), page, &at) {
+                return Err(Problem::bad(super::layers::glue_words(id, &layer)));
+            }
+            along_anchors(reader, page, (id, &at), Some((checked("x", x)?, checked("y", y)?)), except)
         }
     }
+}
+
+/// The one anchor of a place on the connector or line `shape.0` (at `shape.1`), nearest `toward` on its path: the connection point it has there, or the row to be added for it
+/// ([`super::connector_glue::spot`]).
+fn along_anchors(reader: &Reader<'_>, page: u32, shape: (u32, &ShapeRef), toward: Option<P>, except: Option<u32>) -> Result<Vec<Anchor>, Problem> {
+    let (id, at) = shape;
+    let spot = super::connector_glue::spot(reader, page, id, at, toward, except)?;
+    // The index of a row that is not there yet is made when it is added ([`with_row`]).
+    let index = spot.index.unwrap_or(u32::MAX);
+    Ok(vec![Anchor {
+        glue: Some(EndGlue::Point { shape: id, index }),
+        at: spot.at,
+        side: None,
+        taken: false,
+        new_row: spot.index.is_none().then_some(spot.local),
+    }])
+}
+
+/// The anchor with its row added, when it is for a place that had none ([`Anchor::new_row`]): the row is appended to the shape's own `Connection` section (or an old one within a millionth
+/// of an inch is taken) and the glue names it.
+fn with_row(doc: &mut Document, page: u32, anchor: Anchor) -> Result<Anchor, Problem> {
+    let (Some(local), Some(EndGlue::Point { shape, .. })) = (anchor.new_row, anchor.glue) else { return Ok(anchor) };
+    let index = super::connector_glue::point_at(doc, page, shape, anchor.at, local)?;
+    Ok(Anchor { glue: Some(EndGlue::Point { shape, index }), new_row: None, ..anchor })
 }
 
 /// A place to face for the end of a shape that has no connection point: where the connector's other end is when it is free, the middle of the other shape's box otherwise
@@ -151,6 +189,7 @@ fn aim(reader: &Reader<'_>, page: u32, other: &End) -> Option<P> {
             let corners = reader.corners(&reader.find(page, id)?);
             ((corners[0].0 + corners[2].0) / 2.0, (corners[0].1 + corners[2].1) / 2.0)
         }
+        End::Along { x, y, .. } => (x, y),
     };
     (place.0.is_finite() && place.1.is_finite()).then_some(place)
 }
@@ -167,7 +206,7 @@ fn whole_anchor(reader: &Reader<'_>, id: u32, at: &ShapeRef, aim: Option<P>) -> 
     if !(place.0.is_finite() && place.1.is_finite()) {
         return Err(no_box());
     }
-    Ok(Anchor { glue: Some(EndGlue::Whole { shape: id }), at: place, side: Dir::from_vector(out.0, out.1), taken: false })
+    Ok(Anchor { glue: Some(EndGlue::Whole { shape: id }), at: place, side: Dir::from_vector(out.0, out.1), taken: false, new_row: None })
 }
 
 /// The anchors of the connection points of shape `shape.0`, which is at `shape.1`: all of them, or the one `point` names. `taken` are the points other connectors hold. A shape that
@@ -179,6 +218,7 @@ fn shape_anchors(
     taken: &HashSet<u32>,
     point: Option<u32>,
     other: &End,
+    except: Option<u32>,
 ) -> Result<Vec<Anchor>, Problem> {
     let (id, at) = shape;
     // A shape whose layers allow no glue is glued to by no new end: refused in words, whatever else the end asks.
@@ -190,11 +230,10 @@ fn shape_anchors(
         if let Some(wanted) = point {
             return Err(Problem::bad(format!("shape {id} has no connection point {wanted}")));
         }
-        // A connector or a line has no box to glue to as a whole: glue to a connector is not built (the checklist's Connector to connector), and it was refused here before.
+        // A connector or a line has no box to glue to as a whole, and glue to the whole of one is never made: the end is glued at the point of its path nearest what
+        // it faces, a point added there.
         if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) {
-            return Err(Problem::bad(format!(
-                "shape {id} is a connector or a line, and no connector is glued to another (it has no connection point to glue to)"
-            )));
+            return along_anchors(reader, page, (id, at), aim(reader, page, other), except);
         }
         return Ok(vec![whole_anchor(reader, id, at, aim(reader, page, other))?]);
     }
@@ -203,6 +242,7 @@ fn shape_anchors(
         at: (p.x, p.y),
         side: Dir::from_vector(p.dir_x, p.dir_y),
         taken: taken.contains(&p.index),
+        new_row: None,
     });
     match point {
         None => Ok(anchors.collect()),
@@ -264,7 +304,7 @@ fn glue_formula(target: u32, index: u32) -> String {
     format!("PAR(PNT(Sheet.{target}!Connections.X{n},Sheet.{target}!Connections.Y{n}))")
 }
 
-fn length(n: f64) -> Cell {
+pub(super) fn length(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n))).with_unit("IN")
 }
 
@@ -272,8 +312,18 @@ fn formula_cell(formula: &str, value: f64) -> Cell {
     Cell::with_formula(formula, Some(Value::from_text(&number_text(value)))).with_unit("IN")
 }
 
+/// A length of the frame or of the text block worked out from the connector's ends, with the result its formula gives, every digit kept: the ends keep every digit, and so does a length
+/// worked out from them. A recalculation writes a result only where it differs from the cached value by more than the tolerance of a comparison, so a length cached to nine places of a
+/// drawing inch stayed so: on a page drawn 20 to 1 (1:0.05), where that rounding is twenty times as long on paper, a Dynamic connector's frame was 2.4 billionths of an
+/// inch short on paper, past the billionth a length on paper may differ by.
+fn exact_formula_cell(formula: &str, value: f64) -> Cell {
+    let value = if value == 0.0 { 0.0 } else { value };
+    Cell::with_formula(formula, Some(Value::from_number(value).unwrap_or_else(|| Value::from_text("0")))).with_unit("IN")
+}
+
 /// The two cells of the end `which`: the glue formula in both if glued to a point; for an end glued to the whole of a shape the `_WALKGLUE` formula of the end with the place the engine
-/// put it at as its result (`walkglue.rs`: the application drops the glue of an end whose cells hold no glue formula); the place as constants if the end is free.
+/// put it at as its result (`walkglue.rs`: the application drops the glue of an end whose cells hold no glue formula); the place as constants, with all its digits, if the end
+/// is free.
 fn end_cells(which: Which, anchor: &Anchor) -> (Cell, Cell) {
     match anchor.glue {
         Some(EndGlue::Point { shape, index }) => {
@@ -281,7 +331,8 @@ fn end_cells(which: Which, anchor: &Anchor) -> (Cell, Cell) {
             (formula_cell(&formula, anchor.at.0), formula_cell(&formula, anchor.at.1))
         }
         Some(EndGlue::Whole { .. }) => (super::walkglue::end_cell(which, anchor.at.0), super::walkglue::end_cell(which, anchor.at.1)),
-        None => (length(anchor.at.0), length(anchor.at.1)),
+        // A free end keeps every digit of the place given: nine places moved a link's ends, and so its length, by up to a billionth of an inch, which a drawing scale beyond eight shows.
+        None => (super::drop_scale::exact_length(anchor.at.0), super::drop_scale::exact_length(anchor.at.1)),
     }
 }
 
@@ -299,9 +350,9 @@ pub(super) fn frame_cells(begin: P, end: P) -> [(&'static str, Cell); 7] {
     [
         ("PinX", formula_cell("(BeginX+EndX)/2", mid.0)),
         ("PinY", formula_cell("(BeginY+EndY)/2", mid.1)),
-        ("Width", formula_cell("SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)", width)),
+        ("Width", exact_formula_cell("SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)", width)),
         ("Height", length(0.0)),
-        ("LocPinX", formula_cell("Width*0.5", width / 2.0)),
+        ("LocPinX", exact_formula_cell("Width*0.5", width / 2.0)),
         ("LocPinY", formula_cell("Height*0.5", 0.0)),
         ("Angle", Cell::with_formula("ATAN2(EndY-BeginY,EndX-BeginX)", Some(Value::from_text(&number_text(angle))))),
     ]
@@ -328,11 +379,11 @@ fn connector_shape(id: u32, begin: &Anchor, end: &Anchor) -> Shape {
         put(cells, name, cell);
     }
     // The label sits at the middle of the connector (the formulas).
-    put(cells, "TxtPinX", formula_cell("Width*0.5", width / 2.0));
+    put(cells, "TxtPinX", exact_formula_cell("Width*0.5", width / 2.0));
     put(cells, "TxtPinY", formula_cell("Height*0.5", 0.0));
-    put(cells, "TxtLocPinX", formula_cell("TxtWidth*0.5", width / 2.0));
+    put(cells, "TxtLocPinX", exact_formula_cell("TxtWidth*0.5", width / 2.0));
     put(cells, "TxtLocPinY", formula_cell("TxtHeight*0.5", 0.0));
-    put(cells, "TxtWidth", formula_cell("Width*1", width));
+    put(cells, "TxtWidth", exact_formula_cell("Width*1", width));
     put(cells, "TxtHeight", formula_cell("Height*1", 0.0));
     // A solid arrowhead at the end (line end 4 of the numbered set) and nothing at the begin.
     put(cells, "EndArrow", Cell::constant(Value::from_text("4")));
@@ -345,6 +396,9 @@ fn connector_shape(id: u32, begin: &Anchor, end: &Anchor) -> Shape {
     for (name, cell) in super::routable::new_cells() {
         put(cells, name, cell);
     }
+    // **A connector DiaCraft makes may be split** by a shape dropped on it (the owner's ruling of 2026-11-30): its own `ShapeSplittable` 1, as a
+    // connector master holds it, so that a drawing saved from DiaCraft splits wherever it is opened (`connector_split.rs`).
+    put(cells, "ShapeSplittable", Cell::constant(Value::from_text("1")));
     // The marker of a route that is ours to rewrite.
     let mut user = Section::new("User", None);
     let mut marker = Row { name: Some(Arc::from("DiaCraftRoute")), ..Row::default() };
@@ -374,11 +428,12 @@ fn connect_row(from: u32, which: Which, glue: EndGlue) -> Connect {
         to_part: Some(to_part),
         raw: diacraft_doc::RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     }
 }
 
 /// Makes the `Connect` rows of one end of a connector what `glue` says: none for a free end, one for a glued one.
-fn set_glue(doc: &mut Document, page: u32, id: u32, which: Which, glue: Option<EndGlue>) -> Result<(), Problem> {
+pub(super) fn set_glue(doc: &mut Document, page: u32, id: u32, which: Which, glue: Option<EndGlue>) -> Result<(), Problem> {
     let p = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
     let is_this_end = |c: &Connect| c.from_sheet == id && matches!(c.from_cell.as_deref(), Some(n) if n == which.x_cell() || n == which.y_cell());
     let mut list: Vec<Connect> = p.connects.iter().filter(|c| !is_this_end(c)).cloned().collect();
@@ -431,6 +486,9 @@ pub fn attach_connector_above(doc: &mut Document, page: u32, from: &End, to: &En
         return Err(Problem::failed(format!("a page holds at most {} shapes", diacraft_doc::MAX_SHAPES_PER_PAGE)));
     }
     let id = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+    // An end let go on a connector or a line at a place with no point adds its row first, so that the end's formula names it.
+    let begin = with_row(doc, page, begin)?;
+    let end = with_row(doc, page, end)?;
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(connector_shape(id, &begin, &end)));
     set_glue(doc, page, id, Which::Begin, begin.glue)?;
     set_glue(doc, page, id, Which::End, end.glue)?;
@@ -459,6 +517,13 @@ pub fn reconnect_connector(doc: &mut Document, page: u32, id: u32, which: Which,
 /// ends it moved (Change Shape glues the ends whose connection point the new master lacks).
 pub(super) fn reconnect_unsettled(doc: &mut Document, page: u32, id: u32, which: Which, target: &End) -> Result<(), Problem> {
     let at = require_shape(doc, page, id)?;
+    // A line that takes glue of another line's end (a cause on a cause-and-effect diagram's spine) holds the end on its own line, at the point nearest where the end is.
+    if let End::Shape { id: line, point: None } = *target
+        && super::line_glue::takes_glue(doc, page, line)
+        && Reader::new(doc).is_one_d(&SheetRef::Shape(at.clone()))
+    {
+        return super::line_glue::glue(doc, page, id, which, line);
+    }
     let sheet = SheetRef::Shape(at);
     let (anchor, hand_edited) = {
         let reader = Reader::new(doc);
@@ -471,11 +536,36 @@ pub(super) fn reconnect_unsettled(doc: &mut Document, page: u32, id: u32, which:
             Which::End => ("BeginX", "BeginY"),
         };
         let other = (reader.number(&sheet, other_x), reader.number(&sheet, other_y));
-        let near = [Anchor { glue: None, at: other, side: None, taken: false }];
+        let near = [Anchor { glue: None, at: other, side: None, taken: false, new_row: None }];
+        // `{id}` with no `point` on a connector or a line that has no connection point is glued at the point of its path nearest where this end is now.
+        let target = &match *target {
+            End::Shape { id: line, point: None }
+                if reader
+                    .find(page, line)
+                    .is_some_and(|at| reader.is_one_d(&SheetRef::Shape(at.clone())) && reader.connection_points(&at).is_empty()) =>
+            {
+                End::Along { id: line, x: reader.number(&sheet, which.x_cell()), y: reader.number(&sheet, which.y_cell()) }
+            }
+            unchanged => unchanged,
+        };
         let among = candidates(&reader, page, target, Some(id), &End::Point { x: other.0, y: other.1 })?;
         let (anchor, _) = nearest_pair(&among, &near).ok_or_else(|| Problem::failed("no connection point to glue to"))?;
         (spread(anchor, &among, is_automatic(target), other), hand_edited)
     };
+    write_end(doc, page, sheet, id, which, &anchor, hand_edited)
+}
+
+/// Glues the end `which` of connector `id` as `glue` says, at `at` (drawing units on the page), with the cells and the `Connect` row that [`reconnect_unsettled`] writes for an end glued
+/// that way, and lets it go free at `at` for `None`: for a caller that gives one connector's glue to another just as it was, a point as a point and the whole of a shape as the whole
+/// of it (a split, `connector_split.rs`). The caller settles.
+pub(super) fn glue_end_as(doc: &mut Document, page: u32, id: u32, which: Which, glue: Option<EndGlue>, at: P) -> Result<(), Problem> {
+    let sheet = SheetRef::Shape(require_shape(doc, page, id)?);
+    write_end(doc, page, sheet, id, which, &Anchor { glue, at, side: None, taken: false, new_row: None }, false)
+}
+
+/// Writes the end `which` of connector `id` (at `sheet`) for `anchor`: its two cells, the trigger of an end glued to the whole of a shape, the `Connect` row, and the place of a whole-shape end.
+fn write_end(doc: &mut Document, page: u32, sheet: SheetRef, id: u32, which: Which, anchor: &Anchor, hand_edited: bool) -> Result<(), Problem> {
+    let anchor = with_row(doc, page, *anchor)?;
     let (x_cell, y_cell) = end_cells(which, &anchor);
     let mut writes = vec![
         (sheet.clone(), CellAddr::direct(which.x_cell()), CellEdit::Cell(x_cell)),
@@ -585,12 +675,36 @@ fn reglue_anchors(
                     at: (p.x, p.y),
                     side: Dir::from_vector(p.dir_x, p.dir_y),
                     taken: false,
+                    new_row: None,
                 })
                 .collect()
         })
     };
     made.insert(id, anchors.clone());
     anchors
+}
+
+/// Our rule: the first of `anchors`, in their order, that stands at the middle of the side of the shape at `at` that faces `side` on the page: a point is chosen by
+/// its place on the box, never by its row's number or the way it points (an org chart family's points have no direction, and two of them, `Top` and `Float`, stand at one
+/// place: the first is taken). `None` when no point stands there, or the shape has no size.
+fn at_middle(reader: &Reader<'_>, at: &ShapeRef, anchors: &[Anchor], side: Dir) -> Option<Anchor> {
+    let [c0, c1, c2, c3] = reader.corners(at);
+    let middle = |p: P, q: P| ((p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
+    let centre = middle(c0, c2);
+    let way = side.vector();
+    // How far the side whose middle is `p` faces `side`: its outward normal, which for a box is the way from the box's middle to the side's, along `side`.
+    let facing = |p: &P| {
+        let out = (p.0 - centre.0, p.1 - centre.1);
+        let length = out.0.hypot(out.1);
+        if length > 0.0 { super::route::dot(out, way) / length } else { 0.0 }
+    };
+    let target = [middle(c0, c1), middle(c1, c2), middle(c2, c3), middle(c3, c0)].into_iter().max_by(|p, q| facing(p).total_cmp(&facing(q)))?;
+    let size = distance_squared(c0, c2).sqrt();
+    if !(size.is_finite() && size > 0.0 && facing(&target) > 0.0) {
+        return None;
+    }
+    let near = size * 1.0e-3;
+    anchors.iter().find(|anchor| distance_squared(anchor.at, target) <= near * near).copied()
 }
 
 /// Glues both ends of each connector of `plans` again, the begin to its shape `from` and the end to its shape `to`, at the pair of connection points that face each other (
@@ -627,12 +741,17 @@ pub(super) fn reglue_all(doc: &mut Document, page: u32, plans: &[Reglue]) -> Res
             for anchor in a.iter_mut().chain(b.iter_mut()) {
                 anchor.taken = matches!(anchor.glue, Some(EndGlue::Point { shape, index }) if held.held_by_another(shape, index, plan.id));
             }
-            // The sides a layout asked for, if both shapes have a point that faces so.
+            // The sides a layout asked for: the point at the middle of each side, by its place on the box, when both shapes have one there; else the points
+            // that face so, if both shapes have one.
             if let Some((out, into)) = plan.sides {
-                let (fa, fb): (Vec<Anchor>, Vec<Anchor>) =
-                    (a.iter().filter(|x| x.side == Some(out)).copied().collect(), b.iter().filter(|x| x.side == Some(into)).copied().collect());
-                if !fa.is_empty() && !fb.is_empty() {
-                    (a, b) = (fa, fb);
+                if let (Some(pa), Some(pb)) = (at_middle(&reader, from_at, &a, out), at_middle(&reader, to_at, &b, into)) {
+                    (a, b) = (vec![pa], vec![pb]);
+                } else {
+                    let (fa, fb): (Vec<Anchor>, Vec<Anchor>) =
+                        (a.iter().filter(|x| x.side == Some(out)).copied().collect(), b.iter().filter(|x| x.side == Some(into)).copied().collect());
+                    if !fa.is_empty() && !fb.is_empty() {
+                        (a, b) = (fa, fb);
+                    }
                 }
             }
             let Some((begin, end)) = nearest_pair(&a, &b) else { continue };
@@ -713,6 +832,30 @@ fn glue_of_part(shape: u32, part: u32) -> Option<EndGlue> {
         return Some(EndGlue::Whole { shape });
     }
     Some(EndGlue::Point { shape, index: part.checked_sub(TO_PART_BASE)? })
+}
+
+/// Decode every `ToPart` against the wire values. Re-encoding each returned point index must fit and recover the original part.
+#[cfg(kani)]
+#[kani::proof]
+fn glue_part_preserves_the_shape_and_point_index() {
+    let shape: u32 = kani::any();
+    let part: u32 = kani::any();
+    match glue_of_part(shape, part) {
+        Some(EndGlue::Whole { shape: target }) => {
+            assert!(part == 3 && target == shape);
+        }
+        Some(EndGlue::Point { shape: target, index }) => {
+            assert!(target == shape);
+            assert!(index.checked_add(100) == Some(part));
+        }
+        None => {
+            assert!(part < 100 && part != 3);
+        }
+    }
+    kani::cover!(part == 3, "whole shape");
+    kani::cover!(part == 99, "last part below the point range");
+    kani::cover!(part == 100, "first point");
+    kani::cover!(part == u32::MAX, "largest representable point part");
 }
 
 /// Where the ends of connector `id` are glued, from the page's `Connect` rows: a connection point (`ToPart` 100 plus its `IX`) or the whole of a shape (`ToPart` 3).
@@ -937,4 +1080,44 @@ pub(super) fn write_section(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use diacraft_doc::Owner;
+    use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+
+    use super::*;
+
+    /// CodeRabbit s6-18 #17: the side that faces a way is the side whose outward normal points that way, not the side whose middle lies furthest that way. A long box
+    /// turned by 30 degrees has the middle of an end further up the page than the middle of its top, and still faces up with its top.
+    #[test]
+    fn the_side_that_faces_a_way_is_chosen_by_its_normal_and_not_by_where_its_middle_lies() {
+        let turned = ShapeBuilder::new(1)
+            .cell("PinX", "10")
+            .cell("PinY", "10")
+            .cell("Width", "20")
+            .cell("Height", "2")
+            .cell("LocPinX", "10")
+            .cell("LocPinY", "1")
+            .cell("Angle", "0.5235987755982988");
+        let doc = DocBuilder::new().page(1, PageBuilder::new().shape(turned)).build();
+        let reader = Reader::new(&doc);
+        let at = doc.find_shape(Owner::Page(1), 1).unwrap();
+        let [c0, c1, c2, c3] = reader.corners(&at);
+        let middle = |p: P, q: P| ((p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
+        // The middles of the bottom, right, top and left sides, in that order, numbered as the points.
+        let sides = [middle(c0, c1), middle(c1, c2), middle(c2, c3), middle(c3, c0)];
+        let anchors: Vec<Anchor> = sides
+            .iter()
+            .enumerate()
+            .map(|(i, at)| Anchor { glue: Some(EndGlue::Point { shape: 1, index: i as u32 }), at: *at, side: None, taken: false, new_row: None })
+            .collect();
+        for (way, side) in [(Dir::Up, 2), (Dir::Down, 0), (Dir::Right, 1), (Dir::Left, 3)] {
+            let chosen = at_middle(&reader, &at, &anchors, way).unwrap();
+            assert_eq!(chosen.glue, Some(EndGlue::Point { shape: 1, index: side }), "{way:?}: {sides:?}");
+        }
+    }
 }

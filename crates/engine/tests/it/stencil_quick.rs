@@ -36,15 +36,26 @@ fn flowchart_file(s: &mut Session, dir: &StencilDir) -> String {
     open(s, &path)["id"].as_str().unwrap().to_owned()
 }
 
-/// A stencil that nothing was set for has its first four masters that are not connectors, and the strip offers them.
+/// Basic Shapes' default Quick Shapes: the eight the reference shows above its divider, in its order.
+const BASIC: [&str; 8] = ["Rectangle", "Square", "Circle", "Ellipse", "Right Triangle", "Triangle", "Rotated Triangle", "Pentagon"];
+
+/// Basic Shapes' first four masters in the order it lists them, which the strip offers when its group holds none.
+const FIRST_FOUR: [&str; 4] = ["Rectangle", "Square", "Ellipse", "Circle"];
+
+/// [`BASIC`] with `first` before it or `last` after it.
+fn basic_with(first: Option<&'static str>, last: Option<&'static str>) -> Vec<&'static str> {
+    first.into_iter().chain(BASIC).chain(last).collect()
+}
+
+/// A stencil that nothing was set for has its default Quick Shapes, its first four masters that are not connectors or the ones it names, and the strip offers the first four of them.
 #[test]
 fn a_stencil_with_nothing_set_has_its_first_four_masters_and_the_strip_offers_them() {
     let mut s = blank_session();
     let v = run(&mut s, "stencil.quick", json!({ "stencil": "basic" }));
-    assert_eq!(names(&v["stencils"][0]), ["Rectangle", "Square", "Ellipse", "Circle"], "{v}");
+    assert_eq!(names(&v["stencils"][0]), BASIC, "{v}");
     assert_eq!(v["stencils"][0]["customized"], false);
     assert_eq!(v["readable"], true);
-    assert_eq!(offer(&v), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(offer(&v), BASIC[..4]);
     assert_eq!(v["offer"]["stencil"], "basic");
     // A stencil with a connector among its first masters: the connector is not a Quick Shape by default.
     let gs = run(&mut s, "stencil.quick", json!({ "stencil": "gane-sarson" }));
@@ -64,7 +75,7 @@ fn the_quick_shapes_stencil_gathers_the_groups_of_every_open_stencil() {
         let ids: Vec<&str> = v["stencils"].as_array().unwrap().iter().map(|g| g["stencil"].as_str().unwrap()).collect();
         assert_eq!(ids, ["basic", "flowchart", "decorative", "arrows", "gane-sarson", "cross-functional", "orgchart", "file-1"], "{v}");
         assert_eq!(v["offer"]["stencil"], "quick");
-        assert_eq!(offer(&v), ["Rectangle", "Square", "Ellipse", "Circle"]);
+        assert_eq!(offer(&v), BASIC[..4]);
     }
     // A stencil file that nothing was set for has no Quick Shape; one added is told which stencil it is in (a drop takes it).
     let v = run(&mut s, "stencil.quick", json!({}));
@@ -75,7 +86,10 @@ fn the_quick_shapes_stencil_gathers_the_groups_of_every_open_stencil() {
     let v = run(&mut s, "stencil.quick", json!({}));
     assert_eq!(v["stencils"].as_array().unwrap().last().unwrap()["masters"][0]["stencil"], "file-1");
     // A template that opens fewer stencils gathers fewer.
-    run(&mut s, "file.new", json!({ "template": "Basic Diagram" }));
+    run(&mut s, "file.new", json!({}));
+    for id in ["basic", "arrows"] {
+        run(&mut s, "stencil.open", json!({"id":id}));
+    }
     let few = run(&mut s, "stencil.quick", json!({}));
     let ids: Vec<&str> = few["stencils"].as_array().unwrap().iter().map(|g| g["stencil"].as_str().unwrap()).collect();
     assert!(!ids.contains(&"flowchart"), "{ids:?}");
@@ -85,35 +99,35 @@ fn the_quick_shapes_stencil_gathers_the_groups_of_every_open_stencil() {
 fn a_master_is_added_to_the_quick_shapes_moved_and_taken_away() {
     let mut s = blank_session();
     let v = run(&mut s, "stencil.add_quick", json!({ "stencil": "basic", "master": "hexagon" }));
-    assert_eq!(names(&v), ["Rectangle", "Square", "Ellipse", "Circle", "Hexagon"], "{v}");
+    assert_eq!(names(&v), basic_with(None, Some("Hexagon")), "{v}");
     assert_eq!((v["customized"].as_bool(), v["changed"].as_bool()), (Some(true), Some(true)));
     // The strip offers the first four: the one added last is not among them until it is moved up.
-    assert_eq!(offer(&run(&mut s, "stencil.quick", json!({ "stencil": "basic" }))), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(offer(&run(&mut s, "stencil.quick", json!({ "stencil": "basic" }))), BASIC[..4]);
     let v = run(&mut s, "stencil.add_quick", json!({ "stencil": "basic", "master": "Hexagon", "at": 0 }));
-    assert_eq!(names(&v), ["Hexagon", "Rectangle", "Square", "Ellipse", "Circle"], "a master in the group is moved");
-    assert_eq!(offer(&run(&mut s, "stencil.quick", json!({ "stencil": "basic" }))), ["Hexagon", "Rectangle", "Square", "Ellipse"]);
+    assert_eq!(names(&v), basic_with(Some("Hexagon"), None), "a master in the group is moved");
+    assert_eq!(offer(&run(&mut s, "stencil.quick", json!({ "stencil": "basic" }))), ["Hexagon", "Rectangle", "Square", "Circle"]);
     // A place past the end is the end, and the same place again changes nothing.
     let v = run(&mut s, "stencil.add_quick", json!({ "stencil": "basic", "master": "Hexagon", "at": 99 }));
-    assert_eq!(names(&v), ["Rectangle", "Square", "Ellipse", "Circle", "Hexagon"]);
+    assert_eq!(names(&v), basic_with(None, Some("Hexagon")));
     let again = run(&mut s, "stencil.add_quick", json!({ "stencil": "basic", "master": "hexagon" }));
     assert_eq!(again["changed"], false, "{again}");
     // Taken away: below the divider again.
     let v = run(&mut s, "stencil.remove_quick", json!({ "stencil": "basic", "master": "rectangle" }));
-    assert_eq!(names(&v), ["Square", "Ellipse", "Circle", "Hexagon"]);
+    assert_eq!(names(&v), basic_with(None, Some("Hexagon"))[1..]);
     assert_eq!(v["changed"], true);
     let v = run(&mut s, "stencil.remove_quick", json!({ "stencil": "basic", "master": "Rectangle" }));
     assert_eq!(v["changed"], false, "it was not in the group");
     // Every master taken away is an empty group that the drawing set, and the strip still offers the stencil's first four.
-    for m in ["Square", "Ellipse", "Circle", "Hexagon"] {
+    for m in basic_with(None, Some("Hexagon")).into_iter().skip(1) {
         run(&mut s, "stencil.remove_quick", json!({ "stencil": "basic", "master": m }));
     }
     let empty = run(&mut s, "stencil.quick", json!({ "stencil": "basic" }));
     assert!(names(&empty["stencils"][0]).is_empty(), "{empty}");
     assert_eq!(empty["stencils"][0]["customized"], true);
-    assert_eq!(offer(&empty), ["Rectangle", "Square", "Ellipse", "Circle"], "a stencil is never one the arrows cannot use");
+    assert_eq!(offer(&empty), FIRST_FOUR, "a stencil is never one the arrows cannot use");
     // Reset Stencil gives it its own back, once.
     let v = run(&mut s, "stencil.reset", json!({ "stencil": "basic" }));
-    assert_eq!(names(&v), ["Rectangle", "Square", "Ellipse", "Circle"]);
+    assert_eq!(names(&v), BASIC);
     assert_eq!((v["customized"].as_bool(), v["changed"].as_bool()), (Some(false), Some(true)));
     assert_eq!(run(&mut s, "stencil.reset", json!({ "stencil": "basic" }))["changed"], false, "nothing was set");
     assert!(s.document().unwrap().diacraft.is_none(), "a drawing whose groups are all its stencils' own holds nothing of them");
@@ -199,7 +213,7 @@ fn a_stencil_file_has_its_own_group_by_the_masters_ids() {
 #[test]
 fn a_stencil_files_group_is_kept_by_its_place() {
     let (one, two) = (StencilDir::new(), StencilDir::new());
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.new", json!({}));
     let a = flowchart_file(&mut s, &one);
@@ -277,9 +291,9 @@ fn what_is_not_a_group_is_refused_in_words_and_nothing_changes() {
     assert_eq!(snapshot(&s), before);
     assert!(!s.is_dirty());
     // Without a drawing the changes are disabled and the query shows the stencils' own groups.
-    let mut none = Session::new();
+    let mut none = Session::isolated();
     assert!(none.execute("stencil.add_quick", &json!({ "stencil": "basic", "master": "rectangle" })).is_err());
-    assert_eq!(names(&none.execute("stencil.quick", &json!({ "stencil": "basic" })).unwrap()["stencils"][0]).len(), 4);
+    assert_eq!(names(&none.execute("stencil.quick", &json!({ "stencil": "basic" })).unwrap()["stencils"][0]).len(), BASIC.len());
 }
 
 #[test]
@@ -303,14 +317,14 @@ fn a_group_holds_so_many_masters_and_the_refusal_says_so() {
 }
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
 
 fn set_up() -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.new", json!({}));
     run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 3, "y": 3 }));
@@ -321,7 +335,7 @@ fn set_up() -> Session {
 
 fn the_set_up_groups(s: &mut Session) {
     assert_eq!(names(&group(s, "flowchart"))[..2], ["Database", "Process"]);
-    assert_eq!(names(&group(s, "basic")), ["Rectangle", "Ellipse", "Circle"]);
+    assert_eq!(names(&group(s, "basic")), BASIC.into_iter().filter(|m| *m != "Square").collect::<Vec<_>>());
     assert_eq!(group(s, "arrows")["customized"], false, "a stencil nobody set is the stencil's own");
 }
 
@@ -343,7 +357,7 @@ fn the_choice_survives_a_save_and_a_reopen_in_each_format() {
     // A VSDX file saved into itself keeps it (a splice), and so does an `.odg`.
     for name in ["into.vsdx", "into.odg"] {
         let path = dir.path(name);
-        let mut fresh = Session::new();
+        let mut fresh = Session::isolated();
         fresh.pin_clock(Some(PINNED));
         run(&mut fresh, "file.new", json!({}));
         run(&mut fresh, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 3, "y": 3 }));
@@ -376,7 +390,7 @@ fn a_save_and_a_reopen_keep_every_group_the_window_shows_whatever_the_stencils_a
         })
         .collect();
     let open_all = |s: &mut Session| -> Vec<String> { paths.iter().map(|p| open(s, p)["id"].as_str().unwrap().to_owned()).collect() };
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.pin_clock(Some(PINNED));
     run(&mut s, "file.new", json!({}));
     let files = open_all(&mut s);
@@ -413,12 +427,12 @@ fn reset_takes_the_data_out_and_the_next_save_holds_none() {
     let mut s = set_up();
     run(&mut s, "stencil.reset", json!({ "stencil": "flowchart" }));
     run(&mut s, "stencil.reset", json!({ "stencil": "basic" }));
-    assert!(s.document().unwrap().diacraft.is_none());
+    assert!(s.document().unwrap().diacraft_child("quick_shapes").is_none());
     let path = dir.path("none.diacraft");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let mut back = opened(&path);
     assert_eq!(group(&mut back, "basic")["customized"], false);
-    assert!(back.document().unwrap().diacraft.is_none());
+    assert!(back.document().unwrap().diacraft_child("quick_shapes").is_none());
 }
 
 /// A drawing whose data is not one this build can read shows each stencil's own and refuses to change it, and the data stays as it was.
@@ -439,7 +453,7 @@ fn data_that_cannot_be_read_is_kept_and_the_choice_is_refused_in_words() {
         let mut s = opened(&path);
         let v = run(&mut s, "stencil.quick", json!({ "stencil": "basic" }));
         assert_eq!(v["readable"], false, "{name}: {v}");
-        assert_eq!(names(&v["stencils"][0]), ["Rectangle", "Square", "Ellipse", "Circle"], "the stencil's own are shown");
+        assert_eq!(names(&v["stencils"][0]), BASIC, "the stencil's own are shown");
         let before = snapshot(&s);
         for (id, params) in [
             ("stencil.add_quick", json!({ "stencil": "basic", "master": "hexagon" })),
@@ -474,10 +488,14 @@ fn listed(s: &mut Session, id: &str) -> Vec<Value> {
 /// are no shape to join: they stay the Cross-Functional stencil's Quick Shapes and the strip does not offer them. A stencil that feeds the strip nothing gives it the next open one's.
 #[test]
 fn the_strip_offers_no_swimlane_no_separator_and_nothing_of_arrow_shapes_and_takes_the_next_stencil_that_feeds_it() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({ "template": "cross_functional_flowchart" }));
     let v = run(&mut s, "stencil.quick", json!({ "stencil": "cross-functional" }));
-    assert_eq!(names(&v["stencils"][0]), ["Swimlane", "Separator"], "they are its Quick Shapes still: {v}");
+    assert_eq!(
+        names(&v["stencils"][0]),
+        ["Swimlane", "Swimlane (vertical)", "Separator", "Separator (vertical)"],
+        "they are its Quick Shapes still: {v}"
+    );
     assert!(offered_ids(&v).iter().all(|id| !id.starts_with("xfunc.")), "no lane and no separator is offered: {v}");
     assert_eq!(v["offer"]["stencil"], "flowchart", "the next open stencil that feeds the strip: {v}");
     assert_eq!(offer(&v), offer(&run(&mut s, "stencil.quick", json!({ "stencil": "flowchart" }))));
@@ -486,21 +504,25 @@ fn the_strip_offers_no_swimlane_no_separator_and_nothing_of_arrow_shapes_and_tak
     run(&mut s, "stencil.add_quick", json!({ "stencil": "arrows", "master": "arrows.right", "at": 0 }));
     let a = run(&mut s, "stencil.quick", json!({ "stencil": "arrows" }));
     assert_eq!(a["offer"]["stencil"], "basic", "{a}");
-    assert_eq!(offer(&a), ["Rectangle", "Square", "Ellipse", "Circle"], "{a}");
+    assert_eq!(offer(&a), BASIC[..4], "{a}");
     // The Quick Shapes stencil gathers them as they are and passes over them for the strip.
-    run(&mut s, "file.new", json!({ "template": "Basic Diagram" }));
-    for m in ["Rectangle", "Square", "Ellipse", "Circle"] {
+    run(&mut s, "file.new", json!({}));
+    for id in ["basic", "arrows"] {
+        run(&mut s, "stencil.open", json!({"id":id}));
+    }
+    for m in BASIC {
         run(&mut s, "stencil.remove_quick", json!({ "stencil": "basic", "master": m }));
     }
     let g = run(&mut s, "stencil.quick", json!({}));
     assert!(offered_ids(&g).iter().all(|id| !id.starts_with("arrows.")), "{g}");
-    assert_eq!(offer(&g), ["Rectangle", "Square", "Ellipse", "Circle"], "with no Quick Shape that feeds it, the first open stencil's: {g}");
+    assert_eq!(offer(&g), FIRST_FOUR, "with no Quick Shape that feeds it, the first open stencil's: {g}");
     // What the window reads: a master that is a part of a structure says so, and one the strip never offers says that.
     let mut s = blank_session();
     let xfunc = listed(&mut s, "cross-functional");
     assert!(xfunc.iter().all(|m| m["part"] == true && m["autoconnect"] == false), "{xfunc:?}");
     let arrows = listed(&mut s, "arrows");
-    assert!(arrows.iter().all(|m| m["autoconnect"] == false && m.get("part").is_none()), "{arrows:?}");
+    // A line says it has one dimension, and AutoConnect takes no line; every other master of the stencil says it is not offered.
+    assert!(arrows.iter().all(|m| (m["autoconnect"] == false || m["one_d"] == true) && m.get("part").is_none()), "{arrows:?}");
     let basic = listed(&mut s, "basic");
     assert!(basic.iter().all(|m| m.get("autoconnect").is_none() && m.get("part").is_none()), "{basic:?}");
 }

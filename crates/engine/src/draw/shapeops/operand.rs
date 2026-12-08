@@ -245,6 +245,12 @@ fn validate_with_budget(doc: &Document, page: u32, op: Op, ids: &[u32], mut budg
         if op.deletes(k) && reader.number(&sheet, "LockDelete") != 0.0 {
             return Err(Problem::bad(format!("shape {id} cannot be deleted (`LockDelete`), so {} is refused", op.name())));
         }
+        // A member of a group whose `LockGroup` is on is not deleted either.
+        if op.deletes(k)
+            && let Some(group) = crate::draw::protect::locked_group_above(doc, &reader, at)
+        {
+            return Err(Problem::bad(format!("shape {id} is in {group}, whose members are locked (`LockGroup`), so {} is refused", op.name())));
+        }
         if op.edits_vertices(k) && reader.number(&sheet, "LockVtxEdit") != 0.0 {
             return Err(Problem::bad(format!("shape {id} has its vertices locked (`LockVtxEdit`), so {} is refused", op.name())));
         }

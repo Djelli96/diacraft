@@ -94,6 +94,7 @@ fn conventional(ns: Ns) -> Option<(&'static str, &'static str)> {
         Ns::Fo => Some(("fo", super::scan::FO_URI)),
         Ns::Style => Some(("style", super::scan::STYLE_URI)),
         Ns::Text => Some(("text", super::scan::TEXT_URI)),
+        Ns::Dr3d => Some(("dr3d", super::scan::DR3D_URI)),
         Ns::Diacraft => Some((crate::ext::names::PREFIX, super::scan::DIACRAFT_URI)),
         _ => None,
     }
@@ -198,7 +199,9 @@ impl<'a> TagEdit<'a> {
         }
         let local = self.name(a).rsplit(':').next().unwrap_or_default();
         if self.track {
-            splicer.note_written(self.open_at, owned_ns(local), local);
+            // (`dr3d:transform` shares its local name with `draw:transform`: the namespace the attribute was found in says which it is.)
+            let found = self.found.borrow().iter().any(|(i, ns)| *i == at && *ns == Ns::Dr3d);
+            splicer.note_written(self.open_at, if found { Ns::Dr3d } else { owned_ns(local) }, local);
         }
         Ok(())
     }
@@ -225,7 +228,7 @@ impl<'a> TagEdit<'a> {
         let found = self.found.borrow().iter().find(|(i, _)| *i == at).map(|(_, ns)| *ns);
         let prefix = match found {
             Some(ns) => conventional(ns).map(|(p, _)| p),
-            None => name.split_once(':').map(|(p, _)| p).filter(|p| ["svg", "draw", "fo", "style", "text"].contains(p)),
+            None => name.split_once(':').map(|(p, _)| p).filter(|p| ["svg", "draw", "fo", "style", "text", "dr3d"].contains(p)),
         };
         let owned = match found {
             // DiaCraft's own attributes: the writer owns the names `ext::names::owned` lists, and keeps every other (the last row of "Styles").

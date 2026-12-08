@@ -70,6 +70,15 @@ fn a_guide_that_would_leave_the_box_no_width_is_passed_over_for_the_next_guide_i
 /// second line is a full pitch, 16 points at least, past the first). The control below has strengths that reach.
 fn drag_the_right_side_to_11_21(ruler: bool) -> (diacraft_engine::snap::Rect, Value) {
     let mut s = session_of(page_of_shapes(vec![rect(1, 10.0, 1.0, 11.2, 2.0)]));
+    // A ruler in decimal inches steps by 1, 2 and 5, so its ticks would fall on the grid's lines at this zoom. The page is in fractional inches, whose ruler
+    // halves (a tick every 4 inches, as these tests were written for), with a fixed grid every 5 inches, the lines the variable grid drew on the page in decimal inches.
+    run(&mut s, "page.units", json!({"units": "IN_F"}));
+    let cell = |name: &str, formula: &str| json!({"page": 1, "cell": name, "formula": formula});
+    run(
+        &mut s,
+        "sheet.set_cells",
+        json!({"writes": [cell("XGridDensity", "0"), cell("YGridDensity", "0"), cell("XGridSpacing", "5 in"), cell("YGridSpacing", "5 in")]}),
+    );
     run(&mut s, "snap.set", json!({"grid": true, "ruler": ruler}));
     let r = run(&mut s, "shape.resize", json!({"id": 1, "x": 10.0, "y": 1.0, "width": 1.21, "height": 1.0, "snap": {"zoom": 3.0}}));
     (box_in(&s, 1), r)

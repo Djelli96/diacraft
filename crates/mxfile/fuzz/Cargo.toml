@@ -45,6 +45,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "mxfile_embed"
+path = "fuzz_targets/mxfile_embed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "mxfile_style"
 path = "fuzz_targets/mxfile_style.rs"
 test = false

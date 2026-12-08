@@ -13,6 +13,7 @@ use diacraft_ui_egui::{ControlRequest, DiacraftApp};
 use egui::{Color32, ColorImage, ViewportCommand};
 use serde_json::{Value, json};
 
+use crate::fixture;
 use crate::stencil_files::write_stencil;
 use crate::support::{Rest, TempDir, Window, call, commands, controlled_with, send};
 
@@ -109,6 +110,34 @@ fn a_drawing_is_read_through_the_channel_only_inside_a_read_root() {
     let up = format!("{}/../outside/drawing.diacraft", world.p("read", ""));
     rule(&world, &execute(&mut window, &tx, "file.open", json!({"path": up})).unwrap_err(), "--automation-read-root");
     assert_eq!(revision(&window), before, "a refused open leaves the drawing as it was");
+    assert_eq!(window.state().ui_panics(), 0);
+}
+
+#[test]
+fn a_template_opened_for_authoring_is_read_and_written_only_inside_the_roots() {
+    let world = World::new();
+    let bytes = fixture::crowded_template(2);
+    let inside = world.dir.file("read").join("authoring.vstx");
+    let outside = world.dir.file("outside").join("authoring.vstx");
+    std::fs::write(&inside, &bytes).unwrap();
+    std::fs::write(&outside, &bytes).unwrap();
+    let (mut window, tx) = world.window();
+    // The read root lets the template itself be read, to be changed.
+    let opened = execute(&mut window, &tx, "file.open", json!({"path": inside.to_str().unwrap(), "edit_template": true})).unwrap();
+    assert_eq!(opened["file"]["variant"], "vstx", "{opened}");
+    assert_eq!(window.state().session().path(), Some(inside.as_path()));
+    // The write root still keeps the save of that very file: an edit and Save are refused, with the file as it was.
+    execute(&mut window, &tx, "page.rename", json!({"id": 1, "name": "Not written"})).unwrap();
+    rule(&world, &execute(&mut window, &tx, "file.save", json!({})).unwrap_err(), "--automation-write-root");
+    assert_eq!(std::fs::read(&inside).unwrap(), bytes, "the file inside the read root was written outside every write root");
+    // A template outside every read root is refused even when it is asked for to be changed, and the drawing stays as it was.
+    let before = revision(&window);
+    let title = window.state().window_title();
+    let error = execute(&mut window, &tx, "file.open", json!({"path": outside.to_str().unwrap(), "edit_template": true})).unwrap_err();
+    rule(&world, &error, "--automation-read-root");
+    assert_eq!(revision(&window), before, "a refused authoring open leaves the drawing as it was");
+    assert_eq!(window.state().window_title(), title);
+    assert_eq!(window.state().session().path(), Some(inside.as_path()));
     assert_eq!(window.state().ui_panics(), 0);
 }
 
@@ -583,21 +612,19 @@ fn a_stencil_a_request_opened_is_opened_again_under_its_roots() {
     assert_eq!(opened(&window), 0, "and it is not open in the drawing that was read");
 }
 
-/// The tiles of a stencil are drawn from the file read again: under the roots of the request that opened it, and under none for the person's.
+/// The tiles of a stencil a request opened are drawn from the model that was read when it was opened, under that request's roots, and **the path is not looked at again**:
+/// a link put in the file's place since, to a file outside the roots, is not followed, and the tiles are still the master's own outlines. (The file was read again under the roots before: a link
+/// outside them was refused, and the tiles were boxes.)
 #[cfg(unix)]
 #[test]
-fn the_tiles_of_a_stencil_are_read_again_under_the_roots_it_was_opened_under() {
-    use diacraft_engine::file_access::{ScopeHandle, confine};
+fn the_tiles_of_a_stencil_a_request_opened_are_drawn_from_its_model_and_its_path_is_not_looked_at_again() {
     let world = World::new();
-    let stencil = world.dir.file("read").join("stencil.vssx");
-    let request = confine(Some(&world.roots), ScopeHandle::capture);
-    let person = ScopeHandle::capture();
-    assert!(diacraft_ui_egui::stencils::Scratch::open(&stencil, &request).is_some());
-    std::fs::remove_file(&stencil).unwrap();
-    std::os::unix::fs::symlink(world.dir.file("outside").join("stencil.vssx"), &stencil).unwrap();
-    assert!(
-        diacraft_ui_egui::stencils::Scratch::open(&stencil, &request).is_none(),
-        "a link to a file outside is not read again for a request's stencil"
-    );
-    assert!(diacraft_ui_egui::stencils::Scratch::open(&stencil, &person).is_some(), "and is for the person's");
+    let (mut window, tx) = world.window();
+    execute(&mut window, &tx, "shapes.openStencil", json!({"path": world.p("read", "stencil.vssx")})).unwrap();
+    let file = world.dir.file("read").join("stencil.vssx");
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(world.dir.file("outside").join("stencil.vssx"), &file).unwrap();
+    window.rest();
+    assert_eq!(window.state().tile_art(Some("file-1"), "2"), Some("outline"), "drawn from the master the window read, and the link was not followed");
+    assert_eq!(window.state().ui_panics(), 0);
 }

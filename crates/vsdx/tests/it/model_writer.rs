@@ -1427,3 +1427,36 @@ fn the_custom_properties_of_the_model_are_charged_to_the_part_before_they_are_ma
         "a save into the file",
     );
 }
+
+/// A master's picture: a master shape of a drawing read from a VSDX file that shows an SVG with a PNG standing for it is
+/// written as the PNG with the original as DiaCraft's part, and the file read back shows the SVG on the master with the PNG as its stand-in.
+#[test]
+fn a_masters_svg_picture_is_written_as_its_png_and_reads_back_as_the_svg() {
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>"#;
+    let original: Arc<Media> = Arc::new(Media { part: Arc::from("a.svg"), content_type: Arc::from("image/svg+xml"), bytes: Arc::from(&svg[..]) });
+    let stand_in = picture("", &[0x89, b'P', b'N', b'G', 5, 5]);
+    let file = VsdxBuilder::new()
+        .page(PageSpec::new(1, "P"))
+        .master(diacraft_testkit::package::MasterSpec::new(4, "Art").shapes(&shape(5, &cell("Width", "1"))))
+        .build();
+    let (mut doc, _) = read_ok(&file);
+    let master = Arc::make_mut(doc.masters.get_mut(0).unwrap());
+    master.shapes.set(0, Arc::new(new_picture_shape(5, &original))).unwrap();
+    doc.stand_ins.insert(Arc::clone(&original), Arc::clone(&stand_in), false);
+    let written = model_write(&doc, false);
+    assert_eq!(written.carried.parts, 1, "the original is a part of DiaCraft's");
+    let (back, report) = read_ok(&written.bytes);
+    let shown = back
+        .masters
+        .iter()
+        .find(|m| m.id == 4)
+        .and_then(|m| m.shapes.get(0))
+        .and_then(|s| s.foreign.as_ref())
+        .and_then(|f| f.picture.clone())
+        .unwrap_or_else(|| panic!("no picture on the master: {:?}, parts {:?}", report.warnings, names_folded(&written.bytes)));
+    assert_eq!((&*shown.content_type, &*shown.bytes), ("image/svg+xml", &svg[..]));
+    assert_eq!(back.stand_ins.png(&shown).map(|m| m.bytes.to_vec()), Some(stand_in.bytes.to_vec()));
+    // A drawing with no stand-in carries nothing: the picture is written as it is held.
+    doc.stand_ins = diacraft_doc::standin::StandIns::default();
+    assert_eq!(model_write(&doc, false).carried.parts, 0);
+}

@@ -8,7 +8,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::editing::{at, click_at, edit_window, key};
+use crate::editing::{at, click_at, edit_window, key, legacy_drop};
 use crate::support::{Rest, Window, click, move_to, press, run_command};
 
 type P = (f64, f64);
@@ -54,10 +54,7 @@ fn glue(w: &Window, id: u32) -> (Option<u32>, Option<u32>) {
 fn window_with_a_connector() -> (Window, u32, u32, u32, u32) {
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_id(&w);
-    let drop = |w: &mut Window, x: f64, y: f64| -> u32 {
-        let answer = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": x, "y": y})).unwrap();
-        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
-    };
+    let drop = |w: &mut Window, x: f64, y: f64| -> u32 { legacy_drop(w, "rectangle", x, y) };
     let (a, b, lone) = (drop(&mut w, 2.0, 3.0), drop(&mut w, 6.0, 5.0), drop(&mut w, 4.0, 8.0));
     let answer = w.state_mut().execute("connector.add", &json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}, "page": page})).unwrap();
     let c = u32::try_from(answer["id"].as_u64().unwrap()).unwrap();

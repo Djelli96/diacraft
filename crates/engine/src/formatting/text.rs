@@ -62,8 +62,13 @@ use diacraft_doc::{
 use super::look::{Align, Case, Direction, Indent, Reader, SMALL_CAPS_BIT, VAlign, Val, eval_ctx, row_addr, text_of};
 use super::quick::plan_scheme;
 use super::runs::{Alloc, Kind, MAX_NAMED_ROWS, number_rows_in_text_order, paragraph_bounds, plan as split, rows_named, too_many_rows};
+use super::settings::{
+    BulletSize, LineSpacing, MARGIN_CELLS, MAX_BULLET_CHARS, MAX_SCALE_PERCENT, MAX_SPACING_POINTS, MAX_TAB_STOPS, MAX_TEXT_INCHES,
+    MIN_SCALE_PERCENT, Position, TabSlots, TabStop, apply_slots, check_in, check_shares, own_tabs, read_row_stops, read_stops, same_place,
+    sorted_stops, tab_rows,
+};
 use super::shape_cells::{Paint, parse_paint};
-use super::{Edits, MAX_FACE_NAMES, New, Rgb, holds_row, targets};
+use super::{Edits, MAX_FACE_NAMES, New, Rgb, holds_row, holds_words, tab_targets, text_targets};
 use crate::draw::{Problem, require_shape, shape_mut, shown_parts};
 use crate::theme::{ThemePick, follow_page_theme_refs, pick_colour, selection_of};
 
@@ -127,6 +132,45 @@ pub struct TextFormat {
     pub direction: Option<Direction>,
     /// Whether the text runs down the block (`TextDirection`).
     pub vertical: Option<bool>,
+    /// Where the runs sit against the baseline (`Pos`).
+    pub position: Option<Position>,
+    /// The language of the runs (`LangID`): a well-formed tag, written in its canonical case.
+    pub language: Option<String>,
+    /// How see-through the runs' colour is (`ColorTrans`), in percent from 0 to 100.
+    pub transparency: Option<f64>,
+    /// How wide the glyphs are (`FontScale`), in percent from 1 to 600.
+    pub scale: Option<f64>,
+    /// The space added between letters (`Letterspace`), in points from -1584 to 1584: negative condenses.
+    pub spacing: Option<f64>,
+    /// The paragraphs' indents (`IndLeft`, `IndRight`, `IndFirst`), in paper inches: set to these, where `indent` steps.
+    pub ind_left: Option<f64>,
+    pub ind_right: Option<f64>,
+    pub ind_first: Option<f64>,
+    /// The space before and after the paragraphs (`SpBefore`, `SpAfter`), in points.
+    pub space_before: Option<f64>,
+    pub space_after: Option<f64>,
+    /// The space between the lines of the paragraphs (`SpLine`).
+    pub line: Option<LineSpacing>,
+    /// The characters of a custom bullet (`BulletStr`); empty is the table's mark.
+    pub bullet_chars: Option<String>,
+    /// The size of the bullets (`BulletFontSize`).
+    pub bullet_size: Option<BulletSize>,
+    /// Where the text after a bullet starts (`TextPosAfterBullet`), in paper inches.
+    pub text_position: Option<f64>,
+    /// The tab stops of the whole text, replacing the stops it has: **one `Tabs` row, the first its text names, which every paragraph names**, and for a
+    /// group **the group itself and every shape inside it**.
+    pub tabs: Option<Vec<TabStop>>,
+    /// Stops each shape gains beside those its own `Tabs` rows hold, a stop at a place a row holds taking that stop's place; for a group, its own stops and these
+    /// are the whole list of the group and every shape inside it. Not with `tabs`.
+    pub tabs_add: Option<Vec<TabStop>>,
+    /// **The slot change of the dialog's list**: the stops the Tabs tab opened with and the stops at OK. Each shape takes `to`'s stop in each slot where
+    /// `to` differs from `from` or has a stop `from` had not, loses the stop of each slot past `to`'s end that `from` had, and keeps its own stop in every other slot; a group takes it itself and gives it to every shape
+    /// inside it. A text with several `Tabs` rows is read at the first row it names, and keeps one row afterwards. Not with `tabs` or `tabs_add`.
+    pub tabs_slots: Option<TabSlots>,
+    /// The distance between the default tab stops (`DefaultTabStop`), in paper inches.
+    pub default_tab: Option<f64>,
+    /// The block's margins (`LeftMargin`, `RightMargin`, `TopMargin`, `BottomMargin`), in points.
+    pub margins: [Option<f64>; 4],
 }
 
 impl TextFormat {
@@ -140,16 +184,38 @@ impl TextFormat {
             || self.underline.is_some()
             || self.strike.is_some()
             || self.color.is_some()
+            || self.position.is_some()
+            || self.language.is_some()
+            || self.transparency.is_some()
+            || self.scale.is_some()
+            || self.spacing.is_some()
     }
 
     /// Whether it sets a cell of a `Paragraph` row.
     fn paragraph(&self) -> bool {
-        self.align.is_some() || self.bullet.is_some() || self.indent.is_some() || self.direction.is_some()
+        self.align.is_some()
+            || self.bullet.is_some()
+            || self.indent.is_some()
+            || self.direction.is_some()
+            || self.ind_left.is_some()
+            || self.ind_right.is_some()
+            || self.ind_first.is_some()
+            || self.space_before.is_some()
+            || self.space_after.is_some()
+            || self.line.is_some()
+            || self.bullet_chars.is_some()
+            || self.bullet_size.is_some()
+            || self.text_position.is_some()
+    }
+
+    /// Whether it sets a cell of the text block, directly under the shape.
+    fn block(&self) -> bool {
+        self.valign.is_some() || self.vertical.is_some() || self.default_tab.is_some() || self.margins.iter().any(Option::is_some)
     }
 
     /// Whether it sets nothing.
     pub fn is_empty(&self) -> bool {
-        !self.character() && !self.paragraph() && self.valign.is_none() && self.vertical.is_none()
+        !self.character() && !self.paragraph() && !self.block() && self.tabs.is_none() && self.tabs_add.is_none() && self.tabs_slots.is_none()
     }
 
     /// The face's name as it will be written: trimmed, and one a font table can hold.
@@ -174,11 +240,62 @@ impl TextFormat {
         {
             return Err(Problem::bad(format!("`bullet` must be from 0 to {MAX_BULLET}: 0 is none and 1 to {MAX_BULLET} are the marks of the table")));
         }
+        if self.indent.is_some() && self.ind_left.is_some() {
+            return Err(Problem::bad("give `indent` (a step) or `ind_left` (an indent), not both"));
+        }
+        check_in("transparency", self.transparency, 0.0, 100.0, "percent")?;
+        check_in("scale", self.scale, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT, "percent")?;
+        check_in("spacing", self.spacing, -MAX_SPACING_POINTS, MAX_SPACING_POINTS, "points")?;
+        for (name, value) in [("ind_left", self.ind_left), ("ind_right", self.ind_right), ("ind_first", self.ind_first)] {
+            check_in(name, value, -MAX_TEXT_INCHES, MAX_TEXT_INCHES, "inches")?;
+        }
+        let points = MAX_TEXT_INCHES * 72.0;
+        for (name, value) in [("space_before", self.space_before), ("space_after", self.space_after)] {
+            check_in(name, value, 0.0, points, "points")?;
+        }
+        for (name, value) in ["margin_left", "margin_right", "margin_top", "margin_bottom"].into_iter().zip(self.margins) {
+            check_in(name, value, 0.0, points, "points")?;
+        }
+        check_in("text_position", self.text_position, 0.0, MAX_TEXT_INCHES, "inches")?;
+        if let Some(step) = self.default_tab
+            && !(step.is_finite() && step > 0.0 && step <= MAX_TEXT_INCHES)
+        {
+            return Err(Problem::bad(format!("`default_tab` must be more than 0 and at most {MAX_TEXT_INCHES} inches")));
+        }
+        check_shares(self.line, self.bullet_size)?;
+        if let Some(chars) = self.bullet_chars.as_deref() {
+            if chars.chars().count() > MAX_BULLET_CHARS {
+                return Err(Problem::bad(format!("`bullet_chars` must be at most {MAX_BULLET_CHARS} characters")));
+            }
+            diacraft_doc::check_text(chars).map_err(|problem| Problem::bad(format!("`bullet_chars` {problem}")))?;
+        }
+        if let Some(language) = self.language.as_deref() {
+            diacraft_doc::lang::parse(language)
+                .map_err(|problem| Problem::bad(format!("`language` must be a language tag such as en-US: {problem}")))?;
+        }
+        if self.tabs.is_some() && self.tabs_add.is_some() {
+            return Err(Problem::bad("give `tabs` (the stops the text is to have) or `tabs_add` (stops to add), not both"));
+        }
+        if self.tabs_slots.is_some() && (self.tabs.is_some() || self.tabs_add.is_some()) {
+            return Err(Problem::bad(
+                "give `tabs_slots` (the dialog's change of its list) or `tabs` (the stops the text is to have) or `tabs_add` (stops to add), not both",
+            ));
+        }
+        for (name, stops) in [("tabs", &self.tabs), ("tabs_add", &self.tabs_add)] {
+            if let Some(stops) = stops {
+                sorted_stops(name, stops)?;
+            }
+        }
+        if let Some(slots) = &self.tabs_slots {
+            sorted_stops("tabs_slots.from", &slots.from)?;
+            sorted_stops("tabs_slots.to", &slots.to)?;
+        }
         self.face().map(|_| ())
     }
 }
 
-/// Sets what `format` names in the text of the shapes `ids` of a page (the shapes inside a group, for a group). `range` is `start`
+/// Sets what `format` names in the text of the shapes `ids` of a page (the shapes inside a group, for a group, and a group's own words when it shows
+/// any). `range` is `start`
 /// and `end`, in characters of the one shape named. → how many shapes were written to; the document is not touched when that is none.
 pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(usize, usize)>, format: &TextFormat) -> Result<usize, Problem> {
     format.check()?;
@@ -187,8 +304,10 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
     }
     let shapes = match range {
         Some(_) => vec![single(doc, page, ids)?],
-        None => targets(doc, page, ids)?,
+        None => text_targets(doc, page, ids)?,
     };
+    // The tab stops each shape is given, and the shapes that are given them and are not formatted otherwise: a group, and the groups inside it.
+    let tabs = tab_jobs(doc, page, ids, range, &shapes, format)?;
     // The face the cells will name, and whether the table lacks it.
     let face = format.face()?.map(|wanted| face_in_table(doc, &wanted));
     if let Some((_, true)) = &face
@@ -213,14 +332,21 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
         let work = Work { doc, reader: &reader, f: format, face: face.as_ref().map(|(name, _)| &**name), picked: picked.as_deref() };
+        let jobs = tabs.as_ref().map(|plan| plan.jobs(&reader, doc, format)).transpose()?;
+        let job_of = |at: &ShapeRef| jobs.as_ref().and_then(|jobs| jobs.get(&at.path));
         for at in &shapes {
-            let real = work.plan_shape(at, range, &mut edits, &mut texts)?;
+            let real = work.plan_shape(at, range, &mut edits, &mut texts, true, job_of(at))?;
             formatted = formatted.saturating_add(usize::from(real));
             if real && themed {
                 let mut scheme = Edits::default();
                 plan_scheme(doc, &reader, &SheetRef::Shape(at.clone()), &mut scheme);
                 edits.append(scheme);
             }
+        }
+        // The shapes that take a list of tab stops and nothing else: the groups with no words of their own, and the groups inside them.
+        for at in tabs.iter().flat_map(|plan| plan.extra.iter()) {
+            let real = work.plan_shape(at, None, &mut edits, &mut texts, false, job_of(at))?;
+            formatted = formatted.saturating_add(usize::from(real));
         }
     }
     if formatted == 0 {
@@ -239,6 +365,108 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
     Ok(formatted)
 }
 
+/// What a shape is to do with tab stops.
+#[derive(Clone, Debug)]
+enum TabJob {
+    /// Hold exactly this list.
+    Whole(Arc<[TabStop]>),
+    /// Gain these stops beside its own rows'.
+    Add(Arc<[TabStop]>),
+    /// Take the changed slots of the dialog's list and keep its own stops in the others.
+    Slots(Arc<TabSlots>),
+}
+
+/// The shapes a command with `tabs` or `tabs_add` gives stops to, besides the shapes it formats otherwise.
+struct TabPlan {
+    /// Every shape that takes stops, with the `ID` named that it was reached for and whether it is that shape itself, in the order of the walk (a group before its members).
+    nodes: Vec<(ShapeRef, u32, bool)>,
+    /// The shapes among them that [`text_targets`] does not name: a group with no words of its own, and the groups inside it.
+    extra: Vec<ShapeRef>,
+}
+
+/// The tab stops of the command, for each shape that takes them: none when the command names no stops. With a range, the one shape takes them as they are given.
+/// Without, **a group named and every shape inside it, at every depth, groups and shapes with no words among them, take a whole list** (`tabs` as given, and `tabs_add` as the
+/// group's own list and the stops given, see [`TabPlan::jobs`]), and a shape named that is no group takes `tabs` or `tabs_add` as it always did.
+fn tab_jobs(
+    doc: &Document,
+    page: u32,
+    ids: &[u32],
+    range: Option<(usize, usize)>,
+    shapes: &[ShapeRef],
+    format: &TextFormat,
+) -> Result<Option<TabPlan>, Problem> {
+    if format.tabs.is_none() && format.tabs_add.is_none() && format.tabs_slots.is_none() {
+        return Ok(None);
+    }
+    if range.is_some() {
+        let nodes = shapes.iter().map(|at| (at.clone(), ids.first().copied().unwrap_or(0), false)).collect();
+        return Ok(Some(TabPlan { nodes, extra: Vec::new() }));
+    }
+    let in_text: HashSet<&[u32]> = shapes.iter().map(|at| at.path.as_slice()).collect();
+    let reached = tab_targets(doc, page, ids)?;
+    let extra = reached.iter().filter(|target| !in_text.contains(target.at.path.as_slice())).map(|target| target.at.clone()).collect();
+    let nodes = reached.into_iter().map(|target| (target.at, target.named, target.top)).collect();
+    Ok(Some(TabPlan { nodes, extra }))
+}
+
+impl TabPlan {
+    /// What each shape is to do, by its path. `tabs` goes to every shape as given. `tabs_add` goes to a shape named that holds no members as it always did, and to a **group named**
+    /// as a whole list, **the group's own stops with the ones given at the places given taking the place of its own** (ours: census question Q6 (c)), which goes to the group
+    /// and to every shape inside it. A list that would pass 60 stops refuses the command in words that name the group.
+    fn jobs(&self, reader: &Reader<'_, '_>, doc: &Document, format: &TextFormat) -> Result<HashMap<Vec<u32>, TabJob>, Problem> {
+        let mut jobs: HashMap<Vec<u32>, TabJob> = HashMap::with_capacity(self.nodes.len());
+        if let Some(stops) = &format.tabs {
+            let whole: Arc<[TabStop]> = sorted_stops("tabs", stops)?.into();
+            for (at, _, _) in &self.nodes {
+                jobs.insert(at.path.clone(), TabJob::Whole(Arc::clone(&whole)));
+            }
+            return Ok(jobs);
+        }
+        if let Some(slots) = &format.tabs_slots {
+            let law = TabSlots { from: sorted_stops("tabs_slots.from", &slots.from)?, to: sorted_stops("tabs_slots.to", &slots.to)? };
+            // The list as it opened is the list at OK: no slot changed, and no shape is written (nor a text with several rows folded to one).
+            if law.is_unchanged() {
+                return Ok(jobs);
+            }
+            let law = Arc::new(law);
+            for (at, _, _) in &self.nodes {
+                jobs.insert(at.path.clone(), TabJob::Slots(Arc::clone(&law)));
+            }
+            return Ok(jobs);
+        }
+        let Some(stops) = &format.tabs_add else { return Ok(jobs) };
+        let added: Arc<[TabStop]> = sorted_stops("tabs_add", stops)?.into();
+        if added.is_empty() {
+            return Ok(jobs);
+        }
+        // The whole list of each group named.
+        let mut lists: HashMap<u32, Arc<[TabStop]>> = HashMap::new();
+        for (at, named, top) in &self.nodes {
+            if !*top || doc.shape(at).is_none_or(|shape| shape.children.is_empty()) {
+                continue;
+            }
+            let (now, more) = own_tabs(reader, doc, at, None);
+            let mut wanted: Vec<TabStop> =
+                now.iter().copied().filter(|held| !added.iter().any(|new| same_place(new.position, held.position))).collect();
+            wanted.extend_from_slice(&added);
+            if more || wanted.len() > MAX_TAB_STOPS {
+                let id = doc.shape(at).map_or(0, |shape| shape.id);
+                return Err(Problem::failed(format!("shape {id} would hold more than {MAX_TAB_STOPS} tab stops, so nothing was changed")));
+            }
+            wanted.sort_by(|a, b| a.position.total_cmp(&b.position));
+            lists.insert(*named, wanted.into());
+        }
+        for (at, named, _) in &self.nodes {
+            let job = match lists.get(named) {
+                Some(list) => TabJob::Whole(Arc::clone(list)),
+                None => TabJob::Add(Arc::clone(&added)),
+            };
+            jobs.insert(at.path.clone(), job);
+        }
+        Ok(jobs)
+    }
+}
+
 /// A range must be of the characters there are: `start` not above `end`, and `end` not past the `total` (fields are not counted). Every command that
 /// takes a range (`text.format`, and `shape.formatting` with `start` and `end`) refuses a bad one in these words, with the document untouched.
 pub(super) fn check_range(start: usize, end: usize, total: usize) -> Result<(), Problem> {
@@ -250,11 +478,12 @@ pub(super) fn check_range(start: usize, end: usize, total: usize) -> Result<(), 
     Ok(())
 }
 
-/// The one shape a range is about: not a group, which holds no characters of its own.
+/// The one shape a range is about: a shape, or a group that shows words of its own (an org chart position's). A group that shows none holds no
+/// characters of its own and is refused in words.
 pub(super) fn single(doc: &Document, page: u32, ids: &[u32]) -> Result<ShapeRef, Problem> {
     let [id] = ids else { return Err(Problem::bad("a range of characters is of one shape: name one shape")) };
     let at = require_shape(doc, page, *id)?;
-    if doc.shape(&at).is_some_and(|s| !s.children.is_empty()) {
+    if doc.shape(&at).is_some_and(|s| !s.children.is_empty()) && !holds_words(doc, &at) {
         return Err(Problem::bad("a group holds no characters of its own: name a shape inside it"));
     }
     Ok(at)
@@ -335,58 +564,28 @@ struct Work<'w, 'd, 'c> {
 }
 
 impl Work<'_, '_, '_> {
-    /// Plans the writes for one shape into `edits` and `texts`. → whether anything is to change.
+    /// Plans the writes for one shape into `edits` and `texts`. With `text` false the shape takes its `tab` job alone (a group with no words of its own): nothing else
+    /// of the format is written to it. → whether anything is to change.
     fn plan_shape(
         &self,
         at: &ShapeRef,
         range: Option<(usize, usize)>,
         edits: &mut Edits,
         texts: &mut Vec<(ShapeRef, Vec<TextPart>)>,
+        text: bool,
+        tab: Option<&TabJob>,
     ) -> Result<bool, Problem> {
         let sheet = SheetRef::Shape(at.clone());
         // A range counts the characters the shape shows: its own text, or its master's when it holds none; a range that splits runs then writes the shape's own text, made of those parts.
-        let own: &[TextPart] = shown_parts(self.doc, at);
-        let total = total_chars(own);
-        // A range is of the characters there are. A text with none has nothing to split: it is formatted whole.
-        if let Some((start, end)) = range {
-            check_range(start, end, total)?;
-        }
-        let range = match range {
-            Some(_) if total == 0 => None,
-            other => other,
-        };
+        let shown = shown_parts(self.doc, at);
         let mut local = Edits::default();
-        let mut real = false;
         let mut parts: Option<Vec<TextPart>> = None;
-        if self.f.character() {
-            match range {
-                Some((from, to)) if from < to => {
-                    let (changed, split_parts) = self.split_kind(&sheet, Kind::Run, parts.as_deref().unwrap_or(own), from, to, &mut local)?;
-                    real |= changed;
-                    parts = split_parts.or(parts);
-                }
-                Some(_) => {}
-                None => real |= self.whole(at, &sheet, Kind::Run, &mut local)?,
-            }
-        }
-        if self.f.paragraph() {
-            match range {
-                Some((from, to)) => {
-                    let current = parts.as_deref().unwrap_or(own);
-                    if let Some((start, end)) = paragraph_bounds(current, from, to) {
-                        let (changed, split_parts) = self.split_kind(&sheet, Kind::Paragraph, current, start, end, &mut local)?;
-                        real |= changed;
-                        parts = split_parts.or(parts);
-                    }
-                }
-                None => real |= self.whole(at, &sheet, Kind::Paragraph, &mut local)?,
-            }
-        }
-        if let Some(v) = self.f.valign {
-            real |= local.put(self.doc, &sheet, CellAddr::direct("VerticalAlign"), &New::whole(v.cell()));
-        }
-        if let Some(down) = self.f.vertical {
-            real |= local.put(self.doc, &sheet, CellAddr::direct("TextDirection"), &New::whole(u32::from(down)));
+        let mut real = if text { self.plan_text(at, &sheet, range, &shown, &mut parts, &mut local)? } else { false };
+        match tab {
+            Some(TabJob::Whole(stops)) => real |= self.plan_tabs(&sheet, stops, &shown, &mut parts, &mut local)?,
+            Some(TabJob::Add(stops)) => real |= self.plan_tabs_add(at, &sheet, stops, &mut local)?,
+            Some(TabJob::Slots(slots)) => real |= self.plan_tabs_slots(at, &sheet, slots, &shown, &mut parts, &mut local)?,
+            None => {}
         }
         if !real {
             return Ok(false);
@@ -396,6 +595,69 @@ impl Work<'_, '_, '_> {
             texts.push((at.clone(), parts));
         }
         Ok(true)
+    }
+
+    /// Plans what the format writes to the text of the shape at `at`, but its tab stops, which [`Work::plan_shape`] plans. `shown` is the text the shape shows, and `parts` is made when
+    /// a range splits runs. → whether anything is to change.
+    fn plan_text(
+        &self,
+        at: &ShapeRef,
+        sheet: &SheetRef,
+        range: Option<(usize, usize)>,
+        shown: &[TextPart],
+        parts: &mut Option<Vec<TextPart>>,
+        local: &mut Edits,
+    ) -> Result<bool, Problem> {
+        let own: &[TextPart] = shown;
+        let total = total_chars(own);
+        // A range is of the characters there are. A text with none has nothing to split: it is formatted whole.
+        if let Some((start, end)) = range {
+            check_range(start, end, total)?;
+        }
+        let range = match range {
+            Some(_) if total == 0 => None,
+            other => other,
+        };
+        let mut real = false;
+        if self.f.character() {
+            match range {
+                Some((from, to)) if from < to => {
+                    let (changed, split_parts) = self.split_kind(sheet, Kind::Run, parts.as_deref().unwrap_or(own), from, to, local)?;
+                    real |= changed;
+                    *parts = split_parts.or(parts.take());
+                }
+                Some(_) => {}
+                None => real |= self.whole(at, sheet, Kind::Run, local)?,
+            }
+        }
+        if self.f.paragraph() {
+            match range {
+                Some((from, to)) => {
+                    let current = parts.as_deref().unwrap_or(own);
+                    if let Some((start, end)) = paragraph_bounds(current, from, to) {
+                        let (changed, split_parts) = self.split_kind(sheet, Kind::Paragraph, current, start, end, local)?;
+                        real |= changed;
+                        *parts = split_parts.or(parts.take());
+                    }
+                }
+                None => real |= self.whole(at, sheet, Kind::Paragraph, local)?,
+            }
+        }
+        if let Some(v) = self.f.valign {
+            real |= local.put(self.doc, sheet, CellAddr::direct("VerticalAlign"), &New::whole(v.cell()));
+        }
+        if let Some(down) = self.f.vertical {
+            real |= local.put(self.doc, sheet, CellAddr::direct("TextDirection"), &New::whole(u32::from(down)));
+        }
+        if let Some(step) = self.f.default_tab {
+            real |= self.put_number(sheet, CellAddr::direct("DefaultTabStop"), 0.5, step, local);
+        }
+        for (name, points) in MARGIN_CELLS.into_iter().zip(self.f.margins) {
+            if let Some(points) = points {
+                real |= self.put_number(sheet, CellAddr::direct(name), 0.0, points / 72.0, local);
+            }
+        }
+        Ok(real)
     }
 
     /// The whole text: the rows its markers name, or row 0, changed where they are. → whether any cell is to change.
@@ -587,6 +849,7 @@ impl Work<'_, '_, '_> {
                         },
                     ));
                 }
+                self.dialog_run_changes(sheet, base, &mut out);
             }
             Kind::Paragraph => {
                 if let Some(align) = f.align {
@@ -618,6 +881,7 @@ impl Work<'_, '_, '_> {
                         out.push(("Flags", New::whole(direction.cell())));
                     }
                 }
+                self.dialog_paragraph_changes(sheet, base, &mut out);
             }
         }
         out
@@ -643,6 +907,224 @@ impl Work<'_, '_, '_> {
             out.push(("IndLeft", New::whole(0)));
             out.push(("IndFirst", New::whole(0)));
         }
+    }
+}
+
+impl Work<'_, '_, '_> {
+    /// The Character cells of the Text dialog's boxes: `Pos`, `ColorTrans`, `FontScale`, `Letterspace` and `LangID`.
+    fn dialog_run_changes(&self, sheet: &SheetRef, base: u32, out: &mut Vec<(&'static str, New)>) {
+        let f = self.f;
+        for (name, default, want) in [
+            ("Pos", 0.0, f.position.map(|p| f64::from(p.cell()))),
+            ("ColorTrans", 0.0, f.transparency.map(|percent| percent / 100.0)),
+            ("FontScale", 1.0, f.scale.map(|percent| percent / 100.0)),
+            ("Letterspace", 0.0, f.spacing.map(|points| points / 72.0)),
+        ] {
+            if let Some(want) = want {
+                self.number_change(sheet, row_addr("Character", base, name), name, default, want, out);
+            }
+        }
+        if let Some(tag) = f.language.as_deref() {
+            self.text_change(sheet, row_addr("Character", base, "LangID"), "LangID", tag, out);
+        }
+    }
+
+    /// The Paragraph cells of the Text dialog's boxes: the indents, the spacing and the bullet's characters, size and text position. An indent
+    /// given is the one written, over the hanging form a bullet put on in the same call brings.
+    fn dialog_paragraph_changes(&self, sheet: &SheetRef, base: u32, out: &mut Vec<(&'static str, New)>) {
+        let f = self.f;
+        for (name, given) in [("IndLeft", f.ind_left), ("IndFirst", f.ind_first)] {
+            if let Some(inches) = given {
+                out.retain(|(written, _)| *written != name);
+                self.number_change(sheet, row_addr("Paragraph", base, name), name, 0.0, inches, out);
+            }
+        }
+        for (name, default, want) in [
+            ("IndRight", 0.0, f.ind_right),
+            ("SpBefore", 0.0, f.space_before.map(|points| points / 72.0)),
+            ("SpAfter", 0.0, f.space_after.map(|points| points / 72.0)),
+            ("SpLine", -1.2, f.line.map(LineSpacing::cell)),
+            ("BulletFontSize", -1.0, f.bullet_size.map(BulletSize::cell)),
+            ("TextPosAfterBullet", 0.0, f.text_position),
+        ] {
+            if let Some(want) = want {
+                self.number_change(sheet, row_addr("Paragraph", base, name), name, default, want, out);
+            }
+        }
+        if let Some(chars) = f.bullet_chars.as_deref() {
+            self.text_change(sheet, row_addr("Paragraph", base, "BulletStr"), "BulletStr", chars, out);
+        }
+    }
+
+    /// Plans `want` for a number cell when it holds another number, a formula or the theme's marker.
+    fn number_change(&self, sheet: &SheetRef, addr: CellAddr, name: &'static str, default: f64, want: f64, out: &mut Vec<(&'static str, New)>) {
+        let now = self.reader.num(sheet, &addr, default);
+        if (now - want).abs() > 1.0e-12 || !plain(self.reader, sheet, &addr) {
+            out.push((name, New::number(want)));
+        }
+    }
+
+    /// Plans `want` for a text cell when it holds another text, a formula or nothing (`""` stands for an empty or missing cell).
+    fn text_change(&self, sheet: &SheetRef, addr: CellAddr, name: &'static str, want: &str, out: &mut Vec<(&'static str, New)>) {
+        let same = match self.reader.val(sheet, &addr) {
+            Val::Text(now) => &*now == want,
+            Val::Missing => want.is_empty(),
+            Val::Num(_) | Val::Colour(_) => false,
+        };
+        if !same || !plain(self.reader, sheet, &addr) {
+            out.push((name, New::Value(want.to_owned())));
+        }
+    }
+
+    /// Plans a number for a cell directly under the shape when it holds another. → whether a write is planned.
+    fn put_number(&self, sheet: &SheetRef, addr: CellAddr, default: f64, want: f64, local: &mut Edits) -> bool {
+        let now = self.reader.num(sheet, &addr, default);
+        if (now - want).abs() <= 1.0e-12 && plain(self.reader, sheet, &addr) {
+            return false;
+        }
+        local.put(self.doc, sheet, addr, &New::number(want))
+    }
+
+    /// (census answer; ours that there is no range of stops, which R6 says is the selected
+    /// paragraphs or the whole block): the stops are set for the whole text, with or without a range, **in one `Tabs` row, the first the text names (row 0 when it names none),
+    /// which every paragraph then names**. A text that names several rows is given the list in the first, every marker of the text is made to name it, and each other row that
+    /// holds stops goes: a row of the shape's own is taken out, a row a master or a style gives is deleted here (`Del`). A text that names one row is written in place, its markers as
+    /// they are. A row whose stops are already the ones asked is left as it is; any other is written whole, the stops in order of their place from `Position0`. **With no stop
+    /// every row goes out** and the markers stay. `shown` is the text the shape shows and `parts` the text a range made of it, if it did; the markers are changed in the last of
+    /// them (a text a master gives is then the shape's own, as a range makes it). → whether any row or marker is to change.
+    fn plan_tabs(
+        &self,
+        sheet: &SheetRef,
+        stops: &[TabStop],
+        shown: &[TextPart],
+        parts: &mut Option<Vec<TextPart>>,
+        local: &mut Edits,
+    ) -> Result<bool, Problem> {
+        self.plan_tabs_sorted(sheet, &sorted_stops("tabs", stops)?, shown, parts, local)
+    }
+
+    /// [`Work::plan_tabs`] for the stops `wanted` already checked and in order of their place.
+    fn plan_tabs_sorted(
+        &self,
+        sheet: &SheetRef,
+        wanted: &[TabStop],
+        shown: &[TextPart],
+        parts: &mut Option<Vec<TextPart>>,
+        local: &mut Edits,
+    ) -> Result<bool, Problem> {
+        let current: &[TextPart] = parts.as_deref().unwrap_or(shown);
+        let rows = tab_rows(current);
+        if rows.len() > MAX_NAMED_ROWS {
+            return Err(too_many_rows());
+        }
+        let mut real = false;
+        for (n, ix) in rows.iter().enumerate() {
+            let now = read_stops(self.reader, sheet, *ix);
+            // The first row takes the list; with no list every row goes out, and with one every other row that holds stops does.
+            let want: &[TabStop] = if n == 0 { wanted } else { &[] };
+            real |= self.plan_tab_row(sheet, *ix, &now, want, local);
+        }
+        if rows.len() > 1 && !wanted.is_empty() {
+            let Some(first) = rows.first().copied() else { return Ok(real) };
+            let mut folded: Vec<TextPart> = current.to_vec();
+            for part in &mut folded {
+                if let TextPart::Tp(ix) = part {
+                    *ix = first;
+                }
+            }
+            *parts = Some(folded);
+            real = true;
+        }
+        Ok(real)
+    }
+
+    /// Census answers (c): the shape's own stops, those of the first `Tabs` row its text names, take the slot
+    /// change of the dialog's list ([`apply_slots`]), and the result is written as the whole list of the text, one row (the other rows go out, every marker names the first). A row that
+    /// names more stops than are read refuses the command in words that name the shape, so that nothing is changed (a file's row would lose the others). → whether any row or marker is to change.
+    fn plan_tabs_slots(
+        &self,
+        at: &ShapeRef,
+        sheet: &SheetRef,
+        slots: &TabSlots,
+        shown: &[TextPart],
+        parts: &mut Option<Vec<TextPart>>,
+        local: &mut Edits,
+    ) -> Result<bool, Problem> {
+        let current: &[TextPart] = parts.as_deref().unwrap_or(shown);
+        let rows = tab_rows(current);
+        if rows.len() > MAX_NAMED_ROWS {
+            return Err(too_many_rows());
+        }
+        let (own, more) = rows.first().map_or((Vec::new(), false), |first| read_row_stops(self.reader, sheet, *first));
+        let wanted = apply_slots(&own, slots);
+        if more || wanted.len() > MAX_TAB_STOPS {
+            let id = self.doc.shape(at).map_or(0, |shape| shape.id);
+            return Err(Problem::failed(format!("shape {id} would hold more than {MAX_TAB_STOPS} tab stops, so nothing was changed")));
+        }
+        self.plan_tabs_sorted(sheet, &wanted, shown, parts, local)
+    }
+
+    /// Census answer: each `Tabs` row the shape's text names keeps its stops and
+    /// gains `stops`, one at a place the row holds taking that stop's place (ours: no place holds two stops). A row that would then hold more than 60 stops refuses
+    /// the whole command, in words that name the shape (ours: nothing of it), so that nothing is changed. → whether any row is to change.
+    fn plan_tabs_add(&self, at: &ShapeRef, sheet: &SheetRef, stops: &[TabStop], local: &mut Edits) -> Result<bool, Problem> {
+        let added = sorted_stops("tabs_add", stops)?;
+        if added.is_empty() {
+            return Ok(false);
+        }
+        let mut real = false;
+        for ix in self.tab_rows_of(at)? {
+            let (now, more) = read_row_stops(self.reader, sheet, ix);
+            let mut wanted: Vec<TabStop> =
+                now.iter().copied().filter(|held| !added.iter().any(|new| same_place(new.position, held.position))).collect();
+            wanted.extend_from_slice(&added);
+            // A file's row with more stops than are read would lose the others when written again.
+            if more || wanted.len() > MAX_TAB_STOPS {
+                let id = self.doc.shape(at).map_or(0, |shape| shape.id);
+                return Err(Problem::failed(format!("shape {id} would hold more than {MAX_TAB_STOPS} tab stops, so nothing was changed")));
+            }
+            wanted.sort_by(|a, b| a.position.total_cmp(&b.position));
+            real |= self.plan_tab_row(sheet, ix, &now, &wanted, local);
+        }
+        Ok(real)
+    }
+
+    /// The `Tabs` rows the markers of a shape's text name, each once (row 0 when it names none).
+    fn tab_rows_of(&self, at: &ShapeRef) -> Result<Vec<u32>, Problem> {
+        let rows = tab_rows(&shown_parts(self.doc, at));
+        if rows.len() > MAX_NAMED_ROWS {
+            return Err(too_many_rows());
+        }
+        Ok(rows)
+    }
+
+    /// Plans the row `ix`, which holds `now`, to hold `wanted`, the stops in order of their place. → whether it is to change.
+    fn plan_tab_row(&self, sheet: &SheetRef, ix: u32, now: &[TabStop], wanted: &[TabStop], local: &mut Edits) -> bool {
+        if now.len() == wanted.len() && now.iter().zip(wanted).all(|(a, b)| a.align == b.align && (a.position - b.position).abs() <= 1.0e-12) {
+            return false;
+        }
+        if wanted.is_empty() {
+            let given = (0..MAX_TAB_STOPS).any(|j| self.reader.res.inherits(sheet, &row_addr("Tabs", ix, &format!("Position{j}"))));
+            if given {
+                local.set_deleted_row(sheet, "Tabs", ix);
+            } else {
+                local.remove_row(sheet, "Tabs", ix);
+            }
+            return true;
+        }
+        // A row of a map of its own, which the model's writer puts in (`Edits::apply`): no node moves here.
+        let cells: BTreeMap<CellName, Cell> = wanted
+            .iter()
+            .enumerate()
+            .flat_map(|(j, stop)| {
+                [
+                    (CellName::new(&format!("Position{j}")), New::number(stop.position).written_over(None)),
+                    (CellName::new(&format!("Alignment{j}")), New::whole(stop.align.cell()).written_over(None)),
+                ]
+            })
+            .collect();
+        local.set_revived_row(sheet, "Tabs", ix, cells);
+        true
     }
 }
 
@@ -694,6 +1176,17 @@ fn touched(kind: Kind, f: &TextFormat) -> Vec<&'static str> {
             if f.color.is_some() {
                 out.push("Color");
             }
+            for (name, given) in [
+                ("Pos", f.position.is_some()),
+                ("LangID", f.language.is_some()),
+                ("ColorTrans", f.transparency.is_some()),
+                ("FontScale", f.scale.is_some()),
+                ("Letterspace", f.spacing.is_some()),
+            ] {
+                if given {
+                    out.push(name);
+                }
+            }
         }
         Kind::Paragraph => {
             if f.align.is_some() {
@@ -708,6 +1201,21 @@ fn touched(kind: Kind, f: &TextFormat) -> Vec<&'static str> {
             if f.direction.is_some() {
                 out.push("Flags");
             }
+            for (name, given) in [
+                ("IndLeft", f.ind_left.is_some()),
+                ("IndFirst", f.ind_first.is_some()),
+                ("IndRight", f.ind_right.is_some()),
+                ("SpBefore", f.space_before.is_some()),
+                ("SpAfter", f.space_after.is_some()),
+                ("SpLine", f.line.is_some()),
+                ("BulletStr", f.bullet_chars.is_some()),
+                ("BulletFontSize", f.bullet_size.is_some()),
+                ("TextPosAfterBullet", f.text_position.is_some()),
+            ] {
+                if given && !out.contains(&name) {
+                    out.push(name);
+                }
+            }
         }
     }
     out
@@ -720,6 +1228,11 @@ fn default_text(name: &str) -> Option<String> {
         "Size" => Value::from_number(1.0 / 6.0).map(|v| v.text().to_owned()),
         "HorzAlign" => Some("1".to_owned()),
         "Case" | "Bullet" | "IndLeft" | "IndFirst" | "Flags" => Some("0".to_owned()),
+        "Pos" | "ColorTrans" | "Letterspace" | "IndRight" | "SpBefore" | "SpAfter" | "TextPosAfterBullet" => Some("0".to_owned()),
+        "FontScale" => Some("1".to_owned()),
+        "SpLine" => Some("-1.2".to_owned()),
+        "BulletFontSize" => Some("-1".to_owned()),
+        "BulletStr" => Some(String::new()),
         _ => None,
     }
 }

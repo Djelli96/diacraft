@@ -7,7 +7,7 @@
 //!
 //! **Where the words are read.** A stencil file's master has its **name** (`Name`, else `NameU`) and the text of the **`ShapeKeywords`** cell, read on the master's page sheet
 //! (files put it there) and on the first few of its shapes' sheets, as a `V` or as the element's text. A built-in master has its name and the words of
-//! [`super::keywords`]. A master that is hidden is not found (the Shapes window leaves it out too).
+//! [`super::keywords`] or of its family's table, and the names its aliases keep for it. A master that is hidden is not found (the Shapes window leaves it out too).
 //!
 //! **Which stencils.** The built-in stencils (the ones a drawing has open first, in the window's order, then the others in the catalogue's: a stencil a template left closed
 //! is a stencil DiaCraft ships, which a search finds) and then the stencil files that are open, in the order they were opened.
@@ -26,7 +26,7 @@ use diacraft_doc::Master;
 use serde_json::{Value, json};
 
 use super::opened::{OpenedStencil, OpenedStencils};
-use super::{StencilSpec, keywords, master_json, stencils_not_in};
+use super::{StencilSpec, catalogue, master_json_in, stencils_not_in};
 
 /// The longest query, in characters.
 pub const MAX_QUERY_CHARS: usize = 256;
@@ -395,7 +395,7 @@ fn total_masters(sources: &[Source<'_>]) -> usize {
     sources
         .iter()
         .map(|s| match s {
-            Source::Builtin(spec, _) => spec.masters().len(),
+            Source::Builtin(spec, _) => spec.listed().len(),
             Source::File(stencil) => stencil.master_count(),
         })
         .fold(0_usize, usize::saturating_add)
@@ -409,7 +409,7 @@ pub fn search(opened: &OpenedStencils, query: &Query) -> Outcome {
     for source in &sources {
         let mut group = match source {
             Source::Builtin(spec, open) => {
-                Group { id: spec.id.to_owned(), name: spec.name.to_owned(), builtin: true, open: *open, masters: Vec::new() }
+                Group { id: spec.id.to_owned(), name: super::title_in_list(spec), builtin: true, open: *open, masters: Vec::new() }
             }
             Source::File(stencil) => {
                 Group { id: stencil.id().to_owned(), name: stencil.name().to_owned(), builtin: false, open: true, masters: Vec::new() }
@@ -439,12 +439,21 @@ pub fn search(opened: &OpenedStencils, query: &Query) -> Outcome {
     }
 }
 
-fn search_builtin(c: &mut Collector, group: &mut Group, spec: &StencilSpec, query: &Query) {
+fn search_builtin(c: &mut Collector, group: &mut Group, spec: &'static StencilSpec, query: &Query) {
+    let catalogue = catalogue::current();
     // A hidden master (a custom line end) is not looked at: the window leaves it out, as it leaves out a stencil file's.
-    for m in spec.masters().iter().filter(|m| !m.is_hidden()) {
-        match c.look(query, m.name, &[keywords::of(m.id)]) {
+    for m in spec.listed().inspect(|_| super::work::examined()).filter(|m| !m.is_hidden()) {
+        // Its search words, and the names an alias keeps for it; a master with no alias makes no list.
+        let words = catalogue.keywords(m.id);
+        let mut names = catalogue.alias_words(spec.id, m.id).peekable();
+        let found = if names.peek().is_none() {
+            c.look(query, m.name, &[words])
+        } else {
+            c.look(query, m.name, &std::iter::once(words).chain(names).collect::<Vec<_>>())
+        };
+        match found {
             None => return,
-            Some(true) => c.matched(group, || master_json(m)),
+            Some(true) => c.matched(group, || master_json_in(spec, m)),
             Some(false) => {}
         }
     }

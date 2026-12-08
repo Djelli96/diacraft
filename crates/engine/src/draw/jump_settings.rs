@@ -30,8 +30,8 @@ pub struct LineJumpSettings {
     pub dir_y: u32,
 }
 
-/// What a command changes of the jump settings: each field that is set. `show` is the Connectors menu's Show Line Jumps (our reading: on makes the
-/// page's code 1 if it is 0 and leaves another code as it is; off makes it 0).
+/// What a command changes of the jump settings: each field that is set. `show` is the Connectors menu's Show Line Jumps (our reading: on gives a page
+/// whose code is 0 the drawing's own code, [`drawing_code`], and leaves another code as it is; off makes it 0).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct JumpChange {
     pub show: Option<bool>,
@@ -41,6 +41,24 @@ pub struct JumpChange {
     pub dir_y: Option<u32>,
     pub factor_x: Option<f64>,
     pub factor_y: Option<f64>,
+}
+
+/// The code Show Line Jumps gives back to a page with none (ours: Support does not tell which values the box
+/// writes): **the drawing's own**, the code its root style holds, which a page sheet inherits, so a drawing whose pages jump vertical
+/// lines gets them back as they were; when the root holds none, or a value that is not a code of jumps, 1 (horizontal lines, the code of every new drawing).
+fn drawing_code(reader: &Reader<'_>) -> u32 {
+    let root = SheetRef::Style(0);
+    let held = reader.is_set(&root, &CellAddr::direct("LineJumpCode")).then(|| reader.number(&root, "LineJumpCode"));
+    restored_code(held)
+}
+
+/// What [`drawing_code`] makes of the root style's value: a code of jumps, a whole number from 1 to 5, as it is; anything else (no value, 0, a fraction, a number
+/// past 5, a value that is not finite) is 1.
+pub(crate) fn restored_code(held: Option<f64>) -> u32 {
+    match held {
+        Some(v) if v.is_finite() && v.fract() == 0.0 && (1.0..=5.0).contains(&v) => v as u32,
+        _ => 1,
+    }
 }
 
 fn check(name: &str, value: Option<u32>, most: u32) -> Result<(), Problem> {
@@ -81,7 +99,7 @@ pub fn set_line_jumps(doc: &mut Document, page: u32, ids: Option<&[u32]>, change
                 let now = Settings::of_page(&reader, page).code;
                 let code = match (change.code, change.show) {
                     (Some(code), _) => Some(code),
-                    (None, Some(true)) => Some(if now == 0 { 1 } else { now }),
+                    (None, Some(true)) => Some(if now == 0 { drawing_code(&reader) } else { now }),
                     (None, Some(false)) => Some(0),
                     (None, None) => None,
                 };
@@ -125,4 +143,20 @@ pub fn set_line_jumps(doc: &mut Document, page: u32, ids: Option<&[u32]>, change
     super::write_cells(doc, writes)?;
     refresh(doc, &before, page, &[], true)?;
     Ok(*doc != before)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::restored_code;
+
+    /// A code of jumps comes back as it is; anything else is Horizontal Lines.
+    #[test]
+    fn the_code_given_back_is_the_roots_when_it_is_a_code_of_jumps_and_else_1() {
+        for code in 1..=5_u32 {
+            assert_eq!(restored_code(Some(f64::from(code))), code);
+        }
+        for held in [None, Some(0.0), Some(6.0), Some(2.5), Some(-1.0), Some(f64::NAN), Some(f64::INFINITY), Some(1.0e300)] {
+            assert_eq!(restored_code(held), 1, "{held:?}");
+        }
+    }
 }

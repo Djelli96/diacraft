@@ -374,7 +374,7 @@ pub fn run(args: &RoundtripArgs, bytes: &[u8]) -> Result<(), Failure> {
 /// is not a refusal (a file that cannot be read back, a scratch folder) is a failure of the command.
 fn visit(args: &RoundtripArgs, bytes: &[u8], format: Format, scratch: &Scratch, report: &mut Value) -> Result<(), Failure> {
     // 1. Open the input, as the file itself.
-    let mut first = Session::new();
+    let mut first = crate::new_session();
     if let Err(e) = first.execute("file.open", &json!({ "path": args.file, "edit_template": true })) {
         report["refusal"] = refusal("open", &e);
         return Ok(());
@@ -407,7 +407,7 @@ fn visit(args: &RoundtripArgs, bytes: &[u8], format: Format, scratch: &Scratch, 
     let _model_held = Hold::new(first.model_held().unwrap_or(0));
     drop(first);
     // 4. Open it in a session of its own, and 5. save it back in the format the input came in.
-    let mut second = Session::new();
+    let mut second = crate::new_session();
     if let Err(e) = second.execute("file.open", &json!({ "path": native, "edit_template": true })) {
         report["refusal"] = refusal("open_diacraft", &e);
         return Ok(());

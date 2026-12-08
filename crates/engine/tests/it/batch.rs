@@ -217,7 +217,7 @@ fn an_empty_batch_is_allowed_and_does_nothing() {
 
 #[test]
 fn a_batch_needs_a_document() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let e = s.execute("command.batch", &batch(vec![step("file.new", json!({}))])).unwrap_err();
     assert!(matches!(e, EngineError::Disabled { .. }), "{e:?}");
 }

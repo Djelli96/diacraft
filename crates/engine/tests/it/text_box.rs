@@ -188,7 +188,7 @@ fn a_text_box_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
         assert_eq!(snapshot(&s), before, "{needle}: nothing changed");
     }
     // A session with no document.
-    let mut empty = Session::new();
+    let mut empty = Session::isolated();
     assert!(matches!(empty.execute("text.box", &json!({"page": 1, "x": 3, "y": 4})), Err(EngineError::Disabled { .. })));
 }
 
@@ -306,7 +306,7 @@ fn a_text_box_is_saved_and_opened_again() {
     run(&mut s, "text.box", json!({"page": 1, "x": 3, "y": 4, "width": 1.75, "height": 0.4, "text": "Round trip"}));
     run(&mut s, "shape.format", json!({"ids": [1], "fill": "#FFEEAA", "line": "#222222"}));
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let (a, b) = (doc(&s), doc(&t));
     assert!(b.masters.is_empty(), "still no master");

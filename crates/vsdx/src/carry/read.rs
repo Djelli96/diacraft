@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::stamp::Stamp;
+use diacraft_doc::standin::Original;
 use diacraft_doc::{Comments, Document, Format, MAX_PARTS, Shape};
 use diacraft_opc::Rels;
 use diacraft_opc::xml::{El, Node};
@@ -134,6 +135,15 @@ enum Decoded<T> {
     Unaffordable,
 }
 
+/// The shapes of a page or master that have items, by `ID`: how many shapes have it, and the place of the first, as the indexes down through the groups.
+type Places = HashMap<u32, (u32, Vec<u32>)>;
+
+/// A picture read back from one PNG part and one original, and the stamp of the PNG: every item that names the two passes its own checks against these.
+struct Made {
+    media: Arc<diacraft_doc::Media>,
+    stamp: Stamp,
+}
+
 /// The state of one judge: the caches that keep its cost linear and what it counted.
 struct State {
     stamps: SheetStamps,
@@ -194,6 +204,8 @@ impl<'p> Reader<'p> {
                 }
             }
         }
+        // The pictures first: a shape's stamp is of the picture it shows, which is the original once it is read back.
+        self.judge_pictures(doc, items, &mut parts, &mut state);
         self.judge_comments(doc, items, &mut state);
         self.judge_masters(doc, items, &mut state);
         self.judge_styles(doc, items, &mut state);
@@ -820,6 +832,162 @@ impl<'p> Reader<'p> {
         }
     }
 
+    // ----------------------------------------------------------------------------------------------------------------------- pictures
+
+    /// The pictures a stand-in shows: each item names a page or master, a shape and the PNG part that shape shows, and the part of
+    /// DiaCraft's own that holds the original. The shape reads as the original, an SVG or a WebP, and the PNG is kept as its stand-in. An item whose PNG
+    /// another program changed is dropped (its stamp), and the shape stays the PNG it is.
+    fn judge_pictures(&mut self, doc: &mut Document, items: &[Item<'_>], parts: &mut Parts<'_>, state: &mut State) {
+        let list: Vec<&Item<'_>> = items.iter().filter(|i| matches!(i.kind, Kind::Picture | Kind::MasterPicture)).collect();
+        if list.is_empty() {
+            return;
+        }
+        let list = self.unique(list, "a picture", |i| {
+            let of = i.wrapper.attr("of").and_then(|v| v.parse::<u32>().ok())?;
+            let id = i.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok())?;
+            Some(format!("{}:{of}:{id}", i.kind.word()))
+        });
+        let mut by_container: std::collections::BTreeMap<(bool, u32), Vec<&Item<'_>>> = std::collections::BTreeMap::new();
+        for item in list {
+            let Some(of) = item.wrapper.attr("of").and_then(|v| v.parse::<u32>().ok()) else { continue };
+            by_container.entry((item.kind == Kind::MasterPicture, of)).or_default().push(item);
+        }
+        let mut pages: HashMap<u32, (u32, usize)> = HashMap::new();
+        for (at, page) in doc.pages.iter().enumerate() {
+            pages.entry(page.id).and_modify(|e| e.0 += 1).or_insert((1, at));
+        }
+        let mut masters: HashMap<u32, (u32, usize)> = HashMap::new();
+        for (at, master) in doc.masters.iter().enumerate() {
+            masters.entry(master.id).and_modify(|e| e.0 += 1).or_insert((1, at));
+        }
+        // The pictures read back, one for each PNG part and original: shapes that showed one PNG show one picture again.
+        let mut made: HashMap<(usize, String), Made> = HashMap::new();
+        for ((in_master, of), list) in by_container {
+            let table = if in_master { &masters } else { &pages };
+            let Some(&(1, at)) = table.get(&of) else {
+                for _ in &list {
+                    crate::work::carry_judged(1);
+                    self.drop_item(Drop::Gone);
+                }
+                continue;
+            };
+            // A judge that stopped on an earlier page or master walks no other.
+            if state.stopped {
+                return;
+            }
+            let wanted: HashSet<u32> = list.iter().filter_map(|i| i.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok())).collect();
+            let Some(places) = self.shape_places(doc, in_master, at, &wanted, state) else { return };
+            for item in list {
+                crate::work::carry_judged(1);
+                if state.stopped {
+                    return;
+                }
+                self.judge_picture(doc, (in_master, at), item, &places, (parts, &mut made), state);
+            }
+        }
+    }
+
+    /// One picture item of a shape of the page or master at `at`.
+    fn judge_picture(
+        &mut self,
+        doc: &mut Document,
+        (in_master, at): (bool, usize),
+        item: &Item<'_>,
+        places: &Places,
+        (parts, made): (&mut Parts<'_>, &mut HashMap<(usize, String), Made>),
+        state: &mut State,
+    ) {
+        let Some(id) = item.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok()) else { return };
+        let Some((1, place)) = places.get(&id).map(|(n, p)| (*n, p.clone())) else { return self.drop_item(Drop::Gone) };
+        let fragment = item.fragment;
+        let (Some(part), Some(kind), Some(path), Some(size), Some(fp)) = (
+            fragment.attr("part"),
+            fragment.attr("type").and_then(original_of),
+            fragment.attr("path"),
+            fragment.attr("size").and_then(|v| v.parse::<u64>().ok()),
+            item.wrapper.attr("fp").and_then(Stamp::parse),
+        ) else {
+            return self.left_out(state, Decoded::Damaged, "a picture");
+        };
+        self.spend(state, place.len() as u64);
+        let list = if in_master { doc.masters.get(at).map(|m| &m.shapes) } else { doc.pages.get(at).map(|p| &p.shapes) };
+        let shown = list.and_then(|l| shape_at(l, &place)).and_then(|s| s.foreign.as_ref()).and_then(|f| f.picture.clone());
+        let Some(png) = shown.filter(|m| m.part.eq_ignore_ascii_case(part)) else { return self.drop_item(Drop::Gone) };
+        // The stamp of the PNG's bytes: a picture another program changed keeps that program's PNG. A pair of a PNG and an original that was read is not hashed or read again, and each item
+        // that names the pair still passes its own checks: the PNG's stamp, and the original's size and type.
+        let key = (Arc::as_ptr(&png).addr(), path.to_owned());
+        let media = match made.get(&key) {
+            Some(found) => {
+                if found.stamp != fp {
+                    return self.drop_item(Drop::Stale);
+                }
+                if found.media.bytes.len() as u64 != size {
+                    return self.picture_missing();
+                }
+                if &*found.media.content_type != kind.media_type() {
+                    return self.left_out(state, Decoded::Damaged, "a picture");
+                }
+                Arc::clone(&found.media)
+            }
+            None => {
+                self.spend(state, (png.bytes.len() as u64 / TEXT_BYTES_PER_STEP).max(1));
+                if state.stopped {
+                    return;
+                }
+                crate::work::carry_png_checked(png.bytes.len());
+                if stamp_of_bytes(&png.bytes) != fp {
+                    return self.drop_item(Drop::Stale);
+                }
+                let Some(bytes) = self.part_of_picture(parts, path, size) else { return self.picture_missing() };
+                let media = Arc::new(diacraft_doc::Media { part: Arc::clone(&png.part), content_type: Arc::from(kind.media_type()), bytes });
+                if Original::of_media(&media) != Some(kind) {
+                    return self.left_out(state, Decoded::Damaged, "a picture");
+                }
+                made.insert(key, Made { media: Arc::clone(&media), stamp: fp });
+                media
+            }
+        };
+        // The copy of the shape and its foreign data that the new picture is put in.
+        if !self.copy_charge(state, Copies { slots: 2, ..Copies::default() }) {
+            return;
+        }
+        let root = if in_master {
+            doc.masters.get_mut(at).map(|m| &mut Arc::make_mut(m).shapes)
+        } else {
+            doc.pages.get_mut(at).map(|p| &mut Arc::make_mut(p).shapes)
+        };
+        if let Some(foreign) = root.and_then(|l| shape_at_mut(l, &place)).and_then(|s| s.foreign.as_mut()) {
+            Arc::make_mut(foreign).picture = Some(Arc::clone(&media));
+            doc.stand_ins.insert(media, png, true);
+            self.kept_item(Vec::new());
+        }
+    }
+
+    /// The words for a picture item whose original is not in the file, or is not what the item says.
+    fn picture_missing(&mut self) {
+        self.notes.warn("diacraft_part_missing", || {
+            "a picture that DiaCraft's part carries is not in the file, or is not what the item says, and its PNG is shown".to_owned()
+        });
+    }
+
+    /// The bytes of the part of DiaCraft's that the relationship `path` names, `size` long: copied once, and charged to the pool first.
+    fn part_of_picture(&mut self, parts: &mut Parts<'_>, path: &str, size: u64) -> Option<Arc<[u8]>> {
+        crate::work::carry_part_read(1);
+        self.notes.report.carry.parts_seen = self.notes.report.carry.parts_seen.saturating_add(1);
+        if let Some(copy) = parts.copies.get(path) {
+            return copy.clone().filter(|b| b.len() as u64 == size);
+        }
+        let row = parts.by_id.get(path)?;
+        let bytes = row.target.as_deref().and_then(|target| self.bytes_of(target))?;
+        if u64::try_from(bytes.len()).ok() != Some(size) || self.take_exact(arc_str(bytes.len())).is_err() {
+            return None;
+        }
+        crate::work::carry_blob_bytes(bytes.len());
+        let copy = Arc::<[u8]>::from(bytes);
+        parts.copies.insert(path.to_owned(), Some(Arc::clone(&copy)));
+        Some(copy)
+    }
+
     // ----------------------------------------------------------------------------------------------------------------------- shapes
 
     fn judge_shapes(&mut self, doc: &mut Document, items: &[Item<'_>], state: &mut State) {
@@ -869,24 +1037,14 @@ impl<'p> Reader<'p> {
         }
     }
 
-    /// The shapes of one page or master that have items: found (and a key two shapes share told) in one walk, and given their data in the next.
-    fn judge_shapes_of(&mut self, doc: &mut Document, in_master: bool, at: usize, list: &[&Item<'_>], state: &mut State) {
-        let wanted: HashSet<u32> = list.iter().filter_map(|i| i.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok())).collect();
+    /// The place of each shape of the page or master at `at` whose `ID` is `wanted`, as the indexes down through the groups, and how many shapes have the `ID`: one
+    /// walk, charged to the judge's budget. `None` when the pool cannot pay for the places, or there is no such page or master.
+    fn shape_places(&mut self, doc: &Document, in_master: bool, at: usize, wanted: &HashSet<u32>, state: &mut State) -> Option<Places> {
         // The first walk: the place of each shape whose `ID` has an item, as the indexes down through the groups, and how many shapes have the `ID`.
-        let mut places: HashMap<u32, (u32, Vec<u32>)> = HashMap::with_capacity(wanted.len());
+        let mut places: Places = HashMap::with_capacity(wanted.len());
         let mut visited: u64;
         {
-            let shapes: &diacraft_doc::ShapeList = if in_master {
-                match doc.masters.get(at) {
-                    Some(m) => &m.shapes,
-                    None => return,
-                }
-            } else {
-                match doc.pages.get(at) {
-                    Some(p) => &p.shapes,
-                    None => return,
-                }
-            };
+            let shapes: &diacraft_doc::ShapeList = if in_master { &doc.masters.get(at)?.shapes } else { &doc.pages.get(at)?.shapes };
             let mut stack: Vec<(&diacraft_doc::ShapeList, usize)> = vec![(shapes, 0)];
             let mut path: Vec<u32> = Vec::new();
             visited = 0;
@@ -908,7 +1066,7 @@ impl<'p> Reader<'p> {
                             let held = 24u64.saturating_add(4 * (path.len() as u64 + 1));
                             if self.take_bytes(held.saturating_add(48)).is_err() {
                                 state.stopped = true;
-                                return;
+                                return None;
                             }
                             let mut place = path.clone();
                             place.push(u32::try_from(here).unwrap_or(u32::MAX));
@@ -924,6 +1082,13 @@ impl<'p> Reader<'p> {
         }
         // The walk is charged to the judge's budget: a page that many containers share, or many pages that share one part, are walked for each of them.
         self.spend(state, visited);
+        Some(places)
+    }
+
+    /// The shapes of one page or master that have items: found (and a key two shapes share told) in one walk, and given their data in the next.
+    fn judge_shapes_of(&mut self, doc: &mut Document, in_master: bool, at: usize, list: &[&Item<'_>], state: &mut State) {
+        let wanted: HashSet<u32> = list.iter().filter_map(|i| i.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok())).collect();
+        let Some(places) = self.shape_places(doc, in_master, at, &wanted, state) else { return };
         for item in list {
             crate::work::carry_judged(1);
             if state.stopped {
@@ -982,6 +1147,11 @@ impl<'p> Reader<'p> {
             }
         }
     }
+}
+
+/// The original a picture item's `type` names.
+fn original_of(media_type: &str) -> Option<Original> {
+    [Original::Svg, Original::Webp].into_iter().find(|o| o.media_type() == media_type)
 }
 
 /// Why an item was dropped without a word.

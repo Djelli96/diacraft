@@ -79,6 +79,8 @@ pub struct ConvertArgs {
     pub drop_macros: bool,
     /// `--drop-objects`: leave the embedded objects of the other format out of the file written; each shape that showed one shows its picture, and the drawing keeps them.
     pub drop_objects: bool,
+    /// `--compressed`: the compressed form of a `.drawio` or `.dio` file. A mistake for any other type.
+    pub compressed: bool,
 }
 
 /// What `convert` writes, by the extension of `--out`.
@@ -196,8 +198,8 @@ impl Format {
 pub struct ExportArgs {
     /// The drawing to read.
     pub file: String,
-    /// `--page N`: the page's place in the drawing, from 1; `None` when it was left out, which is the first page that is not a background page (a file lists its background pages
-    /// first, so the first page of the drawing is the frame and not the drawing).
+    /// `--page N`: the page's number, from 1, the foreground pages counted first and then the background pages, each in the file's order; `None` when it was left out,
+    /// which is page 1, the first page that is not a background page (a file lists its background pages first, so the first page of its list is the frame and not the drawing).
     pub page: Option<usize>,
     /// `--out PATH`: where to write, and in what format (its extension).
     pub out: String,
@@ -431,11 +433,11 @@ fn color_word(matches: &ArgMatches) -> Result<When, String> {
     }
 }
 
-/// The value of `--page`: the page's place in the drawing, a whole number from 1.
+/// The value of `--page`: the page's number, a whole number from 1.
 fn page_value(value: &str) -> Result<usize, String> {
     match value.parse::<usize>() {
         Ok(n) if n > 0 && value.bytes().all(|b| b.is_ascii_digit()) => Ok(n),
-        _ => Err("--page must be a whole number from 1: the page's place in the drawing".to_owned()),
+        _ => Err("--page must be a whole number from 1: the page's number".to_owned()),
     }
 }
 
@@ -498,11 +500,13 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     let PictureOptions { page, dpi, text } = picture_options(sub)?;
     let transparent = flag(sub, "transparent")?;
     let (drop_macros, drop_objects) = (flag(sub, "drop-macros")?, flag(sub, "drop-objects")?);
+    let compressed = flag(sub, "compressed")?;
     let file = single_file(sub, "`convert` takes one drawing: a second file was given")?;
     let file = file.ok_or_else(|| "nothing to convert: give the drawing's file".to_owned())?;
     let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
     // The type is the extension of `--out`: a picture is `export`'s, with its options; a drawing type is the engine's Save As, which has none of them.
-    if let Some(format) = Format::of(&out) {
+    // A name ending in `.drawio.svg` or `.drawio.png` is a diagram inside that picture: a drawing type, and not the picture.
+    if let Some(format) = Format::of(&out).filter(|_| crate::convert::drawing_type(&out).is_none()) {
         if dpi.is_some() && format != Format::Png {
             return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
         }
@@ -523,7 +527,10 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
                 return Err(format!("{name} is for a drawing type: a picture holds no macro project and no object"));
             }
         }
-        return Ok(ConvertArgs { file, out, to, drop_macros, drop_objects });
+        if compressed {
+            return Err("--compressed is for a .drawio file: a picture has no form of one".to_owned());
+        }
+        return Ok(ConvertArgs { file, out, to, drop_macros, drop_objects, compressed });
     }
     let Some(extension) = crate::convert::drawing_type(&out) else {
         return Err(format!("--out must end in {}: that says what to write", crate::convert::type_words()));
@@ -541,7 +548,10 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
             ));
         }
     }
-    Ok(ConvertArgs { file, out, to: ConvertTo::Drawing(extension), drop_macros, drop_objects })
+    if compressed && !crate::convert::is_drawio(extension) {
+        return Err("--compressed is for a .drawio file: no other type has a compressed form to choose".to_owned());
+    }
+    Ok(ConvertArgs { file, out, to: ConvertTo::Drawing(extension), drop_macros, drop_objects, compressed })
 }
 
 fn roundtrip(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<RoundtripArgs, String> {

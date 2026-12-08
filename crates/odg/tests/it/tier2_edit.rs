@@ -132,6 +132,98 @@ fn a_carried_pin_follows_a_move_of_the_shape_and_a_carried_text_follows_a_retext
     assert!(!real(&back.doc, &saved.bytes, &back.index).unwrap().edited);
 }
 
+/// A drawing with a new shape whose `Character` rows hold a colour formula each (which the markup cannot say, so DiaCraft's data carries the rows) and whose text is `parts`, saved into it; and
+/// the shape's `ID`.
+fn saved_with_text_rows(colours: &[&str], parts: Vec<TextPart>) -> (Vec<u8>, u32) {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let id = o.index.next_id(0).unwrap();
+    let mut shape = rectangle(id, "R", (2.0, 3.0, 4.0, 2.0));
+    let mut character = Section::new("Character", None);
+    for (ix, formula) in (0_u32..).zip(colours) {
+        let mut row = Row { ix: Some(ix), ..Row::default() };
+        row.cells.insert(CellName::new("Color"), cell(Some(formula), "#191919"));
+        character.rows.push(Arc::new(row));
+    }
+    Arc::make_mut(&mut shape.sheet).sections.push(Arc::new(character));
+    shape.text = Some(Arc::new(Text { parts, ..Default::default() }));
+    push_shape(&mut o.doc, shape);
+    (real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}")).bytes, id)
+}
+
+fn chars(text: &str) -> TextPart {
+    TextPart::Chars(Arc::from(text))
+}
+
+/// The characters of the second shape of the page read from `bytes`, and the colour formula of each of its `Character` rows.
+fn words_and_colours(bytes: &[u8]) -> (String, Vec<Option<String>>) {
+    let back = open_bytes(bytes.to_vec());
+    let shape = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap();
+    let words = shape
+        .text
+        .as_ref()
+        .map(|t| t.parts.iter().filter_map(|p| if let TextPart::Chars(c) = p { Some(&**c) } else { None }).collect())
+        .unwrap_or_default();
+    let colours = shape
+        .sheet
+        .section(&SectionKey::new("Character", None))
+        .map(|s| s.rows.iter().map(|r| r.cells.get("Color").and_then(|c| c.formula.text()).map(str::to_owned)).collect())
+        .unwrap_or_default();
+    (words, colours)
+}
+
+/// The file read from `bytes`, its second shape's text made `parts`, saved into it: the bytes, and a save of what they read as is no edit.
+fn retyped(bytes: &[u8], id: u32, parts: Vec<TextPart>) -> Vec<u8> {
+    let mut again = open_bytes(bytes.to_vec());
+    shape_mut(&mut again.doc, 0, id).text = Some(Arc::new(Text { parts, ..Default::default() }));
+    let saved = real(&again.doc, bytes, &again.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let back = open_bytes(saved.bytes.clone());
+    assert!(!real(&back.doc, &saved.bytes, &back.index).unwrap().edited, "a save of what was read is no edit");
+    saved.bytes
+}
+
+const DARK: &str = "RGB(25,25,25)";
+const RED: &str = "RGB(200,30,30)";
+
+/// A text the file says in its characters, whose formatting the markup cannot say whole, rides in DiaCraft's data as its rows alone, with the fingerprint of the formatting that the markup had
+/// (`fp-format`), which counts the characters. A retext to another length writes other characters. The old fingerprint judged the carried rows stale at the next read: the colour formula was
+/// lost without a word, or, where the save also checked the shape, the save was refused as "not read back as the model has it" (a panel's symbol label after an `.odg` reopen). The
+/// fingerprint is made again for the words written.
+#[test]
+fn the_rows_of_a_text_follow_a_retext_to_another_length_and_to_the_same() {
+    let (first, id) = saved_with_text_rows(&[DARK], vec![chars("one")]);
+    assert!(part(&first, "content.xml").contains("fp-format"), "the rows ride with the fingerprint of the markup's formatting");
+    for words in ["one and a half", "two", "x"] {
+        let saved = retyped(&first, id, vec![chars(words)]);
+        assert_eq!(words_and_colours(&saved), (words.to_owned(), vec![Some(DARK.to_owned())]), "the formula rides on");
+        assert!(part(&saved, "content.xml").contains("fp-format"), "{words}: the words written are fingerprinted");
+    }
+}
+
+#[test]
+fn the_rows_of_a_text_of_several_runs_follow_a_retext() {
+    let runs = |a: &str, b: &str| vec![TextPart::Cp(0), chars(a), TextPart::Cp(1), chars(b)];
+    let (first, id) = saved_with_text_rows(&[DARK, RED], runs("ab", "cd"));
+    let saved = retyped(&first, id, runs("abcdefgh", "ij"));
+    assert_eq!(words_and_colours(&saved), ("abcdefghij".to_owned(), vec![Some(DARK.to_owned()), Some(RED.to_owned())]));
+}
+
+/// **The fingerprint still does its work**: the words changed in the file by another program, with the data left as it was, make the carried rows stale, so that what the markup says stands.
+#[test]
+fn rows_whose_words_another_program_changed_after_a_retext_are_stale() {
+    let (first, id) = saved_with_text_rows(&[DARK], vec![chars("one")]);
+    for (words, another) in [("one and a half", "typed elsewhere, and longer than it was"), ("four", "5")] {
+        let saved = retyped(&first, id, vec![chars(words)]);
+        assert_eq!(words_and_colours(&saved).1, vec![Some(DARK.to_owned())], "{words}: the rows are the shape's after DiaCraft's retext");
+        let changed = crate::carry::repack(&saved, "content.xml", |xml| {
+            assert!(xml.contains(&format!(">{words}<")), "{xml}");
+            xml.replace(&format!(">{words}<"), &format!(">{another}<"))
+        });
+        let (read, colours) = words_and_colours(&changed);
+        assert_eq!(read, another, "the markup's words");
+        assert!(colours.iter().all(Option::is_none), "{words}: the stale rows are left out: {colours:?}");
+    }
+}
+
 /// A group's own data is the document file's, keyed by the page and the group's name and number (writes it): a cell added to a group
 /// is carried in a `group` entry and read back with the group, a move of the group is written, the same file saved again is no edit, and a cell taken away takes the
 /// entry (and the file) away. A change to a group's **name** is not written: the entry is found by the name, so a rename is refused in words and never dropped.

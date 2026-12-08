@@ -284,6 +284,7 @@ fn words(list: &[&str]) -> Vec<String> {
 // -------------------------------------------------------------------------------------------------------------------------------- cases
 
 fn call(s: &mut Session, command: &str, params: Value) {
+    let _legacy = crate::legacy_for(&params);
     s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
 }
 
@@ -294,6 +295,8 @@ struct Case {
     steps: usize,
     /// The `ID` of the shape the outline is of.
     shape: &'static str,
+    /// The `ID` of that shape after the command: another for a shape `shape.change` changed, which takes the next free `ID`, the same for any other.
+    after: String,
     expect: Vec<String>,
     /// Whether a save into the VSDX file (a splice) is held to the same outline.
     splice: bool,
@@ -308,7 +311,7 @@ fn cases() -> Vec<Case> {
     let mut list = Vec::new();
     let mut case =
         |name: &'static str, package: fn() -> Vec<u8>, steps: usize, run: fn(&mut Session), shape: &'static str, splice: bool, expect: &[&str]| {
-            list.push(Case { name, package, run, steps, shape, expect: words(expect), splice });
+            list.push(Case { name, package, run, steps, shape, after: shape.to_owned(), expect: words(expect), splice });
         };
     // ---- the route of a connector: its rows are put in place of the rows the file's connector held.
     case(
@@ -340,40 +343,22 @@ fn cases() -> Vec<Case> {
         &["?P0", "c:NoFill", "?P1", "r1", "#after one", "r2", "?P2", "r3", "r4", "?P3"],
     );
     // ---- the sheet of a shape changed to another master: made again from the old shape's own cells and sections and the new master's.
+    // The instance is at its master's size, so the changed shape takes the new master's size (census answer (a)) as cells of its own, and inherits
+    // the rest of its frame, its outline and its points from the new master as they are: a model writer writes none of those.
     case(
-        "shape.change of an instance: the frame cells the old master gave are written among the cells it held, each node stays after the cell it followed",
+        "shape.change of an instance at its master's size: the new master's size is written among the cells it held, each node stays after the cell it followed",
         instance_package,
         1,
-        |s| call(s, "shape.change", json!({"ids": [4], "master": "ellipse"})),
+        |s| call(s, "shape.change", json!({"ids": [4], "master": "legacy.ellipse"})),
         "*4",
         false,
-        &[
-            "?Lead",
-            "c:Height",
-            "c:LocPinX",
-            "c:LocPinY",
-            "c:PinX",
-            "?AfterPinX",
-            "c:PinY",
-            "c:TxtHeight",
-            "c:TxtLocPinX",
-            "c:TxtLocPinY",
-            "c:TxtPinX",
-            "c:TxtPinY",
-            "c:TxtWidth",
-            "c:Width",
-            "?AfterPinY",
-            "Scratch[?SLead,r0,?STrail]",
-            "Geometry0[r1]",
-            "Connection[r0,r2,r3,r1]",
-            "?AfterSections",
-        ],
+        &["?Lead", "c:Height", "c:PinX", "?AfterPinX", "c:PinY", "c:Width", "?AfterPinY", "Scratch[?SLead,r0,?STrail]", "?AfterSections"],
     );
     case(
         "shape.change: the sheet is made again, and each node stays after the cell or the section it followed",
         change_package,
         1,
-        |s| call(s, "shape.change", json!({"ids": [3], "master": "ellipse"})),
+        |s| call(s, "shape.change", json!({"ids": [3], "master": "legacy.ellipse"})),
         "*3",
         false,
         &[
@@ -397,13 +382,21 @@ fn cases() -> Vec<Case> {
             "Text",
         ],
     );
+    // The changed shape is the page's only shape, so the next free `ID` is one more than its own.
+    for case in &mut list {
+        if case.name.starts_with("shape.change") {
+            let (star, id) = case.shape.strip_prefix('*').map_or(("", case.shape), |id| ("*", id));
+            let next = id.parse::<u32>().map(|n| n + 1).unwrap_or_else(|e| panic!("{}: {e}", case.name));
+            case.after = format!("{star}{next}");
+        }
+    }
     list
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- trips
 
 fn open(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("the file does not open: {e}"));
     s
 }
@@ -412,8 +405,8 @@ fn save_as(s: &mut Session, path: &str) {
     s.execute("file.save_as", &json!({ "path": path })).unwrap_or_else(|e| panic!("the save as {path}: {e}"));
 }
 
-fn check(case: &Case, expect: &[String], got: &[u8], what: &str, failures: &mut Vec<String>) {
-    let seen = outline(got, case.shape);
+fn check(case: &Case, shape: &str, expect: &[String], got: &[u8], what: &str, failures: &mut Vec<String>) {
+    let seen = outline(got, shape);
     if seen != expect {
         failures.push(format!("[{what}] {}:\n      want {expect:?}\n      got  {seen:?}", case.name));
     }
@@ -455,7 +448,7 @@ fn a_model_writer_puts_each_unknown_node_after_the_child_it_followed_in_a_diacra
         (case.run)(&mut s);
         let out = dir.path("b.vsdx");
         save_as(&mut s, &out);
-        check(case, &case.expect, &dir.read("b.vsdx"), ".diacraft to .vsdx", &mut failures);
+        check(case, &case.after, &case.expect, &dir.read("b.vsdx"), ".diacraft to .vsdx", &mut failures);
     }
     report(failures, cases.len());
 }
@@ -476,7 +469,7 @@ fn a_diacraft_file_keeps_the_place_of_each_node_through_a_save_and_a_reopen() {
         let mut again = open(&native);
         let out = dir.path("b.vsdx");
         save_as(&mut again, &out);
-        check(case, &case.expect, &dir.read("b.vsdx"), ".diacraft saved, opened, saved as .vsdx", &mut failures);
+        check(case, &case.after, &case.expect, &dir.read("b.vsdx"), ".diacraft saved, opened, saved as .vsdx", &mut failures);
     }
     report(failures, cases.len());
 }
@@ -496,7 +489,7 @@ fn a_save_as_across_the_formats_keeps_the_place_of_each_node() {
         let mut again = open(&native);
         let out = dir.path("c.vsdx");
         save_as(&mut again, &out);
-        check(case, &case.expect, &dir.read("c.vsdx"), ".vsdx to .diacraft to .vsdx", &mut failures);
+        check(case, &case.after, &case.expect, &dir.read("c.vsdx"), ".vsdx to .diacraft to .vsdx", &mut failures);
     }
     report(failures, cases.len());
 }
@@ -512,7 +505,7 @@ fn a_save_into_a_vsdx_file_keeps_each_node_after_the_child_it_followed() {
         let mut s = open(&vsdx);
         (case.run)(&mut s);
         s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{}: the save: {e}", case.name));
-        check(case, &case.expect, &dir.read("a.vsdx"), "saved into the .vsdx", &mut failures);
+        check(case, &case.after, &case.expect, &dir.read("a.vsdx"), "saved into the .vsdx", &mut failures);
     }
     report(failures, cases.len());
 }
@@ -556,7 +549,7 @@ fn an_undo_puts_each_node_back_where_it_stood() {
         }
         let out = dir.path("undone.vsdx");
         save_as(&mut s, &out);
-        check(case, &before(case), &dir.read("undone.vsdx"), "after the undo", &mut failures);
+        check(case, case.shape, &before(case), &dir.read("undone.vsdx"), "after the undo", &mut failures);
     }
     report(failures, cases.len());
 }

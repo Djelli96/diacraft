@@ -106,7 +106,7 @@ fn themes(s: &mut Session) -> Vec<String> {
 #[test]
 fn the_stencil_ships_with_the_twelve_masters_of_the_design_closed_by_default() {
     let stencil = builtin_stencil("c4").expect("c4 is shipped");
-    assert_eq!((stencil.name, stencil.category, stencil.default_open, stencil.masters().len()), ("C4 Model", "Software and Database", false, 12));
+    assert_eq!((stencil.name, stencil.category(), stencil.default_open, stencil.masters().len()), ("C4 Model", "Software and Database", false, 12));
     assert_eq!(MASTERS.len(), 12);
     for (at, (m, (id, name, w, h, points))) in MASTERS.iter().zip(TABLE).enumerate() {
         assert_eq!((m.id, m.name, m.width, m.height), (id, name, w, h), "master {at}");
@@ -722,8 +722,8 @@ fn every_master_has_search_words_and_the_words_people_use_find_their_masters() {
 #[test]
 fn the_c4_template_is_listed_once_the_stencil_ships_and_opens_c4_then_the_basic_shapes() {
     let template = crate::template::find("c4_diagram").expect("the stencil ships, so the template is listed");
-    assert_eq!((template.name, template.stencils), ("C4 Model Diagram", &["c4", "basic"][..]));
-    assert!(template.description.contains("based on"), "{}", template.description);
+    assert_eq!((template.name, template.default_start().stencils), ("C4 Model Diagram", &["c4", "basic"][..]));
+    assert!(template.description.contains("C4"), "{}", template.description);
     let mut s = Session::new();
     let started = run(&mut s, "file.new", json!({ "template": "c4_diagram" }));
     assert_eq!(started["stencils"]["open"], json!(["c4", "basic"]), "{started}");

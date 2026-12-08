@@ -3,7 +3,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use diacraft_engine::Session;
 use diacraft_ui_egui::shortcuts::{BROWSER_KEPT, KeyTaker, kept_by_browser, keys_to_take, shortcut_of};
 use diacraft_ui_egui::{Browser, DiacraftApp, Offer, PageHost};
 use egui::Key;
@@ -103,8 +102,7 @@ impl PageHost for Page {
 }
 
 fn window_in(page: &Arc<Page>) -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let session = diacraft_testkit::fixtures::landscape_session();
     let host: Arc<dyn PageHost> = page.clone();
     let mut w = fast_window(DiacraftApp::new(session, None).with_page_host(host), [1280.0, 900.0]);
     // The keys are a PC's whatever the machine the test runs on is.
@@ -133,8 +131,7 @@ fn window_in_with_save(page: &Arc<Page>, target: &std::path::Path) -> Window {
 }
 
 fn desktop_window() -> Window {
-    let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    let session = diacraft_testkit::fixtures::landscape_session();
     let mut w = fast_window(DiacraftApp::new(session, None), [1280.0, 900.0]);
     w.ctx.set_os(OperatingSystem::Nix);
     w.rest();
@@ -672,4 +669,82 @@ fn the_blank_tile_is_drawn_in_a_browser_window() {
     let mut w = window_in(&page);
     open_home(&mut w);
     assert!(w.state().element("backstage.tile.blank").is_some_and(|tile| tile.enabled));
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ Presentation Mode in the browser
+
+/// The mode as the window state says it: `null` when it is off.
+fn presentation(w: &Window) -> serde_json::Value {
+    w.state().window_state()["presentation"].clone()
+}
+
+/// In the browser (the owner's ruling of 2026-11-29): the Full Screen box ticked leaves the ribbon shown and the mode off; F5 in a tab is taken from the
+/// browser's reload (the page takes it, so the browser does not reload) and starts the mode, which asks the browser for full screen; Shift+F5 is Page Setup's,
+/// so the page takes it too, and it does not start the mode.
+#[test]
+fn pres_v4_in_the_browser_the_full_screen_box_is_not_the_mode_and_f5_is_taken_from_the_reload() {
+    let page = Page::new(Browser::Chromium);
+    let mut w = window_in(&page);
+    run_command(&mut w, "window.fullScreen", json!({"on": true}));
+    w.rest();
+    assert!(w.state().is_full_screen());
+    assert!(presentation(&w).is_null(), "the Full Screen box is not Presentation Mode");
+    assert!(w.state().elements().iter().any(|e| e.name.starts_with("ribbon.")), "the ribbon is still shown");
+    run_command(&mut w, "window.fullScreen", json!({"on": false}));
+    assert_eq!(Page::count(&page.left), 1);
+    // F5, in a new tab: the page takes it (no reload), and the window starts the mode.
+    let page = Page::new(Browser::Chromium);
+    let mut w = window_in(&page);
+    let taker = KeyTaker::for_user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36");
+    assert!(taker.takes("F5", "F5", false, false, false, false), "the page takes F5 from the browser's reload");
+    assert!(taker.takes("F5", "F5", false, false, true, false), "Shift+F5 is Page Setup's key: the page takes it too");
+    key(&mut w, Key::F5, egui::Modifiers::SHIFT);
+    assert!(presentation(&w).is_null(), "Shift+F5 does not start the mode");
+    assert_eq!(w.state().window_state()["pageSetup"], "Page Size", "Shift+F5 opens Page Setup");
+    run_command(&mut w, "window.pageSetup", json!({"close": true}));
+    key(&mut w, Key::F5, egui::Modifiers::NONE);
+    assert!(!presentation(&w).is_null(), "F5 starts the mode");
+    assert_eq!(Page::count(&page.entered), 1, "and asks the browser for full screen");
+    assert!(w.state().is_full_screen());
+    assert!(!w.state().elements().iter().any(|e| e.name.starts_with("ribbon.")), "nothing but the page");
+    assert_eq!(w.state().notice(), None, "the words of the Full Screen box are not said: the mode has its own way out");
+    // Esc leaves the mode and gives up the full screen it asked for.
+    key(&mut w, Key::Escape, egui::Modifiers::NONE);
+    assert!(presentation(&w).is_null());
+    assert_eq!(Page::count(&page.left), 1, "the full screen the mode asked for is given up");
+    assert!(!w.state().is_full_screen());
+}
+
+/// When the browser leaves full screen by itself (its own Esc held, or its own control), the mode ends with it; and leaving the mode never gives up a full screen
+/// the Full Screen box asked for before it.
+#[test]
+fn in_the_browser_the_mode_ends_with_the_full_screen_and_keeps_the_boxs_own() {
+    let page = Page::new(Browser::Chromium);
+    let mut w = window_in(&page);
+    key(&mut w, Key::F5, egui::Modifiers::NONE);
+    assert!(!presentation(&w).is_null());
+    *page.full.lock().unwrap() = None;
+    w.step();
+    w.rest();
+    assert!(presentation(&w).is_null(), "the browser left full screen, and the mode ended with it");
+    assert!(w.state().elements().iter().any(|e| e.name.starts_with("ribbon.")), "the window is back");
+    // The box's full screen first: the mode asks for nothing and gives up nothing.
+    run_command(&mut w, "window.fullScreen", json!({"on": true}));
+    let (entered, left) = (Page::count(&page.entered), Page::count(&page.left));
+    key(&mut w, Key::F5, egui::Modifiers::NONE);
+    assert!(!presentation(&w).is_null());
+    assert_eq!(Page::count(&page.entered), entered, "the page is in full screen already");
+    key(&mut w, Key::F5, egui::Modifiers::NONE);
+    assert!(presentation(&w).is_null(), "F5 again leaves");
+    assert_eq!(Page::count(&page.left), left, "the Full Screen box's full screen is kept");
+    assert!(w.state().is_full_screen());
+    // A browser that gives full screen with no keyboard lock: the mode runs all the same.
+    run_command(&mut w, "window.fullScreen", json!({"on": false}));
+    *page.grants_lock.lock().unwrap() = false;
+    let entered = Page::count(&page.entered);
+    w.state_mut().execute("window.presentation", &json!({"on": true})).unwrap();
+    w.rest();
+    assert!(!presentation(&w).is_null());
+    assert_eq!(Page::count(&page.entered), entered + 1, "the mode asks the browser for full screen without a keyboard lock");
+    assert_eq!(w.state().ui_panics(), 0);
 }

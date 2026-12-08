@@ -10,15 +10,22 @@
 //! * **The heading** is the shape's text, in a text block that is a strip along one side (`Txt*` cells as formulas of `Width` and `Height`), turned a quarter turn on the
 //!   left and right sides. The text is bold; its alignment is the `Paragraph` row's `HorzAlign`. "Typing with the container selected" is the text edit of the shape.
 //! * **What makes it a container** is `User.msvStructureType` = `Container` and a `Relationships` cell of ties (`draw/container`).
+//! * **The reference gallery** (`reference.rs`): a gallery style's empty container takes the reference style's size, twelve connection points, margin, text size and
+//!   margins and lock (a design and the phase style keep the four middles of the sides).
 //!
 //! Every length is in the page's drawing units. The caller gives the strip's thickness (`band`), which is fixed in the drawing, not a share of the box: a taller box has
 //! a taller body and the same heading.
+
+pub(crate) mod designs;
+pub(crate) mod reference;
+#[cfg(test)]
+mod reference_tests;
 
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Links, Section, Shape, ShapeType, Sheet, Text, TextPart, Value};
 
-use super::{MASTERS, MasterSpec, More, Outline, flagged_section, length, length_formula, number_text, plain, put, row};
+use super::{MasterSpec, More, Outline, SIDES, flagged_section, length, length_formula, number_text, plain, put, row};
 use crate::formatting::Rgb;
 
 /// The side of the box the heading strip lies along.
@@ -111,10 +118,29 @@ pub struct StyleSpec {
     pub strip: bool,
     /// The heading is centred along its strip (left otherwise).
     pub centred: bool,
+    /// What the style fills in [`BAR_INK`]: nothing (the gallery's styles), or the heading strip and maybe a band beside it, the box itself taking no fill.
+    pub bars: Bars,
+}
+
+/// What a style of the parts of a cross-functional flowchart fills (ours): a shape has one fill, and the styles want two inks on a part (the dark bars and the
+/// inside), so a barred part fills only its bars and leaves its box, whose outline takes no fill (`NoFill` 1), to show what lies behind it: the lists' fill, the structure's inside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bars {
+    /// The box takes the style's tint, or nothing.
+    None,
+    /// The heading strip is filled.
+    Strip,
+    /// The heading strip is filled, and a band a third of its thickness along the side before it (the left of a strip along the top, the top of one down the left): the edge band of R260's "1"
+    /// styles (ours: R260 reads a band of the frame's left side, of no thickness it measured).
+    StripAndEdge,
 }
 
 const fn style(id: &'static str, name: &'static str, frame: Frame, tint: bool, strip: bool, centred: bool) -> StyleSpec {
-    StyleSpec { id, name, frame, tint, strip, centred }
+    StyleSpec { id, name, frame, tint, strip, centred, bars: Bars::None }
+}
+
+const fn barred(id: &'static str, name: &'static str, strip: bool, centred: bool, bars: Bars) -> StyleSpec {
+    StyleSpec { id, name, frame: Frame::Plain, tint: false, strip, centred, bars }
 }
 
 /// The gallery, in the order it shows (the specification's gallery has 14 tiles; the look of each is ours).
@@ -142,15 +168,27 @@ pub const DEFAULT_STYLE: &str = "strip";
 /// one reads as one made from the gallery, so that its outline is made again for its size.
 pub const PHASE_STYLE: StyleSpec = style("phase", "Phase", Frame::Edge, false, true, true);
 
-/// The style with this id: the gallery's, and the phase's.
+/// The looks of the parts of a cross-functional flowchart that has a style, which are not in the gallery either: the frame with its title bar, the frame with its
+/// title bar and its edge band, and a lane whose label strip is filled.
+/// The frame's title keeps the alignment of the frame it was (`frame`, at the start), and a lane's label stays centred (`strip-centre`): a style changes no paragraph of a text.
+pub const FRAME_BAR_STYLE: StyleSpec = barred("cff-frame", "Flowchart frame", false, false, Bars::Strip);
+pub const FRAME_BAR_EDGE_STYLE: StyleSpec = barred("cff-frame-edge", "Flowchart frame with an edge band", false, false, Bars::StripAndEdge);
+pub const LANE_BAR_STYLE: StyleSpec = barred("cff-lane", "Flowchart lane", true, true, Bars::Strip);
+
+/// The style with this id: the gallery's, the phase's and the flowchart parts'.
 pub fn find_style(id: &str) -> Option<&'static StyleSpec> {
-    static PHASE: StyleSpec = PHASE_STYLE;
-    STYLES.iter().find(|s| s.id == id).or_else(|| (id == PHASE.id).then_some(&PHASE))
+    static MORE: [StyleSpec; 4] = [PHASE_STYLE, FRAME_BAR_STYLE, FRAME_BAR_EDGE_STYLE, LANE_BAR_STYLE];
+    STYLES.iter().chain(MORE.iter()).find(|s| s.id == id)
 }
 
 /// The ink of the frame and the heading's divider, and the tint of a tinted box.
 const INK: Rgb = Rgb(89, 89, 89);
 const TINT: Rgb = Rgb(232, 238, 247);
+/// The ink of the bars of a cross-functional flowchart's style and of its lanes' labels, #115472 (as the census read it), and the words written on them.
+pub const BAR_INK: Rgb = Rgb(0x11, 0x54, 0x72);
+pub const BAR_TEXT: Rgb = Rgb(255, 255, 255);
+/// The edge band's thickness, a share of the heading strip's (ours).
+pub const EDGE_SHARE: f64 = 1.0 / 3.0;
 
 /// A line weight in inches on paper: 1 point is 1/72 inch.
 const THIN: f64 = 1.0 / 72.0;
@@ -166,7 +204,7 @@ pub(crate) struct Look {
     pub text_sections: Vec<Section>,
 }
 
-fn colour(rgb: Rgb) -> Cell {
+pub(crate) fn colour(rgb: Rgb) -> Cell {
     Cell::with_formula(&rgb.formula(), Some(Value::from_text(&rgb.hex())))
 }
 
@@ -180,7 +218,12 @@ fn co(formula: &str, value: f64) -> Co {
 /// A section of one path through `points`, a `MoveTo` to the first and a `LineTo` to each other, back to the first when `closed`. **Filled and stroked, no flag**: `NoFill`,
 /// `NoLine` and `NoShow` are all 0 (see [`look`]).
 fn section_of(ix: u32, closed: bool, points: &[(Co, Co)]) -> Section {
-    let mut section = flagged_section(ix, true);
+    section_filled(ix, closed, true, points)
+}
+
+/// [`section_of`], with `NoFill` 1 when `fill` is false: the outline of a barred part, which keeps its area for the pointer and paints none.
+fn section_filled(ix: u32, closed: bool, fill: bool, points: &[(Co, Co)]) -> Section {
+    let mut section = flagged_section(ix, fill);
     let at = |c: &Co| if c.0 == "0" { length(0.0) } else { length_formula(&c.0, c.1) };
     let back = if closed { points.first() } else { None };
     for (i, (x, y)) in points.iter().chain(back).enumerate() {
@@ -196,7 +239,8 @@ fn section_of(ix: u32, closed: bool, points: &[(Co, Co)]) -> Section {
 /// `Height`), because those are the forms a custom shape of an `.odg` saved in place can hold, and a section with a flag (`NoFill`, `NoLine`, `NoShow`) is one it cannot yet
 /// (a later version writes its sets); a container made in a drawing read from an `.odg` has to save. So every path is a **filled, stroked section** whose area is nothing where
 /// it is not the ring: the strip's divider is two points, a corner bracket goes out and back along its two arms. The divider's and the brackets' places are shares worked out
-/// for this size; a command that changes the size makes the outline again (`regeometry`), and a drag of the box by hand leaves the divider where its share puts it.
+/// for this size; a command that changes the size makes the outline again (`regeometry`), and a drag of the box by hand leaves the divider where its share puts it. **A barred look**
+/// is the one with flags: its bars first, filled, then its outline and divider with `NoFill` 1, the order an `.odg` writes them in sets, in place too.
 pub(crate) fn look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f64) -> Look {
     let (w, h, zero) = (co("Width", width), co("Height", height), co("0", 0.0));
     let share_w = |k: f64| co(&format!("Width*{}", number_text(k)), width * k);
@@ -204,11 +248,47 @@ pub(crate) fn look(style: &StyleSpec, side: Side, (width, height): (f64, f64), b
     let part = |amount: f64, whole: f64| if whole > 0.0 { (amount / whole).clamp(0.0, 1.0) } else { 0.0 };
     let mut geometry: Vec<Section> = Vec::new();
     let next = |geometry: &Vec<Section>| u32::try_from(geometry.len()).unwrap_or(u32::MAX);
-    // The box: a ring that takes the fill and the outline. A style with no outline has no tint either (the gallery has none).
+    let barred = style.bars != Bars::None;
+    // The bars: the heading strip, and the edge band along the side before it. **They come first**, and the outline and the divider of a barred part take no fill
+    // after them: an `.odg` writes the sections that fill, then those that only stroke, and a reader numbers them in that order, so a part saved in place gives
+    // its own rows back.
+    if barred {
+        // The box of a band `depth` deep along `on`, short of the heading strip where it runs into it: two filled sections that overlap make a hole of the overlap (the fill is even-odd
+        // across sections), so the edge band stops where the strip begins.
+        let strip_x = (part(band, width), side == Side::Left, side == Side::Right);
+        let strip_y = (part(band, height), side == Side::Bottom, side == Side::Top);
+        let band_box = |on: Side, depth: f64, clear: bool| -> [Co; 4] {
+            let (sx, s_left, s_right) = strip_x;
+            let (sy, s_bottom, s_top) = strip_y;
+            let (lo_x, hi_x) = if clear {
+                (if s_left { share_w(sx) } else { zero.clone() }, if s_right { share_w(1.0 - sx) } else { w.clone() })
+            } else {
+                (zero.clone(), w.clone())
+            };
+            let (lo_y, hi_y) = if clear {
+                (if s_bottom { share_h(sy) } else { zero.clone() }, if s_top { share_h(1.0 - sy) } else { h.clone() })
+            } else {
+                (zero.clone(), h.clone())
+            };
+            match on {
+                Side::Top => [lo_x, share_h(1.0 - part(depth, height)), hi_x, h.clone()],
+                Side::Bottom => [lo_x, zero.clone(), hi_x, share_h(part(depth, height))],
+                Side::Left => [zero.clone(), lo_y, share_w(part(depth, width)), hi_y],
+                Side::Right => [share_w(1.0 - part(depth, width)), lo_y, w.clone(), hi_y],
+            }
+        };
+        let edge = if style.bars == Bars::StripAndEdge { Some((edge_side(side), band * EDGE_SHARE, true)) } else { None };
+        for (on, depth, clear) in std::iter::once((side, band, false)).chain(edge) {
+            let [x0, y0, x1, y1] = band_box(on, depth, clear);
+            geometry.push(section_of(next(&geometry), true, &[(x0.clone(), y0.clone()), (x1.clone(), y0), (x1, y1.clone()), (x0, y1)]));
+        }
+    }
+    // The box: a ring that takes the fill and the outline. A style with no outline has no tint either (the gallery has none). A barred part's ring takes no fill: its bars are filled.
     if matches!(style.frame, Frame::Plain | Frame::Heavy | Frame::Dashed) {
-        geometry.push(section_of(
+        geometry.push(section_filled(
             next(&geometry),
             true,
+            !barred,
             &[(zero.clone(), zero.clone()), (w.clone(), zero.clone()), (w.clone(), h.clone()), (zero.clone(), h.clone())],
         ));
     }
@@ -236,6 +316,23 @@ pub(crate) fn look(style: &StyleSpec, side: Side, (width, height): (f64, f64), b
         };
         geometry.push(section_of(next(&geometry), false, &ends));
     }
+    // The cell that holds the place of the heading's inner edge, for the text block to follow it: the divider of the strip (its first end), else the heading bar of a barred look (the
+    // first section; the corner of it that lies on its inner edge). A style with neither has none.
+    let edge_cell = |section: u32, row: u32| format!("Geometry{}.{}{row}", section.saturating_add(1), if side.is_vertical() { "X" } else { "Y" });
+    let heading_edge: Option<String> = if style.strip {
+        Some(edge_cell(next(&geometry), 1))
+    } else if barred {
+        Some(edge_cell(
+            0,
+            match side {
+                Side::Top | Side::Right => 1,
+                Side::Bottom => 3,
+                Side::Left => 2,
+            },
+        ))
+    } else {
+        None
+    };
     // The divider of the strip: along its inner edge, the whole length of the side.
     if style.strip {
         let ends: [(Co, Co); 2] = match side {
@@ -256,16 +353,17 @@ pub(crate) fn look(style: &StyleSpec, side: Side, (width, height): (f64, f64), b
                 [(x.clone(), zero.clone()), (x, h.clone())]
             }
         };
-        geometry.push(section_of(next(&geometry), false, &ends));
+        geometry.push(section_filled(next(&geometry), false, !barred, &ends));
     }
-    text_look(style, side, (width, height), band, geometry)
+    text_look(style, side, (width, height), band, heading_edge.as_deref(), geometry)
 }
 
-/// The cells and the text sections of a look, with the geometry already made.
-fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f64, geometry: Vec<Section>) -> Look {
+/// The cells and the text sections of a look, with the geometry already made. `heading_edge` names the cell of the geometry that holds the heading's inner edge, where it has one.
+fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f64, heading_edge: Option<&str>, geometry: Vec<Section>) -> Look {
+    let barred = style.bars != Bars::None;
     let mut cells: Vec<(&'static str, Cell)> = vec![
-        ("FillPattern", plain(if style.tint { 1.0 } else { 0.0 })),
-        ("FillForegnd", colour(TINT)),
+        ("FillPattern", plain(if style.tint || barred { 1.0 } else { 0.0 })),
+        ("FillForegnd", colour(if barred { BAR_INK } else { TINT })),
         ("LinePattern", plain(if matches!(style.frame, Frame::Dashed | Frame::Edge) { 2.0 } else { 1.0 })),
         ("LineColor", colour(INK)),
         ("LineWeight", length(if style.frame == Frame::Heavy { THICK } else { THIN })),
@@ -273,7 +371,7 @@ fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f
     ];
     // The heading's text block: a strip along the side. The block's pin is its middle, and a quarter turn takes the block's width along the side.
     let half = band * 0.5;
-    let (tx, ty, tw, angle): (Cell, Cell, Cell, f64) = match side {
+    let (mut tx, mut ty, tw, angle): (Cell, Cell, Cell, f64) = match side {
         Side::Top => (
             length_formula("Width*0.5", width * 0.5),
             length_formula(&format!("Height-{}", number_text(half)), height - half),
@@ -289,30 +387,74 @@ fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f
             -90.0,
         ),
     };
+    // The block follows the edge the outline draws, so that a box resized by a way that does not make the outline again keeps its words in the heading: the divider is a share of the
+    // box there, and a block of a fixed thickness would leave it.
+    let mut thickness = length(band);
+    let mut half_thickness = half;
+    if let Some(edge) = heading_edge {
+        let extent = if side.is_vertical() { width } else { height };
+        let depth = band.min(extent).max(0.0);
+        half_thickness = depth * 0.5;
+        match side {
+            Side::Top => {
+                ty = length_formula(&format!("(Height+{edge})*0.5"), height - half_thickness);
+                thickness = length_formula(&format!("Height-{edge}"), depth);
+            }
+            Side::Bottom => {
+                ty = length_formula(&format!("{edge}*0.5"), half_thickness);
+                thickness = length_formula(&format!("{edge}*1"), depth);
+            }
+            Side::Left => {
+                tx = length_formula(&format!("{edge}*0.5"), half_thickness);
+                thickness = length_formula(&format!("{edge}*1"), depth);
+            }
+            Side::Right => {
+                tx = length_formula(&format!("(Width+{edge})*0.5"), width - half_thickness);
+                thickness = length_formula(&format!("Width-{edge}"), depth);
+            }
+        }
+    }
     let along = if side.is_vertical() { height } else { width };
     cells.push(("TxtPinX", tx));
     cells.push(("TxtPinY", ty));
     cells.push(("TxtWidth", tw));
-    cells.push(("TxtHeight", length(band)));
+    cells.push(("TxtHeight", thickness));
     cells.push(("TxtLocPinX", length_formula("TxtWidth*0.5", along * 0.5)));
-    cells.push(("TxtLocPinY", length_formula("TxtHeight*0.5", half)));
+    cells.push(("TxtLocPinY", length_formula("TxtHeight*0.5", half_thickness)));
     cells.push(("TxtAngle", plain(f64::to_radians(angle))));
     let mut paragraph = Section::new("Paragraph", None);
     paragraph.rows.push(row(0, None, vec![("HorzAlign", plain(if style.centred { 1.0 } else { 0.0 }))]));
     let mut character = Section::new("Character", None);
-    // Bold: bit 1 of `Style`.
-    character.rows.push(row(0, None, vec![("Style", plain(1.0))]));
+    // Bold: bit 1 of `Style`; on a filled bar, in white.
+    let mut first = vec![("Style", plain(1.0))];
+    if barred {
+        first.push(("Color", colour(BAR_TEXT)));
+    }
+    character.rows.push(row(0, None, first));
     Look { cells, geometry, text_sections: vec![paragraph, character] }
+}
+
+/// The side an edge band lies on, beside a heading strip on `side`: the left of a strip along the top or the bottom, the top of one down a side.
+pub fn edge_side(side: Side) -> Side {
+    match side {
+        Side::Top | Side::Bottom => Side::Left,
+        Side::Left | Side::Right => Side::Top,
+    }
 }
 
 /// The user cells of a container that make it one: the role, and the settings (`User.DiaCraftContainer*`, ours: the specifications name no cell for the margin, the
 /// resizing, the lock or the heading). `margin` is in drawing units.
 pub(crate) fn user_rows(style: &StyleSpec, side: Side, margin: f64, resize: u8, locked: bool) -> Section {
+    user_rows_of(style.id, side, margin, resize, locked)
+}
+
+/// [`user_rows`] for the style named `style`, of the gallery or of the designs.
+fn user_rows_of(style: &str, side: Side, margin: f64, resize: u8, locked: bool) -> Section {
     let mut user = Section::new("User", None);
     // A text a cell holds says `STR`.
     let text = |t: &str| Cell::with_formula(&format!("\"{t}\""), Some(Value::from_text(t))).with_unit("STR");
     user.rows.push(user_row("msvStructureType", text("Container")));
-    user.rows.push(user_row(STYLE_ROW, text(style.id)));
+    user.rows.push(user_row(STYLE_ROW, text(style)));
     user.rows.push(user_row(HEADING_ROW, plain(f64::from(side.number()))));
     user.rows.push(user_row(MARGIN_ROW, length(margin)));
     user.rows.push(user_row(RESIZE_ROW, plain(f64::from(resize))));
@@ -326,6 +468,10 @@ pub(crate) const HEADING_ROW: &str = "DiaCraftContainerHeading";
 pub(crate) const MARGIN_ROW: &str = "DiaCraftContainerMargin";
 pub(crate) const RESIZE_ROW: &str = "DiaCraftContainerResize";
 pub(crate) const LOCK_ROW: &str = "DiaCraftContainerLock";
+/// The reference's cell of Lock Container, which is read first and written with [`LOCK_ROW`] (LOCKCELL; owner ruling, 2026-12-06, Q-LOCKCELL (b)).
+pub(crate) const REFERENCE_LOCK_ROW: &str = "msvSDContainerLocked";
+/// The heading strip's thickness a shape holds where it is not the strip's usual one (a lane of a cross-functional flowchart).
+pub(crate) const BAND_ROW: &str = "DiaCraftContainerBand";
 
 /// Adds rows to the `User` section of a shape (the section a container has), or makes the rows of the same name new (the swimlane roles).
 pub(crate) fn put_user_rows(shape: &mut Shape, rows: Vec<(&str, Cell)>) {
@@ -356,9 +502,8 @@ fn user_row(name: &str, value: Cell) -> Arc<diacraft_doc::Row> {
     Arc::new(row)
 }
 
-/// The four middles of the sides, as the Rectangle master has them, so that a connector can be glued to a container (a connector dragged to its edge).
+/// The four middles of the sides, so that a connector can be glued to a container (a connector dragged to its edge).
 fn sides(width: f64, height: f64) -> Section {
-    let points = MASTERS.iter().find(|m| m.id == "rectangle").map_or(&[][..], |m| m.points);
     super::connections(&MasterSpec {
         identity: (0, 0),
         id: "container",
@@ -366,7 +511,7 @@ fn sides(width: f64, height: f64) -> Section {
         width,
         height,
         outline: Outline::Polygon(&[]),
-        points,
+        points: &SIDES,
         more: &More::NONE,
     })
 }
@@ -505,5 +650,22 @@ mod tests {
         assert_eq!(geometry, 2, "the box and the divider");
         let connection = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Connection").unwrap();
         assert_eq!(connection.rows.len(), 4);
+    }
+
+    #[test]
+    fn a_container_and_a_text_box_connect_at_the_middles_of_their_sides() {
+        // Their own four ports, whatever the Rectangle master's are: the top, the left, the bottom and the right, each leaving its side.
+        let want = [(0.5, 1.0, 0.0, 1.0), (0.0, 0.5, -1.0, 0.0), (0.5, 0.0, 0.0, -1.0), (1.0, 0.5, 1.0, 0.0)];
+        for section in [sides(3.0, 2.0), super::super::text_box::sides(3.0, 2.0)] {
+            let places: Vec<(f64, f64, f64, f64)> = section
+                .rows
+                .iter()
+                .map(|row| {
+                    let number = |name: &str| row.cells.get(&CellName::new(name)).and_then(|c| c.value.as_ref()?.number()).unwrap();
+                    (number("X") / 3.0, number("Y") / 2.0, number("DirX"), number("DirY"))
+                })
+                .collect();
+            assert_eq!(places, want);
+        }
     }
 }

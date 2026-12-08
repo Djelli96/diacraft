@@ -4,9 +4,9 @@
 
 use diacraft_doc::RowKey;
 use diacraft_render::print::{
-    MAX_SHEETS_PER_JOB, MAX_SHEETS_PER_PAGE, Orientation, PrintError, PrintSetup, Sheet, plan_job, plan_page, printable_pages,
+    MAX_SHEETS_PER_JOB, MAX_SHEETS_PER_PAGE, Orientation, PrintError, PrintSetup, Sheet, plan_job, plan_page, plan_view, printable_pages,
 };
-use diacraft_render::{Rendered, Renderer};
+use diacraft_render::{Limits, Rendered, Renderer};
 use diacraft_testkit::build::PageBuilder;
 use kurbo::Point;
 
@@ -444,4 +444,119 @@ fn a_page_that_does_not_exist_draws_a_blank_sheet_and_says_so() {
     let sheet = sheet_of(&doc, 0);
     assert_eq!(Renderer::new().render_sheet(&doc, &sheet, f64::NAN).width, 0);
     assert_eq!(Renderer::new().render_sheet(&doc, &sheet, 1.0e9).width, 0);
+}
+
+// ---- the part in view and the shapes selected -------------------------------------
+
+const NO_MARGINS: [(&str, &str); 4] = [("PageLeftMargin", "0"), ("PageRightMargin", "0"), ("PageTopMargin", "0"), ("PageBottomMargin", "0")];
+
+#[test]
+fn a_view_prints_the_part_in_view_at_the_pages_scale_from_the_printable_corner() {
+    // Letter sideways, no margins: a red bar at page x 6 to 8, the page's height. The view is page x 5 to 9, y 2 to 6: its top left corner
+    // (5, 6) is the sheet's.
+    let doc = base().page(1, printed(11.0, 8.5, &NO_MARGINS).shape(rect(2, 6.0, 0.0, 2.0, 8.5).cell("FillForegnd", "#FF0000"))).build();
+    let area = kurbo::Rect::new(5.0, 2.0, 9.0, 6.0);
+    let plan = plan_view(&doc, 1, area).expect("the view plans");
+    assert_eq!((plan.across, plan.down, plan.sheets.len()), (1, 1, 1));
+    assert_eq!(plan.area, Some(area));
+    let sheet = &plan.sheets[0];
+    assert_eq!(sheet.area, Some(area));
+    assert!(close(plan.scale, 1.0));
+    let (x, y) = on_sheet(sheet, 5.0, 6.0);
+    assert!(close(x, 0.0) && close(y, 0.0), "the view's top left corner is the sheet's: ({x}, {y})");
+    let r = Renderer::new().render_sheet(&doc, sheet, SHEET_PPI);
+    // Page x 6 to 8 is sheet x 1 to 3; the view ends at sheet x 4 and y 4, and nothing is drawn past it though the sheet goes on.
+    assert!(is_red(&r, 1.2, 2.0) && is_red(&r, 2.8, 2.0), "the bar, where the view has it");
+    assert!(is_clear(&r, 0.5, 2.0) && is_clear(&r, 3.5, 2.0), "either side of the bar");
+    assert!(is_clear(&r, 2.0, 4.5), "below the part in view (page y 1.5), where the page's bar goes on");
+}
+
+#[test]
+fn a_view_is_cut_to_the_page_tiled_when_larger_than_a_sheet_and_refused_when_it_shows_none_of_it() {
+    let doc = base().page(1, printed(11.0, 8.5, &NO_MARGINS)).build();
+    // A view wider than the page is the page: one sheet, the area the page's.
+    let whole = plan_view(&doc, 1, kurbo::Rect::new(-5.0, -5.0, 20.0, 20.0)).unwrap();
+    assert_eq!((whole.sheets.len(), whole.area), (1, Some(kurbo::Rect::new(0.0, 0.0, 11.0, 8.5))));
+    // At twice the scale, a view of 8 by 3 inches takes 16 by 6 on paper: two sheets across.
+    let doc = base().page(1, printed(11.0, 8.5, &[("ScaleX", "2"), ("ScaleY", "2"), NO_MARGINS[0], NO_MARGINS[1]])).build();
+    let wide = plan_view(&doc, 1, kurbo::Rect::new(1.0, 1.0, 9.0, 4.0)).unwrap();
+    assert_eq!((wide.across, wide.down), (2, 1));
+    assert!(wide.sheets.iter().all(|s| s.area == wide.area));
+    // A view that shows none of the page is refused in words.
+    let error = plan_view(&doc, 1, kurbo::Rect::new(30.0, 30.0, 40.0, 40.0)).unwrap_err();
+    assert_eq!(error, PrintError::NothingInView { name: "Page-1".to_owned() });
+    assert!(error.to_string().contains("view"), "{error}");
+    let error = plan_view(&doc, 1, kurbo::Rect::new(f64::NAN, 0.0, 1.0, 1.0)).unwrap_err();
+    assert!(matches!(error, PrintError::NothingInView { .. }), "{error:?}");
+    assert_eq!(plan_view(&doc, 9, kurbo::Rect::new(0.0, 0.0, 1.0, 1.0)).unwrap_err(), PrintError::NoSuchPage(9));
+}
+
+#[test]
+fn a_sheet_of_a_selection_draws_those_shapes_with_their_members_and_nothing_else() {
+    // A background page with a red ground, and three red boxes on the page; the selection is boxes 2 and 4, box 4 a group with a member.
+    let back = page(8.0, 4.0).background().shape(rect(9, 0.0, 3.0, 8.0, 1.0).cell("FillForegnd", "#FF0000"));
+    let group = rect(4, 4.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000").group().child(rect(5, 0.0, 0.0, 0.5, 0.5).cell("FillForegnd", "#FF0000"));
+    let front = page(8.0, 4.0)
+        .back_page(2)
+        .shape(rect(2, 0.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"))
+        .shape(rect(3, 2.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"))
+        .shape(group);
+    let doc = base().page(1, front).page(2, back).build();
+    let mut sheet = sheet_of(&doc, 0);
+    let whole = Renderer::new().render_sheet(&doc, &sheet, SHEET_PPI);
+    // The page's lower edge is at sheet y 4.25: a box on the page's row 0 to 1 is at sheet y 3.25 to 4.25.
+    assert!(is_red(&whole, 0.75, 3.75) && is_red(&whole, 2.75, 3.75) && is_red(&whole, 4.75, 3.75) && is_red(&whole, 3.0, 0.75));
+    sheet.shapes = Some(std::sync::Arc::from(vec![4, 2]));
+    let mut renderer = Renderer::new();
+    let only = renderer.render_sheet(&doc, &sheet, SHEET_PPI);
+    assert!(is_red(&only, 0.75, 3.75), "box 2 is selected");
+    assert!(is_clear(&only, 2.75, 3.75), "box 3 is not");
+    assert!(is_red(&only, 4.75, 3.75) && is_red(&only, 4.4, 4.1), "box 4 with its member");
+    assert!(is_clear(&only, 3.0, 0.75), "the background page is left off");
+    // The renderer draws the next sheet as it was set: the whole page again.
+    let again = renderer.render_sheet(&doc, &sheet_of(&doc, 0), SHEET_PPI);
+    assert!(is_red(&again, 2.75, 3.75) && is_red(&again, 3.0, 0.75));
+}
+
+/// CodeRabbit s5-11 #9: a selected shape is printed wherever it stands in the page's order, past the count of shapes a frame draws too.
+#[test]
+fn a_selected_shape_past_the_count_a_frame_draws_is_printed() {
+    let front = page(8.0, 4.0)
+        .shape(rect(2, 0.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"))
+        .shape(rect(3, 2.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"))
+        .shape(rect(4, 4.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"));
+    let doc = base().page(1, front).build();
+    let mut sheet = sheet_of(&doc, 0);
+    sheet.shapes = Some(std::sync::Arc::from(vec![4]));
+    let mut renderer = Renderer::new();
+    renderer.set_limits(Limits { max_shapes: 2, ..Limits::unlimited_time() });
+    let only = renderer.render_sheet(&doc, &sheet, SHEET_PPI);
+    assert!(is_red(&only, 4.75, 3.75), "the third shape of the page is the one selected: {:?}", only.skipped);
+    assert!(is_clear(&only, 0.75, 3.75) && is_clear(&only, 2.75, 3.75), "and the others are not");
+    assert!(!only.skipped.iter().any(|s| s.kind == diacraft_render::SkipKind::ShapeLimit), "nothing selected was left out: {:?}", only.skipped);
+}
+
+/// CodeRabbit s5-11 #10: a view of a page too large to print whole prints the part in view.
+#[test]
+fn a_view_of_a_page_too_large_to_print_whole_prints_on_the_sheets_the_view_needs() {
+    let doc = base().page(1, page(400.0, 400.0)).build();
+    assert!(matches!(plan_page(&doc, 1), Err(PrintError::TooManySheets { .. })), "the control: the whole page is refused");
+    // 8 by 10 inches in view, inside Letter's printable 8 by 10.5.
+    let plan = plan_view(&doc, 1, kurbo::Rect::new(100.0, 100.0, 108.0, 110.0)).expect("the view plans");
+    assert_eq!((plan.across, plan.down, plan.sheets.len()), (1, 1, 1));
+}
+
+#[test]
+fn the_errors_of_a_scope_are_words() {
+    for (error, words) in [
+        (PrintError::PagesOutOfRange { from: 2, to: 4, count: 3 }, "the drawing has 3 pages to print, and page 4 is past them"),
+        (PrintError::PagesOutOfRange { from: 0, to: 2, count: 3 }, "pages are counted from 1"),
+        (PrintError::PagesOutOfRange { from: 3, to: 2, count: 3 }, "the first page to print, 3, comes after the last, 2"),
+        (PrintError::PagesOutOfRange { from: 1, to: 2, count: 1 }, "the drawing has 1 page to print, and page 2 is past it"),
+        (PrintError::NothingSelected, "nothing is selected"),
+        (PrintError::NoShape { page: "Page-1".to_owned(), id: 7 }, "the page Page-1 has no shape 7"),
+    ] {
+        let text = error.to_string();
+        assert!(text.contains(words), "{text}");
+    }
 }

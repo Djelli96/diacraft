@@ -19,7 +19,8 @@ const BLUE: [u8; 3] = [34, 79, 124];
 fn window(ppp: f32, label: &str) -> (Window, Textures) {
     let mut s = Session::new();
     for (cmd, params) in [
-        ("file.new", json!({})),
+        // US units: a blank drawing takes the system's measurement region and the places below are inches.
+        ("file.new", json!({"units": "us"})),
         ("page.size", json!({"width":11,"height":8.5})),
         ("shape.draw", json!({"page":1,"tool":"rectangle","points":[[2.20,5.00],[6.30,6.60]]})),
         ("shape.format", json!({"ids":[1],"fill":"#FFF1D2"})),
@@ -38,6 +39,8 @@ fn window(ppp: f32, label: &str) -> (Window, Textures) {
     let mut w = fast_window_with(app, [1440.0, 1000.0], textures.clone());
     w.set_pixels_per_point(ppp);
     run_command(&mut w, "view.zoom", json!({"percent":100}));
+    // A blank drawing starts with the grid off; the test reads grid lines beyond the shape.
+    run_command(&mut w, "view.grid", json!({"on": true}));
     (w, textures)
 }
 

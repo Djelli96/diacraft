@@ -174,7 +174,7 @@ fn rewritten<'a>(
     with: &str,
     work: &mut Work,
 ) -> Result<Block, Refused> {
-    let parts = rewrite_parts(src.parts, applied, with);
+    let parts = rewrite_parts(&src.parts, applied, with);
     if src.inherited {
         return Ok(Block { parts, ext: Ext::default(), over_master: true });
     }
@@ -343,7 +343,7 @@ fn plan_place(src: &Source<'_>, matches: Vec<(usize, usize)>, with: &str, remain
             }
             if !apply.is_empty() {
                 charge_bytes(remaining, bound_of(src, apply.len(), with))?;
-                charge_copy(remaining, src.parts)?;
+                charge_copy(remaining, &src.parts)?;
             }
             Ok((apply, left, None))
         }

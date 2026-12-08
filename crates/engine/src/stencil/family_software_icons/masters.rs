@@ -1,0 +1,1733 @@
+//! The six stencils' masters as their specs give them (`/`: cursors, common icons, web and media icons, and the Wireframe
+//! folder's three): names, ids, DiaCraft's order, the observed sizes, the search words, the Quick Shapes, the reference names a drawing may hold, the
+//! menus of the cursors and the art of each master. Written by `work/gen.txt` of the task's run folder from the specs; the own drawings it names are in
+//! `own.rs` and the Tabler definitions in `stencil::icon_data`.
+
+#![allow(clippy::approx_constant, reason = "sizes in millimetres as the specs give them, such as 3.14 mm, are no constant of mathematics")]
+
+use super::art::{self, Pic};
+use super::{MIDDLE, NONE, icon, own};
+use crate::draw::actions::Behaviour;
+use crate::stencil::MasterSpec;
+use crate::stencil::family::Alias;
+use crate::stencil::icon_data::tabler;
+use crate::stencil::meta::{ActionRow, Catalog, UserRow, UserValue};
+
+/// The titles of the six stencils.
+pub(super) const STENCIL_NAMES: [(&str, &str); 6] = [
+    ("ui-cursors", "Cursors"),
+    ("ui-common-icons", "Common Icons"),
+    ("ui-web-media-icons", "Web and Media Icons"),
+    ("wireframe-common-icons", "Common Icons"),
+    ("wireframe-web-media-icons", "Web and Media Icons"),
+    ("wireframe-cursors-gestures", "Cursors and Gestures"),
+];
+
+/// The first number of each stencil's identities.
+pub(super) static SERIES: [(&str, u16); 6] = [
+    ("ui-cursors", 820),
+    ("ui-common-icons", 821),
+    ("ui-web-media-icons", 822),
+    ("wireframe-common-icons", 823),
+    ("wireframe-web-media-icons", 824),
+    ("wireframe-cursors-gestures", 825),
+];
+
+/// The display names of the 203 masters (M1).
+pub(super) static MASTER_NAMES: [(&str, &str); 203] = [
+    ("ui-cursors.select", "Select"),
+    ("ui-cursors.move", "Move"),
+    ("ui-cursors.busy", "Busy"),
+    ("ui-cursors.link-select", "Link select"),
+    ("ui-cursors.vertical-resize", "Vertical resize"),
+    ("ui-cursors.horizontal-resize", "Horizontal resize"),
+    ("ui-cursors.diagonal-resize-1", "Diagonal resize 1"),
+    ("ui-cursors.diagonal-resize-2", "Diagonal resize 2"),
+    ("ui-cursors.text", "Text"),
+    ("ui-cursors.precision", "Precision"),
+    ("ui-cursors.background", "Background"),
+    ("ui-cursors.unavailable", "Unavailable"),
+    ("ui-cursors.help", "Help"),
+    ("ui-cursors.tooltip", "Tooltip"),
+    ("ui-common-icons.add", "Add"),
+    ("ui-common-icons.back", "Back"),
+    ("ui-common-icons.calendar", "Calendar"),
+    ("ui-common-icons.collapse", "Collapse"),
+    ("ui-common-icons.configure", "Configure"),
+    ("ui-common-icons.database", "Database"),
+    ("ui-common-icons.document", "Document"),
+    ("ui-common-icons.expand", "Expand"),
+    ("ui-common-icons.filter", "Filter"),
+    ("ui-common-icons.forward", "Forward"),
+    ("ui-common-icons.hard-drive", "Hard drive"),
+    ("ui-common-icons.lock", "Lock"),
+    ("ui-common-icons.network", "Network"),
+    ("ui-common-icons.permission", "Permission"),
+    ("ui-common-icons.properties", "Properties"),
+    ("ui-common-icons.remove", "Remove"),
+    ("ui-common-icons.sort", "Sort"),
+    ("ui-common-icons.tools", "Tools"),
+    ("ui-common-icons.users", "Users"),
+    ("ui-common-icons.wizard", "Wizard"),
+    ("ui-common-icons.zoom-in", "Zoom in"),
+    ("ui-common-icons.zoom-out", "Zoom out"),
+    ("ui-web-media-icons.attachment", "Attachment"),
+    ("ui-web-media-icons.cd", "CD"),
+    ("ui-web-media-icons.chat", "Chat"),
+    ("ui-web-media-icons.contact", "Contact"),
+    ("ui-web-media-icons.crop", "Crop"),
+    ("ui-web-media-icons.discussion", "Discussion"),
+    ("ui-web-media-icons.fast-forward", "Fast forward"),
+    ("ui-web-media-icons.favorite", "Favorite"),
+    ("ui-web-media-icons.find", "Find"),
+    ("ui-web-media-icons.history", "History"),
+    ("ui-web-media-icons.home", "Home"),
+    ("ui-web-media-icons.internet", "Internet"),
+    ("ui-web-media-icons.link", "Link"),
+    ("ui-web-media-icons.mail", "Mail"),
+    ("ui-web-media-icons.music", "Music"),
+    ("ui-web-media-icons.next", "Next"),
+    ("ui-web-media-icons.pause", "Pause"),
+    ("ui-web-media-icons.photos", "Photos"),
+    ("ui-web-media-icons.play", "Play"),
+    ("ui-web-media-icons.power", "Power"),
+    ("ui-web-media-icons.previous", "Previous"),
+    ("ui-web-media-icons.refresh", "Refresh"),
+    ("ui-web-media-icons.rewind", "Rewind"),
+    ("ui-web-media-icons.rotate-left", "Rotate left"),
+    ("ui-web-media-icons.rotate-right", "Rotate right"),
+    ("ui-web-media-icons.rss", "RSS"),
+    ("ui-web-media-icons.script", "Script"),
+    ("ui-web-media-icons.search", "Search"),
+    ("ui-web-media-icons.shopping-cart", "Shopping cart"),
+    ("ui-web-media-icons.shuffle", "Shuffle"),
+    ("ui-web-media-icons.stop", "Stop"),
+    ("ui-web-media-icons.stop-internet", "Stop (Internet)"),
+    ("ui-web-media-icons.user", "User"),
+    ("ui-web-media-icons.video", "Video"),
+    ("ui-web-media-icons.volume-off", "Volume off"),
+    ("ui-web-media-icons.volume-up", "Volume up"),
+    ("wireframe-common-icons.add", "Add"),
+    ("wireframe-common-icons.add-user", "Add user"),
+    ("wireframe-common-icons.answer", "Answer"),
+    ("wireframe-common-icons.attachment", "Attachment"),
+    ("wireframe-common-icons.back", "Back"),
+    ("wireframe-common-icons.calendar", "Calendar"),
+    ("wireframe-common-icons.chats", "Chats"),
+    ("wireframe-common-icons.cloud", "Cloud"),
+    ("wireframe-common-icons.collapse", "Collapse"),
+    ("wireframe-common-icons.comment", "Comment"),
+    ("wireframe-common-icons.configure", "Configure"),
+    ("wireframe-common-icons.contact", "Contact"),
+    ("wireframe-common-icons.copy", "Copy"),
+    ("wireframe-common-icons.credit-card", "Credit card"),
+    ("wireframe-common-icons.cut", "Cut"),
+    ("wireframe-common-icons.database", "Database"),
+    ("wireframe-common-icons.date", "Date"),
+    ("wireframe-common-icons.delete", "Delete"),
+    ("wireframe-common-icons.document", "Document"),
+    ("wireframe-common-icons.download", "Download"),
+    ("wireframe-common-icons.edit", "Edit"),
+    ("wireframe-common-icons.emoticon", "Emoticon"),
+    ("wireframe-common-icons.event", "Event"),
+    ("wireframe-common-icons.expand", "Expand"),
+    ("wireframe-common-icons.faq", "FAQ"),
+    ("wireframe-common-icons.favorite", "Favorite"),
+    ("wireframe-common-icons.feedback", "Feedback"),
+    ("wireframe-common-icons.filter", "Filter"),
+    ("wireframe-common-icons.find", "Find"),
+    ("wireframe-common-icons.flag", "Flag"),
+    ("wireframe-common-icons.folder", "Folder"),
+    ("wireframe-common-icons.format", "Format"),
+    ("wireframe-common-icons.forward", "Forward"),
+    ("wireframe-common-icons.hard-drive", "Hard drive"),
+    ("wireframe-common-icons.history", "History"),
+    ("wireframe-common-icons.home", "Home"),
+    ("wireframe-common-icons.information", "Information"),
+    ("wireframe-common-icons.internet", "Internet"),
+    ("wireframe-common-icons.like", "Like"),
+    ("wireframe-common-icons.link", "Link"),
+    ("wireframe-common-icons.location", "Location"),
+    ("wireframe-common-icons.lock", "Lock"),
+    ("wireframe-common-icons.mail", "Mail"),
+    ("wireframe-common-icons.map", "Map"),
+    ("wireframe-common-icons.more", "More"),
+    ("wireframe-common-icons.network", "Network"),
+    ("wireframe-common-icons.notification", "Notification"),
+    ("wireframe-common-icons.paste", "Paste"),
+    ("wireframe-common-icons.permission", "Permission"),
+    ("wireframe-common-icons.pin", "Pin"),
+    ("wireframe-common-icons.print", "Print"),
+    ("wireframe-common-icons.privacy", "Privacy"),
+    ("wireframe-common-icons.properties", "Properties"),
+    ("wireframe-common-icons.receipt", "Receipt"),
+    ("wireframe-common-icons.redo", "Redo"),
+    ("wireframe-common-icons.refresh", "Refresh"),
+    ("wireframe-common-icons.remove", "Remove"),
+    ("wireframe-common-icons.reply", "Reply"),
+    ("wireframe-common-icons.rss", "RSS"),
+    ("wireframe-common-icons.save", "Save"),
+    ("wireframe-common-icons.script", "Script"),
+    ("wireframe-common-icons.search", "Search"),
+    ("wireframe-common-icons.security", "Security"),
+    ("wireframe-common-icons.sent", "Sent"),
+    ("wireframe-common-icons.share", "Share"),
+    ("wireframe-common-icons.shopping-cart", "Shopping cart"),
+    ("wireframe-common-icons.sort", "Sort"),
+    ("wireframe-common-icons.stop", "Stop"),
+    ("wireframe-common-icons.tag", "Tag"),
+    ("wireframe-common-icons.time", "Time"),
+    ("wireframe-common-icons.tools", "Tools"),
+    ("wireframe-common-icons.undo", "Undo"),
+    ("wireframe-common-icons.unread-message", "Unread message"),
+    ("wireframe-common-icons.upload", "Upload"),
+    ("wireframe-common-icons.user", "User"),
+    ("wireframe-common-icons.wireless", "Wireless"),
+    ("wireframe-common-icons.wizard", "Wizard"),
+    ("wireframe-common-icons.zoom-in", "Zoom in"),
+    ("wireframe-common-icons.zoom-out", "Zoom out"),
+    ("wireframe-web-media-icons.album", "Album"),
+    ("wireframe-web-media-icons.call", "Call"),
+    ("wireframe-web-media-icons.camera", "Camera"),
+    ("wireframe-web-media-icons.cd", "CD"),
+    ("wireframe-web-media-icons.crop", "Crop"),
+    ("wireframe-web-media-icons.fast-forward", "Fast forward"),
+    ("wireframe-web-media-icons.full-screen", "Full screen"),
+    ("wireframe-web-media-icons.headset", "Headset"),
+    ("wireframe-web-media-icons.mike", "Mike"),
+    ("wireframe-web-media-icons.music", "Music"),
+    ("wireframe-web-media-icons.next", "Next"),
+    ("wireframe-web-media-icons.pause", "Pause"),
+    ("wireframe-web-media-icons.photo", "Photo"),
+    ("wireframe-web-media-icons.play", "Play"),
+    ("wireframe-web-media-icons.power", "Power"),
+    ("wireframe-web-media-icons.previous", "Previous"),
+    ("wireframe-web-media-icons.rewind", "Rewind"),
+    ("wireframe-web-media-icons.rotate-left", "Rotate left"),
+    ("wireframe-web-media-icons.rotate-right", "Rotate right"),
+    ("wireframe-web-media-icons.shuffle", "Shuffle"),
+    ("wireframe-web-media-icons.speaker", "Speaker"),
+    ("wireframe-web-media-icons.stop", "Stop"),
+    ("wireframe-web-media-icons.video", "Video"),
+    ("wireframe-web-media-icons.volume", "Volume"),
+    ("wireframe-web-media-icons.volume-off", "Volume off"),
+    ("wireframe-web-media-icons.webcam", "Webcam"),
+    ("wireframe-cursors-gestures.select", "Select"),
+    ("wireframe-cursors-gestures.move", "Move"),
+    ("wireframe-cursors-gestures.busy", "Busy"),
+    ("wireframe-cursors-gestures.link-select", "Link select"),
+    ("wireframe-cursors-gestures.vertical-resize", "Vertical resize"),
+    ("wireframe-cursors-gestures.horizontal-resize", "Horizontal resize"),
+    ("wireframe-cursors-gestures.diagonal-resize-1", "Diagonal resize 1"),
+    ("wireframe-cursors-gestures.diagonal-resize-2", "Diagonal resize 2"),
+    ("wireframe-cursors-gestures.text-cursor", "Text cursor"),
+    ("wireframe-cursors-gestures.precision", "Precision"),
+    ("wireframe-cursors-gestures.background", "Background"),
+    ("wireframe-cursors-gestures.unavailable", "Unavailable"),
+    ("wireframe-cursors-gestures.help", "Help"),
+    ("wireframe-cursors-gestures.tap", "Tap"),
+    ("wireframe-cursors-gestures.double-tap", "Double tap"),
+    ("wireframe-cursors-gestures.touch-and-hold", "Touch and hold"),
+    ("wireframe-cursors-gestures.vertical-scroll", "Vertical scroll"),
+    ("wireframe-cursors-gestures.horizontal-scroll", "Horizontal scroll"),
+    ("wireframe-cursors-gestures.hold-and-drag", "Hold and drag"),
+    ("wireframe-cursors-gestures.swipe-left", "Swipe left"),
+    ("wireframe-cursors-gestures.swipe-right", "Swipe right"),
+    ("wireframe-cursors-gestures.flick-down", "Flick down"),
+    ("wireframe-cursors-gestures.flick-up", "Flick up"),
+    ("wireframe-cursors-gestures.rotate", "Rotate"),
+    ("wireframe-cursors-gestures.pinch-and-zoom", "Pinch and Zoom"),
+    ("wireframe-cursors-gestures.spread", "Spread"),
+];
+
+/// The search words of each master (M1, the specs' own).
+pub(super) static WORDS: [(&str, &str); 203] = [
+    ("ui-cursors.select", "select, pointer, arrow, cursor"),
+    ("ui-cursors.move", "move, drag, four arrows"),
+    ("ui-cursors.busy", "busy, wait, hourglass, loading"),
+    ("ui-cursors.link-select", "link select, hand, pointer, hyperlink"),
+    ("ui-cursors.vertical-resize", "vertical resize, height, up down"),
+    ("ui-cursors.horizontal-resize", "horizontal resize, width, left right"),
+    ("ui-cursors.diagonal-resize-1", "diagonal resize, corner"),
+    ("ui-cursors.diagonal-resize-2", "diagonal resize, corner"),
+    ("ui-cursors.text", "text, i-beam, caret, typing"),
+    ("ui-cursors.precision", "precision, cross-hair, crosshair"),
+    ("ui-cursors.background", "background, working, busy"),
+    ("ui-cursors.unavailable", "unavailable, not allowed, forbidden"),
+    ("ui-cursors.help", "help, what's this, question"),
+    ("ui-cursors.tooltip", "tooltip, hint, tip"),
+    ("ui-common-icons.add", "add, new, plus, create"),
+    ("ui-common-icons.back", "back, previous, left arrow, return"),
+    ("ui-common-icons.calendar", "calendar, date, schedule"),
+    ("ui-common-icons.collapse", "collapse, close, show less, minus"),
+    ("ui-common-icons.configure", "configure, settings, options, gear"),
+    ("ui-common-icons.database", "database, data, storage"),
+    ("ui-common-icons.document", "document, file, page"),
+    ("ui-common-icons.expand", "expand, open, show more, plus"),
+    ("ui-common-icons.filter", "filter, funnel, narrow"),
+    ("ui-common-icons.forward", "forward, next, right arrow"),
+    ("ui-common-icons.hard-drive", "hard drive, disk, storage"),
+    ("ui-common-icons.lock", "lock, locked, secure, padlock"),
+    ("ui-common-icons.network", "network, connection, nodes"),
+    ("ui-common-icons.permission", "permission, access, rights, key"),
+    ("ui-common-icons.properties", "properties, details, attributes"),
+    ("ui-common-icons.remove", "remove, minus, delete"),
+    ("ui-common-icons.sort", "sort, order, ascending, descending"),
+    ("ui-common-icons.tools", "tools, wrench, utilities"),
+    ("ui-common-icons.users", "users, people, group, team"),
+    ("ui-common-icons.wizard", "wizard, magic, guided, assistant"),
+    ("ui-common-icons.zoom-in", "zoom in, magnify, enlarge"),
+    ("ui-common-icons.zoom-out", "zoom out, reduce, shrink"),
+    ("ui-web-media-icons.attachment", "attachment, attach, paper clip"),
+    ("ui-web-media-icons.cd", "cd, disc, compact disc"),
+    ("ui-web-media-icons.chat", "chat, message, conversation"),
+    ("ui-web-media-icons.contact", "contact, address book, card"),
+    ("ui-web-media-icons.crop", "crop, trim, cut picture"),
+    ("ui-web-media-icons.discussion", "discussion, forum, thread"),
+    ("ui-web-media-icons.fast-forward", "fast forward, skip ahead"),
+    ("ui-web-media-icons.favorite", "favorite, favourite, star, bookmark"),
+    ("ui-web-media-icons.find", "find, locate, binoculars"),
+    ("ui-web-media-icons.history", "history, recent, past, clock"),
+    ("ui-web-media-icons.home", "home, house, start"),
+    ("ui-web-media-icons.internet", "internet, web, globe, world"),
+    ("ui-web-media-icons.link", "link, hyperlink, chain"),
+    ("ui-web-media-icons.mail", "mail, e-mail, message, envelope"),
+    ("ui-web-media-icons.music", "music, audio, song"),
+    ("ui-web-media-icons.next", "next, skip, forward"),
+    ("ui-web-media-icons.pause", "pause, hold"),
+    ("ui-web-media-icons.photos", "photos, pictures, gallery"),
+    ("ui-web-media-icons.play", "play, start, run"),
+    ("ui-web-media-icons.power", "power, on, off, shut down"),
+    ("ui-web-media-icons.previous", "previous, back, skip back"),
+    ("ui-web-media-icons.refresh", "refresh, reload, update"),
+    ("ui-web-media-icons.rewind", "rewind, back, reverse"),
+    ("ui-web-media-icons.rotate-left", "rotate left, turn, counter-clockwise"),
+    ("ui-web-media-icons.rotate-right", "rotate right, turn, clockwise"),
+    ("ui-web-media-icons.rss", "rss, feed, news feed, subscribe"),
+    ("ui-web-media-icons.script", "script, code, macro"),
+    ("ui-web-media-icons.search", "search, find, look up"),
+    ("ui-web-media-icons.shopping-cart", "shopping cart, basket, buy, shop"),
+    ("ui-web-media-icons.shuffle", "shuffle, random, mix"),
+    ("ui-web-media-icons.stop", "stop, halt, cancel"),
+    ("ui-web-media-icons.stop-internet", "stop, cancel, halt loading"),
+    ("ui-web-media-icons.user", "user, person, account, profile"),
+    ("ui-web-media-icons.video", "video, movie, film"),
+    ("ui-web-media-icons.volume-off", "mute, volume off, silent"),
+    ("ui-web-media-icons.volume-up", "volume up, louder, sound"),
+    ("wireframe-common-icons.add", "add, new, plus, create"),
+    ("wireframe-common-icons.add-user", "add user, invite, new account"),
+    ("wireframe-common-icons.answer", "answer, reply, solved"),
+    ("wireframe-common-icons.attachment", "attachment, attach, paper clip"),
+    ("wireframe-common-icons.back", "back, previous, left arrow, return"),
+    ("wireframe-common-icons.calendar", "calendar, date, schedule"),
+    ("wireframe-common-icons.chats", "chats, messages, conversation"),
+    ("wireframe-common-icons.cloud", "cloud, online, storage"),
+    ("wireframe-common-icons.collapse", "collapse, close, show less, minus"),
+    ("wireframe-common-icons.comment", "comment, note, remark"),
+    ("wireframe-common-icons.configure", "configure, settings, options, gear"),
+    ("wireframe-common-icons.contact", "contact, address book, card"),
+    ("wireframe-common-icons.copy", "copy, duplicate"),
+    ("wireframe-common-icons.credit-card", "credit card, payment, card, pay"),
+    ("wireframe-common-icons.cut", "cut, scissors"),
+    ("wireframe-common-icons.database", "database, data, storage"),
+    ("wireframe-common-icons.date", "date, day, calendar"),
+    ("wireframe-common-icons.delete", "delete, bin, trash, remove"),
+    ("wireframe-common-icons.document", "document, file, page"),
+    ("wireframe-common-icons.download", "download, receive, down arrow"),
+    ("wireframe-common-icons.edit", "edit, pencil, modify, change"),
+    ("wireframe-common-icons.emoticon", "emoticon, smiley, emoji, face"),
+    ("wireframe-common-icons.event", "event, occasion, appointment"),
+    ("wireframe-common-icons.expand", "expand, open, show more, plus"),
+    ("wireframe-common-icons.faq", "faq, questions, help"),
+    ("wireframe-common-icons.favorite", "favorite, favourite, star, bookmark"),
+    ("wireframe-common-icons.feedback", "feedback, comment, report"),
+    ("wireframe-common-icons.filter", "filter, funnel, narrow"),
+    ("wireframe-common-icons.find", "find, locate, binoculars"),
+    ("wireframe-common-icons.flag", "flag, mark, follow up"),
+    ("wireframe-common-icons.folder", "folder, directory"),
+    ("wireframe-common-icons.format", "format, style, paint"),
+    ("wireframe-common-icons.forward", "forward, next, right arrow"),
+    ("wireframe-common-icons.hard-drive", "hard drive, disk, storage"),
+    ("wireframe-common-icons.history", "history, recent, past, clock"),
+    ("wireframe-common-icons.home", "home, house, start"),
+    ("wireframe-common-icons.information", "information, info, about"),
+    ("wireframe-common-icons.internet", "internet, web, globe, world"),
+    ("wireframe-common-icons.like", "like, thumbs up, approve"),
+    ("wireframe-common-icons.link", "link, hyperlink, chain"),
+    ("wireframe-common-icons.location", "location, place, pin, map marker"),
+    ("wireframe-common-icons.lock", "lock, locked, secure, padlock"),
+    ("wireframe-common-icons.mail", "mail, e-mail, message, envelope"),
+    ("wireframe-common-icons.map", "map, directions, atlas"),
+    ("wireframe-common-icons.more", "more, options, overflow, ellipsis"),
+    ("wireframe-common-icons.network", "network, connection, nodes"),
+    ("wireframe-common-icons.notification", "notification, alert, bell"),
+    ("wireframe-common-icons.paste", "paste, clipboard"),
+    ("wireframe-common-icons.permission", "permission, access, rights, key"),
+    ("wireframe-common-icons.pin", "pin, attach, keep"),
+    ("wireframe-common-icons.print", "print, printer"),
+    ("wireframe-common-icons.privacy", "privacy, private, shield"),
+    ("wireframe-common-icons.properties", "properties, details, attributes"),
+    ("wireframe-common-icons.receipt", "receipt, bill, invoice"),
+    ("wireframe-common-icons.redo", "redo, repeat"),
+    ("wireframe-common-icons.refresh", "refresh, reload, update"),
+    ("wireframe-common-icons.remove", "remove, minus, delete"),
+    ("wireframe-common-icons.reply", "reply, respond, answer"),
+    ("wireframe-common-icons.rss", "rss, feed, news feed, subscribe"),
+    ("wireframe-common-icons.save", "save, store, disk"),
+    ("wireframe-common-icons.script", "script, code, macro"),
+    ("wireframe-common-icons.search", "search, find, look up"),
+    ("wireframe-common-icons.security", "security, protection, safe, shield"),
+    ("wireframe-common-icons.sent", "sent, send, outbox"),
+    ("wireframe-common-icons.share", "share, send, distribute"),
+    ("wireframe-common-icons.shopping-cart", "shopping cart, basket, buy, shop"),
+    ("wireframe-common-icons.sort", "sort, order, ascending, descending"),
+    ("wireframe-common-icons.stop", "stop, halt, cancel"),
+    ("wireframe-common-icons.tag", "tag, label, keyword"),
+    ("wireframe-common-icons.time", "time, clock, hour"),
+    ("wireframe-common-icons.tools", "tools, wrench, utilities"),
+    ("wireframe-common-icons.undo", "undo, revert, back"),
+    ("wireframe-common-icons.unread-message", "unread, new message, mail"),
+    ("wireframe-common-icons.upload", "upload, send, up arrow"),
+    ("wireframe-common-icons.user", "user, person, account, profile"),
+    ("wireframe-common-icons.wireless", "wireless, wifi, wlan, signal"),
+    ("wireframe-common-icons.wizard", "wizard, magic, guided, assistant"),
+    ("wireframe-common-icons.zoom-in", "zoom in, magnify, enlarge"),
+    ("wireframe-common-icons.zoom-out", "zoom out, reduce, shrink"),
+    ("wireframe-web-media-icons.album", "album, collection, gallery"),
+    ("wireframe-web-media-icons.call", "call, phone, telephone"),
+    ("wireframe-web-media-icons.camera", "camera, photo, snapshot"),
+    ("wireframe-web-media-icons.cd", "cd, disc, compact disc"),
+    ("wireframe-web-media-icons.crop", "crop, trim, cut picture"),
+    ("wireframe-web-media-icons.fast-forward", "fast forward, skip ahead"),
+    ("wireframe-web-media-icons.full-screen", "full screen, maximize, expand"),
+    ("wireframe-web-media-icons.headset", "headset, headphones, support"),
+    ("wireframe-web-media-icons.mike", "microphone, mic, mike, record"),
+    ("wireframe-web-media-icons.music", "music, audio, song"),
+    ("wireframe-web-media-icons.next", "next, skip, forward"),
+    ("wireframe-web-media-icons.pause", "pause, hold"),
+    ("wireframe-web-media-icons.photo", "photo, picture, image"),
+    ("wireframe-web-media-icons.play", "play, start, run"),
+    ("wireframe-web-media-icons.power", "power, on, off, shut down"),
+    ("wireframe-web-media-icons.previous", "previous, back, skip back"),
+    ("wireframe-web-media-icons.rewind", "rewind, back, reverse"),
+    ("wireframe-web-media-icons.rotate-left", "rotate left, turn, counter-clockwise"),
+    ("wireframe-web-media-icons.rotate-right", "rotate right, turn, clockwise"),
+    ("wireframe-web-media-icons.shuffle", "shuffle, random, mix"),
+    ("wireframe-web-media-icons.speaker", "speaker, sound, audio"),
+    ("wireframe-web-media-icons.stop", "stop, halt, cancel"),
+    ("wireframe-web-media-icons.video", "video, movie, film"),
+    ("wireframe-web-media-icons.volume", "volume, sound, loud"),
+    ("wireframe-web-media-icons.volume-off", "mute, volume off, silent"),
+    ("wireframe-web-media-icons.webcam", "webcam, camera, video call"),
+    ("wireframe-cursors-gestures.select", "select, pointer, arrow, cursor"),
+    ("wireframe-cursors-gestures.move", "move, drag, four arrows"),
+    ("wireframe-cursors-gestures.busy", "busy, wait, hourglass, loading"),
+    ("wireframe-cursors-gestures.link-select", "link select, hand, pointer, hyperlink"),
+    ("wireframe-cursors-gestures.vertical-resize", "vertical resize, height, up down"),
+    ("wireframe-cursors-gestures.horizontal-resize", "horizontal resize, width, left right"),
+    ("wireframe-cursors-gestures.diagonal-resize-1", "diagonal resize, corner"),
+    ("wireframe-cursors-gestures.diagonal-resize-2", "diagonal resize, corner"),
+    ("wireframe-cursors-gestures.text-cursor", "text cursor, i-beam, caret"),
+    ("wireframe-cursors-gestures.precision", "precision, cross-hair, crosshair"),
+    ("wireframe-cursors-gestures.background", "background, working, busy"),
+    ("wireframe-cursors-gestures.unavailable", "unavailable, not allowed, forbidden"),
+    ("wireframe-cursors-gestures.help", "help, what's this, question"),
+    ("wireframe-cursors-gestures.tap", "tap, touch, press"),
+    ("wireframe-cursors-gestures.double-tap", "double tap, touch"),
+    ("wireframe-cursors-gestures.touch-and-hold", "touch and hold, long press"),
+    ("wireframe-cursors-gestures.vertical-scroll", "vertical scroll, swipe up down"),
+    ("wireframe-cursors-gestures.horizontal-scroll", "horizontal scroll, swipe left right"),
+    ("wireframe-cursors-gestures.hold-and-drag", "hold and drag, drag"),
+    ("wireframe-cursors-gestures.swipe-left", "swipe left, gesture"),
+    ("wireframe-cursors-gestures.swipe-right", "swipe right, gesture"),
+    ("wireframe-cursors-gestures.flick-down", "flick down, gesture"),
+    ("wireframe-cursors-gestures.flick-up", "flick up, gesture"),
+    ("wireframe-cursors-gestures.rotate", "rotate, turn, gesture"),
+    ("wireframe-cursors-gestures.pinch-and-zoom", "pinch, zoom out, gesture"),
+    ("wireframe-cursors-gestures.spread", "spread, zoom in, gesture"),
+];
+
+/// The reference's names DiaCraft writes otherwise (each spec's R3): import keys and search words, never shown.
+pub(super) static ALIASES: [Alias; 3] = [
+    Alias::name("Fast foward", "ui-web-media-icons.fast-forward"),
+    Alias::name("Permision", "wireframe-common-icons.permission"),
+    Alias::name("Wi-Fi", "wireframe-common-icons.wireless"),
+];
+
+/// Cursors (cursors): the 14 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static CURSORS: [MasterSpec; 14] = [
+    icon("ui-cursors.select", (820, 1), 5.59, 5.59, &NONE),
+    icon("ui-cursors.move", (820, 2), 5.59, 5.59, &NONE),
+    icon("ui-cursors.busy", (820, 3), 5.59, 5.59, &NONE),
+    icon("ui-cursors.link-select", (820, 4), 5.59, 5.59, &NONE),
+    icon("ui-cursors.vertical-resize", (820, 5), 5.59, 5.59, &NONE),
+    icon("ui-cursors.horizontal-resize", (820, 6), 5.59, 5.59, &NONE),
+    icon("ui-cursors.diagonal-resize-1", (820, 7), 5.59, 5.59, &NONE),
+    icon("ui-cursors.diagonal-resize-2", (820, 8), 5.59, 5.59, &NONE),
+    icon("ui-cursors.text", (820, 9), 5.59, 5.59, &NONE),
+    icon("ui-cursors.precision", (820, 10), 5.59, 5.59, &NONE),
+    icon("ui-cursors.background", (820, 11), 5.59, 5.59, &NONE),
+    icon("ui-cursors.unavailable", (820, 12), 5.59, 5.59, &NONE),
+    icon("ui-cursors.help", (820, 13), 5.59, 5.59, &NONE),
+    icon("ui-cursors.tooltip", (820, 14), 3.05, 5.33, &NONE),
+];
+
+/// Cursors: the art of each master, in DiaCraft's order (M18).
+pub(super) static CURSORS_ART: [Pic; 14] = [
+    Pic::Tabler(&tabler::POINTER),
+    Pic::Tabler(&tabler::ARROWS_MOVE),
+    Pic::Tabler(&tabler::HOURGLASS),
+    Pic::Tabler(&tabler::HAND_FINGER),
+    Pic::Tabler(&tabler::ARROWS_VERTICAL),
+    Pic::Tabler(&tabler::ARROWS_HORIZONTAL),
+    Pic::Tabler(&tabler::ARROWS_DIAGONAL_2),
+    Pic::Tabler(&tabler::ARROWS_DIAGONAL),
+    Pic::Tabler(&tabler::CURSOR_TEXT),
+    Pic::Tabler(&tabler::CROSSHAIR),
+    Pic::Pair(&art::POINTER_AND_HOURGLASS),
+    Pic::Tabler(&tabler::BAN),
+    Pic::Tabler(&tabler::POINTER_QUESTION),
+    Pic::Own(own::tooltip),
+];
+
+/// Cursors: the Quick Shapes the reference shows above its divider.
+pub(super) static CURSORS_QUICK: [&str; 4] = ["ui-cursors.select", "ui-cursors.move", "ui-cursors.busy", "ui-cursors.link-select"];
+
+/// Common Icons (common-icons): the 22 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static COMMON: [MasterSpec; 22] = [
+    icon("ui-common-icons.add", (821, 1), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.back", (821, 2), 4.0, 3.69, &MIDDLE),
+    icon("ui-common-icons.calendar", (821, 3), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.collapse", (821, 4), 4.0, 3.87, &MIDDLE),
+    icon("ui-common-icons.configure", (821, 5), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.database", (821, 6), 2.81, 4.0, &MIDDLE),
+    icon("ui-common-icons.document", (821, 7), 3.3, 4.0, &MIDDLE),
+    icon("ui-common-icons.expand", (821, 8), 4.0, 3.87, &MIDDLE),
+    icon("ui-common-icons.filter", (821, 9), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.forward", (821, 10), 4.0, 3.69, &MIDDLE),
+    icon("ui-common-icons.hard-drive", (821, 11), 4.0, 2.67, &MIDDLE),
+    icon("ui-common-icons.lock", (821, 12), 3.3, 4.0, &MIDDLE),
+    icon("ui-common-icons.network", (821, 13), 3.56, 4.0, &MIDDLE),
+    icon("ui-common-icons.permission", (821, 14), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.properties", (821, 15), 4.06, 4.0, &MIDDLE),
+    icon("ui-common-icons.remove", (821, 16), 4.0, 4.0, &MIDDLE),
+    icon("ui-common-icons.sort", (821, 17), 3.46, 4.0, &MIDDLE),
+    icon("ui-common-icons.tools", (821, 18), 4.0, 4.06, &MIDDLE),
+    icon("ui-common-icons.users", (821, 19), 4.0, 3.33, &MIDDLE),
+    icon("ui-common-icons.wizard", (821, 20), 4.06, 4.0, &MIDDLE),
+    icon("ui-common-icons.zoom-in", (821, 21), 4.0, 4.06, &MIDDLE),
+    icon("ui-common-icons.zoom-out", (821, 22), 4.0, 4.06, &MIDDLE),
+];
+
+/// Common Icons: the art of each master, in DiaCraft's order (M18).
+pub(super) static COMMON_ART: [Pic; 22] = [
+    Pic::Tabler(&tabler::PLUS),
+    Pic::Tabler(&tabler::ARROW_LEFT),
+    Pic::Tabler(&tabler::CALENDAR),
+    Pic::Tabler(&tabler::SQUARE_MINUS),
+    Pic::Tabler(&tabler::SETTINGS),
+    Pic::Tabler(&tabler::DATABASE),
+    Pic::Tabler(&tabler::FILE_TEXT),
+    Pic::Tabler(&tabler::SQUARE_PLUS),
+    Pic::Tabler(&tabler::FILTER),
+    Pic::Tabler(&tabler::ARROW_RIGHT),
+    Pic::Own(own::hard_drive),
+    Pic::Tabler(&tabler::LOCK),
+    Pic::Tabler(&tabler::SITEMAP),
+    Pic::Tabler(&tabler::KEY),
+    Pic::Tabler(&tabler::CHECKLIST),
+    Pic::Tabler(&tabler::MINUS),
+    Pic::Own(own::sort),
+    Pic::Tabler(&tabler::TOOLS),
+    Pic::Tabler(&tabler::USERS),
+    Pic::Tabler(&tabler::WAND),
+    Pic::Tabler(&tabler::ZOOM_IN),
+    Pic::Tabler(&tabler::ZOOM_OUT),
+];
+
+/// Common Icons: the Quick Shapes the reference shows above its divider.
+pub(super) static COMMON_QUICK: [&str; 6] = [
+    "ui-common-icons.back",
+    "ui-common-icons.forward",
+    "ui-common-icons.expand",
+    "ui-common-icons.collapse",
+    "ui-common-icons.add",
+    "ui-common-icons.remove",
+];
+
+/// Web and Media Icons (web-and-media-icons): the 36 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static WEB_MEDIA: [MasterSpec; 36] = [
+    icon("ui-web-media-icons.attachment", (822, 1), 2.03, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.cd", (822, 2), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.chat", (822, 3), 4.0, 3.93, &MIDDLE),
+    icon("ui-web-media-icons.contact", (822, 4), 4.0, 3.0, &MIDDLE),
+    icon("ui-web-media-icons.crop", (822, 5), 4.0, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.discussion", (822, 6), 4.0, 4.03, &MIDDLE),
+    icon("ui-web-media-icons.fast-forward", (822, 7), 4.0, 3.73, &MIDDLE),
+    icon("ui-web-media-icons.favorite", (822, 8), 4.0, 3.87, &MIDDLE),
+    icon("ui-web-media-icons.find", (822, 9), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.history", (822, 10), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.home", (822, 11), 4.0, 3.56, &MIDDLE),
+    icon("ui-web-media-icons.internet", (822, 12), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.link", (822, 13), 4.0, 1.65, &MIDDLE),
+    icon("ui-web-media-icons.mail", (822, 14), 4.0, 3.05, &MIDDLE),
+    icon("ui-web-media-icons.music", (822, 15), 2.53, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.next", (822, 16), 3.14, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.pause", (822, 17), 2.96, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.photos", (822, 18), 4.0, 2.92, &MIDDLE),
+    icon("ui-web-media-icons.play", (822, 19), 2.22, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.power", (822, 20), 3.79, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.previous", (822, 21), 3.14, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.refresh", (822, 22), 4.0, 3.48, &MIDDLE),
+    icon("ui-web-media-icons.rewind", (822, 23), 4.0, 3.73, &MIDDLE),
+    icon("ui-web-media-icons.rotate-left", (822, 24), 4.0, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.rotate-right", (822, 25), 4.0, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.rss", (822, 26), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.script", (822, 27), 3.77, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.search", (822, 28), 4.06, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.shopping-cart", (822, 29), 4.0, 3.56, &MIDDLE),
+    icon("ui-web-media-icons.shuffle", (822, 30), 3.78, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.stop", (822, 31), 4.0, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.stop-internet", (822, 32), 4.0, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.user", (822, 33), 2.88, 4.0, &MIDDLE),
+    icon("ui-web-media-icons.video", (822, 34), 4.0, 3.94, &MIDDLE),
+    icon("ui-web-media-icons.volume-off", (822, 35), 4.0, 3.94, &MIDDLE),
+    icon("ui-web-media-icons.volume-up", (822, 36), 4.0, 3.82, &MIDDLE),
+];
+
+/// Web and Media Icons: the art of each master, in DiaCraft's order (M18).
+pub(super) static WEB_MEDIA_ART: [Pic; 36] = [
+    Pic::Tabler(&tabler::PAPERCLIP),
+    Pic::Tabler(&tabler::DISC),
+    Pic::Tabler(&tabler::MESSAGE_CIRCLE),
+    Pic::Tabler(&tabler::ID),
+    Pic::Tabler(&tabler::CROP),
+    Pic::Tabler(&tabler::MESSAGES),
+    Pic::Tabler(&tabler::PLAYER_TRACK_NEXT),
+    Pic::Tabler(&tabler::STAR),
+    Pic::Tabler(&tabler::BINOCULARS),
+    Pic::Tabler(&tabler::HISTORY),
+    Pic::Tabler(&tabler::HOME),
+    Pic::Tabler(&tabler::WORLD),
+    Pic::Tabler(&tabler::LINK),
+    Pic::Tabler(&tabler::MAIL),
+    Pic::Tabler(&tabler::MUSIC),
+    Pic::Tabler(&tabler::PLAYER_SKIP_FORWARD),
+    Pic::Tabler(&tabler::PLAYER_PAUSE),
+    Pic::Tabler(&tabler::LIBRARY_PHOTO),
+    Pic::Tabler(&tabler::PLAYER_PLAY),
+    Pic::Tabler(&tabler::POWER),
+    Pic::Tabler(&tabler::PLAYER_SKIP_BACK),
+    Pic::Tabler(&tabler::REFRESH),
+    Pic::Tabler(&tabler::PLAYER_TRACK_PREV),
+    Pic::Tabler(&tabler::ROTATE),
+    Pic::Tabler(&tabler::ROTATE_CLOCKWISE),
+    Pic::Tabler(&tabler::RSS),
+    Pic::Tabler(&tabler::SCRIPT),
+    Pic::Tabler(&tabler::SEARCH),
+    Pic::Tabler(&tabler::SHOPPING_CART),
+    Pic::Tabler(&tabler::ARROWS_SHUFFLE),
+    Pic::Tabler(&tabler::PLAYER_STOP),
+    Pic::Tabler(&tabler::CIRCLE_X),
+    Pic::Tabler(&tabler::USER),
+    Pic::Tabler(&tabler::VIDEO),
+    Pic::Tabler(&tabler::VOLUME_3),
+    Pic::Tabler(&tabler::VOLUME),
+];
+
+/// Web and Media Icons: the Quick Shapes the reference shows above its divider.
+pub(super) static WEB_MEDIA_QUICK: [&str; 6] = [
+    "ui-web-media-icons.search",
+    "ui-web-media-icons.favorite",
+    "ui-web-media-icons.shopping-cart",
+    "ui-web-media-icons.rss",
+    "ui-web-media-icons.home",
+    "ui-web-media-icons.mail",
+];
+
+/// Common Icons (wireframe-common-icons): the 79 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static WIRE_COMMON: [MasterSpec; 79] = [
+    icon("wireframe-common-icons.add", (823, 1), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.add-user", (823, 2), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.answer", (823, 3), 8.47, 8.11, &NONE),
+    icon("wireframe-common-icons.attachment", (823, 4), 3.88, 8.47, &NONE),
+    icon("wireframe-common-icons.back", (823, 5), 8.47, 4.59, &NONE),
+    icon("wireframe-common-icons.calendar", (823, 6), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.chats", (823, 7), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.cloud", (823, 8), 8.47, 4.94, &NONE),
+    icon("wireframe-common-icons.collapse", (823, 9), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.comment", (823, 10), 8.47, 7.76, &NONE),
+    icon("wireframe-common-icons.configure", (823, 11), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.contact", (823, 12), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.copy", (823, 13), 7.06, 8.47, &NONE),
+    icon("wireframe-common-icons.credit-card", (823, 14), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.cut", (823, 15), 5.64, 8.47, &NONE),
+    icon("wireframe-common-icons.database", (823, 16), 6.35, 8.47, &NONE),
+    icon("wireframe-common-icons.date", (823, 17), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.delete", (823, 18), 8.47, 7.41, &NONE),
+    icon("wireframe-common-icons.document", (823, 19), 6.7, 8.47, &NONE),
+    icon("wireframe-common-icons.download", (823, 20), 8.11, 8.47, &NONE),
+    icon("wireframe-common-icons.edit", (823, 21), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.emoticon", (823, 22), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.event", (823, 23), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.expand", (823, 24), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.faq", (823, 25), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.favorite", (823, 26), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.feedback", (823, 27), 8.47, 7.06, &NONE),
+    icon("wireframe-common-icons.filter", (823, 28), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.find", (823, 29), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.flag", (823, 30), 6.0, 8.47, &NONE),
+    icon("wireframe-common-icons.folder", (823, 31), 8.47, 6.35, &NONE),
+    icon("wireframe-common-icons.format", (823, 32), 8.47, 6.7, &NONE),
+    icon("wireframe-common-icons.forward", (823, 33), 8.47, 7.76, &NONE),
+    icon("wireframe-common-icons.hard-drive", (823, 34), 8.47, 6.35, &NONE),
+    icon("wireframe-common-icons.history", (823, 35), 8.47, 8.11, &NONE),
+    icon("wireframe-common-icons.home", (823, 36), 8.47, 7.41, &NONE),
+    icon("wireframe-common-icons.information", (823, 37), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.internet", (823, 38), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.like", (823, 39), 8.47, 7.41, &NONE),
+    icon("wireframe-common-icons.link", (823, 40), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.location", (823, 41), 5.64, 8.47, &NONE),
+    icon("wireframe-common-icons.lock", (823, 42), 6.35, 8.47, &NONE),
+    icon("wireframe-common-icons.mail", (823, 43), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.map", (823, 44), 8.47, 7.06, &NONE),
+    icon("wireframe-common-icons.more", (823, 45), 8.47, 2.12, &NONE),
+    icon("wireframe-common-icons.network", (823, 46), 8.47, 7.06, &NONE),
+    icon("wireframe-common-icons.notification", (823, 47), 7.06, 8.47, &NONE),
+    icon("wireframe-common-icons.paste", (823, 48), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.permission", (823, 49), 6.0, 8.47, &NONE),
+    icon("wireframe-common-icons.pin", (823, 50), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.print", (823, 51), 8.47, 7.76, &NONE),
+    icon("wireframe-common-icons.privacy", (823, 52), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.properties", (823, 53), 6.35, 8.47, &NONE),
+    icon("wireframe-common-icons.receipt", (823, 54), 6.35, 8.47, &NONE),
+    icon("wireframe-common-icons.redo", (823, 55), 8.47, 6.7, &NONE),
+    icon("wireframe-common-icons.refresh", (823, 56), 8.47, 6.7, &NONE),
+    icon("wireframe-common-icons.remove", (823, 57), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.reply", (823, 58), 8.47, 6.35, &NONE),
+    icon("wireframe-common-icons.rss", (823, 59), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.save", (823, 60), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.script", (823, 61), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.search", (823, 62), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.security", (823, 63), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.sent", (823, 64), 8.47, 7.76, &NONE),
+    icon("wireframe-common-icons.share", (823, 65), 7.06, 8.47, &NONE),
+    icon("wireframe-common-icons.shopping-cart", (823, 66), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.sort", (823, 67), 7.76, 8.47, &NONE),
+    icon("wireframe-common-icons.stop", (823, 68), 6.0, 8.47, &NONE),
+    icon("wireframe-common-icons.tag", (823, 69), 4.23, 8.47, &NONE),
+    icon("wireframe-common-icons.time", (823, 70), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.tools", (823, 71), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.undo", (823, 72), 8.47, 6.7, &NONE),
+    icon("wireframe-common-icons.unread-message", (823, 73), 8.47, 6.7, &NONE),
+    icon("wireframe-common-icons.upload", (823, 74), 8.11, 8.47, &NONE),
+    icon("wireframe-common-icons.user", (823, 75), 8.11, 8.47, &NONE),
+    icon("wireframe-common-icons.wireless", (823, 76), 8.47, 6.0, &NONE),
+    icon("wireframe-common-icons.wizard", (823, 77), 7.41, 8.47, &NONE),
+    icon("wireframe-common-icons.zoom-in", (823, 78), 8.47, 8.47, &NONE),
+    icon("wireframe-common-icons.zoom-out", (823, 79), 8.47, 8.47, &NONE),
+];
+
+/// Common Icons: the art of each master, in DiaCraft's order (M18).
+pub(super) static WIRE_COMMON_ART: [Pic; 79] = [
+    Pic::Tabler(&tabler::PLUS),
+    Pic::Tabler(&tabler::USER_PLUS),
+    Pic::Tabler(&tabler::MESSAGE_CHECK),
+    Pic::Tabler(&tabler::PAPERCLIP),
+    Pic::Tabler(&tabler::ARROW_LEFT),
+    Pic::Tabler(&tabler::CALENDAR),
+    Pic::Tabler(&tabler::MESSAGES),
+    Pic::Tabler(&tabler::CLOUD),
+    Pic::Tabler(&tabler::SQUARE_MINUS),
+    Pic::Tabler(&tabler::MESSAGE),
+    Pic::Tabler(&tabler::SETTINGS),
+    Pic::Tabler(&tabler::ID),
+    Pic::Tabler(&tabler::COPY),
+    Pic::Tabler(&tabler::CREDIT_CARD),
+    Pic::Tabler(&tabler::CUT),
+    Pic::Tabler(&tabler::DATABASE),
+    Pic::Over(&tabler::CALENDAR, own::date_number),
+    Pic::Tabler(&tabler::TRASH),
+    Pic::Tabler(&tabler::FILE_TEXT),
+    Pic::Tabler(&tabler::DOWNLOAD),
+    Pic::Tabler(&tabler::PENCIL),
+    Pic::Tabler(&tabler::MOOD_SMILE),
+    Pic::Tabler(&tabler::CALENDAR_STAR),
+    Pic::Tabler(&tabler::SQUARE_PLUS),
+    Pic::Tabler(&tabler::MESSAGE_QUESTION),
+    Pic::Tabler(&tabler::STAR),
+    Pic::Tabler(&tabler::MESSAGE_REPORT),
+    Pic::Tabler(&tabler::FILTER),
+    Pic::Tabler(&tabler::BINOCULARS),
+    Pic::Tabler(&tabler::FLAG),
+    Pic::Tabler(&tabler::FOLDER),
+    Pic::Tabler(&tabler::PAINT),
+    Pic::Tabler(&tabler::ARROW_RIGHT),
+    Pic::Own(own::hard_drive),
+    Pic::Tabler(&tabler::HISTORY),
+    Pic::Tabler(&tabler::HOME),
+    Pic::Tabler(&tabler::INFO_CIRCLE),
+    Pic::Tabler(&tabler::WORLD),
+    Pic::Tabler(&tabler::THUMB_UP),
+    Pic::Tabler(&tabler::LINK),
+    Pic::Tabler(&tabler::MAP_PIN),
+    Pic::Tabler(&tabler::LOCK),
+    Pic::Tabler(&tabler::MAIL),
+    Pic::Tabler(&tabler::MAP),
+    Pic::Tabler(&tabler::DOTS),
+    Pic::Tabler(&tabler::SITEMAP),
+    Pic::Tabler(&tabler::BELL),
+    Pic::Tabler(&tabler::CLIPBOARD),
+    Pic::Tabler(&tabler::KEY),
+    Pic::Tabler(&tabler::PIN),
+    Pic::Tabler(&tabler::PRINTER),
+    Pic::Tabler(&tabler::SHIELD_LOCK),
+    Pic::Tabler(&tabler::CHECKLIST),
+    Pic::Tabler(&tabler::RECEIPT),
+    Pic::Tabler(&tabler::ARROW_FORWARD_UP),
+    Pic::Tabler(&tabler::REFRESH),
+    Pic::Tabler(&tabler::MINUS),
+    Pic::Tabler(&tabler::ARROW_BACK),
+    Pic::Tabler(&tabler::RSS),
+    Pic::Tabler(&tabler::DEVICE_FLOPPY),
+    Pic::Tabler(&tabler::SCRIPT),
+    Pic::Tabler(&tabler::SEARCH),
+    Pic::Tabler(&tabler::SHIELD),
+    Pic::Tabler(&tabler::SEND),
+    Pic::Tabler(&tabler::SHARE),
+    Pic::Tabler(&tabler::SHOPPING_CART),
+    Pic::Own(own::sort),
+    Pic::Tabler(&tabler::PLAYER_STOP),
+    Pic::Tabler(&tabler::TAG),
+    Pic::Tabler(&tabler::CLOCK),
+    Pic::Tabler(&tabler::TOOLS),
+    Pic::Tabler(&tabler::ARROW_BACK_UP),
+    Pic::Over(&tabler::MAIL, own::unread_dot),
+    Pic::Tabler(&tabler::UPLOAD),
+    Pic::Tabler(&tabler::USER),
+    Pic::Own(own::wireless),
+    Pic::Tabler(&tabler::WAND),
+    Pic::Tabler(&tabler::ZOOM_IN),
+    Pic::Tabler(&tabler::ZOOM_OUT),
+];
+
+/// Common Icons: where the text's pin and its handle sit below the picture, as a share of the height (M6, M8).
+pub(super) static WIRE_COMMON_BELOW: [f64; 79] = [
+    0.3, 0.424, 0.313, 0.3, 0.554, 0.3, 0.424, 0.514, 0.3, 0.327, 0.3, 0.3, 0.3, 0.424, 0.3, 0.3, 0.3, 0.343, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.424,
+    0.3, 0.36, 0.3, 0.3, 0.3, 0.4, 0.379, 0.327, 0.4, 0.313, 0.343, 0.3, 0.3, 0.343, 0.3, 0.3, 0.3, 0.424, 0.36, 1.2, 0.36, 0.3, 0.3, 0.3, 0.3,
+    0.327, 0.3, 0.3, 0.3, 0.379, 0.379, 0.3, 0.4, 0.3, 0.3, 0.3, 0.3, 0.3, 0.327, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.379, 0.379, 0.3, 0.3, 0.424,
+    0.3, 0.3, 0.3,
+];
+
+/// Web and Media Icons (wireframe-web-and-media-icons): the 26 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static WIRE_WEB_MEDIA: [MasterSpec; 26] = [
+    icon("wireframe-web-media-icons.album", (824, 1), 8.47, 5.29, &NONE),
+    icon("wireframe-web-media-icons.call", (824, 2), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.camera", (824, 3), 8.47, 7.06, &NONE),
+    icon("wireframe-web-media-icons.cd", (824, 4), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.crop", (824, 5), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.fast-forward", (824, 6), 8.47, 6.35, &NONE),
+    icon("wireframe-web-media-icons.full-screen", (824, 7), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.headset", (824, 8), 8.47, 7.76, &NONE),
+    icon("wireframe-web-media-icons.mike", (824, 9), 4.59, 8.47, &NONE),
+    icon("wireframe-web-media-icons.music", (824, 10), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.next", (824, 11), 6.35, 8.47, &NONE),
+    icon("wireframe-web-media-icons.pause", (824, 12), 7.06, 8.47, &NONE),
+    icon("wireframe-web-media-icons.photo", (824, 13), 8.47, 5.29, &NONE),
+    icon("wireframe-web-media-icons.play", (824, 14), 6.7, 8.47, &NONE),
+    icon("wireframe-web-media-icons.power", (824, 15), 7.76, 8.47, &NONE),
+    icon("wireframe-web-media-icons.previous", (824, 16), 6.35, 8.47, &NONE),
+    icon("wireframe-web-media-icons.rewind", (824, 17), 8.47, 6.35, &NONE),
+    icon("wireframe-web-media-icons.rotate-left", (824, 18), 8.47, 6.0, &NONE),
+    icon("wireframe-web-media-icons.rotate-right", (824, 19), 8.47, 6.0, &NONE),
+    icon("wireframe-web-media-icons.shuffle", (824, 20), 8.47, 6.0, &NONE),
+    icon("wireframe-web-media-icons.speaker", (824, 21), 8.47, 6.0, &NONE),
+    icon("wireframe-web-media-icons.stop", (824, 22), 8.47, 8.47, &NONE),
+    icon("wireframe-web-media-icons.video", (824, 23), 6.0, 8.47, &NONE),
+    icon("wireframe-web-media-icons.volume", (824, 24), 8.47, 6.7, &NONE),
+    icon("wireframe-web-media-icons.volume-off", (824, 25), 8.47, 7.06, &NONE),
+    icon("wireframe-web-media-icons.webcam", (824, 26), 7.06, 8.47, &NONE),
+];
+
+/// Web and Media Icons: the art of each master, in DiaCraft's order (M18).
+pub(super) static WIRE_WEB_MEDIA_ART: [Pic; 26] = [
+    Pic::Tabler(&tabler::BOX_MULTIPLE),
+    Pic::Tabler(&tabler::PHONE),
+    Pic::Tabler(&tabler::CAMERA),
+    Pic::Tabler(&tabler::DISC),
+    Pic::Tabler(&tabler::CROP),
+    Pic::Tabler(&tabler::PLAYER_TRACK_NEXT),
+    Pic::Tabler(&tabler::ARROWS_MAXIMIZE),
+    Pic::Tabler(&tabler::HEADSET),
+    Pic::Tabler(&tabler::MICROPHONE),
+    Pic::Tabler(&tabler::MUSIC),
+    Pic::Tabler(&tabler::PLAYER_SKIP_FORWARD),
+    Pic::Tabler(&tabler::PLAYER_PAUSE),
+    Pic::Tabler(&tabler::PHOTO),
+    Pic::Tabler(&tabler::PLAYER_PLAY),
+    Pic::Tabler(&tabler::POWER),
+    Pic::Tabler(&tabler::PLAYER_SKIP_BACK),
+    Pic::Tabler(&tabler::PLAYER_TRACK_PREV),
+    Pic::Tabler(&tabler::ROTATE),
+    Pic::Tabler(&tabler::ROTATE_CLOCKWISE),
+    Pic::Tabler(&tabler::ARROWS_SHUFFLE),
+    Pic::Tabler(&tabler::DEVICE_SPEAKER),
+    Pic::Tabler(&tabler::PLAYER_STOP),
+    Pic::Tabler(&tabler::VIDEO),
+    Pic::Tabler(&tabler::VOLUME),
+    Pic::Tabler(&tabler::VOLUME_3),
+    Pic::Tabler(&tabler::DEVICE_COMPUTER_CAMERA),
+];
+
+/// Web and Media Icons: where the text's pin and its handle sit below the picture, as a share of the height (M6, M8).
+pub(super) static WIRE_WEB_MEDIA_BELOW: [f64; 26] = [
+    0.48, 0.3, 0.36, 0.3, 0.3, 0.4, 0.3, 0.327, 0.3, 0.3, 0.3, 0.3, 0.48, 0.3, 0.3, 0.3, 0.4, 0.424, 0.424, 0.424, 0.424, 0.3, 0.3, 0.379, 0.36, 0.3,
+];
+
+/// Cursors and Gestures (wireframe-cursors-and-gestures): the 26 masters in DiaCraft's order, with their sizes on drop (M5, millimetres).
+pub(super) static WIRE_CURSORS: [MasterSpec; 26] = [
+    icon("wireframe-cursors-gestures.select", (825, 1), 5.29, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.move", (825, 2), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.busy", (825, 3), 6.0, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.link-select", (825, 4), 5.64, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.vertical-resize", (825, 5), 3.88, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.horizontal-resize", (825, 6), 8.47, 3.88, &NONE),
+    icon("wireframe-cursors-gestures.diagonal-resize-1", (825, 7), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.diagonal-resize-2", (825, 8), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.text-cursor", (825, 9), 3.88, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.precision", (825, 10), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.background", (825, 11), 6.35, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.unavailable", (825, 12), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.help", (825, 13), 5.29, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.tap", (825, 14), 8.11, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.double-tap", (825, 15), 8.11, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.touch-and-hold", (825, 16), 8.47, 6.35, &NONE),
+    icon("wireframe-cursors-gestures.vertical-scroll", (825, 17), 8.11, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.horizontal-scroll", (825, 18), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.hold-and-drag", (825, 19), 8.47, 6.35, &NONE),
+    icon("wireframe-cursors-gestures.swipe-left", (825, 20), 8.47, 8.11, &NONE),
+    icon("wireframe-cursors-gestures.swipe-right", (825, 21), 5.29, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.flick-down", (825, 22), 8.47, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.flick-up", (825, 23), 7.41, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.rotate", (825, 24), 8.47, 6.7, &NONE),
+    icon("wireframe-cursors-gestures.pinch-and-zoom", (825, 25), 7.76, 8.47, &NONE),
+    icon("wireframe-cursors-gestures.spread", (825, 26), 8.11, 8.47, &NONE),
+];
+
+/// Cursors and Gestures: the art of each master, in DiaCraft's order (M18).
+pub(super) static WIRE_CURSORS_ART: [Pic; 26] = [
+    Pic::Tabler(&tabler::POINTER),
+    Pic::Tabler(&tabler::ARROWS_MOVE),
+    Pic::Tabler(&tabler::HOURGLASS),
+    Pic::Tabler(&tabler::HAND_FINGER),
+    Pic::Tabler(&tabler::ARROWS_VERTICAL),
+    Pic::Tabler(&tabler::ARROWS_HORIZONTAL),
+    Pic::Tabler(&tabler::ARROWS_DIAGONAL_2),
+    Pic::Tabler(&tabler::ARROWS_DIAGONAL),
+    Pic::Tabler(&tabler::CURSOR_TEXT),
+    Pic::Tabler(&tabler::CROSSHAIR),
+    Pic::Pair(&art::POINTER_AND_HOURGLASS),
+    Pic::Tabler(&tabler::BAN),
+    Pic::Tabler(&tabler::POINTER_QUESTION),
+    Pic::Tabler(&tabler::HAND_CLICK),
+    Pic::Own(own::double_tap),
+    Pic::Own(own::touch_and_hold),
+    Pic::Own(own::vertical_scroll),
+    Pic::Own(own::horizontal_scroll),
+    Pic::Tabler(&tabler::HAND_MOVE),
+    Pic::Tabler(&tabler::SWIPE_LEFT),
+    Pic::Tabler(&tabler::SWIPE_RIGHT),
+    Pic::Own(own::flick_down),
+    Pic::Own(own::flick_up),
+    Pic::Own(own::two_finger_rotate),
+    Pic::Own(own::pinch),
+    Pic::Own(own::spread),
+];
+
+/// Cursors and Gestures: where the text's pin and its handle sit below the picture, as a share of the height (M6, M8).
+pub(super) static WIRE_CURSORS_BELOW: [f64; 26] =
+    [0.3, 0.3, 0.3, 0.3, 0.3, 0.655, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.4, 0.313, 0.3, 0.3, 0.3, 0.379, 0.3, 0.3];
+
+/// The rows of the Cursor Type submenu (M11): `FlyoutChild` 1.
+pub(super) const FLYOUT: [&str; 15] =
+    ["Row_2", "Row_3", "Row_4", "Row_5", "Row_6", "Row_7", "Row_8", "Row_9", "Row_10", "Row_11", "Row_12", "Row_13", "Row_14", "Row_15", "Row_16"];
+
+/// The menu of a cursor of the kind Normal Select (`User.Subtype` 0): what the items do is not known but Reset Cursor Size's.
+static MENU_0: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select").checked(),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_0: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("0") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Help Select (`User.Subtype` 1): what the items do is not known but Reset Cursor Size's.
+static MENU_1: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select").checked(),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_1: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("1") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Working in Background (`User.Subtype` 2): what the items do is not known but Reset Cursor Size's.
+static MENU_2: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background").checked(),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_2: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("2") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Busy (`User.Subtype` 3): what the items do is not known but Reset Cursor Size's.
+static MENU_3: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy").checked(),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_3: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("3") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Precision Select (`User.Subtype` 4): what the items do is not known but Reset Cursor Size's.
+static MENU_4: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select").checked(),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_4: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("4") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Text Select (`User.Subtype` 5): what the items do is not known but Reset Cursor Size's.
+static MENU_5: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select").checked(),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_5: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("5") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Unavailable (`User.Subtype` 7): what the items do is not known but Reset Cursor Size's.
+static MENU_7: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable").checked(),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_7: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("7") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Vertical Resize (`User.Subtype` 8): what the items do is not known but Reset Cursor Size's.
+static MENU_8: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize").checked(),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_8: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("8") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Horizontal Resize (`User.Subtype` 9): what the items do is not known but Reset Cursor Size's.
+static MENU_9: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize").checked(),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_9: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("9") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Diagonal Resize 1 (`User.Subtype` 10): what the items do is not known but Reset Cursor Size's.
+static MENU_10: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1").checked(),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_10: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("10") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Diagonal Resize 2 (`User.Subtype` 11): what the items do is not known but Reset Cursor Size's.
+static MENU_11: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2").checked(),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_11: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("11") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Move (`User.Subtype` 12): what the items do is not known but Reset Cursor Size's.
+static MENU_12: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move").checked(),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select"),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_12: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("12") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The menu of a cursor of the kind Link Select (`User.Subtype` 14): what the items do is not known but Reset Cursor Size's.
+static MENU_14: [ActionRow; 17] = [
+    ActionRow::new("Row_1", "Cursor Type"),
+    ActionRow::new("Row_2", "Normal Select"),
+    ActionRow::new("Row_3", "Help Select"),
+    ActionRow::new("Row_4", "Working in Background"),
+    ActionRow::new("Row_5", "Busy"),
+    ActionRow::new("Row_6", "Precision Select"),
+    ActionRow::new("Row_7", "Text Select"),
+    ActionRow::new("Row_8", "Handwriting"),
+    ActionRow::new("Row_9", "Unavailable"),
+    ActionRow::new("Row_10", "Vertical Resize"),
+    ActionRow::new("Row_11", "Horizontal Resize"),
+    ActionRow::new("Row_12", "Diagonal Resize 1"),
+    ActionRow::new("Row_13", "Diagonal Resize 2"),
+    ActionRow::new("Row_14", "Move"),
+    ActionRow::new("Row_15", "Alternate Select"),
+    ActionRow::new("Row_16", "Link Select").checked(),
+    ActionRow::new("Row_17", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize),
+];
+
+static USER_14: [UserRow; 3] = [
+    UserRow { name: "Subtype", value: UserValue::Formula("14") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+];
+
+/// The Tooltip's menu (M11): Reset Cursor Size alone.
+static TOOLTIP_MENU: [ActionRow; 1] = [ActionRow::new("Row_1", "Reset Cursor Size").does(Behaviour::RestoreDefaultSize)];
+
+static TOOLTIP_USER: [UserRow; 2] =
+    [UserRow { name: "DefaultWidth", value: UserValue::Width }, UserRow { name: "DefaultHeight", value: UserValue::Height }];
+
+/// The menu of Back (M11): its items' effects are not known; the checked one is as the tester saw it.
+static MENU_WK_05: [ActionRow; 2] = [ActionRow::new("Row_1", "Style 1"), ActionRow::new("Row_2", "Style 2").checked()];
+
+/// The row Back's menu stands for (M12).
+static USER_WK_05: [UserRow; 1] = [UserRow { name: "BackStyle", value: UserValue::Formula("2") }];
+
+/// The menu of Emoticon (M11): its items' effects are not known; the checked one is as the tester saw it.
+static MENU_WK_22: [ActionRow; 2] = [ActionRow::new("Row_1", "Smile").checked(), ActionRow::new("Row_2", "Frown")];
+
+/// The row Emoticon's menu stands for (M12).
+static USER_WK_22: [UserRow; 1] = [UserRow { name: "EmotionType", value: UserValue::Formula("1") }];
+
+/// What the catalogue knows of each master, by its identity.
+pub(super) static CATALOG: [((u16, u16), &Catalog); 203] = [
+    ((820, 1), &C_820_1),
+    ((820, 2), &C_820_2),
+    ((820, 3), &C_820_3),
+    ((820, 4), &C_820_4),
+    ((820, 5), &C_820_5),
+    ((820, 6), &C_820_6),
+    ((820, 7), &C_820_7),
+    ((820, 8), &C_820_8),
+    ((820, 9), &C_820_9),
+    ((820, 10), &C_820_10),
+    ((820, 11), &C_820_11),
+    ((820, 12), &C_820_12),
+    ((820, 13), &C_820_13),
+    ((820, 14), &C_820_14),
+    ((821, 1), &C_821_1),
+    ((821, 2), &C_821_2),
+    ((821, 3), &C_821_3),
+    ((821, 4), &C_821_4),
+    ((821, 5), &C_821_5),
+    ((821, 6), &C_821_6),
+    ((821, 7), &C_821_7),
+    ((821, 8), &C_821_8),
+    ((821, 9), &C_821_9),
+    ((821, 10), &C_821_10),
+    ((821, 11), &C_821_11),
+    ((821, 12), &C_821_12),
+    ((821, 13), &C_821_13),
+    ((821, 14), &C_821_14),
+    ((821, 15), &C_821_15),
+    ((821, 16), &C_821_16),
+    ((821, 17), &C_821_17),
+    ((821, 18), &C_821_18),
+    ((821, 19), &C_821_19),
+    ((821, 20), &C_821_20),
+    ((821, 21), &C_821_21),
+    ((821, 22), &C_821_22),
+    ((822, 1), &C_822_1),
+    ((822, 2), &C_822_2),
+    ((822, 3), &C_822_3),
+    ((822, 4), &C_822_4),
+    ((822, 5), &C_822_5),
+    ((822, 6), &C_822_6),
+    ((822, 7), &C_822_7),
+    ((822, 8), &C_822_8),
+    ((822, 9), &C_822_9),
+    ((822, 10), &C_822_10),
+    ((822, 11), &C_822_11),
+    ((822, 12), &C_822_12),
+    ((822, 13), &C_822_13),
+    ((822, 14), &C_822_14),
+    ((822, 15), &C_822_15),
+    ((822, 16), &C_822_16),
+    ((822, 17), &C_822_17),
+    ((822, 18), &C_822_18),
+    ((822, 19), &C_822_19),
+    ((822, 20), &C_822_20),
+    ((822, 21), &C_822_21),
+    ((822, 22), &C_822_22),
+    ((822, 23), &C_822_23),
+    ((822, 24), &C_822_24),
+    ((822, 25), &C_822_25),
+    ((822, 26), &C_822_26),
+    ((822, 27), &C_822_27),
+    ((822, 28), &C_822_28),
+    ((822, 29), &C_822_29),
+    ((822, 30), &C_822_30),
+    ((822, 31), &C_822_31),
+    ((822, 32), &C_822_32),
+    ((822, 33), &C_822_33),
+    ((822, 34), &C_822_34),
+    ((822, 35), &C_822_35),
+    ((822, 36), &C_822_36),
+    ((823, 1), &C_823_1),
+    ((823, 2), &C_823_2),
+    ((823, 3), &C_823_3),
+    ((823, 4), &C_823_4),
+    ((823, 5), &C_823_5),
+    ((823, 6), &C_823_6),
+    ((823, 7), &C_823_7),
+    ((823, 8), &C_823_8),
+    ((823, 9), &C_823_9),
+    ((823, 10), &C_823_10),
+    ((823, 11), &C_823_11),
+    ((823, 12), &C_823_12),
+    ((823, 13), &C_823_13),
+    ((823, 14), &C_823_14),
+    ((823, 15), &C_823_15),
+    ((823, 16), &C_823_16),
+    ((823, 17), &C_823_17),
+    ((823, 18), &C_823_18),
+    ((823, 19), &C_823_19),
+    ((823, 20), &C_823_20),
+    ((823, 21), &C_823_21),
+    ((823, 22), &C_823_22),
+    ((823, 23), &C_823_23),
+    ((823, 24), &C_823_24),
+    ((823, 25), &C_823_25),
+    ((823, 26), &C_823_26),
+    ((823, 27), &C_823_27),
+    ((823, 28), &C_823_28),
+    ((823, 29), &C_823_29),
+    ((823, 30), &C_823_30),
+    ((823, 31), &C_823_31),
+    ((823, 32), &C_823_32),
+    ((823, 33), &C_823_33),
+    ((823, 34), &C_823_34),
+    ((823, 35), &C_823_35),
+    ((823, 36), &C_823_36),
+    ((823, 37), &C_823_37),
+    ((823, 38), &C_823_38),
+    ((823, 39), &C_823_39),
+    ((823, 40), &C_823_40),
+    ((823, 41), &C_823_41),
+    ((823, 42), &C_823_42),
+    ((823, 43), &C_823_43),
+    ((823, 44), &C_823_44),
+    ((823, 45), &C_823_45),
+    ((823, 46), &C_823_46),
+    ((823, 47), &C_823_47),
+    ((823, 48), &C_823_48),
+    ((823, 49), &C_823_49),
+    ((823, 50), &C_823_50),
+    ((823, 51), &C_823_51),
+    ((823, 52), &C_823_52),
+    ((823, 53), &C_823_53),
+    ((823, 54), &C_823_54),
+    ((823, 55), &C_823_55),
+    ((823, 56), &C_823_56),
+    ((823, 57), &C_823_57),
+    ((823, 58), &C_823_58),
+    ((823, 59), &C_823_59),
+    ((823, 60), &C_823_60),
+    ((823, 61), &C_823_61),
+    ((823, 62), &C_823_62),
+    ((823, 63), &C_823_63),
+    ((823, 64), &C_823_64),
+    ((823, 65), &C_823_65),
+    ((823, 66), &C_823_66),
+    ((823, 67), &C_823_67),
+    ((823, 68), &C_823_68),
+    ((823, 69), &C_823_69),
+    ((823, 70), &C_823_70),
+    ((823, 71), &C_823_71),
+    ((823, 72), &C_823_72),
+    ((823, 73), &C_823_73),
+    ((823, 74), &C_823_74),
+    ((823, 75), &C_823_75),
+    ((823, 76), &C_823_76),
+    ((823, 77), &C_823_77),
+    ((823, 78), &C_823_78),
+    ((823, 79), &C_823_79),
+    ((824, 1), &C_824_1),
+    ((824, 2), &C_824_2),
+    ((824, 3), &C_824_3),
+    ((824, 4), &C_824_4),
+    ((824, 5), &C_824_5),
+    ((824, 6), &C_824_6),
+    ((824, 7), &C_824_7),
+    ((824, 8), &C_824_8),
+    ((824, 9), &C_824_9),
+    ((824, 10), &C_824_10),
+    ((824, 11), &C_824_11),
+    ((824, 12), &C_824_12),
+    ((824, 13), &C_824_13),
+    ((824, 14), &C_824_14),
+    ((824, 15), &C_824_15),
+    ((824, 16), &C_824_16),
+    ((824, 17), &C_824_17),
+    ((824, 18), &C_824_18),
+    ((824, 19), &C_824_19),
+    ((824, 20), &C_824_20),
+    ((824, 21), &C_824_21),
+    ((824, 22), &C_824_22),
+    ((824, 23), &C_824_23),
+    ((824, 24), &C_824_24),
+    ((824, 25), &C_824_25),
+    ((824, 26), &C_824_26),
+    ((825, 1), &C_825_1),
+    ((825, 2), &C_825_2),
+    ((825, 3), &C_825_3),
+    ((825, 4), &C_825_4),
+    ((825, 5), &C_825_5),
+    ((825, 6), &C_825_6),
+    ((825, 7), &C_825_7),
+    ((825, 8), &C_825_8),
+    ((825, 9), &C_825_9),
+    ((825, 10), &C_825_10),
+    ((825, 11), &C_825_11),
+    ((825, 12), &C_825_12),
+    ((825, 13), &C_825_13),
+    ((825, 14), &C_825_14),
+    ((825, 15), &C_825_15),
+    ((825, 16), &C_825_16),
+    ((825, 17), &C_825_17),
+    ((825, 18), &C_825_18),
+    ((825, 19), &C_825_19),
+    ((825, 20), &C_825_20),
+    ((825, 21), &C_825_21),
+    ((825, 22), &C_825_22),
+    ((825, 23), &C_825_23),
+    ((825, 24), &C_825_24),
+    ((825, 25), &C_825_25),
+    ((825, 26), &C_825_26),
+];
+
+static C_820_1: Catalog = super::cursor(5.59, 5.59, &MENU_0, &USER_0);
+static C_820_2: Catalog = super::cursor(5.59, 5.59, &MENU_12, &USER_12);
+static C_820_3: Catalog = super::cursor(5.59, 5.59, &MENU_3, &USER_3);
+static C_820_4: Catalog = super::cursor(5.59, 5.59, &MENU_14, &USER_14);
+static C_820_5: Catalog = super::cursor(5.59, 5.59, &MENU_8, &USER_8);
+static C_820_6: Catalog = super::cursor(5.59, 5.59, &MENU_9, &USER_9);
+static C_820_7: Catalog = super::cursor(5.59, 5.59, &MENU_10, &USER_10);
+static C_820_8: Catalog = super::cursor(5.59, 5.59, &MENU_11, &USER_11);
+static C_820_9: Catalog = super::cursor(5.59, 5.59, &MENU_5, &USER_5);
+static C_820_10: Catalog = super::cursor(5.59, 5.59, &MENU_4, &USER_4);
+static C_820_11: Catalog = super::cursor(5.59, 5.59, &MENU_2, &USER_2);
+static C_820_12: Catalog = super::cursor(5.59, 5.59, &MENU_7, &USER_7);
+static C_820_13: Catalog = super::cursor(5.59, 5.59, &MENU_1, &USER_1);
+static C_820_14: Catalog = super::cursor(3.05, 5.33, &TOOLTIP_MENU, &TOOLTIP_USER);
+static C_821_1: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_2: Catalog = super::icon_catalog(4.0, 3.69);
+static C_821_3: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_4: Catalog = super::icon_catalog(4.0, 3.87);
+static C_821_5: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_6: Catalog = super::icon_catalog(2.81, 4.0);
+static C_821_7: Catalog = super::icon_catalog(3.3, 4.0);
+static C_821_8: Catalog = super::icon_catalog(4.0, 3.87);
+static C_821_9: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_10: Catalog = super::icon_catalog(4.0, 3.69);
+static C_821_11: Catalog = super::icon_catalog(4.0, 2.67);
+static C_821_12: Catalog = super::icon_catalog(3.3, 4.0);
+static C_821_13: Catalog = super::icon_catalog(3.56, 4.0);
+static C_821_14: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_15: Catalog = super::icon_catalog(4.06, 4.0);
+static C_821_16: Catalog = super::icon_catalog(4.0, 4.0);
+static C_821_17: Catalog = super::icon_catalog(3.46, 4.0);
+static C_821_18: Catalog = super::icon_catalog(4.0, 4.06);
+static C_821_19: Catalog = super::icon_catalog(4.0, 3.33);
+static C_821_20: Catalog = super::icon_catalog(4.06, 4.0);
+static C_821_21: Catalog = super::icon_catalog(4.0, 4.06);
+static C_821_22: Catalog = super::icon_catalog(4.0, 4.06);
+static C_822_1: Catalog = super::icon_catalog(2.03, 4.0);
+static C_822_2: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_3: Catalog = super::icon_catalog(4.0, 3.93);
+static C_822_4: Catalog = super::icon_catalog(4.0, 3.0);
+static C_822_5: Catalog = super::icon_catalog(4.0, 4.0);
+static C_822_6: Catalog = super::icon_catalog(4.0, 4.03);
+static C_822_7: Catalog = super::icon_catalog(4.0, 3.73);
+static C_822_8: Catalog = super::icon_catalog(4.0, 3.87);
+static C_822_9: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_10: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_11: Catalog = super::icon_catalog(4.0, 3.56);
+static C_822_12: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_13: Catalog = super::icon_catalog(4.0, 1.65);
+static C_822_14: Catalog = super::icon_catalog(4.0, 3.05);
+static C_822_15: Catalog = super::icon_catalog(2.53, 4.0);
+static C_822_16: Catalog = super::icon_catalog(3.14, 4.0);
+static C_822_17: Catalog = super::icon_catalog(2.96, 4.0);
+static C_822_18: Catalog = super::icon_catalog(4.0, 2.92);
+static C_822_19: Catalog = super::icon_catalog(2.22, 4.0);
+static C_822_20: Catalog = super::icon_catalog(3.79, 4.0);
+static C_822_21: Catalog = super::icon_catalog(3.14, 4.0);
+static C_822_22: Catalog = super::icon_catalog(4.0, 3.48);
+static C_822_23: Catalog = super::icon_catalog(4.0, 3.73);
+static C_822_24: Catalog = super::icon_catalog(4.0, 4.0);
+static C_822_25: Catalog = super::icon_catalog(4.0, 4.0);
+static C_822_26: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_27: Catalog = super::icon_catalog(3.77, 4.0);
+static C_822_28: Catalog = super::icon_catalog(4.06, 4.0);
+static C_822_29: Catalog = super::icon_catalog(4.0, 3.56);
+static C_822_30: Catalog = super::icon_catalog(3.78, 4.0);
+static C_822_31: Catalog = super::icon_catalog(4.0, 4.0);
+static C_822_32: Catalog = super::icon_catalog(4.0, 4.0);
+static C_822_33: Catalog = super::icon_catalog(2.88, 4.0);
+static C_822_34: Catalog = super::icon_catalog(4.0, 3.94);
+static C_822_35: Catalog = super::icon_catalog(4.0, 3.94);
+static C_822_36: Catalog = super::icon_catalog(4.0, 3.82);
+static C_823_1: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_2: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_3: Catalog = super::wireframe(8.47, 8.11, &["Common Icons"]);
+static C_823_4: Catalog = super::wireframe(3.88, 8.47, &["Common Icons"]);
+static C_823_5: Catalog = super::wireframe_with(8.47, 4.59, &["Common Icons"], &MENU_WK_05, &USER_WK_05);
+static C_823_6: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_7: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_8: Catalog = super::wireframe(8.47, 4.94, &["Common Icons"]);
+static C_823_9: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_10: Catalog = super::wireframe(8.47, 7.76, &["Common Icons"]);
+static C_823_11: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_12: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_13: Catalog = super::wireframe(7.06, 8.47, &["Common Icons"]);
+static C_823_14: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_15: Catalog = super::wireframe(5.64, 8.47, &["Common Icons"]);
+static C_823_16: Catalog = super::wireframe(6.35, 8.47, &["Common Icons"]);
+static C_823_17: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_18: Catalog = super::wireframe(8.47, 7.41, &["Common Icons"]);
+static C_823_19: Catalog = super::wireframe(6.7, 8.47, &["Common Icons"]);
+static C_823_20: Catalog = super::wireframe(8.11, 8.47, &["Common Icons"]);
+static C_823_21: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_22: Catalog = super::wireframe_with(8.47, 8.47, &["Common Icons"], &MENU_WK_22, &USER_WK_22);
+static C_823_23: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_24: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_25: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_26: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_27: Catalog = super::wireframe(8.47, 7.06, &["Common Icons"]);
+static C_823_28: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_29: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_30: Catalog = super::wireframe(6.0, 8.47, &["Common Icons"]);
+static C_823_31: Catalog = super::wireframe(8.47, 6.35, &["Common Icons"]);
+static C_823_32: Catalog = super::wireframe(8.47, 6.7, &["Common Icons"]);
+static C_823_33: Catalog = super::wireframe(8.47, 7.76, &["Common Icons"]);
+static C_823_34: Catalog = super::wireframe(8.47, 6.35, &["Common Icons"]);
+static C_823_35: Catalog = super::wireframe(8.47, 8.11, &["Common Icons"]);
+static C_823_36: Catalog = super::wireframe(8.47, 7.41, &["Common Icons"]);
+static C_823_37: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_38: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_39: Catalog = super::wireframe(8.47, 7.41, &["Common Icons"]);
+static C_823_40: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_41: Catalog = super::wireframe(5.64, 8.47, &["Common Icons"]);
+static C_823_42: Catalog = super::wireframe(6.35, 8.47, &["Common Icons"]);
+static C_823_43: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_44: Catalog = super::wireframe(8.47, 7.06, &["Common Icons"]);
+static C_823_45: Catalog = super::wireframe(8.47, 2.12, &["Common Icons"]);
+static C_823_46: Catalog = super::wireframe(8.47, 7.06, &["Common Icons"]);
+static C_823_47: Catalog = super::wireframe(7.06, 8.47, &["Common Icons"]);
+static C_823_48: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_49: Catalog = super::wireframe(6.0, 8.47, &["Common Icons"]);
+static C_823_50: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_51: Catalog = super::wireframe(8.47, 7.76, &["Common Icons"]);
+static C_823_52: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_53: Catalog = super::wireframe(6.35, 8.47, &["Common Icons"]);
+static C_823_54: Catalog = super::wireframe(6.35, 8.47, &["Common Icons"]);
+static C_823_55: Catalog = super::wireframe(8.47, 6.7, &["Common Icons"]);
+static C_823_56: Catalog = super::wireframe(8.47, 6.7, &["Common Icons"]);
+static C_823_57: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_58: Catalog = super::wireframe(8.47, 6.35, &["Common Icons"]);
+static C_823_59: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_60: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_61: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_62: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_63: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_64: Catalog = super::wireframe(8.47, 7.76, &["Common Icons"]);
+static C_823_65: Catalog = super::wireframe(7.06, 8.47, &["Common Icons"]);
+static C_823_66: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_67: Catalog = super::wireframe(7.76, 8.47, &["Common Icons"]);
+static C_823_68: Catalog = super::wireframe(6.0, 8.47, &["Common Icons"]);
+static C_823_69: Catalog = super::wireframe(4.23, 8.47, &["Common Icons"]);
+static C_823_70: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_71: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_72: Catalog = super::wireframe(8.47, 6.7, &["Common Icons"]);
+static C_823_73: Catalog = super::wireframe(8.47, 6.7, &["Common Icons"]);
+static C_823_74: Catalog = super::wireframe(8.11, 8.47, &["Common Icons"]);
+static C_823_75: Catalog = super::wireframe(8.11, 8.47, &["Common Icons"]);
+static C_823_76: Catalog = super::wireframe(8.47, 6.0, &["Common Icons"]);
+static C_823_77: Catalog = super::wireframe(7.41, 8.47, &["Common Icons"]);
+static C_823_78: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_823_79: Catalog = super::wireframe(8.47, 8.47, &["Common Icons"]);
+static C_824_1: Catalog = super::wireframe(8.47, 5.29, &["Web and Media Icons"]);
+static C_824_2: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_3: Catalog = super::wireframe(8.47, 7.06, &["Web and Media Icons"]);
+static C_824_4: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_5: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_6: Catalog = super::wireframe(8.47, 6.35, &["Web and Media Icons"]);
+static C_824_7: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_8: Catalog = super::wireframe(8.47, 7.76, &["Web and Media Icons"]);
+static C_824_9: Catalog = super::wireframe(4.59, 8.47, &["Web and Media Icons"]);
+static C_824_10: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_11: Catalog = super::wireframe(6.35, 8.47, &["Web and Media Icons"]);
+static C_824_12: Catalog = super::wireframe(7.06, 8.47, &["Web and Media Icons"]);
+static C_824_13: Catalog = super::wireframe(8.47, 5.29, &["Web and Media Icons"]);
+static C_824_14: Catalog = super::wireframe(6.7, 8.47, &["Web and Media Icons"]);
+static C_824_15: Catalog = super::wireframe(7.76, 8.47, &["Web and Media Icons"]);
+static C_824_16: Catalog = super::wireframe(6.35, 8.47, &["Web and Media Icons"]);
+static C_824_17: Catalog = super::wireframe(8.47, 6.35, &["Web and Media Icons"]);
+static C_824_18: Catalog = super::wireframe(8.47, 6.0, &["Web and Media Icons"]);
+static C_824_19: Catalog = super::wireframe(8.47, 6.0, &["Web and Media Icons"]);
+static C_824_20: Catalog = super::wireframe(8.47, 6.0, &["Web and Media Icons"]);
+static C_824_21: Catalog = super::wireframe(8.47, 6.0, &["Web and Media Icons"]);
+static C_824_22: Catalog = super::wireframe(8.47, 8.47, &["Web and Media Icons"]);
+static C_824_23: Catalog = super::wireframe(6.0, 8.47, &["Web and Media Icons"]);
+static C_824_24: Catalog = super::wireframe(8.47, 6.7, &["Web and Media Icons"]);
+static C_824_25: Catalog = super::wireframe(8.47, 7.06, &["Web and Media Icons"]);
+static C_824_26: Catalog = super::wireframe(7.06, 8.47, &["Web and Media Icons"]);
+static C_825_1: Catalog = super::wireframe(5.29, 8.47, &["Cursors and Gestures"]);
+static C_825_2: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_3: Catalog = super::wireframe(6.0, 8.47, &["Cursors and Gestures"]);
+static C_825_4: Catalog = super::wireframe(5.64, 8.47, &["Cursors and Gestures"]);
+static C_825_5: Catalog = super::wireframe(3.88, 8.47, &["Cursors and Gestures"]);
+static C_825_6: Catalog = super::wireframe(8.47, 3.88, &["Cursors and Gestures"]);
+static C_825_7: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_8: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_9: Catalog = super::wireframe(3.88, 8.47, &["Cursors and Gestures"]);
+static C_825_10: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_11: Catalog = super::wireframe(6.35, 8.47, &["Cursors and Gestures"]);
+static C_825_12: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_13: Catalog = super::wireframe(5.29, 8.47, &["Cursors and Gestures"]);
+static C_825_14: Catalog = super::wireframe(8.11, 8.47, &["Cursors and Gestures"]);
+static C_825_15: Catalog = super::wireframe(8.11, 8.47, &["Cursors and Gestures"]);
+static C_825_16: Catalog = super::wireframe(8.47, 6.35, &["Cursors and Gestures"]);
+static C_825_17: Catalog = super::wireframe(8.11, 8.47, &["Cursors and Gestures"]);
+static C_825_18: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_19: Catalog = super::wireframe(8.47, 6.35, &["Cursors and Gestures"]);
+static C_825_20: Catalog = super::wireframe(8.47, 8.11, &["Cursors and Gestures"]);
+static C_825_21: Catalog = super::wireframe(5.29, 8.47, &["Cursors and Gestures"]);
+static C_825_22: Catalog = super::wireframe(8.47, 8.47, &["Cursors and Gestures"]);
+static C_825_23: Catalog = super::wireframe(7.41, 8.47, &["Cursors and Gestures"]);
+static C_825_24: Catalog = super::wireframe(8.47, 6.7, &["Cursors and Gestures"]);
+static C_825_25: Catalog = super::wireframe(7.76, 8.47, &["Cursors and Gestures"]);
+static C_825_26: Catalog = super::wireframe(8.11, 8.47, &["Cursors and Gestures"]);

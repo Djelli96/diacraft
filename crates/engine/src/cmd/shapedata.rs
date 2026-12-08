@@ -8,6 +8,7 @@ use super::{CommandSpec, has_document, required_u32};
 use crate::Session;
 use crate::draw::shapedata::{self, Applied, Field, FieldSpec, Kind, MAX_FIELDS, MAX_VALUES};
 use crate::error::{Result, bad, failed};
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -59,7 +60,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              ask (true or false, Ask on drop, the Verify cell), lang_id (text, a language tag such as en-US: letters and digits apart at hyphens, the first part 2 to 8 letters, a new field has none unless \
              one is given) and calendar (whole number from 0 to 13, the calendars shapedata.types lists, which only a date reads, default 0 for a new field). \
              At most 512 fields and 4096 characters of each text but a value and a format, which take 32768. One undo step. A list that changes nothing is no undo step. \
-             Answers {page, id, changed, fields, notes}: every field, hidden ones too, in the order listed, and notes are what a change of type left as it was; \
+             Answers {page, id, changed, fields, notes}: every field, hidden ones too, in the order listed, and notes are what a change of type left as it was. \
+             A shape whose LockCustProp is set keeps its fields: the call is refused in words (its values are still entered by shapedata.set); \
              page: whole number, optional, the id of the page (default: the first page with the shape)",
             has_document,
             define
@@ -290,7 +292,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let specs = values_of(p, ID)?;
     let page = target_page(s, p, id, ID)?;
-    let applied = s.edit_if("Enter shape data", |doc| {
+    let applied = s.edit_if(undo_label::SHAPE_DATA, |doc| {
         let applied = shapedata::apply(doc, page, id, &specs, false).map_err(|problem| problem.into_engine(ID))?;
         let changed = applied.changed;
         Ok((applied, changed))
@@ -304,6 +306,9 @@ fn define(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let specs = specs_of(p, ID)?;
     let page = target_page(s, p, id, ID)?;
+    // A shape whose LockCustProp is on keeps its fields: Define Shape Data is refused in words. Its values are still entered (shapedata.set), and the
+    // ShapeSheet's rows are never barred.
+    super::protect::free_of(s, page, &[id], crate::draw::protect::Lock::CustProp, ID, "given other fields")?;
     let applied = s.edit_if("Define shape data", |doc| {
         let applied = shapedata::apply(doc, page, id, &specs, true).map_err(|problem| problem.into_engine(ID))?;
         let changed = applied.changed;

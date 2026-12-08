@@ -166,3 +166,93 @@ fn a_search_for_a_face_that_could_not_look_everywhere_says_so() {
     ok.add_font_data(SynthFont::new("Han").chars("中", 1000).build());
     assert_eq!(lay_text(&ok, "a中", &tenth(), &left(), &top_block(), Some(5.0)).notes, none);
 }
+
+/// The issue's text (public issue 20) laid out in a face with the letters and none of the marks, beside a face whose two marks are
+/// pictures with blank outlines (a colour emoji face, added first, so searched first) and a face with an outline for the check mark alone.
+/// → the families that draw each character of the text, and the layout's notes.
+fn marks_laid_out() -> (Vec<(char, String)>, Vec<Note>) {
+    let text = "OK \u{2714} NO \u{2718} END";
+    let d = db(&[
+        SynthFont::new("Letters").ascii(600),
+        SynthFont::new("Picture Marks").pictures("\u{2714}\u{2718}", 800),
+        SynthFont::new("Outline Marks").chars("\u{2714}", 700),
+    ]);
+    let laid = lay_text(&d, text, &CharFormat { size: 0.1, ..cf("Letters", 0.0) }, &left(), &top_block(), Some(50.0));
+    let chars: Vec<char> = text.chars().collect();
+    let mut drawn = Vec::new();
+    for run in laid.lines.iter().flat_map(|l| l.runs.iter()) {
+        for g in &run.glyphs {
+            if let Some(c) = chars.get(g.chars.start) {
+                drawn.push((*c, run.face.family().to_owned()));
+            }
+        }
+    }
+    (drawn, laid.notes)
+}
+
+#[test]
+fn a_mark_a_colour_face_has_only_as_a_picture_is_drawn_in_a_face_with_its_outline_or_said_to_be_missing() {
+    // The fallback picked the picture face for both marks, which the renderer draws as nothing, and said nothing.
+    let (drawn, notes) = marks_laid_out();
+    let face_of = |c: char| drawn.iter().find(|(d, _)| *d == c).map(|(_, f)| f.as_str());
+    assert_eq!(face_of('\u{2714}'), Some("Outline Marks"), "the check mark in the face with its outline: {drawn:?}");
+    assert_ne!(face_of('\u{2718}'), Some("Picture Marks"), "the cross is not set in the picture face: {drawn:?}");
+    assert_eq!(notes, vec![Note::MissingGlyphs { clusters: 1 }], "the cross, which only the picture face has, is missing");
+    assert!(drawn.iter().all(|(c, f)| !c.is_ascii_alphabetic() || f == "Letters"), "the letters stay in their face: {drawn:?}");
+}
+
+/// The faces of the Mac case: `Letters`; a face shaped as the Mac's colour emoji face, whose check mark is a picture
+/// with an outline of two one-point contours (no area) and which has no cross, added before the next so that the search looks at it first;
+/// and, if `outlines`, a face with outlines for both marks.
+fn point_faces(outlines: bool) -> FontDb {
+    let mut faces = vec![SynthFont::new("Letters").ascii(600), SynthFont::new("Point Marks").chars("ab", 500).point_pictures("\u{2714}", 800)];
+    if outlines {
+        faces.push(SynthFont::new("Outline Both").chars("\u{2714}\u{2718}", 600));
+    }
+    db(&faces)
+}
+
+/// `text` laid out in the face `font` → the family that draws each character of it, and the layout's notes.
+fn faces_and_notes(d: &FontDb, font: &str, text: &str) -> (Vec<(char, String)>, Vec<Note>) {
+    let laid = lay_text(d, text, &CharFormat { size: 0.1, ..cf(font, 0.0) }, &left(), &top_block(), Some(50.0));
+    let chars: Vec<char> = text.chars().collect();
+    let mut drawn = Vec::new();
+    for run in laid.lines.iter().flat_map(|l| l.runs.iter()) {
+        for g in &run.glyphs {
+            if let Some(c) = chars.get(g.chars.start) {
+                drawn.push((*c, run.face.family().to_owned()));
+            }
+        }
+    }
+    (drawn, laid.notes)
+}
+
+fn face_of(drawn: &[(char, String)], c: char) -> Option<&str> {
+    drawn.iter().find(|(d, _)| *d == c).map(|(_, f)| f.as_str())
+}
+
+#[test]
+fn a_mark_whose_picture_face_has_only_points_for_its_outline_is_drawn_in_a_face_with_a_real_outline() {
+    // The Mac result of the first fix: the check mark was set in the colour face, whose outline is two points, and the PNG drew nothing.
+    let (drawn, notes) = faces_and_notes(&point_faces(true), "Letters", "OK \u{2714} NO \u{2718} END");
+    assert_eq!(face_of(&drawn, '\u{2714}'), Some("Outline Both"), "{drawn:?}");
+    assert_eq!(face_of(&drawn, '\u{2718}'), Some("Outline Both"), "{drawn:?}");
+    assert_eq!(notes, Vec::<Note>::new(), "every mark is drawn");
+}
+
+#[test]
+fn a_named_face_is_passed_over_for_a_letter_it_has_only_as_a_picture() {
+    // The same rule for the face the text names as for the search: its letters with outlines stay in it, and its picture goes to a face
+    // that draws the mark.
+    let (drawn, notes) = faces_and_notes(&point_faces(true), "Point Marks", "a\u{2714}");
+    assert_eq!(face_of(&drawn, 'a'), Some("Point Marks"), "{drawn:?}");
+    assert_eq!(face_of(&drawn, '\u{2714}'), Some("Outline Both"), "{drawn:?}");
+    assert_eq!(notes, Vec::<Note>::new());
+}
+
+#[test]
+fn a_picture_the_named_face_has_and_no_face_draws_is_said_to_be_missing() {
+    // No face draws the check mark: the named face keeps it, draws nothing there, and the layout says so.
+    let (_, notes) = faces_and_notes(&point_faces(false), "Point Marks", "a\u{2714}");
+    assert_eq!(notes, vec![Note::MissingGlyphs { clusters: 1 }]);
+}

@@ -89,7 +89,7 @@ fn a_new_flipped_and_turned_shape_saves_and_reopens_as_the_session_has_it() {
             let saved = save(&mut s);
             assert_eq!(saved["edited"], true, "{what}: {saved}");
             assert_eq!(saved["warning_count"], 0, "{what}: the save says nothing: {saved}");
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
             let (made, read) = (s.document().unwrap(), again.document().unwrap());
             same_frame(frame_at(made, 0, 0), frame_at(read, 0, 0), &what);
@@ -175,7 +175,7 @@ fn flipturn_lo_draws_the_matrix_as_the_session_does() {
     let folder = std::path::PathBuf::from(std::env::var("ODG_FLIPTURN_DIR").expect("set ODG_FLIPTURN_DIR to an empty folder"));
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("flipturn.odg");
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     std::fs::write(&file, Drawing::new().page("").bytes()).unwrap();
     run(&mut s, "file.open", json!({ "path": file.to_str().unwrap() }));
     // The page is 11.69 inches tall; the model's y is up from its foot. The triangles are made row by row, so the shape at `r * 5 + c` is the one of that row and column.

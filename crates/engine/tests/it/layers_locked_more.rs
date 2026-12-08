@@ -451,7 +451,7 @@ fn an_odg_saved_in_place_writes_a_file_layers_new_display_and_protection() {
     let (bare, _) = crate::odg_build::read_back(&without_diacraft(&bytes));
     assert_eq!(rows_of(&bare, 0), [("Notes".into(), 1.0, 1.0, 0.0), ("Pins".into(), 1.0, 1.0, 1.0), ("Plain".into(), 0.0, 0.0, 0.0)]);
     // DiaCraft's reading: the model.
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("a.odg")}));
     assert_eq!(run(&mut back, "layer.list", json!({"page": page}))["layers"], want);
     run(&mut back, "file.save", json!({}));
@@ -483,7 +483,7 @@ fn a_file_layers_flags_are_the_changed_rows_and_another_page_keeps_its_own() {
         "the second page's change, though the first has Notes as the file had it: {}",
         layer_tag(&bytes, "Notes")
     );
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("a.odg")}));
     let got: Vec<Json> = pages.iter().map(|p| run(&mut back, "layer.list", json!({"page": p}))["layers"].clone()).collect();
     assert_eq!(got, want, "each page has the layers it had");
@@ -510,7 +510,7 @@ fn a_shape_of_the_file_put_on_a_layer_the_save_declares_is_written_on_it() {
     assert!(layer_set(&bytes).iter().any(|l| l.contains("draw:name=\"Wiring\"")), "{:?}", layer_set(&bytes));
     let (bare, _) = crate::odg_build::read_back(&without_diacraft(&bytes));
     assert_eq!(rows_of(&bare, 0).last().map(|r| r.0.clone()).as_deref(), Some("Wiring"));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("a.odg")}));
     let member =
         |s: &Session, id: u32| shape_on(s, page, id).unwrap().sheet.cell("LayerMember").and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned());
@@ -526,7 +526,7 @@ fn a_shape_of_the_file_put_on_a_layer_the_save_declares_is_written_on_it() {
     run(&mut s, "file.save", json!({}));
     let bytes = std::fs::read(dir.path("b.odg")).unwrap();
     assert!(shape_tag(&bytes, "A").contains("draw:layer=\"layout\""), "{}", shape_tag(&bytes, "A"));
-    let mut back = Session::new();
+    let mut back = Session::isolated();
     run(&mut back, "file.open", json!({"path": dir.path("b.odg")}));
     assert_eq!(member(&back, a).as_deref(), Some("0"), "on Notes, by DiaCraft's data");
 }

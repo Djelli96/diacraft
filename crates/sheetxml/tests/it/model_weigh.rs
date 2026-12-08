@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Connect, Document, Page, RawElement, RawNode, Row, Section, Shape, ShapeList, Sheet, Text, TextPart, Value};
-use diacraft_sheetxml::model::{Added, Released, allocations_walked, grown, held_bytes_of, whole_walks};
+use diacraft_sheetxml::model::{Added, FORMULA_NODE_BYTES, Released, allocations_walked, grown, held_bytes_of, whole_walks};
 use proptest::prelude::*;
 
 fn v(text: &str) -> Cell {
@@ -125,6 +125,34 @@ fn a_string_that_a_copy_of_a_cell_shares_is_counted_once_and_the_characters_of_a
         "the value that was copied with its sheet is shared with the old one: {}",
         grown(&a, &d, u64::MAX).bytes
     );
+}
+
+#[test]
+fn a_formula_is_counted_by_the_nodes_of_its_tree_as_an_open_charges_them_by_all_three_counts() {
+    // A formula of 400 terms is some 800 characters and 401 nodes, and the model holds the tree (the open of a `.diacraft` file charges each node
+    // `FORMULA_NODE_BYTES`). The count of what the model holds was of the characters: a drawing of formulas held many times what it said.
+    let source = format!("SUM({})", vec!["1"; 400].join(","));
+    let nodes = u64::try_from(diacraft_formula::parse(&source).node_count()).expect("a count");
+    assert!(nodes > 400, "a formula that parses: {nodes}");
+    let a = drawing(3);
+    let with = edited(&a, |page| {
+        let shape = Arc::make_mut(page.shapes.get_mut(0).expect("a shape"));
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("F"), Cell::with_formula(&source, None));
+    });
+    let tree = nodes * FORMULA_NODE_BYTES;
+    let whole = held(&[&with]) - held(&[&a]);
+    assert!(whole >= tree, "counted whole: {whole} for a tree of {tree}");
+    let added = grown(&a, &with, u64::MAX).bytes;
+    assert!(added >= tree, "counted as an edit adds it: {added} for a tree of {tree}");
+    assert_eq!(held(&[&a, &with]) - held(&[&a]), added, "what the edit adds is what the two hold beyond one");
+    let freed = Released::new().release(&with).bytes;
+    assert!(freed >= tree, "counted as dropping the document frees it: {freed} for a tree of {tree}");
+    // A text that does not parse has no tree.
+    let broken = edited(&a, |page| {
+        let shape = Arc::make_mut(page.shapes.get_mut(0).expect("a shape"));
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("F"), Cell::with_formula("SUM(1,", None));
+    });
+    assert!(held(&[&broken]) - held(&[&a]) < 4 << 10, "a formula that did not parse holds no tree: {}", held(&[&broken]) - held(&[&a]));
 }
 
 #[test]

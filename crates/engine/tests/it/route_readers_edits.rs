@@ -33,17 +33,17 @@ struct Pair {
 
 fn pair() -> Pair {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
-    let other = drop_shape(&mut s, "rectangle", 2.0, 9.0);
-    let far = drop_shape(&mut s, "rectangle", 12.0, 1.0);
+    let other = drop_shape(&mut s, "legacy.rectangle", 2.0, 9.0);
+    let far = drop_shape(&mut s, "legacy.rectangle", 12.0, 1.0);
     Pair { s, a, b, c, other, far }
 }
 
 /// A small shape whose pin is the point `at` of the way along the route of connector `c` (`POINTALONGPATH`, as a label tied to a route has it).
 fn tie(s: &mut Session, c: u32, at: f64) -> u32 {
-    let tag = drop_shape(s, "rectangle", 1.0, 1.0);
+    let tag = drop_shape(s, "legacy.rectangle", 1.0, 1.0);
     for (cell, axis) in [("PinX", "PNTX"), ("PinY", "PNTY")] {
         let formula = format!("{axis}(PAR(POINTALONGPATH(Sheet.{c}!Geometry1.Path,{at},0.1)))");
         run(s, "sheet.set_cell", json!({"id": tag, "page": 1, "cell": cell, "formula": formula}));
@@ -163,11 +163,11 @@ fn a_move_on_a_page_with_a_tied_shape_makes_one_commit_more_for_what_reads_the_r
 /// connectors and tied shapes.
 fn hub(n: u32, tied: bool) -> (Session, u32, Vec<u32>) {
     let mut s = crate::blank_session();
-    let hub = drop_shape(&mut s, "rectangle", 2.0, 4.0);
+    let hub = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
     let mut every = Vec::new();
     for i in 0..n {
         let y = 1.0 + 6.0 * f64::from(i) / f64::from(n);
-        let end = drop_shape(&mut s, "rectangle", 9.0, y);
+        let end = drop_shape(&mut s, "legacy.rectangle", 9.0, y);
         let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": hub, "point": 3}, "to": {"id": end, "point": 1}})));
         every.push(c);
         if tied {

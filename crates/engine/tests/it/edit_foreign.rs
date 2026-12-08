@@ -29,7 +29,7 @@ type P = (f64, f64);
 const LINE: &str = r##"<Cell N="LinePattern" V="1"/><Cell N="LineColor" V="#000000"/><Cell N="LineWeight" V="0.01"/>"##;
 
 /// A master of a 2 by 1 box with a connection point on its right (row 0), left (1), top (2) and bottom (3), as a file writes it.
-fn box_master() -> String {
+pub(crate) fn box_master() -> String {
     shape(
         4,
         r#"<Cell N="PinX" V="1" F="Width*0.5"/><Cell N="PinY" V="0.5" F="Height*0.5"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/>
@@ -217,7 +217,7 @@ impl Drop for Dir {
 fn opened_as(dir: &Dir, page_sheet: &str, guarded_label: bool) -> Session {
     let path = dir.path("in.vsdx");
     std::fs::write(&path, drawing(page_sheet, guarded_label)).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -382,6 +382,140 @@ fn the_file_opens_as_built() {
     assert_eq!(d.page(1).unwrap().connects.len(), 8);
     assert_eq!(connection_points(d, 1, 13).len(), 0, "shape 13 has no connection points");
     assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The observed K2 frame. Its pin and signed height follow the ends, its axes stay parallel to
+/// the page, and the text has a numeric local angle. The chord does not set the shape's Angle.
+fn page_aligned_connector(begin: P, end: P, a: Glue, b: Glue) -> String {
+    let (bx, by) = begin;
+    let (ex, ey) = end;
+    let (w, h) = (ex - bx, ey - by);
+    let (lx, ly) = (w / 2.0, h / 2.0);
+    let (px, py) = (bx + lx, by + ly);
+    shape(
+        23,
+        &format!(
+            r#"
+<Cell N="BeginX" F="{fa}" V="{bx}"/><Cell N="BeginY" F="{fa}" V="{by}"/>
+<Cell N="EndX" F="{fb}" V="{ex}"/><Cell N="EndY" F="{fb}" V="{ey}"/>
+<Cell N="PinX" F="(BeginX+EndX)/2" V="{px}"/><Cell N="PinY" F="(BeginY+EndY)/2" V="{py}"/>
+<Cell N="Width" F="EndX-BeginX" V="{w}"/><Cell N="Height" F="EndY-BeginY" V="{h}"/>
+<Cell N="LocPinX" F="Width/2" V="{lx}"/><Cell N="LocPinY" F="Height/2" V="{ly}"/>
+<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>
+<Cell N="ShapeRouteStyle" V="2"/><Cell N="EndArrow" V="4"/>{LINE}
+<Cell N="TxtAngle" V="{angle}"/><Cell N="TxtWidth" V="1"/><Cell N="TxtHeight" V="0.25"/><Text>Label</Text>
+<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
+<Row T="LineTo" IX="2"><Cell N="X" F="Width" V="{w}"/><Cell N="Y" F="Height" V="{h}"/></Row></Section>"#,
+            fa = a.formula(),
+            fb = b.formula(),
+            angle = -40_f64.to_radians()
+        ),
+    )
+}
+
+/// The measured frame and three edges in rotating frames: a page-relative formula, a local
+/// constant with the same starting baseline, and the default angle.
+fn drawing_with_text_angles(begin: P, end: P, local: f64) -> Vec<u8> {
+    let (a, b) = (Glue::Point(10, 0), Glue::Point(11, 1));
+    let mut shapes = String::new();
+    for (id, x, y) in [(10, begin.0 - 1.0, begin.1), (11, end.0 + 1.0, end.1)] {
+        shapes.push_str(&shape_with(id, r#" Master="7""#, &format!(r#"<Cell N="PinX" V="{x}"/><Cell N="PinY" V="{y}"/>"#)));
+    }
+    shapes.push_str(&page_aligned_connector(begin, end, a, b));
+    let mut links = a.connect(23, true) + &b.connect(23, false);
+    for (id, value, formula) in [(20, local, r#" F="-40 deg-Angle""#), (21, local, ""), (22, 0.0, "")] {
+        let edge = connector(id, begin, end, a, b, Some(("Label", false)), false)
+            .replace(r#"<Cell N="TxtAngle" V="0"/>"#, &format!(r#"<Cell N="TxtAngle" V="{value}"{formula}/><Cell N="ShapeRouteStyle" V="2"/>"#));
+        shapes.push_str(&edge);
+        links.push_str(&a.connect(id, true));
+        links.push_str(&b.connect(id, false));
+    }
+    VsdxBuilder::new()
+        .master(MasterSpec::new(7, "Box").shapes(&box_master()))
+        .page(PageSpec::new(1, "Page-1").shapes(&shapes).connects(&links))
+        .build()
+}
+
+/// The renderer's directed baseline, clockwise on the displayed page.
+fn displayed_angle(d: &Document, id: u32) -> f64 {
+    let block = diacraft_render::Renderer::new().shape_text(d, 1, id).expect("label lays out");
+    assert!(block.chars.len() > 1);
+    let [x, y, ..] = block.to_paper.as_coeffs();
+    -y.atan2(x).to_degrees()
+}
+
+#[test]
+fn imported_text_angles_follow_their_authored_frames_after_a_target_move_and_reopen() {
+    let (begin, end): (P, P) = ((3.0, 5.0), (4.48, 3.58));
+    let chord = |end: P| -(end.1 - begin.1).atan2(end.0 - begin.0).to_degrees();
+    let local = (chord(end) - 40.0).to_radians();
+    let bytes = drawing_with_text_angles(begin, end, local);
+    let dir = Dir::new();
+    let path = dir.path("text-angles.vsdx");
+    std::fs::write(&path, bytes).unwrap();
+    let mut session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    let original_cells = dump(doc(&session));
+    let mut mismatches = Vec::new();
+    let mut measure = |session: &Session, stage: &str, dy: f64, default_angle: f64| {
+        let d = doc(session);
+        let moved_end = (end.0, end.1 + dy);
+        let cells = dump(d);
+        for key in ["21.TxtAngle", "23.TxtAngle"] {
+            if cells[key] != original_cells[key] {
+                mismatches.push(format!("{stage}: {key} changed from {} to {}", original_cells[key], cells[key]));
+            }
+        }
+        if formula_of(&cells, "20.TxtAngle") != formula_of(&original_cells, "20.TxtAngle") {
+            mismatches.push(format!("{stage}: the imported page-angle formula was replaced"));
+        }
+        assert_eq!(num(d, 23, "Angle"), 0.0);
+        assert_eq!((num(d, 23, "FlipX"), num(d, 23, "FlipY")), (0.0, 0.0));
+        assert!(near(num(d, 23, "Height"), moved_end.1 - begin.1));
+        assert!(near(num(d, 23, "PinY"), (moved_end.1 + begin.1) / 2.0));
+        for (id, expected) in [(23, 40.0), (20, 40.0), (21, chord(moved_end) - local.to_degrees()), (22, default_angle)] {
+            let (start, finish) = end_of(d, id);
+            assert!(near_point(start, begin) && near_point(finish, moved_end), "{stage} {id}: {start:?}, {finish:?}");
+            assert_eq!(route(d, id).len(), 2, "{stage} {id}: a straight edge");
+            assert_eq!(num(d, id, "EndArrow"), 4.0);
+            let page = d.page(1).unwrap();
+            let ends: Vec<_> = page.connects.iter().filter(|row| row.from_sheet == id).map(|row| row.to_sheet).collect();
+            assert_eq!(ends, [10, 11]);
+            let actual = displayed_angle(d, id);
+            let measurement = format!("{stage} {id}: chord {chord:.3}°, expected {expected:.3}°, rendered {actual:.3}°", chord = chord(finish));
+            eprintln!("{measurement}");
+            if (actual - expected).abs() > 1e-6 {
+                mismatches.push(measurement);
+            }
+        }
+    };
+    measure(&session, "open", 0.0, chord(end));
+    run(&mut session, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 0.55, "snap": false}));
+    measure(&session, "move", 0.55, 0.0);
+    run(&mut session, "file.save", json!({}));
+    session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    measure(&session, "reopen", 0.55, 0.0);
+    run(&mut session, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": -0.55, "snap": false}));
+    measure(&session, "move back", 0.0, 0.0);
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
+fn a_native_automatic_label_remains_upright_across_moves_and_a_native_reopen() {
+    let (mut session, _, target, edge) = crate::connect_style::z_pair();
+    run(&mut session, "shape.set_text", json!({"id": edge, "text": "Automatic"}));
+    let dir = Dir::new();
+    let path = dir.path("automatic.diacraft");
+    assert!(displayed_angle(doc(&session), edge).abs() < 1e-6);
+    run(&mut session, "shape.move", json!({"ids": [target], "dx": 0.0, "dy": 0.55, "snap": false}));
+    assert!(displayed_angle(doc(&session), edge).abs() < 1e-6);
+    run(&mut session, "file.save_as", json!({"path": path}));
+    session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    assert!(displayed_angle(doc(&session), edge).abs() < 1e-6);
+    run(&mut session, "shape.move", json!({"ids": [target], "dx": 0.0, "dy": -0.55, "snap": false}));
+    assert!(displayed_angle(doc(&session), edge).abs() < 1e-6);
 }
 
 // ---- point glue -----------------------------------------------------------------------------------------------------------------------
@@ -605,7 +739,7 @@ fn a_save_after_a_move_leaves_the_shapes_it_did_not_reach_byte_for_byte_as_they_
                 }
             }
             // And what is saved reads back as the drawing in the window.
-            let mut again = Session::new();
+            let mut again = Session::isolated();
             run(&mut again, "file.open", json!({"path": edited}));
             assert_eq!(dump(doc(&again)), dump(doc(&s)), "moving {moved} by ({dx}, {dy})");
         }
@@ -616,7 +750,7 @@ fn a_save_after_a_move_leaves_the_shapes_it_did_not_reach_byte_for_byte_as_they_
 
 /// The middle leg's centre of a route, found without the engine's code: the middle leg of an odd number, the longer of the two in the middle of an
 /// even number (the first if they are as long).
-fn middle_leg_centre(points: &[P]) -> P {
+pub(crate) fn middle_leg_centre(points: &[P]) -> P {
     let legs: Vec<(P, P)> = points.windows(2).map(|w| (w[0], w[1])).collect();
     let len = |l: &(P, P)| (l.1.0 - l.0.0).hypot(l.1.1 - l.0.1);
     let leg = if legs.len() % 2 == 1 {
@@ -630,7 +764,7 @@ fn middle_leg_centre(points: &[P]) -> P {
 
 /// Where the middle of the text block of connector `id` is on the page, and the turn of the block on the page: with for the
 /// connector's pose, carried out here and not by the engine.
-fn label_on_page(d: &Document, id: u32) -> (P, f64) {
+pub(crate) fn label_on_page(d: &Document, id: u32) -> (P, f64) {
     let n = |name: &str| num(d, id, name);
     let block = (n("TxtWidth") / 2.0, n("TxtHeight") / 2.0);
     let (s, c) = n("TxtAngle").sin_cos();
@@ -738,7 +872,7 @@ fn a_later_connector_between_the_same_shapes_takes_a_free_point_on_the_same_side
     let dir = Dir::new();
     let path = dir.path("comb.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // The first connector takes the nearest pair: the upper point on each side, the first of the pairs as near as each other.
     let first = run(&mut s, "connector.add", json!({"from": {"id": 30}, "to": {"id": 31}}));
@@ -766,22 +900,23 @@ fn a_later_connector_between_the_same_shapes_takes_a_free_point_on_the_same_side
 // ---- connectors DiaCraft makes --------------------------------------------------------------------------------------------------------
 
 #[test]
-fn the_label_of_a_connector_we_make_is_upright_on_the_middle_leg_with_a_background_whenever_it_is_routed() {
+fn the_automatic_native_label_stays_upright_halfway_along_an_asymmetric_route_with_a_background() {
     let mut s = crate::blank_session();
-    assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
-    assert_eq!(drop_shape(&mut s, "rectangle", 8.0, 6.0), 2);
-    // From the right of the first (2.75, 2) to the bottom of the second (8, 5.5): an L of legs 5.25 and 3.5, whose middle is the longer.
+    assert_eq!(drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0), 1);
+    assert_eq!(drop_shape(&mut s, "legacy.rectangle", 8.0, 6.0), 2);
+    // From the right of the first (2.75, 2) to the bottom of the second (8, 5.5): an L with legs of 5.25 and 3.5 inches. Half of the total length is 4.375 inches from the source.
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 2}})));
     let points = route(doc(&s), c);
     assert_eq!(points.len(), 3, "{points:?}");
-    assert!(near_point(label_on_page(doc(&s), c).0, (5.375, 2.0)), "{:?}", label_on_page(doc(&s), c).0);
+    assert!(near_point(label_on_page(doc(&s), c).0, (7.125, 2.0)), "{:?}", label_on_page(doc(&s), c).0);
     run(&mut s, "shape.set_text", json!({"id": c, "text": "label"}));
-    for (dx, dy) in [(0.0, 0.0), (0.0, -3.0), (3.0, 0.0), (-6.0, 4.0), (0.0, 6.0)] {
+    let moves = [(0.0, 0.0, (7.125, 2.0)), (0.0, -3.0, (5.625, 2.0)), (3.0, 0.0, (7.125, 2.0)), (-6.0, 4.0, (5.0, 3.125)), (0.0, 6.0, (5.0, 6.125))];
+    for (dx, dy, halfway) in moves {
         run(&mut s, "shape.move", json!({"ids": [2], "dx": dx, "dy": dy}));
         let d = doc(&s);
         let (centre, turn) = label_on_page(d, c);
         let points = route(d, c);
-        assert!(near_point(centre, middle_leg_centre(&points)), "moved by ({dx}, {dy}): {centre:?} for {points:?}");
+        assert!(near_point(centre, halfway), "moved by ({dx}, {dy}): {centre:?} for {points:?}, expected {halfway:?}");
         assert!(is_upright(turn), "moved by ({dx}, {dy}): a turn of {turn}");
         assert_eq!(text_of(d, c, "TextBkgnd").as_deref(), Some("#FFFFFF"));
     }
@@ -876,7 +1011,7 @@ fn a_connector_of_a_file_whose_glue_does_not_work_out_does_not_stop_its_shape_mo
     let dir = Dir::new();
     let path = dir.path("broken.vsdx");
     std::fs::write(&path, broken_drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "shape.move", json!({"ids": [10], "dx": 1.0, "dy": 1.0}));
     assert_eq!((num(doc(&s), 10, "PinX"), num(doc(&s), 10, "PinY")), (3.0, 3.0));
@@ -907,7 +1042,7 @@ fn moving_a_group_routes_again_the_connector_glued_to_one_of_its_members() {
     let dir = Dir::new();
     let path = dir.path("grouped.vsdx");
     std::fs::write(&path, grouped_drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(geometry(doc(&s), 42).len(), 2);
     run(&mut s, "shape.move", json!({"ids": [40], "dx": 0.0, "dy": 3.0}));
@@ -972,7 +1107,7 @@ fn a_connector_with_one_end_glued_to_the_whole_of_a_shape_keeps_that_end_when_th
         let dir = Dir::new();
         let path = dir.path("half.vsdx");
         std::fs::write(&path, half_glued_drawing()).unwrap();
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         run(&mut s, "file.open", json!({"path": path}));
         let (begin, _) = end_of(doc(&s), 24);
         assert!(near_point(begin, (3.0, 2.3)), "{begin:?}");
@@ -993,7 +1128,7 @@ fn a_connector_with_one_end_glued_to_the_whole_of_a_shape_keeps_that_end_when_th
     let dir = Dir::new();
     let path = dir.path("half.vsdx");
     std::fs::write(&path, half_glued_drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "shape.move", json!({"ids": [10], "dx": 0.0, "dy": 0.0001}));
     let (begin, _) = end_of(doc(&s), 24);

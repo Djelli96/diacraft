@@ -52,7 +52,7 @@ fn drawing(dir: &Dir, name: &str, pages: &[(&str, &[(&str, &str)])]) -> Session 
         builder = builder.page(PageSpec::new(i as u32 + 1, page_name).sheet(&cells(&all)));
     }
     std::fs::write(dir.path(name), builder.build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.path(name)}));
     s
 }
@@ -134,7 +134,7 @@ fn a_print_that_cannot_be_planned_is_an_error_in_words_and_changes_nothing() {
     let error = fails(&mut s, "file.print_preview", json!({"page": "one"}));
     assert!(matches!(error, EngineError::BadParams { .. }), "{error:?}");
     assert_eq!(untouched(&s), before);
-    assert!(matches!(Session::new().execute("file.print_preview", &json!({})), Err(EngineError::Disabled { .. })));
+    assert!(matches!(Session::isolated().execute("file.print_preview", &json!({})), Err(EngineError::Disabled { .. })));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn what_cannot_be_asked_is_refused_before_anything_is_written() {
     let error = fails(&mut s, "file.print", json!({"path": p("x.pdf"), "page": 99}));
     assert!(matches!(error, EngineError::Failed { .. }), "{error:?}");
     assert!(dir.files().is_empty());
-    assert!(matches!(Session::new().execute("file.print", &json!({"path": p("x.pdf")})), Err(EngineError::Disabled { .. })));
+    assert!(matches!(Session::isolated().execute("file.print", &json!({"path": p("x.pdf")})), Err(EngineError::Disabled { .. })));
 }
 
 #[test]
@@ -331,4 +331,152 @@ fn a_print_in_grayscale_has_no_colour_in_it() {
     assert!(colour_pixels > 100, "the colour print has colour: {colour_pixels}");
     assert_eq!(grey_pixels, 0, "the print in grayscale has none");
     assert!(grey_ink > 100, "and the shapes are on it, in greys: {grey_ink}");
+}
+
+// ---- the print scopes ---------------------------------------------------------------
+
+/// Three pages, each one sheet, with three boxes on the first: their IDs, and the pages' IDs in order.
+fn three_pages_and_three_boxes() -> (Session, [u32; 3], [u64; 3]) {
+    let mut s = blank_session();
+    let mut boxes = [0u32; 3];
+    for (i, x) in [2.0, 5.5, 9.0].into_iter().enumerate() {
+        let answer = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 4}));
+        boxes[i] = answer["id"].as_u64().or_else(|| answer["ids"][0].as_u64()).unwrap_or_else(|| panic!("no id in {answer}")) as u32;
+    }
+    run(&mut s, "page.add", json!({"name": "Second"}));
+    run(&mut s, "page.add", json!({"name": "Third"}));
+    let all = run(&mut s, "file.print_preview", json!({}));
+    let ids: Vec<u64> = all["pages"].as_array().unwrap().iter().map(|p| p["page"]["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids.len(), 3, "{all}");
+    (s, boxes, [ids[0], ids[1], ids[2]])
+}
+
+fn page_ids(answer: &Value) -> Vec<u64> {
+    answer["pages"].as_array().unwrap_or_else(|| panic!("no pages in {answer}")).iter().map(|p| p["page"]["id"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn each_scope_plans_its_own_pages_or_shapes() {
+    let (mut s, [a, b, _], [first, second, third]) = three_pages_and_three_boxes();
+    let before = untouched(&s);
+    // Print All Pages, and with no scope the same.
+    assert_eq!(page_ids(&run(&mut s, "file.print_preview", json!({"scope": "all"}))), [first, second, third]);
+    // Print Current Page: the page named.
+    assert_eq!(page_ids(&run(&mut s, "file.print_preview", json!({"scope": "current", "page": second}))), [second]);
+    // Custom Print 2 to 3: the second and third pages that print.
+    let custom = run(&mut s, "file.print_preview", json!({"scope": "custom", "from": 2, "to": 3}));
+    assert_eq!((page_ids(&custom), custom["sheet_count"].as_u64()), (vec![second, third], Some(2)));
+    // Current View: the part of the page in view, and the plan says which part.
+    let view = run(&mut s, "file.print_preview", json!({"scope": "view", "page": first, "view": {"left": 1, "bottom": 2, "right": 6, "top": 6}}));
+    assert_eq!((page_ids(&view), view["sheet_count"].as_u64()), (vec![first], Some(1)));
+    assert_eq!(view["pages"][0]["area"], json!({"left": 1.0, "bottom": 2.0, "right": 6.0, "top": 6.0}));
+    // Print Selection: the shapes selected, on their page, and the plan names them.
+    let selection = run(&mut s, "file.print_preview", json!({"scope": "selection", "page": first, "shapes": [b, a]}));
+    assert_eq!((page_ids(&selection), selection["sheet_count"].as_u64()), (vec![first], Some(1)));
+    assert_eq!(selection["pages"][0]["shapes"], json!([a, b]));
+    // The window's own call is the same plan.
+    let doc = s.document().unwrap();
+    assert_eq!(plan(doc, Pages::Custom { from: 2, to: 3 }).unwrap().pages.iter().map(|p| u64::from(p.page)).collect::<Vec<_>>(), [second, third]);
+    let shapes = plan(doc, Pages::Selection { page: first as u32, shapes: vec![a, b] }).unwrap();
+    assert!(shapes.sheets().all(|(_, sheet)| sheet.shapes.as_deref() == Some(&[a, b][..])), "every sheet draws the two shapes only");
+    let area = kurbo::Rect::new(1.0, 2.0, 6.0, 6.0);
+    let viewed = plan(doc, Pages::View { page: first as u32, area }).unwrap();
+    assert!(viewed.sheets().all(|(_, sheet)| sheet.area == Some(area)), "every sheet keeps the part in view");
+    assert_eq!(untouched(&s), before, "a preview changes nothing");
+}
+
+#[test]
+fn custom_print_2_to_3_prints_pages_2_and_3_and_an_end_past_the_drawing_is_refused_in_words() {
+    let dir = Dir::new();
+    let (mut s, _, [_, second, third]) = three_pages_and_three_boxes();
+    let printed = run(&mut s, "file.print", json!({"path": dir.path("two.pdf"), "scope": "custom", "from": 2, "to": 3}));
+    assert_eq!((page_ids(&printed), printed["sheet_count"].as_u64()), (vec![second, third], Some(2)));
+    let file = std::fs::read(dir.path("two.pdf")).unwrap();
+    assert_eq!(file.windows(11).filter(|w| *w == b"/Type/Page/").count(), 2, "a PDF page for each of the two");
+    let before = untouched(&s);
+    for (params, words) in [
+        (json!({"scope": "custom", "from": 2, "to": 4}), "3 pages"),
+        (json!({"scope": "custom", "from": 0, "to": 2}), "from 1"),
+        (json!({"scope": "custom", "from": 3, "to": 2}), "after"),
+        (json!({"scope": "custom", "from": 4, "to": 4}), "3 pages"),
+    ] {
+        let mut with_path = params.clone();
+        with_path["path"] = json!(dir.path("no.pdf"));
+        for (id, p) in [("file.print_preview", params.clone()), ("file.print", with_path)] {
+            let error = fails(&mut s, id, p.clone());
+            let text = error.to_string();
+            assert!(text.contains(words) && !text.chars().any(char::is_control), "{id} {p}: {text}");
+        }
+    }
+    assert_eq!(untouched(&s), before);
+    assert_eq!(dir.files(), ["two.pdf"], "nothing else was written");
+}
+
+#[test]
+fn print_selection_with_nothing_selected_is_refused_in_words() {
+    let dir = Dir::new();
+    let (mut s, [a, ..], [first, ..]) = three_pages_and_three_boxes();
+    let before = untouched(&s);
+    let nothing = fails(&mut s, "file.print", json!({"path": dir.path("x.pdf"), "scope": "selection", "page": first, "shapes": []}));
+    assert!(nothing.to_string().contains("nothing is selected"), "{nothing}");
+    let missing = fails(&mut s, "file.print_preview", json!({"scope": "selection", "page": first, "shapes": [a, 999]}));
+    assert!(missing.to_string().contains("999"), "{missing}");
+    assert!(dir.files().is_empty());
+    assert_eq!(untouched(&s), before);
+}
+
+#[test]
+fn a_scope_takes_its_own_params_and_no_other() {
+    let (mut s, [a, ..], [first, ..]) = three_pages_and_three_boxes();
+    let before = untouched(&s);
+    for params in [
+        json!({"scope": "everything"}),
+        json!({"scope": 3}),
+        json!({"scope": "all", "page": first}),
+        json!({"scope": "all", "from": 1, "to": 2}),
+        json!({"scope": "current"}),
+        json!({"scope": "custom", "from": 1}),
+        json!({"scope": "custom", "to": 2}),
+        json!({"scope": "custom", "from": 1, "to": 2, "page": first}),
+        json!({"scope": "view", "page": first}),
+        json!({"scope": "view", "page": first, "view": {"left": 0, "bottom": 0, "right": 1}}),
+        json!({"scope": "view", "page": first, "view": {"left": "a", "bottom": 0, "right": 1, "top": 1}}),
+        json!({"scope": "view", "page": first, "view": [0, 0, 1, 1]}),
+        json!({"scope": "selection", "page": first}),
+        json!({"scope": "selection", "page": first, "shapes": "all"}),
+        json!({"scope": "selection", "page": first, "shapes": [a], "view": {"left": 0, "bottom": 0, "right": 1, "top": 1}}),
+        json!({"from": 1, "to": 2}),
+        json!({"shapes": [a]}),
+    ] {
+        let error = fails(&mut s, "file.print_preview", params.clone());
+        assert!(matches!(error, EngineError::BadParams { .. }), "{params}: {error:?}");
+        assert!(!error.to_string().chars().any(char::is_control), "{error}");
+    }
+    // A view that shows none of the page is refused in words.
+    let off =
+        fails(&mut s, "file.print_preview", json!({"scope": "view", "page": first, "view": {"left": 50, "bottom": 50, "right": 60, "top": 60}}));
+    assert!(off.to_string().contains("view"), "{off}");
+    assert_eq!(untouched(&s), before);
+}
+
+/// The sheets of a selection print are those the selection draws on, not only those its alignment box reaches: a shape whose outline runs past its box takes the
+/// sheet the outline reaches.
+#[test]
+fn a_selection_print_keeps_the_sheets_the_selections_outline_reaches_past_its_box() {
+    let mut s = blank_session();
+    run(&mut s, "page.size", json!({"width": 24.0, "height": 8.0, "page": 1}));
+    let answer = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 4.0}));
+    let id = answer["id"].as_u64().or_else(|| answer["ids"][0].as_u64()).unwrap() as u32;
+    let sheets = |s: &Session| {
+        let selection = plan(s.document().unwrap(), Pages::Selection { page: 1, shapes: vec![id] }).unwrap();
+        selection.sheets().count()
+    };
+    let all = plan(s.document().unwrap(), Pages::One(1)).unwrap().sheets().count();
+    assert!(all > 1, "the page takes more than one sheet: {all}");
+    assert_eq!(sheets(&s), 1, "the box alone is on one sheet");
+    // The outline runs twelve inches to the right of the box.
+    for cell in ["Geometry1.X2", "Geometry1.X3"] {
+        run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": cell, "formula": "Width+12 in"}));
+    }
+    assert!(sheets(&s) > 1, "the sheet the outline reaches is printed: {}", sheets(&s));
 }

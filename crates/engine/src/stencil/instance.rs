@@ -1,5 +1,5 @@
 //! Dropping a master of an opened stencil on a page: the master is brought into the document (`bring.rs`), and an instance of it is
-//! put where the person points. **A built-in group master is dropped by the same code** ([`drop_group_master`]): `ensure_master` has copied it in, and the instance and its members are made from it as below.
+//! put where the person points. **A built-in group master is dropped by the same code** ([`drop_group_master`]): `ensure_master_in` has copied it in, and the instance and its members are made from it as below.
 //!
 //! **Everything is read from the drawing's master**: once the master is brought in, the instance is made from the master of the
 //! drawing it names, which is the stencil's copy or, when finds the drawing's own, a master that may differ from the stencil's (another
@@ -38,7 +38,7 @@ use diacraft_doc::{
 
 use super::bring::{Brought, bring_master};
 use super::opened::{MasterEntry, OpenedStencil};
-use super::{MasterSpec, ensure_master, number_text};
+use super::{MasterSpec, Units, ensure_master_in, number_text};
 use crate::draw::drop_scale::{self, Scaling, exact_length, factor_cell, size_cells};
 use crate::draw::worked::Worked;
 use crate::draw::{
@@ -114,13 +114,6 @@ fn is_one_d(res: &Resolver<'_>, sheet: &SheetRef) -> bool {
 
 fn length(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n))).with_unit("IN")
-}
-
-/// A name for an instance from its master's: no control characters, and no more than a name may be.
-fn instance_name(master: &str, id: u32) -> Arc<str> {
-    let clean: String = master.chars().filter(|c| !c.is_control()).take(200).collect();
-    let clean = if clean.trim().is_empty() { "Shape".to_owned() } else { clean };
-    Arc::from(format!("{clean}.{id}"))
 }
 
 /// A shape's pose and size as its master holds them.
@@ -418,7 +411,11 @@ pub fn drop_opened_following(
 ) -> Result<OpenedDrop, Problem> {
     // The master is brought in before the instance is made from it, and a refusal after that must not leave it there.
     let saved = doc.clone();
-    let done = drop_into(doc, page, stencil, entry, (x, y), above, follow);
+    let mut done = drop_into(doc, page, stencil, entry, (x, y), above, follow);
+    // A page-sized master of a file stands as a built-in one does. Change Shape's trial is no drop on a page.
+    if follow == Follow::Page {
+        done = done.and_then(|mut made| crate::draw::page_sized::stand(doc, page, &mut made.info).map(|()| made));
+    }
     if done.is_err() {
         *doc = saved;
     }
@@ -480,9 +477,44 @@ fn drop_group_inner(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
     let id = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-    let master = ensure_master(doc, spec)?;
+    // The master of the units of the page, as a plain shape's drop takes it.
+    let master = ensure_master_in(doc, spec, Units::of_page(doc, page))?;
     let placed = Placement { page, master, id, count, at: (x, y), named: &shown(spec.name, 64), fields: true, follow };
-    place(doc, &placed).map(|(info, _)| info)
+    let info = place(doc, &placed).map(|(info, _)| info)?;
+    // A position of the org chart families: the group's own text and marker, and each member's part (the position group contract).
+    super::orgchart::dress_drop(doc, page, info.id, spec)?;
+    Ok(info)
+}
+
+/// Gives the instance `id` of `page`, an instance of the master `master` whose one shape is a group, the members that shape has, as the drop of a group master lists them: a shape for each
+/// descendant, `master_shape` naming it, with `ID`s above `above` and every `ID` on the page, within the page's limit of shapes and the depth a shape may have, each member holding a copy of
+/// its master shape's geometry. **GEN-1D-2**: a one-dimensional group master drops as the line the connector path makes, and this gives it its members. → the
+/// highest `ID` on the page after. A master of no group gives `None` and changes nothing, and so does a refusal. The caller works the formulas out.
+pub(crate) fn attach_members(doc: &mut Document, page: u32, id: u32, master: u32, above: u32) -> Result<Option<u32>, Problem> {
+    let Some(of) = doc.master(master).and_then(|m| m.shapes.iter().find(|s| !s.del)).filter(|s| s.children.iter().any(|c| !c.del)) else {
+        return Ok(None);
+    };
+    let list = of.children.clone();
+    let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
+    let more = descendants(of, MAX_SHAPES_PER_PAGE);
+    if count.saturating_add(more) > MAX_SHAPES_PER_PAGE {
+        return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
+    }
+    let mut next = highest.max(above).max(id).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+    let children = members(&list, &mut next, 1, true)?;
+    let at = crate::draw::page_index::find_shape(doc, page, id).ok_or_else(|| Problem::failed("the new shape went away"))?;
+    let saved = doc.clone();
+    let Some(shape) = shape_mut(doc, page, &at.path) else { return Err(Problem::failed("the new shape went away")) };
+    shape.kind = ShapeType::Group;
+    shape.children = children;
+    let listed = below(doc, &at);
+    if charge_all(doc, &listed).is_ok()
+        && let Err(refused) = localise_geometry(doc, page, &listed)
+    {
+        *doc = saved;
+        return Err(refused);
+    }
+    Ok(Some(next.saturating_sub(1)))
 }
 
 /// Where and how an instance of a master the document holds is put on a page.
@@ -514,10 +546,9 @@ fn place(doc: &mut Document, placed: &Placement<'_>) -> Result<(DropInfo, u32), 
     if count.saturating_add(plan.shapes) > MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
-    let name = instance_name(master.name.as_deref().or(master.name_u.as_deref()).unwrap_or("Shape"), id);
+    let name = crate::draw::names::instance_name(doc, page, master.name.as_deref().or(master.name_u.as_deref()).unwrap_or(""), id, None);
     let mut instance = Shape::new(id);
-    instance.name = Some(Arc::clone(&name));
-    instance.name_u = Some(Arc::clone(&name));
+    crate::draw::names::set_name(&mut instance, Arc::clone(&name));
     instance.kind = plan.kind.clone();
     instance.master = Some(master_id);
     let mut sheet = diacraft_doc::Sheet::default();
@@ -627,5 +658,8 @@ fn place(doc: &mut Document, placed: &Placement<'_>) -> Result<(DropInfo, u32), 
     let worked = Worked::new(doc);
     let sheet = SheetRef::Shape(at);
     let (width, height) = (number(&worked, &sheet, "Width").unwrap_or(0.0), number(&worked, &sheet, "Height").unwrap_or(0.0));
-    Ok((DropInfo { id, master: master_id, name: name.to_string(), width, height, drop_scale: plan.factor, note: plan.note }, highest_id))
+    Ok((
+        DropInfo { id, master: master_id, name: name.to_string(), width, height, drop_scale: plan.factor, note: plan.note, page_sized: false },
+        highest_id,
+    ))
 }

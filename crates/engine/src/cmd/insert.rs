@@ -1,10 +1,10 @@
-//! The Insert tab's side of the engine: the hyperlinks of a shape (`hyperlink.set`, `hyperlink.list`, `hyperlink.follow`), fields and characters in a shape's text
+//! The Insert tab's side of the engine: the hyperlinks of a shape (`hyperlink.set`, `hyperlink.list`, `hyperlink.follow`; `hyperlink.add` gives links to several), fields and characters in a shape's text
 //! (`text.insert_field`, `text.field_choices`, `text.field_sample`, `text.update_fields`, `text.insert`), and a picture from a file (`insert.picture`). The rules are named in
 //! `draw/links.rs`, `draw/fields.rs` and `draw/pictures.rs`, and in `docs/editing-commands.md`.
 
 use serde_json::{Map, Value, json};
 
-use super::params::{optional_number, optional_whole, page_for};
+use super::params::{optional_number, optional_whole, page_for, required_ids};
 use super::{CommandSpec, has_document, optional_text, required_text, required_u32};
 use crate::Session;
 use crate::draw::fields::{self, Env, Scope};
@@ -12,6 +12,7 @@ use crate::draw::links::{self, Link, LinkSpec, Target};
 use crate::draw::pictures::{self, Where};
 use crate::draw::{self};
 use crate::error::{Result, bad, failed};
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -20,8 +21,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Pictures",
             ["Insert", "Illustrations"],
             None,
-            "path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF or WMF, told by its bytes and not by its name, of at most 64 MiB and 64 megapixels (a GIF or a TIFF is kept and drawn as a \
-             placeholder, an SVG is refused); \
+            "path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ, told by its bytes and not by its name, of at most 64 MiB and 64 megapixels, an SVG (and what an SVGZ \
+             inflates to) at most 16 MiB (a GIF or a TIFF, and an SVG that DiaCraft does not draw, are kept and shown as a placeholder, and the answer's note says so); \
              x: number, optional, inches from the page's left edge to the picture's middle (default: the middle of the page, with y); \
              y: number, optional, inches from the page's bottom edge to the picture's middle; \
              width: number, optional, more than 0, the picture's width in inches (default: its own at 96 pixels to the inch, made to fit within 80 percent of the page, and in proportion when only \
@@ -44,9 +45,26 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              sub_address (text, in this drawing a page's name or a shape as <page name>/<shape name> or <page name>/Sheet.<id>, and on a web address the fragment), extra_info (text), \
              frame (text), new_window (true or false), default (true or false, at most one link is the default and a click follows it) and invisible (true or false, the link is left out of \
              the right-click menu). A link needs an address or a sub-address. At most 256 links are taken, and 4096 characters of each text; \
-             page: whole number, optional, the id of the page (default: the first page with the shape)",
+             page: whole number, optional, the id of the page (default: the first page with the shape); \
+             label: text, optional, the name of the undo step (default Hyperlinks, and the window's Hyperlinks dialog gives Insert Hyperlinks)",
             has_document,
             set_links
+        ),
+        cmd!(
+            "hyperlink.add",
+            "Insert Hyperlinks",
+            ["Insert", "Links"],
+            None,
+            "ids: array of whole numbers, the shapes, each given the links (a shape named twice gains them once); \
+             links: array of objects, the links to add, at least one, each a new row of every shape's Hyperlink section after the rows it has, which are kept as they are \
+             (named Row_1, Row_2 and so on, past the names the shape has). A link gives what hyperlink.set takes for a new one: description, address, sub_address, extra_info, \
+             frame, new_window, default (a link added as the default clears the default of the shape's other links) and invisible, and no name. A link needs an address or a \
+             sub-address, a shape holds at most 256 links, and one call adds at most 65536 links and 64 MiB of text in all; \
+             page: whole number, optional, the id of the page (default: the first page with all the shapes). \
+             A shape on a locked layer is passed over and listed in skipped, and with every shape named on one the call is refused. One undo step, Insert Hyperlinks. \
+             Answers {page, ids, added, skipped: [{id, why}]}: the shapes that gained the links and the rows made in all",
+            has_document,
+            add_links
         ),
         cmd!(
             query "hyperlink.list",
@@ -116,6 +134,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "id: whole number, optional, a shape: only its fields are worked out again; \
              page: whole number, optional, the id of a page: only the fields of its shapes (default: every page's). \
              The text of each field is worked out again from its row, with the clock and the file's name, and what changed is put in as one undo step. \
+             A field of a master's text that a shape shows, holding no text of its own, is worked out on that shape and kept in the shape's own row, and no text is written into the shape. \
              A field is also updated by itself when its shape is moved or sized and when a page is added, renamed, taken away, copied or moved",
             has_document,
             update_fields
@@ -154,6 +173,7 @@ fn link_json(doc: &diacraft_doc::Document, link: &Link) -> Value {
         "new_window": link.new_window,
         "default": link.default,
         "invisible": link.invisible,
+        "sort_key": link.sort_key,
         "kind": links::kind_of(doc, link),
     })
 }
@@ -211,7 +231,16 @@ fn specs_of(p: &Value, cmd: &str) -> Result<Vec<LinkSpec>> {
 fn answer(s: &Session, page: u32, id: u32, cmd: &str) -> Result<Value> {
     let doc = s.document().ok_or_else(|| failed(cmd, "no document open"))?;
     let listed = links::read_links(doc, page, id).map_err(|p| p.into_engine(cmd))?;
-    Ok(json!({ "page": page, "id": id, "links": listed.iter().map(|l| link_json(doc, l)).collect::<Vec<_>>() }))
+    let order = links::menu_order(&listed);
+    let rows = listed.iter().enumerate().map(|(at, link)| {
+        let mut row = link_json(doc, link);
+        if let Some(map) = row.as_object_mut() {
+            map.insert("menu".to_owned(), json!(order.iter().position(|listed| *listed == at)));
+            map.insert("menu_label".to_owned(), json!(links::menu_label(link)));
+        }
+        row
+    });
+    Ok(json!({ "page": page, "id": id, "links": rows.collect::<Vec<_>>() }))
 }
 
 /// Sets the shape's hyperlinks → `{page, id, links}`: the list the shape has now. A set that changes nothing is no undo step.
@@ -220,11 +249,34 @@ fn set_links(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let specs = specs_of(p, ID)?;
     let page = target_page(s, p, id, ID)?;
-    s.edit_if("Hyperlinks", |doc| {
+    let label = match optional_text(p, "label", ID)? {
+        Some(given) => {
+            diacraft_doc::check_text(given).map_err(|problem| bad(ID, format!("`label` {problem}")))?;
+            given.to_owned()
+        }
+        None => "Hyperlinks".to_owned(),
+    };
+    s.edit_if(&label, |doc| {
         let outcome = links::set_links(doc, page, id, &specs).map_err(|problem| problem.into_engine(ID))?;
         Ok(((), outcome.changed))
     })?;
     answer(s, page, id, ID)
+}
+
+/// Adds the links to every shape named (`draw/links.rs`) → `{page, ids, added, skipped: [{id, why}]}`, as one undo step, "Insert Hyperlinks".
+fn add_links(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "hyperlink.add";
+    let ids = required_ids(p, "ids", ID)?;
+    let specs = specs_of(p, ID)?;
+    let named = optional_whole(p, "page", ID)?;
+    let page = {
+        let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+        page_for(doc, named, &ids, ID)?
+    };
+    let outcome =
+        s.edit(undo_label::INSERT_HYPERLINKS, |doc| links::add_links(doc, page, &ids, &specs).map_err(|problem| problem.into_engine(ID)))?;
+    let skipped: Vec<Value> = outcome.skipped.iter().map(|(id, why)| json!({"id": id, "why": why})).collect();
+    Ok(json!({ "page": page, "ids": outcome.linked, "added": outcome.added, "skipped": skipped }))
 }
 
 /// The shape's hyperlinks → `{page, id, links}`.
@@ -315,9 +367,10 @@ fn insert_field(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let at = place_of(p, ID)?;
     let page = target_page(s, p, id, ID)?;
-    let plan = plan_of(s, p, page, id, ID)?;
+    let holder = super::container::text_shape(s, page, id);
+    let plan = plan_of(s, p, page, holder, ID)?;
     let env = env_of(s);
-    let made = s.edit("Insert field", |doc| fields::insert_field(doc, page, id, at, &plan, &env).map_err(|e| e.into_engine(ID)))?;
+    let made = s.edit("Insert field", |doc| fields::insert_field(doc, page, holder, at, &plan, &env).map_err(|e| e.into_engine(ID)))?;
     Ok(inserted_json(page, id, &plan, &made))
 }
 
@@ -326,10 +379,11 @@ fn field_sample(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "text.field_sample";
     let id = required_u32(p, "id", ID)?;
     let page = target_page(s, p, id, ID)?;
-    let plan = plan_of(s, p, page, id, ID)?;
+    let holder = super::container::text_shape(s, page, id);
+    let plan = plan_of(s, p, page, holder, ID)?;
     let env = env_of(s);
     let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
-    let made = fields::sample(doc, page, id, &plan, &env).map_err(|e| e.into_engine(ID))?;
+    let made = fields::sample(doc, page, holder, &plan, &env).map_err(|e| e.into_engine(ID))?;
     Ok(inserted_json(page, id, &plan, &made))
 }
 
@@ -400,13 +454,14 @@ fn insert_text(s: &mut Session, p: &Value) -> Result<Value> {
     let text = required_text(p, "text", ID)?;
     let at = place_of(p, ID)?;
     let page = target_page(s, p, id, ID)?;
+    let holder = super::container::text_shape(s, page, id);
     s.edit_if("Insert text", |doc| {
         let at = match at {
             Some(at) => at,
             // The end of the text the shape shows: its own, or its master's when it holds none.
-            None => draw::shown_text_view(doc, page, id).map_or(0, |v| v.chars.chars().count()),
+            None => draw::shown_text_view(doc, page, holder).map_or(0, |v| v.chars.chars().count()),
         };
-        let changed = draw::set_text_range(doc, page, id, at, at, text).map_err(|e| e.into_engine(ID))?;
+        let changed = draw::set_text_range(doc, page, holder, at, at, text).map_err(|e| e.into_engine(ID))?;
         Ok(((), changed))
     })?;
     Ok(json!({"page": page, "id": id}))
@@ -445,33 +500,51 @@ fn insert_picture(s: &mut Session, p: &Value) -> Result<Value> {
             ),
         ));
     }
+    // An SVG past the most an SVG may be is refused by its length, before the whole of it is read.
+    if len > pictures::MAX_SVG_PICTURE_BYTES {
+        let head = crate::file::read_head(path, pictures::svg::HEAD_BYTES).map_err(|e| file_problem(ID, e))?;
+        if diacraft_doc::standin::is_svg(&head) {
+            return Err(bad(ID, pictures::svg::too_large().message));
+        }
+    }
     let bytes = crate::file::read_file(path, pictures::MAX_PICTURE_BYTES).map_err(|e| file_problem(ID, e))?;
-    let info = pictures::inspect(&bytes).map_err(|e| e.into_engine(ID))?;
-    let shared: std::sync::Arc<[u8]> = std::sync::Arc::from(bytes);
-    let size = shared.len();
+    let taken = pictures::read_picture(bytes).map_err(|e| e.into_engine(ID))?;
+    // The bytes the drawing holds: an SVGZ's are the inflated ones.
+    let size = taken.bytes.len();
     let above = s.id_floor(page);
-    let made = s.edit("Insert picture", |doc| pictures::insert_picture(doc, page, &info, shared, &place, above).map_err(|e| e.into_engine(ID)))?;
+    let (made, drawn) = s.edit("Insert picture", |doc| {
+        let made = pictures::insert_picture(doc, page, &taken.info, taken.bytes.clone(), &place, above).map_err(|e| e.into_engine(ID))?;
+        // An SVG is shown through its PNG stand-in, drawn with the insertion within a second; a cache, no part of the step.
+        let drawn =
+            shown_picture(doc, page, made.id).and_then(|media| crate::picture_standin::fill_one(doc, page, &media, crate::picture_standin::OPEN));
+        Ok((made, drawn))
+    })?;
     s.note_id(page, made.id);
+    let note = pictures::note_of(&taken, drawn);
     let mut out = json!({
         "page": page,
         "id": made.id,
-        "format": info.format.word(),
+        "format": taken.info.format.word(),
         "width": made.width,
         "height": made.height,
-        "drawn": info.format.drawn(),
+        "drawn": note.is_none(),
         "shared": made.shared,
         "bytes": size,
     });
-    if let (false, Some(map)) = (info.format.drawn(), out.as_object_mut()) {
-        map.insert(
-            "note".to_owned(),
-            json!(format!(
-                "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
-                info.format.word().to_ascii_uppercase()
-            )),
-        );
+    if let Some(map) = out.as_object_mut() {
+        if taken.compressed {
+            map.insert("compressed".to_owned(), json!(true));
+        }
+        if let Some(note) = note {
+            map.insert("note".to_owned(), json!(note));
+        }
     }
     Ok(out)
+}
+
+/// The picture the shape `id` of `page` shows.
+fn shown_picture(doc: &diacraft_doc::Document, page: u32, id: u32) -> Option<std::sync::Arc<diacraft_doc::Media>> {
+    doc.page(page)?.shapes.iter().find(|shape| shape.id == id)?.foreign.as_ref()?.picture.clone()
 }
 
 /// The refusal for a file that was not read.

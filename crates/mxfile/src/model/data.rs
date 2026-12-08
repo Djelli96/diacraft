@@ -171,6 +171,7 @@ fn rows_of(
     }
     let section = (!section.rows.is_empty()).then(|| Arc::new(section));
     b.tally = retained;
+    b.paid = b.paid.saturating_add(payload);
     Ok(Made { section, rows, dropped })
 }
 
@@ -379,8 +380,9 @@ mod tests {
         let short = drawing("x");
         let long = drawing("xxxxxxxxx");
         let bytes = |xml: &str| crate::read(xml.as_bytes(), &Limits::default()).unwrap().report.model_bytes;
-        // Eight extra bytes in each of the three retained properties, with one additional allocator byte each.
-        let limit = bytes(&short) + 3 * 9;
+        // Eight extra bytes in each of the three retained properties: the text of a value is a block of 32 bytes in place of 24 (`cost::word`), and the text that was charged when the rows were
+        // reserved is not charged again by the sheet that holds it.
+        let limit = bytes(&short) + 3 * (cost::word(9) - cost::word(1)) as u64;
         assert_eq!(bytes(&long), limit);
         crate::read(long.as_bytes(), &Limits { max_model_bytes: limit, ..Limits::default() }).unwrap();
         let err = crate::read(long.as_bytes(), &Limits { max_model_bytes: limit - 1, ..Limits::default() }).unwrap_err();

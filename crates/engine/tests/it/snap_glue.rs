@@ -79,7 +79,7 @@ fn box_at(s: &mut Session, x: f64, y: f64) -> u32 {
 }
 
 fn sized_box(s: &mut Session, (x, y): (f64, f64), (w, h): (f64, f64)) -> u32 {
-    let id = id_of(&run(s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": y})));
+    let id = id_of(&run(s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": x, "y": y})));
     run(s, "shape.resize", json!({"id": id, "x": x - w / 2.0, "y": y - h / 2.0, "width": w, "height": h}));
     id
 }
@@ -236,7 +236,7 @@ fn a_drop_a_resize_and_a_place_pulled_to_a_guide_glue_as_a_move_does() {
     let mut s = guides_only();
     let g = guide(&mut s, "vertical", 4.0);
     // A drop whose right edge lands 0.03 short of the guide (the rectangle is 1.5 wide).
-    let r = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.22, "y": 2.0, "snap": true}));
+    let r = run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 3.22, "y": 2.0, "snap": true}));
     let dropped = id_of(&r);
     assert_eq!(r["snap"]["held"], json!([dropped]), "{r}");
     assert_eq!(formula(&s, dropped, "PinX").as_deref(), Some("LocPinX+AlignRight-Width"));
@@ -528,7 +528,7 @@ fn a_scaled_drawing_writes_the_place_in_drawing_units_and_follows_in_paper_inche
     let k = s.document().map(|d| diacraft_engine::draw::units_per_inch(d, 1)).unwrap();
     assert!(near(k, 100.0), "{k}");
     let g = guide(&mut s, "vertical", 2.0);
-    let r = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 5.0, "y": 3.0}));
+    let r = run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 5.0, "y": 3.0}));
     let id = id_of(&r);
     let w = r["width"].as_f64().unwrap();
     // The left edge, at 5 - w/2 paper inches, moved to 0.03 right of the guide.
@@ -608,7 +608,7 @@ fn a_file_s_glue_opens_follows_a_moved_guide_and_an_unrelated_edit_keeps_its_byt
     std::fs::write(&path, glued_file()).unwrap();
     let original = page_xml(&path);
     // The guides move their shapes, by the file's own formulas.
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let k = s.document().map(|d| diacraft_engine::draw::units_per_inch(d, 1)).unwrap();
     run(&mut s, "guide.move", json!({"id": 7, "at": 4.0 / k}));
@@ -617,7 +617,7 @@ fn a_file_s_glue_opens_follows_a_moved_guide_and_an_unrelated_edit_keeps_its_byt
     assert!(near(value(&s, 2, "PinY"), 7.0) && near(value(&s, 1, "PinY"), 1.5));
     assert_eq!(rows_from(&s, 2).len(), 2);
     // An unrelated edit (box 3 moved) leaves the glued shapes, the guides and the rows byte for byte.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     run(&mut t, "shape.move", json!({"ids": [3], "dx": 0.5, "dy": 0.0}));
     let copy = scratch("glued-copy.vsdx");
@@ -643,7 +643,7 @@ fn hostile_glue_in_a_file_is_released_without_a_crash() {
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&shape(1, cells)).connects(connects)).build();
     let path = scratch("hostile.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "snap.set", json!({"grid": false, "ruler": false, "dynamic_grid": false}));
     run(&mut s, "shape.move", json!({"ids": [1], "dx": 0.25, "dy": 0.0, "snap": true}));
@@ -684,7 +684,7 @@ fn our_glue_is_saved_in_the_forms_of_the_spec_and_follows_its_guide_when_reopene
     let want: Vec<Option<String>> = ["AlignLeft", "1", &g.to_string(), "Angle", "4"].iter().map(|v| Some((*v).to_owned())).collect();
     assert_eq!(got, want, "{xml}");
     // Reopened, the guide still carries the shape.
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     run(&mut t, "guide.move", json!({"id": g, "at": 4.0}));
     assert!(near(value(&t, id, "PinX"), 5.0) && near(value(&t, id, "PinY"), 1.5));
@@ -722,10 +722,10 @@ fn a_guide_moved_or_turned_routes_again_the_connectors_glued_to_the_shapes_it_ca
     // legs, and its far end stays on B's point (8.25, 6). The same when the guide is moved as a shape and turned.
     let mut s = guides_only();
     let g = guide(&mut s, "vertical", 3.0);
-    let r = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.78, "y": 6.0, "snap": true}));
+    let r = run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 3.78, "y": 6.0, "snap": true}));
     let a = id_of(&r);
     assert_eq!(r["snap"]["held"], json!([a]), "{r}");
-    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9.0, "y": 6.0})));
+    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 9.0, "y": 6.0})));
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let check = |s: &Session, what: &str| {
         let points = crate::edit::route(s.document().unwrap(), c);
@@ -859,7 +859,7 @@ fn deleting_any_shape_a_file_s_alignment_cells_name_releases_them() {
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{one}{two}{three}")).connects(connects)).build();
     let path = scratch("named.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "shape.delete", json!({"ids": [3]}));
     assert!(!named_anywhere(&s, 3));
@@ -891,7 +891,7 @@ fn a_hold_whose_glued_cell_is_guarded_is_released_by_a_write_to_its_free_axis_an
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{seven}{one}")).connects(connects)).build();
     let path = scratch("guarded.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "shape.place", json!({"ids": [1], "y": 4.0}));
     assert!(rows_from(&s, 1).is_empty());
@@ -1006,8 +1006,8 @@ fn a_resize_keeps_a_middle_hold_only_while_the_middle_stays_on_its_guide() {
 fn a_move_that_moves_nothing_with_snap_is_no_undo_step() {
     // `shape.move`'s change is what it moved or the holds it wrote: a connector glued at both ends moves nothing, and `snap` adds no step.
     let mut s = guides_only();
-    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0})));
-    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 2.0})));
+    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 2.0, "y": 2.0})));
+    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": 6.0, "y": 2.0})));
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let kept = snapshot(&s);
     let out = run(&mut s, "shape.move", json!({"ids": [c], "dx": 1.0, "dy": 0.0, "snap": true}));
@@ -1122,7 +1122,7 @@ fn deleting_a_guide_freezes_every_alignment_cell_that_names_it_whatever_its_form
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{seven}{one}{two}")).connects(connects)).build();
     let path = scratch("forms.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert!(s.execute("guide.delete", &json!({"id": 7})).is_err(), "refused while a row and formulas name it");
     run(&mut s, "shape.delete", json!({"ids": [7]}));
@@ -1166,7 +1166,7 @@ fn a_box_whose_alignment_cell_names_its_guide_in_any_formula_is_frozen_when_rele
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{seven}{three}{four}")).connects(connects)).build();
     let path = scratch("other-forms.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "shape.move", json!({"ids": [3, 4], "dx": 0.5, "dy": 0.0}));
     assert!(rows_from(&s, 3).is_empty());
@@ -1236,7 +1236,7 @@ fn a_nudge_releases_a_shape_held_to_a_turned_guide_even_with_its_edge_at_the_gui
     let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{seven}{one}")).connects(connects)).build();
     let path = scratch("slanted.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert!(near(value(&s, 1, "PinY"), 0.0), "the file's values agree with its formulas");
     let y = value(&s, 1, "PinY");

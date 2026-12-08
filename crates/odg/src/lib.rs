@@ -81,7 +81,8 @@ pub use package_data::{PackageData, read_package_data};
 pub use read::{TEXT_OBJECT_ROW, read, read_partial};
 pub use report::{CarryReport, NOT_KEPT_HEAD, NOT_KEPT_LINE_CHARS, ReadReport, ReadWork, Stats};
 pub use write::{
-    SaveNote, WriteError, WriteOptions, WriteWork, Written, model_refusal, rows_are_listed_glue, without_carried_objects, write_counted, write_with,
+    GroupFigures, GroupSides, HiddenText, PatternTile, SaveNote, TileRepeat, WriteError, WriteOptions, WriteWork, Written, file_order,
+    group_frame_reads_back, model_refusal, rows_are_listed_glue, without_carried_objects, write_counted, write_with,
 };
 
 /// What an OpenDocument drawing package is, by its media type.

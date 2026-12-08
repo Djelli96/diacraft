@@ -34,7 +34,7 @@ fn pixels_apart(model: &Session, file: &Session) -> usize {
 
 /// The file the session saved, opened by another session.
 fn reopened(dir: &Dir) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     again
 }
@@ -170,7 +170,8 @@ fn the_text_of_a_new_connector_is_saved_and_reads_back() {
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true);
     assert_eq!(warnings_of(&saved), Vec::<String>::new(), "{saved}");
-    assert!(crate::odg_build::content_of(&dir.read("a.odg")).contains("<text:p>label</text:p>"), "the connector holds its text");
+    // The label's characters are the paragraph's, in the span that says the size a text that states none has (before, the paragraph held the characters bare).
+    assert!(crate::odg_build::content_of(&dir.read("a.odg")).contains(">label</text:span></text:p>"), "the connector holds its text");
     let again = reopened(&dir);
     let last = |d: &diacraft_doc::Document| d.pages.get(0).unwrap().shapes.len() - 1;
     let at = last(again.document().unwrap());

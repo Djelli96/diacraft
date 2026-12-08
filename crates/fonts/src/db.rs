@@ -14,7 +14,9 @@
 //! whole file) into a list of ranges, so it holds a few kilobytes a face and loads nothing but the face it finds. It looks at faces
 //! in one fixed order that does not depend on what is loaded, so a text lays out the same in any session. A database holds at most
 //! 1 GiB of whole font files (for the faces it draws with) and has read at most 512 MiB of `cmap` tables; past either, a search
-//! says it was cut short ([`Cover::Cut`]) and does not remember that as an answer.
+//! says it was cut short ([`Cover::Cut`]) and does not remember that as an answer. A face the `cmap` finds is loaded before it is the
+//! answer, and one that holds pictures of glyphs (a colour emoji face) is the answer only where its outlines for the characters put ink on
+//! the page ([`Face::draws`]). [`FontDb::explain_cover`] walks the same search face by face and says what it made of each, for a diagnostic.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -94,6 +96,53 @@ pub enum Cover {
     /// Not every face could be looked at: the database has read all the `cmap` bytes it may, or holds all the font files it may, so
     /// a face that has them may exist. Not remembered, and not the same as `Missing`.
     Cut,
+}
+
+/// What the search for a face that draws a cluster made of one face ([`FontDb::explain_cover`]): the one test
+/// [`FontDb::covering_checked`] makes of each face it looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// The face draws every character of the cluster: the search's answer, if no face before it does.
+    Draws,
+    /// The face's `cmap` has them all, and it holds pictures of glyphs and does not draw at least one of them: its glyph is a picture whose
+    /// outline is blank, or encloses no area ([`Face::draws`]).
+    PicturesOnly,
+    /// The face's `cmap` has them all, and the face could not be loaded: damaged for good, or past the bytes a database may hold for now.
+    NotLoaded,
+    /// The face's `cmap` lacks at least one of them.
+    Lacks,
+    /// The face's `cmap` cannot be read.
+    Unreadable,
+    /// The database has read all the `cmap` bytes it may, so the face was not looked at.
+    OverBudget,
+}
+
+/// One face the search for a cluster looks at, in its order, and what it made of it ([`FontDb::explain_cover`]).
+#[derive(Clone, Debug)]
+pub struct CoverStep {
+    /// The family and style the catalogue holds for the face.
+    pub family: String,
+    pub style: String,
+    pub origin: Origin,
+    /// The font file, for a face read from a font folder; `None` for one held in memory.
+    pub file: Option<PathBuf>,
+    /// The face's index in its file: 0 unless the file is a collection.
+    pub index: u32,
+    /// The pass the face is looked at in: what its `OS/2` ranges say of the cluster's first character.
+    pub pass: Hint,
+    pub verdict: Verdict,
+    /// The face, where its `cmap` has the cluster and it loaded, to be asked more.
+    pub face: Option<Face>,
+}
+
+/// What [`FontDb::explain_cover`] found: every face in the order the search looks at them, and the one it takes.
+#[derive(Clone, Debug, Default)]
+pub struct CoverTrace {
+    /// The characters that decide the search: the cluster's, with spaces, controls and joiners left out.
+    pub wanted: Vec<char>,
+    pub steps: Vec<CoverStep>,
+    /// The step of the face the search takes, the first whose verdict is [`Verdict::Draws`]; `None` if no face draws the cluster.
+    pub chosen: Option<usize>,
 }
 
 /// Characters that never decide which face draws a cluster: spaces, controls, joiners and variation selectors.
@@ -283,7 +332,7 @@ impl FontDb {
                 continue;
             }
             for name in names {
-                if let Some(r) = self.by_key.get(*name).and_then(|c| self.choose(c, style, kind)) {
+                if let Some(r) = self.by_key.get(*name).and_then(|c| self.choose(c, style, kind, name)) {
                     return r;
                 }
             }
@@ -293,7 +342,7 @@ impl FontDb {
             return r;
         }
         let last = if class == GenericClass::Mono { [self.bundled_mono, self.bundled_sans] } else { [self.bundled_sans, self.bundled_mono] };
-        let found = last.into_iter().flatten().chain(self.order.iter().copied()).find_map(|i| self.choose(&[i], style, MatchKind::Default));
+        let found = last.into_iter().flatten().chain(self.order.iter().copied()).find_map(|i| self.choose(&[i], style, MatchKind::Default, &k));
         found.unwrap_or_else(|| Resolved { face: Face::null(), synthetic_bold: false, synthetic_italic: false, kind: MatchKind::Default })
     }
 
@@ -306,21 +355,27 @@ impl FontDb {
         let family = self.entries.get(first)?.keys.first()?;
         let same: Vec<usize> =
             self.by_key.get(family)?.iter().copied().filter(|i| self.entries.get(*i).is_some_and(|e| e.origin != Origin::Bundled)).collect();
-        self.choose(&same, style, MatchKind::Default)
+        self.choose(&same, style, MatchKind::Default, family)
     }
 
-    /// The best of `candidates` for a style that loads, with what has to be made up.
-    fn choose(&self, candidates: &[usize], style: FontStyle, kind: MatchKind) -> Option<Resolved> {
+    /// The best of `candidates` for a style that loads, with what has to be made up. `requested` is the name's key, which decides the
+    /// face whose own family name it is.
+    fn choose(&self, candidates: &[usize], style: FontStyle, kind: MatchKind, requested: &str) -> Option<Resolved> {
         let target = if style.bold { 700i32 } else { 400 };
-        let mut ranked: Vec<usize> = candidates.to_vec();
-        // A mismatch of weight or slant costs one each; ties keep the origin order the candidates came in (a stable sort).
-        ranked.sort_by_key(|i| {
-            self.entries.get(*i).map_or((u8::MAX, i32::MAX), |e| {
+        // Among the faces of a name, the width class nearest 5 (normal) first, so that a condensed face sharing the
+        // family's typographic name never draws it; then a mismatch of weight or slant costs one each, and then the weight; ties keep
+        // the origin order the candidates came in (a stable sort). At equal width, weight and slant, a face whose own family name
+        // (name ID 1) is the name asked for beats one that matches only by its typographic family (name ID 16).
+        let rank = |i: usize| -> (u16, u8, i32, u8) {
+            self.entries.get(i).map_or((u16::MAX, u8::MAX, i32::MAX, u8::MAX), |e| {
                 let mismatch = u8::from(e.info.bold != style.bold) + u8::from(e.info.italic != style.italic);
-                (mismatch, (i32::from(e.info.weight) - target).abs())
+                let own = e.info.legacy.as_deref().unwrap_or(&e.info.family);
+                (e.info.width.abs_diff(5), mismatch, (i32::from(e.info.weight) - target).abs(), u8::from(key(own) != requested))
             })
-        });
-        ranked.into_iter().find_map(|i| {
+        };
+        let mut ranked: Vec<((u16, u8, i32, u8), usize)> = candidates.iter().map(|i| (rank(*i), *i)).collect();
+        ranked.sort_by_key(|(r, _)| *r);
+        ranked.into_iter().find_map(|(_, i)| {
             let face = self.entries.get(i)?.face(&self.budgets)?.clone();
             let (synthetic_bold, synthetic_italic) = (style.bold && !face.is_bold(), style.italic && !face.is_italic());
             Some(Resolved { face, synthetic_bold, synthetic_italic, kind })
@@ -341,6 +396,12 @@ impl FontDb {
     /// have the block, then those that say nothing, then those whose ranges leave it out (the ranges are a hint: 15 faces on one
     /// machine hold Han with the bit clear). Within each, the order is the one lookups use: callers' faces, craft-fonts, the
     /// machine's, then the bundled.
+    ///
+    /// A face that holds pictures of glyphs, such as a colour emoji face ([`Face::has_pictures`]), is passed over where its glyph for a
+    /// character has no outline that puts ink on the page, since the renderer draws outlines only: a blank outline, or one of points that
+    /// enclose no area, as a Mac's colour emoji face keeps beside each picture ([`Face::draws`]). A character that only such faces have is
+    /// `Missing`, and the text says so (public issue 20). A face with outlines and pictures
+    /// both is used where it has the outline.
     pub fn covering_checked(&self, cluster: &[char]) -> Cover {
         // What decides the answer is the characters that need a glyph; the same ones always get the same answer, so an answer is
         // remembered (for clusters of up to eight such characters), and a text of one uncovered cluster repeated costs one search.
@@ -377,8 +438,9 @@ impl FontDb {
         }
     }
 
-    /// The first entry in the fixed order whose coverage has all of `wanted` and that loads, and whether a face that might have
-    /// them could not be looked at.
+    /// The first entry in the fixed order whose coverage has all of `wanted`, that loads, and that draws them all (a face that holds
+    /// pictures of glyphs must have an outline with ink for each: [`Face::draws`]), and whether a face that might have them could not be
+    /// looked at.
     fn search_covering(&self, wanted: &[char]) -> (Option<usize>, bool) {
         let Some(&first) = wanted.first() else { return (None, false) };
         let mut cut = false;
@@ -388,19 +450,69 @@ impl FontDb {
                 if hint(&e.info.ranges, first) != pass {
                     continue;
                 }
-                match e.coverage(&self.budgets) {
-                    Cov::Known(c) if wanted.iter().all(|ch| c.contains(*ch)) => {
-                        if e.face(&self.budgets).is_some() {
-                            return (Some(i), cut);
-                        }
-                        // A face that is damaged is skipped for good; one that can't be held right now may be wanted later.
-                        cut |= !e.face_failed();
-                    }
-                    Cov::Known(_) | Cov::Unreadable => {}
-                    Cov::OverBudget => cut = true,
+                match self.judge(e, wanted).0 {
+                    Verdict::Draws => return (Some(i), cut),
+                    // A face that is damaged is skipped for good; one that can't be held right now may be wanted later.
+                    Verdict::NotLoaded => cut |= !e.face_failed(),
+                    Verdict::OverBudget => cut = true,
+                    Verdict::PicturesOnly | Verdict::Lacks | Verdict::Unreadable => {}
                 }
             }
         }
         (None, cut)
+    }
+
+    /// What the search makes of one entry for `wanted`, and its face where the `cmap` has them and it loaded: the one test of
+    /// [`FontDb::search_covering`] and [`FontDb::explain_cover`].
+    fn judge<'e>(&self, e: &'e Entry, wanted: &[char]) -> (Verdict, Option<&'e Face>) {
+        match e.coverage(&self.budgets) {
+            Cov::Known(c) if wanted.iter().all(|ch| c.contains(*ch)) => match e.face(&self.budgets) {
+                // A face that holds pictures of glyphs (a colour emoji face) is used only if it draws each: the renderer draws outlines, so a
+                // glyph that is a picture alone, with a blank outline or one of points that enclose nothing, would be drawn as nothing.
+                Some(face) if !face.has_pictures() || wanted.iter().all(|ch| face.draws(*ch)) => (Verdict::Draws, Some(face)),
+                Some(face) => (Verdict::PicturesOnly, Some(face)),
+                None => (Verdict::NotLoaded, None),
+            },
+            Cov::Known(_) => (Verdict::Lacks, None),
+            Cov::Unreadable => (Verdict::Unreadable, None),
+            Cov::OverBudget => (Verdict::OverBudget, None),
+        }
+    }
+
+    /// The search [`FontDb::covering_checked`] makes for `cluster`, face by face, for a diagnostic: every face in the order the search looks
+    /// at them, with the pass it is looked at in and what the search's test made of it, and the face the search takes. The search stops at
+    /// that face; this goes on to the end, so it loads every face whose `cmap` has the cluster, and it is not remembered.
+    pub fn explain_cover(&self, cluster: &[char]) -> CoverTrace {
+        let wanted: Vec<char> = cluster.iter().copied().filter(|c| !is_ignorable(*c)).collect();
+        let mut trace = CoverTrace { wanted: wanted.clone(), ..CoverTrace::default() };
+        let Some(&first) = wanted.first() else { return trace };
+        for pass in [Hint::Declared, Hint::Silent, Hint::Denied] {
+            for &i in &self.order {
+                let Some(e) = self.entries.get(i) else { continue };
+                if hint(&e.info.ranges, first) != pass {
+                    continue;
+                }
+                let (verdict, face) = self.judge(e, &wanted);
+                if verdict == Verdict::Draws && trace.chosen.is_none() {
+                    trace.chosen = Some(trace.steps.len());
+                }
+                trace.steps.push(CoverStep {
+                    family: e.info.family.clone(),
+                    style: e.info.style.clone(),
+                    origin: e.origin,
+                    file: e.file(),
+                    index: e.index(),
+                    pass,
+                    verdict,
+                    face: face.cloned(),
+                });
+            }
+        }
+        trace
+    }
+
+    /// The font file a loaded face was read from, if it was read from one (a face of a font folder), for a diagnostic.
+    pub fn file_of(&self, face: &Face) -> Option<PathBuf> {
+        self.entries.iter().find(|e| e.loaded().is_some_and(|f| f.id() == face.id())).and_then(Entry::file)
     }
 }

@@ -33,6 +33,7 @@
 mod blobs;
 mod decoded;
 mod error;
+pub mod fragment;
 mod kind;
 mod limits;
 mod manifest;

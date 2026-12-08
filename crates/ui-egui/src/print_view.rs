@@ -1,9 +1,15 @@
 //! The Print view of the File view: the settings in a column at the left and the preview of the sheets filling the right, with a sheet
 //! control and a zoom control under the preview.
 //!
-//! **Settings** are the printer (the system's, or Save as PDF), copies, which pages, collation, two-sided printing and colour or black and white
+//! **Settings** are the printer (the system's, or Save as PDF), copies, what to print, collation, two-sided printing and colour or black and white
 //! (and "Print range"), and under them what the page on view says about its paper: the paper, the way it
 //! is held, the scale and the sheets it takes. Those are the page's own cells (Page Setup's), read here, not set.
+//!
+//! **As the census saw them**: **Print What** is a list of five, Print All Pages (chosen
+//! on opening), Print Current Page, Current View, Print Selection (quiet with nothing selected) and Custom Print, with the **Pages** and **to**
+//! spinners at 1 under it; **Collation** is a list of two, Collated and Uncollated; and what DiaCraft does not have yet is drawn quiet with its
+//! name and a tip that says why: the **Edit Header & Footer** link beside Page Setup, and the printer list's own **Add Printer...** row and
+//! **Print to File** toggle.
 //!
 //! **The preview** shows one sheet of the print at a time as the printer would be given it (`print_preview.rs`): the sheet's paper, a faint line where
 //! its margins are, and the part of the page that lands on it. A page that takes several sheets shows a small map of them at the corner of the
@@ -18,9 +24,16 @@ use diacraft_engine::print::JobPlan;
 use egui::{Align2, CornerRadius, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::DiacraftApp;
-use crate::print::{Destination, Duplex, MAX_COPIES, MAX_ZOOM, MIN_ZOOM, PageRange};
+use crate::print::{Destination, Duplex, MAX_COPIES, MAX_ZOOM, MIN_ZOOM, PageRange, Spinner, spin};
+
+/// What the quiet controls' tips say: why DiaCraft does not do it yet.
+const HEADER_FOOTER_TIP: &str = "Edit Header & Footer: DiaCraft does not print headers or footers yet (not available yet)";
+const ADD_PRINTER_TIP: &str =
+    "Add Printer...: DiaCraft does not add printers yet. Add one in your system's settings, then press Refresh (not available yet)";
+const PRINT_TO_FILE_TIP: &str =
+    "Print to File: DiaCraft does not write a printer's own file yet. Save as PDF writes what a printer would be given (not available yet)";
 use crate::theme::{self, Tokens, size};
-use crate::widgets::{self, name_button, name_check, name_toggle, paint_button_bg, tip};
+use crate::widgets::{self, name_button, name_toggle, paint_button_bg, tip};
 
 /// The settings column's width when the view is wide, and the width from which it is.
 const SETTINGS_W: f32 = 300.0;
@@ -236,29 +249,17 @@ impl DiacraftApp {
         self.printer_choice(ui, t, running);
         ui.add_space(14.0);
 
-        // The settings.
+        // The settings: Print What, then Custom Print's pages.
         ui.label(egui::RichText::new("Settings").font(theme::font(size::TAB)).color(t.text));
         ui.add_space(4.0);
-        let range = self.ui.print.choices.range;
-        let pages = [("all", "All pages"), ("current", "Current page")];
-        if let Some(key) = self.segmented(ui, t, "print.pages", &pages, range.word(), !running) {
-            self.ui.print.choices.range = if key == "current" { PageRange::Current } else { PageRange::All };
-            self.ui.print.sheet = 0;
-            self.ui.print.pan = egui::Vec2::ZERO;
+        if let Some(range) = self.print_what(ui, t, running) {
+            self.choose_print_range(range);
         }
+        ui.add_space(4.0);
+        self.custom_pages(ui, t, running);
         ui.add_space(8.0);
         let for_printer = matches!(self.ui.print.choices.destination, Some(Destination::Printer(_))) && !running;
-        let mut collate = self.ui.print.choices.collate;
-        let can_collate = for_printer && self.ui.print.choices.copies > 1;
-        let check = ui.add_enabled(can_collate, egui::Checkbox::new(&mut collate, egui::RichText::new("Collated").font(theme::font(size::LABEL))));
-        name_check(&check, can_collate, collate, "Collated");
-        self.note("print.collate", check.rect, can_collate);
-        if check
-            .on_hover_text(if can_collate { "Copies come out complete one after the other" } else { "Only for several copies sent to a printer" })
-            .changed()
-        {
-            self.ui.print.choices.collate = collate;
-        }
+        self.collation(ui, for_printer);
         ui.add_space(8.0);
         ui.label(egui::RichText::new("Two-sided printing").font(theme::font(size::LABEL)).color(t.text_dim));
         let mut duplex = self.ui.print.choices.duplex;
@@ -317,13 +318,27 @@ impl DiacraftApp {
             )
             .wrap(),
         );
-        // The page's own paper, orientation and scale are changed in the Page Setup dialog, which opens over this view.
+        // The page's own paper, orientation and scale are changed in the Page Setup dialog, which opens over this view. Edit Header & Footer
+        // comes first, as R23 has them, and is quiet: no header or footer is built.
         ui.add_space(4.0);
         let can_set_up = self.command_enabled("window.pageSetup").is_ok();
-        let set_up = ui.add_enabled(
-            can_set_up,
-            egui::Button::new(egui::RichText::new("Page Setup...").font(theme::font(size::LABEL))).min_size(egui::vec2(110.0, 24.0)),
-        );
+        let (header_footer, set_up) = ui
+            .horizontal_wrapped(|ui| {
+                let quiet = ui
+                    .add_enabled(
+                        false,
+                        egui::Button::new(egui::RichText::new("Edit Header & Footer").font(theme::font(size::LABEL)))
+                            .min_size(egui::vec2(140.0, 24.0)),
+                    )
+                    .on_disabled_hover_text(HEADER_FOOTER_TIP);
+                let set_up = ui.add_enabled(
+                    can_set_up,
+                    egui::Button::new(egui::RichText::new("Page Setup...").font(theme::font(size::LABEL))).min_size(egui::vec2(110.0, 24.0)),
+                );
+                (quiet, set_up)
+            })
+            .inner;
+        self.note("print.headerFooter", header_footer.rect, false);
         self.note("print.page_setup", set_up.rect, can_set_up);
         if set_up.clicked()
             && let Err(e) = self.execute("window.pageSetup", &serde_json::json!({"tab": "Print Setup"}))
@@ -333,6 +348,127 @@ impl DiacraftApp {
         if let Some(outcome) = self.ui.print.outcome.clone() {
             ui.add_space(10.0);
             ui.add(egui::Label::new(egui::RichText::new(outcome).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+        }
+    }
+
+    /// **Print What**: the five choices, one under another, the chosen one pressed. Print Selection is quiet with nothing selected on the page
+    /// on view. Each is noted as `print.pages.<word>`. → the choice pressed.
+    fn print_what(&mut self, ui: &mut Ui, t: &Tokens, running: bool) -> Option<PageRange> {
+        let current = self.ui.print.choices.range;
+        let selected_here = self.selection_here().is_some();
+        let mut chosen = None;
+        for range in PageRange::ALL {
+            let enabled = !running && (range != PageRange::Selection || selected_here);
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().max(60.0), 26.0), Sense::hover());
+            let resp = ui.interact(r, ui.scope_id().with(("print_what", range.word())), if enabled { Sense::click() } else { Sense::hover() });
+            let selected = range == current;
+            name_toggle(&resp, enabled, selected, range.label());
+            paint_button_bg(ui, r, &resp, enabled, selected, t, 4);
+            if selected {
+                // A bar at the left edge marks the choice, as well as the tint.
+                let bar = Rect::from_min_size(r.left_top() + vec2(0.0, 4.0), vec2(3.0, r.height() - 8.0));
+                ui.painter().rect_filled(bar, CornerRadius::same(1), t.accent);
+            }
+            let colour = widgets::label_colour(t, enabled);
+            ui.painter().text(r.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, range.label(), theme::font(size::LABEL), colour);
+            self.note(format!("print.pages.{}", range.word()), r, enabled);
+            let words = if range == PageRange::Selection && !selected_here {
+                "Print Selection: select the shapes to print on the page first (nothing is selected)".to_owned()
+            } else {
+                range.says().to_owned()
+            };
+            if resp.on_hover_text(words).clicked() && enabled {
+                chosen = Some(range);
+            }
+        }
+        chosen
+    }
+
+    /// Chooses what to print; the preview starts again at its first sheet.
+    fn choose_print_range(&mut self, range: PageRange) {
+        if self.ui.print.choices.range != range {
+            self.ui.print.choices.range = range;
+            self.ui.print.sheet = 0;
+            self.ui.print.pan = egui::Vec2::ZERO;
+        }
+    }
+
+    /// Custom Print's **Pages** and **to** spinners: both at 1 at first, each from 1 to the number of pages that print. Pages raised past
+    /// to takes to with it, and to lowered under Pages takes Pages with it, so the range never runs backwards. A change to either chooses Custom
+    /// Print. Noted as `print.from` and `print.to`, with `.down` and `.up`.
+    fn custom_pages(&mut self, ui: &mut Ui, t: &Tokens, running: bool) {
+        let count = u32::try_from(self.printable_page_count()).unwrap_or(u32::MAX).max(1);
+        let (from, to) = (self.ui.print.choices.from, self.ui.print.choices.to);
+        let mut next = (from, to);
+        ui.horizontal(|ui| {
+            for (key, label, value) in [("from", "Pages:", from), ("to", "to", to)] {
+                ui.label(egui::RichText::new(label).font(theme::font(size::LABEL)).color(t.text_dim));
+                let (row, _) = ui.allocate_exact_size(vec2(84.0, 24.0), Sense::hover());
+                let (down, up) =
+                    (Rect::from_min_size(row.min, vec2(24.0, 24.0)), Rect::from_min_size(row.right_top() - vec2(24.0, 0.0), vec2(24.0, 24.0)));
+                let (down_name, up_name) = (format!("print.{key}.down"), format!("print.{key}.up"));
+                let (fewer, more) = if key == "from" { ("First page lower", "First page higher") } else { ("Last page lower", "Last page higher") };
+                let which = if key == "from" { Spinner::From } else { Spinner::To };
+                if self.glyph_button(ui, t, down, (&down_name, fewer), Glyph::Minus, !running && value > 1) {
+                    next = spin((from, to), count, which, false);
+                }
+                if self.glyph_button(ui, t, up, (&up_name, more), Glyph::Plus, !running && value < count) {
+                    next = spin((from, to), count, which, true);
+                }
+                let colour = widgets::label_colour(t, !running);
+                ui.painter().text(row.center(), Align2::CENTER_CENTER, value.to_string(), theme::font(size::TAB), colour);
+                let resp = ui.interact(row.shrink2(vec2(24.0, 0.0)), ui.scope_id().with(("print_spin", key)), Sense::hover());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, !running, format!("{label} {value}")));
+                self.note(format!("print.{key}"), row, !running);
+                ui.add_space(4.0);
+            }
+        });
+        if next != (from, to) {
+            (self.ui.print.choices.from, self.ui.print.choices.to) = next;
+            self.choose_print_range(PageRange::Custom);
+            self.ui.print.sheet = 0;
+            self.ui.print.pan = egui::Vec2::ZERO;
+        }
+    }
+
+    /// **Collation**: a list of two, Collated (each copy whole, one after the other) and Uncollated (the copies of each sheet together).
+    /// It counts for several copies sent to a printer. Noted as `print.collate`, and its rows as `print.collate.collated` and
+    /// `print.collate.uncollated`.
+    fn collation(&mut self, ui: &mut Ui, for_printer: bool) {
+        let can_collate = for_printer && self.ui.print.choices.copies > 1;
+        let mut collate = self.ui.print.choices.collate;
+        let label = |collated: bool| if collated { "Collated" } else { "Uncollated" };
+        let mut items: Vec<(&str, Rect)> = Vec::new();
+        let width = (ui.available_width() - 4.0).max(60.0);
+        let combo = ui
+            .add_enabled_ui(can_collate, |ui| {
+                egui::ComboBox::from_id_salt("print_collate")
+                    .selected_text(egui::RichText::new(label(collate)).font(theme::font(size::LABEL)))
+                    .width(width)
+                    .show_ui(ui, |ui| {
+                        for (word, collated, says) in [
+                            ("collated", true, "1,2,3 1,2,3 1,2,3: each copy comes out whole, one after the other"),
+                            ("uncollated", false, "1,1,1 2,2,2 3,3,3: the copies of each sheet come out together"),
+                        ] {
+                            let r = ui.selectable_value(&mut collate, collated, egui::RichText::new(label(collated)).font(theme::font(size::LABEL)));
+                            items.push((word, r.on_hover_text(says).rect));
+                        }
+                    })
+            })
+            .inner;
+        let shown = label(self.ui.print.choices.collate);
+        combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, can_collate, format!("Collation: {shown}")));
+        let response = combo.response.on_hover_text(if can_collate {
+            "Collation: how several copies come out"
+        } else {
+            "Collation: only for several copies sent to a printer"
+        });
+        self.note("print.collate", response.rect, can_collate);
+        for (word, r) in items {
+            self.note(format!("print.collate.{word}"), r, can_collate);
+        }
+        if can_collate && collate != self.ui.print.choices.collate {
+            self.ui.print.choices.collate = collate;
         }
     }
 
@@ -350,6 +486,7 @@ impl DiacraftApp {
         };
         let mut next = current.clone();
         let mut items: Vec<(String, Rect)> = Vec::new();
+        let mut quiet_rows: Option<(Rect, Rect)> = None;
         let enabled = !running && !loading;
         let combo = egui::ComboBox::from_id_salt("print_printer")
             .selected_text(egui::RichText::new(shown_short(&current_text)).font(theme::font(size::LABEL)))
@@ -365,7 +502,21 @@ impl DiacraftApp {
                 }
                 let r = ui.selectable_value(&mut next, Some(Destination::Pdf), egui::RichText::new("Save as PDF").font(theme::font(size::LABEL)));
                 items.push((crate::print::PDF_WORD.to_owned(), r.rect));
+                // The list's own two rows, quiet: DiaCraft adds no printer and writes no printer's own file yet.
+                ui.separator();
+                let add = ui
+                    .add_enabled(false, egui::Button::selectable(false, egui::RichText::new("Add Printer...").font(theme::font(size::LABEL))))
+                    .on_disabled_hover_text(ADD_PRINTER_TIP);
+                let mut to_file = false;
+                let file = ui
+                    .add_enabled(false, egui::Checkbox::new(&mut to_file, egui::RichText::new("Print to File").font(theme::font(size::LABEL))))
+                    .on_disabled_hover_text(PRINT_TO_FILE_TIP);
+                quiet_rows = Some((add.rect, file.rect));
             });
+        if let Some((add, file)) = quiet_rows {
+            self.note("print.addPrinter", add, false);
+            self.note("print.toFile", file, false);
+        }
         combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, "Printer"));
         self.note("print.printer", combo.response.rect, enabled);
         for (name, r) in items {
@@ -453,9 +604,9 @@ impl DiacraftApp {
         let ppi = crate::print_preview::resolution(f64::from(w), f64::from(ctx.pixels_per_point()), (sheet.width, sheet.height), max_side);
         if let Some(doc) = self.session().document().cloned() {
             let color = self.ui.print.choices.color();
-            self.ui.print.preview.want(&ctx, &doc, (generation, revision), n, &sheet, (ppi, color));
+            self.ui.print.preview.want(&ctx, &doc, (generation, revision, self.ui.print.scope_serial), n, &sheet, (ppi, color));
         }
-        if let Some(shown) = self.ui.print.preview.shown_for(generation, n) {
+        if let Some(shown) = self.ui.print.preview.shown_for(generation, self.ui.print.scope_serial, n) {
             painter.image(shown.texture.id(), sheet_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.picture_tint);
         } else if self.ui.print.preview.busy() {
             painter.text(sheet_rect.center(), Align2::CENTER_CENTER, "Drawing the sheet...", theme::font(size::LABEL), t.text_dim);
@@ -607,11 +758,20 @@ pub(crate) fn summary(plan: &JobPlan, sheet: usize) -> Vec<String> {
     if plan.pages.len() > 1 {
         lines.push(format!("{} pages, {} sheets in all.", plan.pages.len(), plan.sheet_count()));
     }
-    let Some((page, _)) = plan.sheet(sheet) else { return lines };
+    let Some((page, on_view)) = plan.sheet(sheet) else { return lines };
     let inches = |n: f64| {
         let text = format!("{n:.2}");
         text.trim_end_matches('0').trim_end_matches('.').to_owned()
     };
+    // What a print of a part or of a selection keeps of the page.
+    if let Some(area) = page.area {
+        lines.push(format!("The part in view: {} by {} inches of {}.", inches(area.width()), inches(area.height()), page.name));
+    }
+    match on_view.shapes.as_ref().map(|ids| ids.len()) {
+        Some(1) => lines.push("Only the shape selected.".to_owned()),
+        Some(n) => lines.push(format!("Only the {n} shapes selected.")),
+        None => {}
+    }
     let paper = if page.paper_known { page.paper.name.to_owned() } else { format!("{} (the paper is not one DiaCraft knows)", page.paper.name) };
     lines.push(format!(
         "{}: {paper}, {}, {} by {} inches.",
@@ -660,5 +820,18 @@ mod tests {
         assert!(lines[1].starts_with("Page-2: A4, portrait, 8.27 by 11.69 inches."), "{lines:?}");
         assert_eq!(lines[3], "Takes 3 sheets: 3 across and 1 down.");
         assert!(summary(&both, 9).len() == 1, "a sheet that is not there names no page");
+    }
+
+    #[test]
+    fn the_summary_says_what_a_view_or_a_selection_keeps_of_the_page() {
+        use diacraft_engine::print::{Pages, Rect};
+        let doc = doc();
+        let view = plan(&doc, Pages::View { page: 1, area: Rect::new(1.0, 1.0, 4.5, 3.25) }).unwrap();
+        assert_eq!(summary(&view, 0)[0], "The part in view: 3.5 by 2.25 inches of Page-1.");
+        let one = DocBuilder::new()
+            .page(1, PageBuilder::new().cell("PageWidth", "11").cell("PageHeight", "8.5").shape(diacraft_testkit::build::ShapeBuilder::new(4)))
+            .build();
+        let selection = plan(&one, Pages::Selection { page: 1, shapes: vec![4] }).unwrap();
+        assert_eq!(summary(&selection, 0)[0], "Only the shape selected.");
     }
 }

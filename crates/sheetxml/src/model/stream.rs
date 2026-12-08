@@ -295,7 +295,9 @@ impl Encoder<'_> {
         among: &mut Interleave<'_>,
         sink: &mut dyn PartSink,
     ) -> Result<(), CodecError> {
-        for c in connects {
+        // A derived record is no part of the file: the formulas it was worked out from are written, and an open
+        // works it out again.
+        for c in connects.into_iter().filter(|c| !c.derived) {
             let e = self.one_child(cap, |enc| enc.child_el(|enc| enc.connect(c)))?;
             among.push(self, sink, cap, Node::El(e))?;
         }

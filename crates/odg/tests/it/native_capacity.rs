@@ -121,7 +121,7 @@ fn native_child() {
     drop((bytes, report));
     let read_peak = status_kib("VmPeak") >> 10;
     let limits = open_limits();
-    let held_mib = diacraft_sheetxml::model::held_bytes(&doc) >> 20;
+    let held_mib = diacraft_sheetxml::model::held_bytes_of([&doc], u64::MAX) >> 20;
     let stream = std::env::var("NATIVE_TREE").is_err();
     let (mut blobs, mut document, mut pages, mut written) = (MemBlobs::new(), Vec::new(), Vec::new(), 0u64);
     let saved = if stream {

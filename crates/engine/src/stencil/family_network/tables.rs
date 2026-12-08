@@ -1,0 +1,8289 @@
+//! What the Network family registers of its masters, generated from `/`: the display names of the masters it adds, their Shape Data,
+//! what the catalogue knows of each by identity (sizes by units, menu rows, layers, the count of connection points and what nobody knows) and their search words.
+
+use crate::draw::actions::{Behaviour, Local};
+use crate::stencil::dress::{Dress, FieldDef, FieldKind, More};
+use crate::stencil::{ActionRow, Catalog, Points, Size, Sizes, mm};
+
+/// The display names of the 290 masters the family adds.
+pub(in crate::stencil) static MASTER_NAMES: [(&str, &str); 290] = [
+    ("network.server", "Server"),
+    ("network.mainframe", "Mainframe"),
+    ("network.dynamic-connector", "Dynamic connector"),
+    ("network.bridge", "Bridge"),
+    ("network.hub", "Hub"),
+    ("network.super-computer", "Super computer"),
+    ("network.virtual-server", "Virtual server"),
+    ("network.printer", "Printer"),
+    ("network.plotter", "Plotter"),
+    ("network.scanner", "Scanner"),
+    ("network.copier", "Copier"),
+    ("network.fax", "Fax"),
+    ("network.multi-function-device", "Multi-function device"),
+    ("network.projector", "Projector"),
+    ("network.projector-screen", "Projector Screen"),
+    ("network.external-media-drive", "External media drive"),
+    ("network.telephone", "Telephone"),
+    ("network.cell-phone", "Cell phone"),
+    ("network.smart-phone", "Smart phone"),
+    ("network.video-phone", "Video phone"),
+    ("network.digital-camera", "Digital camera"),
+    ("network.video-camera", "Video camera"),
+    ("network.user", "User"),
+    ("network.legend", "Legend"),
+    ("network-3d.ethernet", "Ethernet"),
+    ("network-3d.ring-network", "Ring network"),
+    ("network-3d.router", "Router"),
+    ("network-3d.switch", "Switch"),
+    ("network-3d.firewall", "Firewall"),
+    ("network-3d.wireless-access-point", "Wireless access point"),
+    ("network-3d.server", "Server"),
+    ("network-3d.mainframe", "Mainframe"),
+    ("network-3d.comm-link", "Comm-link"),
+    ("network-3d.dynamic-connector", "Dynamic connector"),
+    ("network-3d.bridge", "Bridge"),
+    ("network-3d.hub", "Hub"),
+    ("network-3d.modem", "Modem"),
+    ("network-3d.super-computer", "Super computer"),
+    ("network-3d.printer", "Printer"),
+    ("network-3d.plotter", "Plotter"),
+    ("network-3d.scanner", "Scanner"),
+    ("network-3d.copier", "Copier"),
+    ("network-3d.fax", "Fax"),
+    ("network-3d.multi-function-device", "Multi-function device"),
+    ("network-3d.crt-projector", "CRT projector"),
+    ("network-3d.screen", "Screen"),
+    ("network-3d.telephone", "Telephone"),
+    ("network-3d.cell-phone", "Cell phone"),
+    ("network-3d.smart-phone", "Smart phone"),
+    ("network-3d.digital-camera", "Digital camera"),
+    ("network-3d.video-camera", "Video camera"),
+    ("network-3d.user", "User"),
+    ("network-3d.legend", "Legend"),
+    ("computers.pc", "PC"),
+    ("computers.virtual-pc", "Virtual PC"),
+    ("computers.terminal", "Terminal"),
+    ("computers.slate-device", "Slate Device"),
+    ("computers.tablet-device", "Tablet Device"),
+    ("computers.pda", "PDA"),
+    ("computers.crt-monitor", "CRT Monitor"),
+    ("computers.lcd-monitor", "LCD Monitor"),
+    ("computers.wdm", "Wavelength-division Multiplexer (WDM)"),
+    ("computers.data-pipe", "Data Pipe"),
+    ("computers.dynamic-connector", "Dynamic connector"),
+    ("computers-3d.pc", "PC"),
+    ("computers-3d.all-in-one-computer", "All-in-one computer"),
+    ("computers-3d.all-in-one-computer-2", "All-in-one computer 2"),
+    ("computers-3d.laptop-computer", "Laptop computer"),
+    ("computers-3d.terminal", "Terminal"),
+    ("computers-3d.tablet-computer", "Tablet computer"),
+    ("computers-3d.pda", "PDA"),
+    ("computers-3d.crt-monitor", "CRT monitor"),
+    ("computers-3d.lcd-monitor", "LCD monitor"),
+    ("computers-3d.dynamic-connector", "Dynamic connector"),
+    ("network-symbols.atm-switch", "ATM Switch"),
+    ("network-symbols.atm-fastgb-etherswitch", "ATM/FastGB etherswitch"),
+    ("network-symbols.isdn-switch", "ISDN switch"),
+    ("network-symbols.workgroup-switch", "Workgroup switch"),
+    ("network-symbols.100baset-hub", "100baseT Hub"),
+    ("network-symbols.small-hub", "Small hub"),
+    ("network-symbols.cddi-fddi-concentrator", "CDDI/FDDI concentrator"),
+    ("network-symbols.bridge", "Bridge"),
+    ("network-symbols.router", "Router"),
+    ("network-symbols.atm-router", "ATM router"),
+    ("network-symbols.gateway", "Gateway"),
+    ("network-symbols.load-balancer", "Load balancer"),
+    ("network-symbols.wan", "WAN"),
+    ("network-symbols.dsu-csu", "DSU/CSU"),
+    ("network-symbols.probe", "Probe"),
+    ("network-symbols.host", "Host"),
+    ("network-symbols.comm-server", "Comm server"),
+    ("network-symbols.terminal-server", "Terminal server"),
+    ("network-symbols.data", "Data"),
+    ("network-symbols.database", "Database"),
+    ("network-symbols.olap-database", "OLAP database"),
+    ("network-symbols.key", "Key"),
+    ("network-symbols.lock", "Lock"),
+    ("network-symbols.lock-and-key", "Lock and Key"),
+    ("network-symbols-3d.atm-switch", "ATM switch"),
+    ("network-symbols-3d.atm-fastgb-etherswitch", "ATM/FastGB etherswitch"),
+    ("network-symbols-3d.isdn-switch", "ISDN switch"),
+    ("network-symbols-3d.workgroup-switch", "Workgroup switch"),
+    ("network-symbols-3d.100baset-hub", "100BaseT hub"),
+    ("network-symbols-3d.small-hub", "Small hub"),
+    ("network-symbols-3d.cddi-fddi-concentrator", "CDDI/FDDI concentrator"),
+    ("network-symbols-3d.bridge", "Bridge"),
+    ("network-symbols-3d.router", "Router"),
+    ("network-symbols-3d.atm-router", "ATM router"),
+    ("network-symbols-3d.gateway", "Gateway"),
+    ("network-symbols-3d.wan", "WAN"),
+    ("network-symbols-3d.dsu-csu", "DSU/CSU"),
+    ("network-symbols-3d.probe", "Probe"),
+    ("network-symbols-3d.host", "Host"),
+    ("network-symbols-3d.comm-server", "Comm server"),
+    ("network-symbols-3d.terminal-server", "Terminal server"),
+    ("network-symbols-3d.certificate-server", "Certificate server"),
+    ("network-symbols-3d.public-private-key-server", "Public/private key server"),
+    ("network-symbols-3d.relational-database", "Relational database"),
+    ("network-symbols-3d.key", "Key"),
+    ("network-symbols-3d.lock", "Lock"),
+    ("network-symbols-3d.lock-and-key", "Lock and key"),
+    ("network-symbols-3d.dynamic-connector", "Dynamic connector"),
+    ("network-locations.data-center", "Data Center"),
+    ("network-locations.cloud", "Cloud"),
+    ("network-locations.building", "Building"),
+    ("network-locations.government-building", "Government Building"),
+    ("network-locations.university-building", "University Building"),
+    ("network-locations.house", "House"),
+    ("network-locations.town", "Town"),
+    ("network-locations.city", "City"),
+    ("network-locations-3d.cloud", "Cloud"),
+    ("network-locations-3d.building", "Building"),
+    ("network-locations-3d.government-building", "Government building"),
+    ("network-locations-3d.university-building", "University building"),
+    ("network-locations-3d.house", "House"),
+    ("network-locations-3d.town", "Town"),
+    ("network-locations-3d.city", "City"),
+    ("network-locations-3d.dynamic-connector", "Dynamic connector"),
+    ("servers.web-server", "Web server"),
+    ("servers.application-server", "Application server"),
+    ("servers.e-commerce-server", "E-Commerce server"),
+    ("servers.cms-server", "CMS server"),
+    ("servers.mobile-information-server", "Mobile Information server"),
+    ("servers.streaming-media-server", "Streaming media server"),
+    ("servers.real-time-communication-server", "Real-time communication server"),
+    ("servers.file-server", "File server"),
+    ("servers.ftp-server", "FTP server"),
+    ("servers.database-server", "Database server"),
+    ("servers.print-server", "Print server"),
+    ("servers.mail-server", "Mail server"),
+    ("servers.directory-server", "Directory server"),
+    ("servers.certificate-server", "Certificate server"),
+    ("servers.public-private-access-server", "Public/Private access server"),
+    ("servers.proxy-server", "Proxy server"),
+    ("servers.management-server", "Management server"),
+    ("servers-3d.server", "Server"),
+    ("servers-3d.web-server", "Web server"),
+    ("servers-3d.application-server", "Application server"),
+    ("servers-3d.e-commerce-server", "E-Commerce server"),
+    ("servers-3d.content-management-server", "Content management server"),
+    ("servers-3d.mobile-information-server", "Mobile information server"),
+    ("servers-3d.streaming-media-server", "Streaming media server"),
+    ("servers-3d.real-time-communications-server", "Real-time communications server"),
+    ("servers-3d.file-server", "File server"),
+    ("servers-3d.ftp-server", "FTP server"),
+    ("servers-3d.database-server", "Database server"),
+    ("servers-3d.print-server", "Print server"),
+    ("servers-3d.email-server", "Email server"),
+    ("servers-3d.directory-server", "Directory server"),
+    ("servers-3d.proxy-server", "Proxy server"),
+    ("servers-3d.management-server", "Management server"),
+    ("servers-3d.dynamic-connector", "Dynamic connector"),
+    ("detailed-network.a-b-switch", "A/B Switch"),
+    ("detailed-network.repeater", "Repeater"),
+    ("detailed-network.patch-panel", "Patch Panel"),
+    ("detailed-network.fiber-optic", "Fiber Optic"),
+    ("detailed-network.mpls", "MPLS"),
+    ("detailed-network.diagnostic-device", "Diagnostic Device"),
+    ("detailed-network.biometric-reader", "Biometric Reader"),
+    ("detailed-network.smart-card-reader", "Smart Card Reader"),
+    ("detailed-network.pbx", "PBX"),
+    ("detailed-network.voip-phone", "VoIP Phone"),
+    ("detailed-network.radio-tower", "Radio Tower"),
+    ("detailed-network.satellite", "Satellite"),
+    ("detailed-network.satellite-dish", "Satellite Dish"),
+    ("detailed-network.external-hard-drive", "External Hard Drive"),
+    ("detailed-network.xml-web-service", "XML Web Service"),
+    ("detailed-network-3d.a-b-switchbox", "A/B switchbox"),
+    ("detailed-network-3d.repeater", "Repeater"),
+    ("detailed-network-3d.patch-panel", "Patch panel"),
+    ("detailed-network-3d.fiber-optic-transmitter", "Fiber optic transmitter"),
+    ("detailed-network-3d.diagnostic-device", "Diagnostic device"),
+    ("detailed-network-3d.biometric-reader", "Biometric reader"),
+    ("detailed-network-3d.smartcard-reader", "Smartcard reader"),
+    ("detailed-network-3d.pbx", "PBX"),
+    ("detailed-network-3d.radio-tower", "Radio tower"),
+    ("detailed-network-3d.satellite", "Satellite"),
+    ("detailed-network-3d.satellite-dish", "Satellite dish"),
+    ("detailed-network-3d.external-hard-drive", "External hard drive"),
+    ("detailed-network-3d.external-media-drive", "External media drive"),
+    ("detailed-network-3d.data", "Data"),
+    ("detailed-network-3d.xml-web-service", "XML Web Service"),
+    ("detailed-network-3d.dynamic-connector", "Dynamic connector"),
+    ("rack-servers.web-server", "Web server"),
+    ("rack-servers.application-server", "Application server"),
+    ("rack-servers.e-commerce-server", "E-Commerce server"),
+    ("rack-servers.cms-server", "CMS server"),
+    ("rack-servers.mobile-information-server", "Mobile Information server"),
+    ("rack-servers.streaming-media-server", "Streaming media server"),
+    ("rack-servers.real-time-communication-server", "Real-time communication server"),
+    ("rack-servers.file-server", "File server"),
+    ("rack-servers.ftp-server", "FTP server"),
+    ("rack-servers.database-server", "Database server"),
+    ("rack-servers.print-server", "Print server"),
+    ("rack-servers.mail-server", "Mail server"),
+    ("rack-servers.directory-server", "Directory server"),
+    ("rack-servers.certificate-server", "Certificate server"),
+    ("rack-servers.public-private-access-server", "Public/Private access server"),
+    ("rack-servers.proxy-server", "Proxy server"),
+    ("rack-servers.management-server", "Management server"),
+    ("rack-servers-3d.server", "Server"),
+    ("rack-servers-3d.web-server", "Web server"),
+    ("rack-servers-3d.application-server", "Application server"),
+    ("rack-servers-3d.e-commerce-server", "E-Commerce server"),
+    ("rack-servers-3d.content-management-server", "Content management server"),
+    ("rack-servers-3d.mobile-information-server", "Mobile information server"),
+    ("rack-servers-3d.streaming-media-server", "Streaming media server"),
+    ("rack-servers-3d.real-time-communications-server", "Real-time communications server"),
+    ("rack-servers-3d.file-server", "File server"),
+    ("rack-servers-3d.ftp-server", "FTP server"),
+    ("rack-servers-3d.database-server", "Database server"),
+    ("rack-servers-3d.print-server", "Print server"),
+    ("rack-servers-3d.email-server", "Email server"),
+    ("rack-servers-3d.directory-server", "Directory server"),
+    ("rack-servers-3d.proxy-server", "Proxy server"),
+    ("rack-servers-3d.management-server", "Management server"),
+    ("rack-servers-3d.dynamic-connector", "Dynamic connector"),
+    ("rack-equipment.rack", "Rack"),
+    ("rack-equipment.cabinet", "Cabinet"),
+    ("rack-equipment.server", "Server"),
+    ("rack-equipment.lcd-monitor", "LCD monitor"),
+    ("rack-equipment.keyboard-tray", "Keyboard tray"),
+    ("rack-equipment.raid-array", "RAID array"),
+    ("rack-equipment.standalone-file-storage", "Standalone file storage"),
+    ("rack-equipment.tape-drive", "Tape drive"),
+    ("rack-equipment.router-1", "Router 1"),
+    ("rack-equipment.router-2", "Router 2"),
+    ("rack-equipment.switch", "Switch"),
+    ("rack-equipment.bridge", "Bridge"),
+    ("rack-equipment.patch-panel", "Patch panel"),
+    ("rack-equipment.power-supply-ups", "Power supply/UPS"),
+    ("rack-equipment.power-strip", "Power strip"),
+    ("rack-equipment.shelf", "Shelf"),
+    ("rack-equipment.cable-tray-spacer", "Cable tray/spacer"),
+    ("rack-equipment.dimensioning-horizontal", "Dimensioning - horizontal"),
+    ("rack-equipment.dimensioning-vertical", "Dimensioning - vertical"),
+    ("free-standing-equipment.server", "Server"),
+    ("free-standing-equipment.laptop", "Laptop"),
+    ("free-standing-equipment.monitor", "Monitor"),
+    ("free-standing-equipment.printer", "Printer"),
+    ("free-standing-equipment.a-b-switchbox", "A-B switchbox"),
+    ("free-standing-equipment.modem", "Modem"),
+    ("free-standing-equipment.hub", "Hub"),
+    ("free-standing-equipment.hard-drive", "Hard drive"),
+    ("free-standing-equipment.optical-drive", "Optical drive"),
+    ("network-room.door", "Door"),
+    ("network-room.window", "Window"),
+    ("network-room.chair", "Chair"),
+    ("network-room.table", "Table"),
+    ("ldap.country-region", "Country / Region"),
+    ("ldap.locality", "Locality"),
+    ("ldap.organization", "Organization"),
+    ("ldap.organizational-unit", "Organizational unit"),
+    ("ldap.person", "Person"),
+    ("ldap.organizational-person", "Organizational person"),
+    ("ldap.residential-person", "Residential person"),
+    ("ldap.inetorg-person", "inetOrg Person"),
+    ("ldap.organizational-role", "Organizational role"),
+    ("ldap.group-of-names", "Group of names"),
+    ("ldap.group-of-unique-names", "Group of unique names"),
+    ("ldap.device", "Device"),
+    ("ldap.application-process", "Application process"),
+    ("ldap.application-entity", "Application entity"),
+    ("ldap.crl-distribution-point", "cRL distribution point"),
+    ("ldap.dsa", "dSA"),
+    ("ldap.dmd", "dmd"),
+    ("ldap.alias", "Alias"),
+    ("ldap.generic-object", "Generic object"),
+    ("ldap.unknown", "Unknown"),
+    ("ldap.directory-connector", "Directory connector"),
+];
+
+static DATA_1: [FieldDef; 20] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "EthernetCable", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_2: [FieldDef; 20] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "RingNetwork", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_3: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Router", prompt: "" },
+];
+static DATA_4: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switch", prompt: "" },
+];
+static DATA_5: [FieldDef; 12] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Firewall", prompt: "" },
+];
+static DATA_6: [FieldDef; 21] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SSID", label: "SSID", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "AccessPoint", prompt: "" },
+];
+static DATA_7: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_8: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Maiframe", prompt: "" },
+];
+static DATA_9: [FieldDef; 13] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Comm Link", prompt: "" },
+];
+static DATA_10: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Bridge", prompt: "" },
+];
+static DATA_11: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Hub", prompt: "" },
+];
+static DATA_12: [FieldDef; 12] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Modem", prompt: "" },
+];
+static DATA_13: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Mainframe", prompt: "" },
+];
+static DATA_14: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_15: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "OutDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Printer", prompt: "" },
+];
+static DATA_16: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "OutDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Plotter", prompt: "" },
+];
+static DATA_17: [FieldDef; 12] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Scanner", prompt: "" },
+];
+static DATA_18: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Copier", prompt: "" },
+];
+static DATA_19: [FieldDef; 12] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Fax", prompt: "" },
+];
+static DATA_20: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "MultiDevice", prompt: "" },
+];
+static DATA_21: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Projector", prompt: "" },
+];
+static DATA_22: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Projector Screen", prompt: "" },
+];
+static DATA_23: [FieldDef; 19] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "External media drive", prompt: "" },
+];
+static DATA_24: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Telephone", prompt: "" },
+];
+static DATA_25: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "MobilePhone", prompt: "" },
+];
+static DATA_26: [FieldDef; 23] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "MobilePhone", prompt: "" },
+];
+static DATA_27: [FieldDef; 23] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Video phone", prompt: "" },
+];
+static DATA_28: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "DigitalCamera", prompt: "" },
+];
+static DATA_29: [FieldDef; 11] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Video", prompt: "" },
+];
+static DATA_30: [FieldDef; 7] = [
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "User", prompt: "" },
+];
+static DATA_31: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Router", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_32: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switch", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_33: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Firewall", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_34: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "AccessPoint", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SSID", label: "SSID", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_35: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_36: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Mainframe", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_37: [FieldDef; 13] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Comm Link", prompt: "" },
+];
+static DATA_38: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Bridge", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_39: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Hub", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_40: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Modem", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_41: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "OutputDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Printer", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_42: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "OutputDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Plotter", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_43: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Scanner", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_44: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Copier", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_45: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Fax", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_46: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "MultiDevice", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_47: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Projector", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_48: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Screen", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_49: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Telephone", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_50: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "MobilePhone", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_51: [FieldDef; 23] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "MobilePhone", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_52: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "DigitalCamera", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_53: [FieldDef; 11] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Video", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_54: [FieldDef; 26] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Desktop", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_55: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Laptop", prompt: "" },
+];
+static DATA_56: [FieldDef; 23] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Terminal", prompt: "" },
+];
+static DATA_57: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Slate Device", prompt: "" },
+];
+static DATA_58: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Tablet Device", prompt: "" },
+];
+static DATA_59: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PDA", prompt: "" },
+];
+static DATA_60: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Peripheral", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Monitor", prompt: "" },
+];
+static DATA_61: [FieldDef; 19] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Wavelength-division Multiplexer (WDM)", prompt: "" },
+];
+static DATA_62: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Data Pipe", prompt: "" },
+];
+static DATA_63: [FieldDef; 26] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Desktop", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_64: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Macintosh", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_65: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Laptop", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_66: [FieldDef; 23] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Terminal", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_67: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Tablet", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_68: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PDA", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_69: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Peripheral", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Monitor", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_70: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "ATM/FastGB etherswitch", prompt: "" },
+];
+static DATA_71: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "100baseT Hub", prompt: "" },
+];
+static DATA_72: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Concentrator", prompt: "" },
+];
+static DATA_73: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Gateway", prompt: "" },
+];
+static DATA_74: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Load balancer", prompt: "" },
+];
+static DATA_75: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "WAN", prompt: "" },
+];
+static DATA_76: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "DSU/CSU", prompt: "" },
+];
+static DATA_77: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Probe", prompt: "" },
+];
+static DATA_78: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Host", prompt: "" },
+];
+static DATA_79: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Comm", prompt: "" },
+];
+static DATA_80: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Terminal", prompt: "" },
+];
+static DATA_81: [FieldDef; 24] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Data", prompt: "" },
+];
+static DATA_82: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Database", prompt: "" },
+];
+static DATA_83: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "OLAP database", prompt: "" },
+];
+static DATA_84: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Security", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Key", prompt: "" },
+];
+static DATA_85: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Security", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Lock", prompt: "" },
+];
+static DATA_86: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Security", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Lock&Key", prompt: "" },
+];
+static DATA_87: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switch", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_88: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Etherswitch", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_89: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Hub", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_90: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Concentrator", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_91: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Bridge", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_92: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Router", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_93: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Gateway", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_94: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "WAN", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_95: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "DSU/CSU", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_96: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Probe", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_97: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Host", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_98: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Comm", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_99: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Terminal", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_100: [FieldDef; 22] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Certificate", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_101: [FieldDef; 22] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Key", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_102: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Database", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_103: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Data Center", prompt: "" },
+];
+static DATA_104: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Cloud", prompt: "" },
+];
+static DATA_105: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Building", prompt: "" },
+];
+static DATA_106: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Government Building", prompt: "" },
+];
+static DATA_107: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "University Building", prompt: "" },
+];
+static DATA_108: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "House", prompt: "" },
+];
+static DATA_109: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Town", prompt: "" },
+];
+static DATA_110: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "City", prompt: "" },
+];
+static DATA_111: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Cloud", prompt: "" },
+];
+static DATA_112: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Building", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Government", prompt: "" },
+];
+static DATA_113: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Building", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "University", prompt: "" },
+];
+static DATA_114: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Location", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Building", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "House", prompt: "" },
+];
+static DATA_115: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Web", prompt: "" },
+];
+static DATA_116: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Application", prompt: "" },
+];
+static DATA_117: [FieldDef; 26] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "E-commerce", prompt: "" },
+];
+static DATA_118: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Content", prompt: "" },
+];
+static DATA_119: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "MobileInformation", prompt: "" },
+];
+static DATA_120: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Media", prompt: "" },
+];
+static DATA_121: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Communications", prompt: "" },
+];
+static DATA_122: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "File", prompt: "" },
+];
+static DATA_123: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "FTP", prompt: "" },
+];
+static DATA_124: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Database", prompt: "" },
+];
+static DATA_125: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Print", prompt: "" },
+];
+static DATA_126: [FieldDef; 26] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Email", prompt: "" },
+];
+static DATA_127: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Directory", prompt: "" },
+];
+static DATA_128: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Certificate server", prompt: "" },
+];
+static DATA_129: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Public/Private access server", prompt: "" },
+];
+static DATA_130: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Proxy", prompt: "" },
+];
+static DATA_131: [FieldDef; 25] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Management", prompt: "" },
+];
+static DATA_132: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Web", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_133: [FieldDef; 26] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs To", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Application", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_134: [FieldDef; 26] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "E-commerce", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_135: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Content", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_136: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "MobileInformation", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_137: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Media", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_138: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Communications", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_139: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "File", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_140: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "FTP", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_141: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Database", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_142: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Print", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_143: [FieldDef; 26] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Type", label: "Server Type", kind: FieldKind::FixedList("Basic;ISA;SQL;Commerce;Exchange"), value: "ISA", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Email", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_144: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Directory", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_145: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Proxy", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_146: [FieldDef; 25] = [
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Management", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_147: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switchbox", prompt: "" },
+];
+static DATA_148: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Repeater", prompt: "" },
+];
+static DATA_149: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PatchPanel", prompt: "" },
+];
+static DATA_150: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "FOTransmitter", prompt: "" },
+];
+static DATA_151: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "MPLS", prompt: "" },
+];
+static DATA_152: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "DiagnosticDevice", prompt: "" },
+];
+static DATA_153: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "SecurityDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Biometric Reader", prompt: "" },
+];
+static DATA_154: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "SecurityDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "SmartCardReader", prompt: "" },
+];
+static DATA_155: [FieldDef; 20] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PBX", prompt: "" },
+];
+static DATA_156: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "VoIP Phone", prompt: "" },
+];
+static DATA_157: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "RadioTower", prompt: "" },
+];
+static DATA_158: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Satellite", prompt: "" },
+];
+static DATA_159: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "SatelliteDish", prompt: "" },
+];
+static DATA_160: [FieldDef; 21] = [
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "ExternalDrive", prompt: "" },
+];
+static DATA_161: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switchbox", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_162: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PatchPanel", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_163: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "FOTransmiter", prompt: "" },
+];
+static DATA_164: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "DiagnosticDevice", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_165: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "SecurityDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "BiometricReader", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_166: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "SecurityDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "SmartCardReader", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_167: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PBX", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_168: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Satelite", prompt: "" },
+];
+static DATA_169: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "SateliteDish", prompt: "" },
+];
+static DATA_170: [FieldDef; 20] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Equipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "ExternalDrive", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberofPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_171: [FieldDef; 3] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Connectivity", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Conceptual", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Data", prompt: "" },
+];
+static DATA_172: [FieldDef; 22] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef {
+        row: "HoleSpacing",
+        label: "Width between holes",
+        kind: FieldKind::VariableList("48.26 cm;53.34 cm;58.42 cm;63.5 cm"),
+        value: "48.2600 cm",
+        prompt: "",
+    },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "159.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Rack", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_173: [FieldDef; 14] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef {
+        row: "HoleSpacing",
+        label: "Width between holes",
+        kind: FieldKind::VariableList("48.26 cm;53.34 cm;58.42 cm;63.5 cm"),
+        value: "48.2600 cm",
+        prompt: "",
+    },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "159.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Cabinet", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_174: [FieldDef; 26] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_175: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Peripheral", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Monitor", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_176: [FieldDef; 13] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "KeyboardTray", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_177: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "3", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "133.35", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "RAIDArray", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_178: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Storage", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_179: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "BackupDevice", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_180: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "2", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "88.9", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Router", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_181: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "5", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "222.25", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Router", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_182: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switch", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_183: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Bridge", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_184: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "2", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "88.9", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PatchPanel", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_185: [FieldDef; 23] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "PowerSupply", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_186: [FieldDef; 13] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "PowerStrip", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_187: [FieldDef; 13] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Shelf", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_188: [FieldDef; 13] = [
+    FieldDef { row: "UCount", label: "Height in U's", kind: FieldKind::Number, value: "1", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::Number, value: "44.45", prompt: "" },
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "CableTray", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_189: [FieldDef; 5] = [
+    FieldDef { row: "LPrec", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "LUnits",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\\\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ShowUnits",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Extensions",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "0", prompt: "" },
+];
+static DATA_190: [FieldDef; 5] = [
+    FieldDef { row: "LPrec", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "LUnits",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\\\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ShowUnits",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Extensions",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "90", prompt: "" },
+];
+static DATA_191: [FieldDef; 24] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Server", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_192: [FieldDef; 25] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Computer", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Laptop", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "HardDriveSize", label: "Hard Drive Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CPU", label: "CPU", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Memory", label: "Memory", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "OperatingSystem", label: "Operating System", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_193: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Peripheral", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Monitor", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_194: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "OutputDevice", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Printer", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_195: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Switch", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_196: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Modem", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_197: [FieldDef; 21] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "RackEquipment", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Device", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Hub", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkName", label: "Network Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "IPAddress", label: "IP Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubnetMask", label: "Subnet Mask", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AdminInterface", label: "Administrative Interface", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumberOfPorts", label: "Number of Ports", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "MACAddress", label: "MAC Address", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "CommunityString", label: "Community String", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NetworkDescription", label: "Network Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Power", label: "Power Usage", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_198: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "BuildingComponent", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Door", prompt: "" },
+];
+static DATA_199: [FieldDef; 2] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "BuildingComponent", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Window", prompt: "" },
+];
+static DATA_200: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Asset", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Furniture", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Chair", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_201: [FieldDef; 12] = [
+    FieldDef { row: "ShapeClass", label: "ShapeClass", kind: FieldKind::String, value: "Asset", prompt: "" },
+    FieldDef { row: "ShapeType", label: "ShapeType", kind: FieldKind::String, value: "Furniture", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "SubShapeType", kind: FieldKind::String, value: "Table", prompt: "" },
+    FieldDef { row: "Manufacturer", label: "Manufacturer", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PartNumber", label: "Part Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product Description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial Number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Building", label: "Building", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Room", label: "Room", kind: FieldKind::String, value: "", prompt: "" },
+];
+
+static DRESS_1: Dress = Dress { obj_type: Some(1), data: &DATA_1, ..Dress::NONE };
+static DRESS_2: Dress = Dress { obj_type: Some(1), data: &DATA_2, ..Dress::NONE };
+static DRESS_3: Dress = Dress { obj_type: Some(1), data: &DATA_3, ..Dress::NONE };
+static DRESS_4: Dress = Dress { obj_type: Some(1), data: &DATA_4, ..Dress::NONE };
+static DRESS_5: Dress = Dress { obj_type: Some(1), data: &DATA_5, ..Dress::NONE };
+static DRESS_6: Dress = Dress { obj_type: Some(1), data: &DATA_6, ..Dress::NONE };
+static DRESS_7: Dress = Dress { obj_type: Some(1), data: &DATA_7, ..Dress::NONE };
+static DRESS_8: Dress = Dress { obj_type: Some(1), data: &DATA_8, ..Dress::NONE };
+static DRESS_9: Dress = Dress { obj_type: Some(1), data: &DATA_9, ..Dress::NONE };
+static DRESS_10: Dress = Dress { obj_type: Some(2), data: &[], ..Dress::NONE };
+static DRESS_11: Dress = Dress { obj_type: Some(1), data: &DATA_10, ..Dress::NONE };
+static DRESS_12: Dress = Dress { obj_type: Some(1), data: &DATA_11, ..Dress::NONE };
+static DRESS_13: Dress = Dress { obj_type: Some(9), data: &DATA_12, ..Dress::NONE };
+static DRESS_14: Dress = Dress { obj_type: Some(1), data: &DATA_13, ..Dress::NONE };
+static DRESS_15: Dress = Dress { obj_type: Some(1), data: &DATA_14, ..Dress::NONE };
+static DRESS_16: Dress = Dress { obj_type: Some(1), data: &DATA_15, ..Dress::NONE };
+static DRESS_17: Dress = Dress { obj_type: Some(1), data: &DATA_16, ..Dress::NONE };
+static DRESS_18: Dress = Dress { obj_type: Some(1), data: &DATA_17, ..Dress::NONE };
+static DRESS_19: Dress = Dress { obj_type: Some(1), data: &DATA_18, ..Dress::NONE };
+static DRESS_20: Dress = Dress { obj_type: Some(1), data: &DATA_19, ..Dress::NONE };
+static DRESS_21: Dress = Dress { obj_type: Some(1), data: &DATA_20, ..Dress::NONE };
+static DRESS_22: Dress = Dress { obj_type: Some(1), data: &DATA_21, ..Dress::NONE };
+static DRESS_23: Dress = Dress { obj_type: Some(1), data: &DATA_22, ..Dress::NONE };
+static DRESS_24: Dress = Dress { obj_type: Some(1), data: &DATA_23, ..Dress::NONE };
+static DRESS_25: Dress = Dress { obj_type: Some(1), data: &DATA_24, ..Dress::NONE };
+static DRESS_26: Dress = Dress { obj_type: Some(1), data: &DATA_25, ..Dress::NONE };
+static DRESS_27: Dress = Dress { obj_type: Some(1), data: &DATA_26, ..Dress::NONE };
+static DRESS_28: Dress = Dress { obj_type: Some(1), data: &DATA_27, ..Dress::NONE };
+static DRESS_29: Dress = Dress { obj_type: Some(1), data: &DATA_28, ..Dress::NONE };
+static DRESS_30: Dress = Dress { obj_type: Some(1), data: &DATA_29, ..Dress::NONE };
+static DRESS_31: Dress = Dress { obj_type: Some(1), data: &DATA_30, ..Dress::NONE };
+static DRESS_32: Dress = Dress { obj_type: Some(8), data: &[], ..Dress::NONE };
+static DRESS_33: Dress = Dress { obj_type: Some(9), data: &DATA_1, ..Dress::NONE };
+static DRESS_34: Dress = Dress { obj_type: Some(9), data: &DATA_2, ..Dress::NONE };
+static DRESS_35: Dress = Dress { obj_type: Some(8), data: &DATA_31, ..Dress::NONE };
+static DRESS_36: Dress = Dress { obj_type: Some(8), data: &DATA_32, ..Dress::NONE };
+static DRESS_37: Dress = Dress { obj_type: Some(8), data: &DATA_33, ..Dress::NONE };
+static DRESS_38: Dress = Dress { obj_type: Some(8), data: &DATA_34, ..Dress::NONE };
+static DRESS_39: Dress = Dress { obj_type: Some(8), data: &DATA_35, ..Dress::NONE };
+static DRESS_40: Dress = Dress { obj_type: Some(8), data: &DATA_36, ..Dress::NONE };
+static DRESS_41: Dress = Dress { obj_type: Some(0), data: &DATA_37, ..Dress::NONE };
+static DRESS_42: Dress = Dress { obj_type: Some(8), data: &DATA_38, ..Dress::NONE };
+static DRESS_43: Dress = Dress { obj_type: Some(8), data: &DATA_39, ..Dress::NONE };
+static DRESS_44: Dress = Dress { obj_type: Some(8), data: &DATA_40, ..Dress::NONE };
+static DRESS_45: Dress = Dress { obj_type: Some(8), data: &DATA_41, ..Dress::NONE };
+static DRESS_46: Dress = Dress { obj_type: Some(8), data: &DATA_42, ..Dress::NONE };
+static DRESS_47: Dress = Dress { obj_type: Some(8), data: &DATA_43, ..Dress::NONE };
+static DRESS_48: Dress = Dress { obj_type: Some(8), data: &DATA_44, ..Dress::NONE };
+static DRESS_49: Dress = Dress { obj_type: Some(8), data: &DATA_45, ..Dress::NONE };
+static DRESS_50: Dress = Dress { obj_type: Some(8), data: &DATA_46, ..Dress::NONE };
+static DRESS_51: Dress = Dress { obj_type: Some(8), data: &DATA_47, ..Dress::NONE };
+static DRESS_52: Dress = Dress { obj_type: Some(8), data: &DATA_48, ..Dress::NONE };
+static DRESS_53: Dress = Dress { obj_type: Some(8), data: &DATA_49, ..Dress::NONE };
+static DRESS_54: Dress = Dress { obj_type: Some(8), data: &DATA_50, ..Dress::NONE };
+static DRESS_55: Dress = Dress { obj_type: Some(8), data: &DATA_51, ..Dress::NONE };
+static DRESS_56: Dress = Dress { obj_type: Some(8), data: &DATA_52, ..Dress::NONE };
+static DRESS_57: Dress = Dress { obj_type: Some(8), data: &DATA_53, ..Dress::NONE };
+static DRESS_58: Dress = Dress { obj_type: Some(8), data: &DATA_30, ..Dress::NONE };
+static DRESS_59: Dress = Dress { obj_type: Some(1), data: &DATA_54, ..Dress::NONE };
+static DRESS_60: Dress = Dress { obj_type: Some(1), data: &DATA_55, ..Dress::NONE };
+static DRESS_61: Dress = Dress { obj_type: Some(1), data: &DATA_56, ..Dress::NONE };
+static DRESS_62: Dress = Dress { obj_type: Some(1), data: &DATA_57, ..Dress::NONE };
+static DRESS_63: Dress = Dress { obj_type: Some(1), data: &DATA_58, ..Dress::NONE };
+static DRESS_64: Dress = Dress { obj_type: Some(1), data: &DATA_59, ..Dress::NONE };
+static DRESS_65: Dress = Dress { obj_type: Some(1), data: &DATA_60, ..Dress::NONE };
+static DRESS_66: Dress = Dress { obj_type: Some(1), data: &DATA_61, ..Dress::NONE };
+static DRESS_67: Dress = Dress { obj_type: Some(1), data: &DATA_62, ..Dress::NONE };
+static DRESS_68: Dress = Dress { obj_type: Some(8), data: &DATA_63, ..Dress::NONE };
+static DRESS_69: Dress = Dress { obj_type: Some(8), data: &DATA_64, ..Dress::NONE };
+static DRESS_70: Dress = Dress { obj_type: Some(8), data: &DATA_65, ..Dress::NONE };
+static DRESS_71: Dress = Dress { obj_type: Some(8), data: &DATA_66, ..Dress::NONE };
+static DRESS_72: Dress = Dress { obj_type: Some(8), data: &DATA_67, ..Dress::NONE };
+static DRESS_73: Dress = Dress { obj_type: Some(8), data: &DATA_68, ..Dress::NONE };
+static DRESS_74: Dress = Dress { obj_type: Some(8), data: &DATA_69, ..Dress::NONE };
+static DRESS_75: Dress = Dress { obj_type: Some(1), data: &DATA_70, ..Dress::NONE };
+static DRESS_76: Dress = Dress { obj_type: Some(1), data: &DATA_71, ..Dress::NONE };
+static DRESS_77: Dress = Dress { obj_type: Some(1), data: &DATA_72, ..Dress::NONE };
+static DRESS_78: Dress = Dress { obj_type: Some(1), data: &DATA_73, ..Dress::NONE };
+static DRESS_79: Dress = Dress { obj_type: Some(1), data: &DATA_74, ..Dress::NONE };
+static DRESS_80: Dress = Dress { obj_type: Some(1), data: &DATA_75, ..Dress::NONE };
+static DRESS_81: Dress = Dress { obj_type: Some(1), data: &DATA_76, ..Dress::NONE };
+static DRESS_82: Dress = Dress { obj_type: Some(1), data: &DATA_77, ..Dress::NONE };
+static DRESS_83: Dress = Dress { obj_type: Some(1), data: &DATA_78, ..Dress::NONE };
+static DRESS_84: Dress = Dress { obj_type: Some(1), data: &DATA_79, ..Dress::NONE };
+static DRESS_85: Dress = Dress { obj_type: Some(1), data: &DATA_80, ..Dress::NONE };
+static DRESS_86: Dress = Dress { obj_type: Some(1), data: &DATA_81, ..Dress::NONE };
+static DRESS_87: Dress = Dress { obj_type: Some(1), data: &DATA_82, ..Dress::NONE };
+static DRESS_88: Dress = Dress { obj_type: Some(1), data: &DATA_83, ..Dress::NONE };
+static DRESS_89: Dress = Dress { obj_type: Some(1), data: &DATA_84, ..Dress::NONE };
+static DRESS_90: Dress = Dress { obj_type: Some(1), data: &DATA_85, ..Dress::NONE };
+static DRESS_91: Dress = Dress { obj_type: Some(1), data: &DATA_86, ..Dress::NONE };
+static DRESS_92: Dress = Dress { obj_type: Some(8), data: &DATA_87, ..Dress::NONE };
+static DRESS_93: Dress = Dress { obj_type: Some(8), data: &DATA_88, ..Dress::NONE };
+static DRESS_94: Dress = Dress { obj_type: Some(8), data: &DATA_89, ..Dress::NONE };
+static DRESS_95: Dress = Dress { obj_type: Some(8), data: &DATA_90, ..Dress::NONE };
+static DRESS_96: Dress = Dress { obj_type: Some(8), data: &DATA_91, ..Dress::NONE };
+static DRESS_97: Dress = Dress { obj_type: Some(8), data: &DATA_92, ..Dress::NONE };
+static DRESS_98: Dress = Dress { obj_type: Some(8), data: &DATA_93, ..Dress::NONE };
+static DRESS_99: Dress = Dress { obj_type: Some(8), data: &DATA_94, ..Dress::NONE };
+static DRESS_100: Dress = Dress { obj_type: Some(8), data: &DATA_95, ..Dress::NONE };
+static DRESS_101: Dress = Dress { obj_type: Some(8), data: &DATA_96, ..Dress::NONE };
+static DRESS_102: Dress = Dress { obj_type: Some(8), data: &DATA_97, ..Dress::NONE };
+static DRESS_103: Dress = Dress { obj_type: Some(8), data: &DATA_98, ..Dress::NONE };
+static DRESS_104: Dress = Dress { obj_type: Some(8), data: &DATA_99, ..Dress::NONE };
+static DRESS_105: Dress = Dress { obj_type: Some(8), data: &DATA_100, ..Dress::NONE };
+static DRESS_106: Dress = Dress { obj_type: Some(8), data: &DATA_101, ..Dress::NONE };
+static DRESS_107: Dress = Dress { obj_type: Some(8), data: &DATA_102, ..Dress::NONE };
+static DRESS_108: Dress = Dress { obj_type: Some(8), data: &DATA_84, ..Dress::NONE };
+static DRESS_109: Dress = Dress { obj_type: Some(8), data: &DATA_85, ..Dress::NONE };
+static DRESS_110: Dress = Dress { obj_type: Some(8), data: &DATA_86, ..Dress::NONE };
+static DRESS_111: Dress = Dress { obj_type: Some(1), data: &DATA_103, ..Dress::NONE };
+static DRESS_112: Dress = Dress { obj_type: Some(1), data: &DATA_104, ..Dress::NONE };
+static DRESS_113: Dress = Dress { obj_type: Some(1), data: &DATA_105, ..Dress::NONE };
+static DRESS_114: Dress = Dress { obj_type: Some(1), data: &DATA_106, ..Dress::NONE };
+static DRESS_115: Dress = Dress { obj_type: Some(1), data: &DATA_107, ..Dress::NONE };
+static DRESS_116: Dress = Dress { obj_type: Some(1), data: &DATA_108, ..Dress::NONE };
+static DRESS_117: Dress = Dress { obj_type: Some(1), data: &DATA_109, ..Dress::NONE };
+static DRESS_118: Dress = Dress { obj_type: Some(1), data: &DATA_110, ..Dress::NONE };
+static DRESS_119: Dress = Dress { obj_type: Some(9), data: &DATA_111, ..Dress::NONE };
+static DRESS_120: Dress = Dress { obj_type: Some(8), data: &DATA_105, ..Dress::NONE };
+static DRESS_121: Dress = Dress { obj_type: Some(8), data: &DATA_112, ..Dress::NONE };
+static DRESS_122: Dress = Dress { obj_type: Some(8), data: &DATA_113, ..Dress::NONE };
+static DRESS_123: Dress = Dress { obj_type: Some(8), data: &DATA_114, ..Dress::NONE };
+static DRESS_124: Dress = Dress { obj_type: Some(8), data: &DATA_109, ..Dress::NONE };
+static DRESS_125: Dress = Dress { obj_type: Some(8), data: &DATA_110, ..Dress::NONE };
+static DRESS_126: Dress = Dress { obj_type: Some(1), data: &DATA_115, ..Dress::NONE };
+static DRESS_127: Dress = Dress { obj_type: Some(1), data: &DATA_116, ..Dress::NONE };
+static DRESS_128: Dress = Dress { obj_type: Some(1), data: &DATA_117, ..Dress::NONE };
+static DRESS_129: Dress = Dress { obj_type: Some(1), data: &DATA_118, ..Dress::NONE };
+static DRESS_130: Dress = Dress { obj_type: Some(1), data: &DATA_119, ..Dress::NONE };
+static DRESS_131: Dress = Dress { obj_type: Some(1), data: &DATA_120, ..Dress::NONE };
+static DRESS_132: Dress = Dress { obj_type: Some(1), data: &DATA_121, ..Dress::NONE };
+static DRESS_133: Dress = Dress { obj_type: Some(1), data: &DATA_122, ..Dress::NONE };
+static DRESS_134: Dress = Dress { obj_type: Some(1), data: &DATA_123, ..Dress::NONE };
+static DRESS_135: Dress = Dress { obj_type: Some(1), data: &DATA_124, ..Dress::NONE };
+static DRESS_136: Dress = Dress { obj_type: Some(1), data: &DATA_125, ..Dress::NONE };
+static DRESS_137: Dress = Dress { obj_type: Some(1), data: &DATA_126, ..Dress::NONE };
+static DRESS_138: Dress = Dress { obj_type: Some(1), data: &DATA_127, ..Dress::NONE };
+static DRESS_139: Dress = Dress { obj_type: Some(1), data: &DATA_128, ..Dress::NONE };
+static DRESS_140: Dress = Dress { obj_type: Some(1), data: &DATA_129, ..Dress::NONE };
+static DRESS_141: Dress = Dress { obj_type: Some(1), data: &DATA_130, ..Dress::NONE };
+static DRESS_142: Dress = Dress { obj_type: Some(1), data: &DATA_131, ..Dress::NONE };
+static DRESS_143: Dress = Dress { obj_type: Some(8), data: &DATA_132, ..Dress::NONE };
+static DRESS_144: Dress = Dress { obj_type: Some(8), data: &DATA_133, ..Dress::NONE };
+static DRESS_145: Dress = Dress { obj_type: Some(8), data: &DATA_134, ..Dress::NONE };
+static DRESS_146: Dress = Dress { obj_type: Some(8), data: &DATA_135, ..Dress::NONE };
+static DRESS_147: Dress = Dress { obj_type: Some(8), data: &DATA_136, ..Dress::NONE };
+static DRESS_148: Dress = Dress { obj_type: Some(8), data: &DATA_137, ..Dress::NONE };
+static DRESS_149: Dress = Dress { obj_type: Some(8), data: &DATA_138, ..Dress::NONE };
+static DRESS_150: Dress = Dress { obj_type: Some(8), data: &DATA_139, ..Dress::NONE };
+static DRESS_151: Dress = Dress { obj_type: Some(8), data: &DATA_140, ..Dress::NONE };
+static DRESS_152: Dress = Dress { obj_type: Some(8), data: &DATA_141, ..Dress::NONE };
+static DRESS_153: Dress = Dress { obj_type: Some(8), data: &DATA_142, ..Dress::NONE };
+static DRESS_154: Dress = Dress { obj_type: Some(8), data: &DATA_143, ..Dress::NONE };
+static DRESS_155: Dress = Dress { obj_type: Some(8), data: &DATA_144, ..Dress::NONE };
+static DRESS_156: Dress = Dress { obj_type: Some(8), data: &DATA_145, ..Dress::NONE };
+static DRESS_157: Dress = Dress { obj_type: Some(8), data: &DATA_146, ..Dress::NONE };
+static DRESS_158: Dress = Dress { obj_type: Some(1), data: &DATA_147, ..Dress::NONE };
+static DRESS_159: Dress = Dress { obj_type: Some(1), data: &DATA_148, ..Dress::NONE };
+static DRESS_160: Dress = Dress { obj_type: Some(1), data: &DATA_149, ..Dress::NONE };
+static DRESS_161: Dress = Dress { obj_type: Some(1), data: &DATA_150, ..Dress::NONE };
+static DRESS_162: Dress = Dress { obj_type: Some(1), data: &DATA_151, ..Dress::NONE };
+static DRESS_163: Dress = Dress { obj_type: Some(1), data: &DATA_152, ..Dress::NONE };
+static DRESS_164: Dress = Dress { obj_type: Some(1), data: &DATA_153, ..Dress::NONE };
+static DRESS_165: Dress = Dress { obj_type: Some(1), data: &DATA_154, ..Dress::NONE };
+static DRESS_166: Dress = Dress { obj_type: Some(1), data: &DATA_155, ..Dress::NONE };
+static DRESS_167: Dress = Dress { obj_type: Some(1), data: &DATA_156, ..Dress::NONE };
+static DRESS_168: Dress = Dress { obj_type: Some(1), data: &DATA_157, ..Dress::NONE };
+static DRESS_169: Dress = Dress { obj_type: Some(1), data: &DATA_158, ..Dress::NONE };
+static DRESS_170: Dress = Dress { obj_type: Some(1), data: &DATA_159, ..Dress::NONE };
+static DRESS_171: Dress = Dress { obj_type: Some(1), data: &DATA_160, ..Dress::NONE };
+static DRESS_172: Dress = Dress { obj_type: Some(1), data: &[], ..Dress::NONE };
+static DRESS_173: Dress = Dress { obj_type: Some(8), data: &DATA_161, ..Dress::NONE };
+static DRESS_174: Dress = Dress { obj_type: Some(8), data: &DATA_148, ..Dress::NONE };
+static DRESS_175: Dress = Dress { obj_type: Some(8), data: &DATA_162, ..Dress::NONE };
+static DRESS_176: Dress = Dress { obj_type: Some(8), data: &DATA_163, ..Dress::NONE };
+static DRESS_177: Dress = Dress { obj_type: Some(8), data: &DATA_164, ..Dress::NONE };
+static DRESS_178: Dress = Dress { obj_type: Some(8), data: &DATA_165, ..Dress::NONE };
+static DRESS_179: Dress = Dress { obj_type: Some(8), data: &DATA_166, ..Dress::NONE };
+static DRESS_180: Dress = Dress { obj_type: Some(8), data: &DATA_167, ..Dress::NONE };
+static DRESS_181: Dress = Dress { obj_type: Some(8), data: &DATA_157, ..Dress::NONE };
+static DRESS_182: Dress = Dress { obj_type: Some(8), data: &DATA_168, ..Dress::NONE };
+static DRESS_183: Dress = Dress { obj_type: Some(8), data: &DATA_169, ..Dress::NONE };
+static DRESS_184: Dress = Dress { obj_type: Some(8), data: &DATA_170, ..Dress::NONE };
+static DRESS_185: Dress = Dress { obj_type: Some(8), data: &DATA_171, ..Dress::NONE };
+static DRESS_186: Dress = Dress { obj_type: Some(0), data: &[], ..Dress::NONE };
+static DRESS_187: Dress = Dress { obj_type: Some(8), data: &DATA_172, ..Dress::NONE };
+static DRESS_188: Dress = Dress { obj_type: Some(8), data: &DATA_173, ..Dress::NONE };
+static DRESS_189: Dress = Dress { obj_type: Some(12), data: &DATA_174, ..Dress::NONE };
+static DRESS_190: Dress = Dress { obj_type: Some(12), data: &DATA_175, ..Dress::NONE };
+static DRESS_191: Dress = Dress { obj_type: Some(12), data: &DATA_176, ..Dress::NONE };
+static DRESS_192: Dress = Dress { obj_type: Some(12), data: &DATA_177, ..Dress::NONE };
+static DRESS_193: Dress = Dress { obj_type: Some(12), data: &DATA_178, ..Dress::NONE };
+static DRESS_194: Dress = Dress { obj_type: Some(12), data: &DATA_179, ..Dress::NONE };
+static DRESS_195: Dress = Dress { obj_type: Some(12), data: &DATA_180, ..Dress::NONE };
+static DRESS_196: Dress = Dress { obj_type: Some(12), data: &DATA_181, ..Dress::NONE };
+static DRESS_197: Dress = Dress { obj_type: Some(12), data: &DATA_182, ..Dress::NONE };
+static DRESS_198: Dress = Dress { obj_type: Some(12), data: &DATA_183, ..Dress::NONE };
+static DRESS_199: Dress = Dress { obj_type: Some(12), data: &DATA_184, ..Dress::NONE };
+static DRESS_200: Dress = Dress { obj_type: Some(12), data: &DATA_185, ..Dress::NONE };
+static DRESS_201: Dress = Dress { obj_type: Some(12), data: &DATA_186, ..Dress::NONE };
+static DRESS_202: Dress = Dress { obj_type: Some(12), data: &DATA_187, ..Dress::NONE };
+static DRESS_203: Dress = Dress { obj_type: Some(12), data: &DATA_188, ..Dress::NONE };
+static DRESS_204: Dress = Dress { obj_type: Some(0), data: &DATA_189, ..Dress::NONE };
+static DRESS_205: Dress = Dress { obj_type: Some(0), data: &DATA_190, ..Dress::NONE };
+static DRESS_206: Dress = Dress { obj_type: Some(12), data: &DATA_191, ..Dress::NONE };
+static DRESS_207: Dress = Dress { obj_type: Some(12), data: &DATA_192, ..Dress::NONE };
+static DRESS_208: Dress = Dress { obj_type: Some(12), data: &DATA_193, ..Dress::NONE };
+static DRESS_209: Dress = Dress { obj_type: Some(12), data: &DATA_194, ..Dress::NONE };
+static DRESS_210: Dress = Dress { obj_type: Some(12), data: &DATA_195, ..Dress::NONE };
+static DRESS_211: Dress = Dress { obj_type: Some(12), data: &DATA_196, ..Dress::NONE };
+static DRESS_212: Dress = Dress { obj_type: Some(12), data: &DATA_197, ..Dress::NONE };
+static DRESS_213: Dress = Dress { obj_type: Some(8), data: &DATA_198, ..Dress::NONE };
+static DRESS_214: Dress = Dress { obj_type: Some(8), data: &DATA_199, ..Dress::NONE };
+static DRESS_215: Dress = Dress { obj_type: Some(8), data: &DATA_200, ..Dress::NONE };
+static DRESS_216: Dress = Dress { obj_type: Some(8), data: &DATA_201, ..Dress::NONE };
+
+pub(in crate::stencil) static NETWORK_ETHERNET_MORE: More = More { dress: Some(&DRESS_1), ..More::NONE };
+pub(in crate::stencil) static NETWORK_RING_NETWORK_MORE: More = More { dress: Some(&DRESS_2), ..More::NONE };
+pub(in crate::stencil) static NETWORK_ROUTER_MORE: More = More { dress: Some(&DRESS_3), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SWITCH_MORE: More = More { dress: Some(&DRESS_4), ..More::NONE };
+pub(in crate::stencil) static NETWORK_FIREWALL_MORE: More = More { dress: Some(&DRESS_5), ..More::NONE };
+pub(in crate::stencil) static NETWORK_WIRELESS_ACCESS_POINT_MORE: More = More { dress: Some(&DRESS_6), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SERVER_MORE: More = More { dress: Some(&DRESS_7), ..More::NONE };
+pub(in crate::stencil) static NETWORK_MAINFRAME_MORE: More = More { dress: Some(&DRESS_8), ..More::NONE };
+pub(in crate::stencil) static NETWORK_COMM_LINK_MORE: More = More { dress: Some(&DRESS_9), ..More::NONE };
+pub(in crate::stencil) static NETWORK_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static NETWORK_BRIDGE_MORE: More = More { dress: Some(&DRESS_11), ..More::NONE };
+pub(in crate::stencil) static NETWORK_HUB_MORE: More = More { dress: Some(&DRESS_12), ..More::NONE };
+pub(in crate::stencil) static NETWORK_MODEM_MORE: More = More { dress: Some(&DRESS_13), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SUPER_COMPUTER_MORE: More = More { dress: Some(&DRESS_14), ..More::NONE };
+pub(in crate::stencil) static NETWORK_VIRTUAL_SERVER_MORE: More = More { dress: Some(&DRESS_15), ..More::NONE };
+pub(in crate::stencil) static NETWORK_PRINTER_MORE: More = More { dress: Some(&DRESS_16), ..More::NONE };
+pub(in crate::stencil) static NETWORK_PLOTTER_MORE: More = More { dress: Some(&DRESS_17), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SCANNER_MORE: More = More { dress: Some(&DRESS_18), ..More::NONE };
+pub(in crate::stencil) static NETWORK_COPIER_MORE: More = More { dress: Some(&DRESS_19), ..More::NONE };
+pub(in crate::stencil) static NETWORK_FAX_MORE: More = More { dress: Some(&DRESS_20), ..More::NONE };
+pub(in crate::stencil) static NETWORK_MULTI_FUNCTION_DEVICE_MORE: More = More { dress: Some(&DRESS_21), ..More::NONE };
+pub(in crate::stencil) static NETWORK_PROJECTOR_MORE: More = More { dress: Some(&DRESS_22), ..More::NONE };
+pub(in crate::stencil) static NETWORK_PROJECTOR_SCREEN_MORE: More = More { dress: Some(&DRESS_23), ..More::NONE };
+pub(in crate::stencil) static NETWORK_EXTERNAL_MEDIA_DRIVE_MORE: More = More { dress: Some(&DRESS_24), ..More::NONE };
+pub(in crate::stencil) static NETWORK_TELEPHONE_MORE: More = More { dress: Some(&DRESS_25), ..More::NONE };
+pub(in crate::stencil) static NETWORK_CELL_PHONE_MORE: More = More { dress: Some(&DRESS_26), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SMART_PHONE_MORE: More = More { dress: Some(&DRESS_27), ..More::NONE };
+pub(in crate::stencil) static NETWORK_VIDEO_PHONE_MORE: More = More { dress: Some(&DRESS_28), ..More::NONE };
+pub(in crate::stencil) static NETWORK_DIGITAL_CAMERA_MORE: More = More { dress: Some(&DRESS_29), ..More::NONE };
+pub(in crate::stencil) static NETWORK_VIDEO_CAMERA_MORE: More = More { dress: Some(&DRESS_30), ..More::NONE };
+pub(in crate::stencil) static NETWORK_USER_MORE: More = More { dress: Some(&DRESS_31), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LEGEND_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_ETHERNET_MORE: More = More { dress: Some(&DRESS_33), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_RING_NETWORK_MORE: More = More { dress: Some(&DRESS_34), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_ROUTER_MORE: More = More { dress: Some(&DRESS_35), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SWITCH_MORE: More = More { dress: Some(&DRESS_36), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_FIREWALL_MORE: More = More { dress: Some(&DRESS_37), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_WIRELESS_ACCESS_POINT_MORE: More = More { dress: Some(&DRESS_38), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SERVER_MORE: More = More { dress: Some(&DRESS_39), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_MAINFRAME_MORE: More = More { dress: Some(&DRESS_40), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_COMM_LINK_MORE: More = More { dress: Some(&DRESS_41), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_BRIDGE_MORE: More = More { dress: Some(&DRESS_42), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_HUB_MORE: More = More { dress: Some(&DRESS_43), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_MODEM_MORE: More = More { dress: Some(&DRESS_44), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SUPER_COMPUTER_MORE: More = More { dress: Some(&DRESS_40), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_PRINTER_MORE: More = More { dress: Some(&DRESS_45), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_PLOTTER_MORE: More = More { dress: Some(&DRESS_46), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SCANNER_MORE: More = More { dress: Some(&DRESS_47), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_COPIER_MORE: More = More { dress: Some(&DRESS_48), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_FAX_MORE: More = More { dress: Some(&DRESS_49), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_MULTI_FUNCTION_DEVICE_MORE: More = More { dress: Some(&DRESS_50), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_CRT_PROJECTOR_MORE: More = More { dress: Some(&DRESS_51), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SCREEN_MORE: More = More { dress: Some(&DRESS_52), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_TELEPHONE_MORE: More = More { dress: Some(&DRESS_53), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_CELL_PHONE_MORE: More = More { dress: Some(&DRESS_54), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_SMART_PHONE_MORE: More = More { dress: Some(&DRESS_55), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_DIGITAL_CAMERA_MORE: More = More { dress: Some(&DRESS_56), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_VIDEO_CAMERA_MORE: More = More { dress: Some(&DRESS_57), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_USER_MORE: More = More { dress: Some(&DRESS_58), ..More::NONE };
+pub(in crate::stencil) static NETWORK_3D_LEGEND_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_PC_MORE: More = More { dress: Some(&DRESS_59), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_VIRTUAL_PC_MORE: More = More { dress: Some(&DRESS_59), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_LAPTOP_MORE: More = More { dress: Some(&DRESS_60), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_TERMINAL_MORE: More = More { dress: Some(&DRESS_61), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_SLATE_DEVICE_MORE: More = More { dress: Some(&DRESS_62), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_TABLET_DEVICE_MORE: More = More { dress: Some(&DRESS_63), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_PDA_MORE: More = More { dress: Some(&DRESS_64), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_CRT_MONITOR_MORE: More = More { dress: Some(&DRESS_65), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_LCD_MONITOR_MORE: More = More { dress: Some(&DRESS_65), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_WDM_MORE: More = More { dress: Some(&DRESS_66), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_DATA_PIPE_MORE: More = More { dress: Some(&DRESS_67), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_PC_MORE: More = More { dress: Some(&DRESS_68), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_ALL_IN_ONE_COMPUTER_MORE: More = More { dress: Some(&DRESS_69), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_ALL_IN_ONE_COMPUTER_2_MORE: More = More { dress: Some(&DRESS_69), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_LAPTOP_COMPUTER_MORE: More = More { dress: Some(&DRESS_70), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_TERMINAL_MORE: More = More { dress: Some(&DRESS_71), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_TABLET_COMPUTER_MORE: More = More { dress: Some(&DRESS_72), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_PDA_MORE: More = More { dress: Some(&DRESS_73), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_CRT_MONITOR_MORE: More = More { dress: Some(&DRESS_74), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_LCD_MONITOR_MORE: More = More { dress: Some(&DRESS_74), ..More::NONE };
+pub(in crate::stencil) static COMPUTERS_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_ATM_SWITCH_MORE: More = More { dress: Some(&DRESS_4), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_ATM_FASTGB_ETHERSWITCH_MORE: More = More { dress: Some(&DRESS_75), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_ISDN_SWITCH_MORE: More = More { dress: Some(&DRESS_4), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_WORKGROUP_SWITCH_MORE: More = More { dress: Some(&DRESS_4), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_100BASET_HUB_MORE: More = More { dress: Some(&DRESS_76), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_SMALL_HUB_MORE: More = More { dress: Some(&DRESS_12), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_CDDI_FDDI_CONCENTRATOR_MORE: More = More { dress: Some(&DRESS_77), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_BRIDGE_MORE: More = More { dress: Some(&DRESS_11), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_ROUTER_MORE: More = More { dress: Some(&DRESS_3), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_ATM_ROUTER_MORE: More = More { dress: Some(&DRESS_3), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_GATEWAY_MORE: More = More { dress: Some(&DRESS_78), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_LOAD_BALANCER_MORE: More = More { dress: Some(&DRESS_79), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_WAN_MORE: More = More { dress: Some(&DRESS_80), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_DSU_CSU_MORE: More = More { dress: Some(&DRESS_81), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_PROBE_MORE: More = More { dress: Some(&DRESS_82), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_HOST_MORE: More = More { dress: Some(&DRESS_83), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_COMM_SERVER_MORE: More = More { dress: Some(&DRESS_84), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_TERMINAL_SERVER_MORE: More = More { dress: Some(&DRESS_85), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_DATA_MORE: More = More { dress: Some(&DRESS_86), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_DATABASE_MORE: More = More { dress: Some(&DRESS_87), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_OLAP_DATABASE_MORE: More = More { dress: Some(&DRESS_88), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_KEY_MORE: More = More { dress: Some(&DRESS_89), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_LOCK_MORE: More = More { dress: Some(&DRESS_90), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_LOCK_AND_KEY_MORE: More = More { dress: Some(&DRESS_91), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_ATM_SWITCH_MORE: More = More { dress: Some(&DRESS_92), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_ATM_FASTGB_ETHERSWITCH_MORE: More = More { dress: Some(&DRESS_93), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_ISDN_SWITCH_MORE: More = More { dress: Some(&DRESS_92), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_WORKGROUP_SWITCH_MORE: More = More { dress: Some(&DRESS_92), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_100BASET_HUB_MORE: More = More { dress: Some(&DRESS_94), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_SMALL_HUB_MORE: More = More { dress: Some(&DRESS_94), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_CDDI_FDDI_CONCENTRATOR_MORE: More = More { dress: Some(&DRESS_95), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_BRIDGE_MORE: More = More { dress: Some(&DRESS_96), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_ROUTER_MORE: More = More { dress: Some(&DRESS_92), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_ATM_ROUTER_MORE: More = More { dress: Some(&DRESS_97), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_GATEWAY_MORE: More = More { dress: Some(&DRESS_98), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_WAN_MORE: More = More { dress: Some(&DRESS_99), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_DSU_CSU_MORE: More = More { dress: Some(&DRESS_100), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_PROBE_MORE: More = More { dress: Some(&DRESS_101), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_HOST_MORE: More = More { dress: Some(&DRESS_102), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_COMM_SERVER_MORE: More = More { dress: Some(&DRESS_103), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_TERMINAL_SERVER_MORE: More = More { dress: Some(&DRESS_104), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_CERTIFICATE_SERVER_MORE: More = More { dress: Some(&DRESS_105), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_PUBLIC_PRIVATE_KEY_SERVER_MORE: More = More { dress: Some(&DRESS_106), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_RELATIONAL_DATABASE_MORE: More = More { dress: Some(&DRESS_107), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_KEY_MORE: More = More { dress: Some(&DRESS_108), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_LOCK_MORE: More = More { dress: Some(&DRESS_109), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_LOCK_AND_KEY_MORE: More = More { dress: Some(&DRESS_110), ..More::NONE };
+pub(in crate::stencil) static NETWORK_SYMBOLS_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_DATA_CENTER_MORE: More = More { dress: Some(&DRESS_111), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_CLOUD_MORE: More = More { dress: Some(&DRESS_112), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_BUILDING_MORE: More = More { dress: Some(&DRESS_113), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_GOVERNMENT_BUILDING_MORE: More = More { dress: Some(&DRESS_114), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_UNIVERSITY_BUILDING_MORE: More = More { dress: Some(&DRESS_115), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_HOUSE_MORE: More = More { dress: Some(&DRESS_116), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_TOWN_MORE: More = More { dress: Some(&DRESS_117), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_CITY_MORE: More = More { dress: Some(&DRESS_118), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_CLOUD_MORE: More = More { dress: Some(&DRESS_119), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_BUILDING_MORE: More = More { dress: Some(&DRESS_120), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_GOVERNMENT_BUILDING_MORE: More = More { dress: Some(&DRESS_121), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_UNIVERSITY_BUILDING_MORE: More = More { dress: Some(&DRESS_122), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_HOUSE_MORE: More = More { dress: Some(&DRESS_123), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_TOWN_MORE: More = More { dress: Some(&DRESS_124), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_CITY_MORE: More = More { dress: Some(&DRESS_125), ..More::NONE };
+pub(in crate::stencil) static NETWORK_LOCATIONS_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static SERVERS_WEB_SERVER_MORE: More = More { dress: Some(&DRESS_126), ..More::NONE };
+pub(in crate::stencil) static SERVERS_APPLICATION_SERVER_MORE: More = More { dress: Some(&DRESS_127), ..More::NONE };
+pub(in crate::stencil) static SERVERS_E_COMMERCE_SERVER_MORE: More = More { dress: Some(&DRESS_128), ..More::NONE };
+pub(in crate::stencil) static SERVERS_CMS_SERVER_MORE: More = More { dress: Some(&DRESS_129), ..More::NONE };
+pub(in crate::stencil) static SERVERS_MOBILE_INFORMATION_SERVER_MORE: More = More { dress: Some(&DRESS_130), ..More::NONE };
+pub(in crate::stencil) static SERVERS_STREAMING_MEDIA_SERVER_MORE: More = More { dress: Some(&DRESS_131), ..More::NONE };
+pub(in crate::stencil) static SERVERS_REAL_TIME_COMMUNICATION_SERVER_MORE: More = More { dress: Some(&DRESS_132), ..More::NONE };
+pub(in crate::stencil) static SERVERS_FILE_SERVER_MORE: More = More { dress: Some(&DRESS_133), ..More::NONE };
+pub(in crate::stencil) static SERVERS_FTP_SERVER_MORE: More = More { dress: Some(&DRESS_134), ..More::NONE };
+pub(in crate::stencil) static SERVERS_DATABASE_SERVER_MORE: More = More { dress: Some(&DRESS_135), ..More::NONE };
+pub(in crate::stencil) static SERVERS_PRINT_SERVER_MORE: More = More { dress: Some(&DRESS_136), ..More::NONE };
+pub(in crate::stencil) static SERVERS_MAIL_SERVER_MORE: More = More { dress: Some(&DRESS_137), ..More::NONE };
+pub(in crate::stencil) static SERVERS_DIRECTORY_SERVER_MORE: More = More { dress: Some(&DRESS_138), ..More::NONE };
+pub(in crate::stencil) static SERVERS_CERTIFICATE_SERVER_MORE: More = More { dress: Some(&DRESS_139), ..More::NONE };
+pub(in crate::stencil) static SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER_MORE: More = More { dress: Some(&DRESS_140), ..More::NONE };
+pub(in crate::stencil) static SERVERS_PROXY_SERVER_MORE: More = More { dress: Some(&DRESS_141), ..More::NONE };
+pub(in crate::stencil) static SERVERS_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_142), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_SERVER_MORE: More = More { dress: Some(&DRESS_39), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_WEB_SERVER_MORE: More = More { dress: Some(&DRESS_143), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_APPLICATION_SERVER_MORE: More = More { dress: Some(&DRESS_144), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_E_COMMERCE_SERVER_MORE: More = More { dress: Some(&DRESS_145), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_CONTENT_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_146), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_MOBILE_INFORMATION_SERVER_MORE: More = More { dress: Some(&DRESS_147), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_STREAMING_MEDIA_SERVER_MORE: More = More { dress: Some(&DRESS_148), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER_MORE: More = More { dress: Some(&DRESS_149), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_FILE_SERVER_MORE: More = More { dress: Some(&DRESS_150), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_FTP_SERVER_MORE: More = More { dress: Some(&DRESS_151), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_DATABASE_SERVER_MORE: More = More { dress: Some(&DRESS_152), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_PRINT_SERVER_MORE: More = More { dress: Some(&DRESS_153), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_EMAIL_SERVER_MORE: More = More { dress: Some(&DRESS_154), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_DIRECTORY_SERVER_MORE: More = More { dress: Some(&DRESS_155), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_PROXY_SERVER_MORE: More = More { dress: Some(&DRESS_156), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_157), ..More::NONE };
+pub(in crate::stencil) static SERVERS_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_A_B_SWITCH_MORE: More = More { dress: Some(&DRESS_158), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_REPEATER_MORE: More = More { dress: Some(&DRESS_159), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_PATCH_PANEL_MORE: More = More { dress: Some(&DRESS_160), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_FIBER_OPTIC_MORE: More = More { dress: Some(&DRESS_161), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_MPLS_MORE: More = More { dress: Some(&DRESS_162), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_DIAGNOSTIC_DEVICE_MORE: More = More { dress: Some(&DRESS_163), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_BIOMETRIC_READER_MORE: More = More { dress: Some(&DRESS_164), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_SMART_CARD_READER_MORE: More = More { dress: Some(&DRESS_165), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_PBX_MORE: More = More { dress: Some(&DRESS_166), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_VOIP_PHONE_MORE: More = More { dress: Some(&DRESS_167), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_RADIO_TOWER_MORE: More = More { dress: Some(&DRESS_168), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_SATELLITE_MORE: More = More { dress: Some(&DRESS_169), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_SATELLITE_DISH_MORE: More = More { dress: Some(&DRESS_170), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_EXTERNAL_HARD_DRIVE_MORE: More = More { dress: Some(&DRESS_171), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_XML_WEB_SERVICE_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_A_B_SWITCHBOX_MORE: More = More { dress: Some(&DRESS_173), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_REPEATER_MORE: More = More { dress: Some(&DRESS_174), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_PATCH_PANEL_MORE: More = More { dress: Some(&DRESS_175), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_FIBER_OPTIC_TRANSMITTER_MORE: More = More { dress: Some(&DRESS_176), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_DIAGNOSTIC_DEVICE_MORE: More = More { dress: Some(&DRESS_177), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_BIOMETRIC_READER_MORE: More = More { dress: Some(&DRESS_178), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_SMARTCARD_READER_MORE: More = More { dress: Some(&DRESS_179), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_PBX_MORE: More = More { dress: Some(&DRESS_180), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_RADIO_TOWER_MORE: More = More { dress: Some(&DRESS_181), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_SATELLITE_MORE: More = More { dress: Some(&DRESS_182), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_SATELLITE_DISH_MORE: More = More { dress: Some(&DRESS_183), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_EXTERNAL_HARD_DRIVE_MORE: More = More { dress: Some(&DRESS_184), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_EXTERNAL_MEDIA_DRIVE_MORE: More = More { dress: Some(&DRESS_184), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_DATA_MORE: More = More { dress: Some(&DRESS_185), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_XML_WEB_SERVICE_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static DETAILED_NETWORK_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_WEB_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_APPLICATION_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_E_COMMERCE_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_CMS_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_MOBILE_INFORMATION_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_STREAMING_MEDIA_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_REAL_TIME_COMMUNICATION_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_FILE_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_FTP_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_DATABASE_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_PRINT_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_MAIL_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_DIRECTORY_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_CERTIFICATE_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_PROXY_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_172), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_WEB_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_APPLICATION_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_E_COMMERCE_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_CONTENT_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_MOBILE_INFORMATION_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_STREAMING_MEDIA_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_FILE_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_FTP_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_DATABASE_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_PRINT_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_EMAIL_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_DIRECTORY_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_PROXY_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_MANAGEMENT_SERVER_MORE: More = More { dress: Some(&DRESS_186), ..More::NONE };
+pub(in crate::stencil) static RACK_SERVERS_3D_DYNAMIC_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_RACK_MORE: More = More { dress: Some(&DRESS_187), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_CABINET_MORE: More = More { dress: Some(&DRESS_188), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_SERVER_MORE: More = More { dress: Some(&DRESS_189), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_LCD_MONITOR_MORE: More = More { dress: Some(&DRESS_190), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_KEYBOARD_TRAY_MORE: More = More { dress: Some(&DRESS_191), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_RAID_ARRAY_MORE: More = More { dress: Some(&DRESS_192), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_STANDALONE_FILE_STORAGE_MORE: More = More { dress: Some(&DRESS_193), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_TAPE_DRIVE_MORE: More = More { dress: Some(&DRESS_194), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_ROUTER_1_MORE: More = More { dress: Some(&DRESS_195), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_ROUTER_2_MORE: More = More { dress: Some(&DRESS_196), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_SWITCH_MORE: More = More { dress: Some(&DRESS_197), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_BRIDGE_MORE: More = More { dress: Some(&DRESS_198), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_PATCH_PANEL_MORE: More = More { dress: Some(&DRESS_199), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_POWER_SUPPLY_UPS_MORE: More = More { dress: Some(&DRESS_200), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_POWER_STRIP_MORE: More = More { dress: Some(&DRESS_201), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_SHELF_MORE: More = More { dress: Some(&DRESS_202), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_CABLE_TRAY_SPACER_MORE: More = More { dress: Some(&DRESS_203), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_DIMENSIONING_HORIZONTAL_MORE: More = More { dress: Some(&DRESS_204), ..More::NONE };
+pub(in crate::stencil) static RACK_EQUIPMENT_DIMENSIONING_VERTICAL_MORE: More = More { dress: Some(&DRESS_205), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_SERVER_MORE: More = More { dress: Some(&DRESS_206), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_LAPTOP_MORE: More = More { dress: Some(&DRESS_207), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_MONITOR_MORE: More = More { dress: Some(&DRESS_208), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_PRINTER_MORE: More = More { dress: Some(&DRESS_209), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_A_B_SWITCHBOX_MORE: More = More { dress: Some(&DRESS_210), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_MODEM_MORE: More = More { dress: Some(&DRESS_211), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_HUB_MORE: More = More { dress: Some(&DRESS_212), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_HARD_DRIVE_MORE: More = More { dress: Some(&DRESS_210), ..More::NONE };
+pub(in crate::stencil) static FREE_STANDING_EQUIPMENT_OPTICAL_DRIVE_MORE: More = More { dress: Some(&DRESS_210), ..More::NONE };
+pub(in crate::stencil) static NETWORK_ROOM_DOOR_MORE: More = More { dress: Some(&DRESS_213), ..More::NONE };
+pub(in crate::stencil) static NETWORK_ROOM_WINDOW_MORE: More = More { dress: Some(&DRESS_214), ..More::NONE };
+pub(in crate::stencil) static NETWORK_ROOM_CHAIR_MORE: More = More { dress: Some(&DRESS_215), ..More::NONE };
+pub(in crate::stencil) static NETWORK_ROOM_TABLE_MORE: More = More { dress: Some(&DRESS_216), ..More::NONE };
+pub(in crate::stencil) static LDAP_COUNTRY_REGION_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_LOCALITY_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_ORGANIZATION_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_ORGANIZATIONAL_UNIT_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_PERSON_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_ORGANIZATIONAL_PERSON_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_RESIDENTIAL_PERSON_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_INETORG_PERSON_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_ORGANIZATIONAL_ROLE_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_GROUP_OF_NAMES_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_GROUP_OF_UNIQUE_NAMES_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_DEVICE_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_APPLICATION_PROCESS_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_APPLICATION_ENTITY_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_CRL_DISTRIBUTION_POINT_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_DSA_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_DMD_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_ALIAS_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_GENERIC_OBJECT_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_UNKNOWN_MORE: More = More { dress: Some(&DRESS_32), ..More::NONE };
+pub(in crate::stencil) static LDAP_DIRECTORY_CONNECTOR_MORE: More = More { dress: Some(&DRESS_10), ..More::NONE };
+
+static ACTIONS_1: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+static ACTIONS_2: [ActionRow; 1] = [ActionRow::new("Row_1", "Configure Legend")];
+static ACTIONS_3: [ActionRow; 1] = [ActionRow::new("Properties", "%Properties").runs("DOCMD(1312)")];
+static ACTIONS_4: [ActionRow; 2] = [
+    ActionRow::new("Properties", "%Properties").runs("DOCMD(1312)"),
+    ActionRow::new("ShowU", "Hide U sizes").does(Behaviour::Toggle { cell: Local::User("ShowU") }),
+];
+static ACTIONS_5: [ActionRow; 2] = [
+    ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)"),
+    ActionRow::new("ShowU", "Hide U sizes").does(Behaviour::Toggle { cell: Local::User("ShowU") }),
+];
+static ACTIONS_6: [ActionRow; 5] = [
+    ActionRow::new("Row_1", "Precision & Units..."),
+    ActionRow::new("Row_2", "Set As Page Default"),
+    ActionRow::new("Row_3", "Revert To Page Default"),
+    ActionRow::new("Row_4", "Reset Text Position"),
+    ActionRow::new("Row_5", "Extension Lines..."),
+];
+
+static NETWORK_ETHERNET: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.5, height: 0.25 }, metric: mm(40.0, 6.0) },
+    data: &DATA_1,
+    actions: &ACTIONS_1,
+    points: Points::Observed(4),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_RING_NETWORK: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_2,
+    actions: &ACTIONS_1,
+    points: Points::Observed(2),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_4,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_FIREWALL: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_5,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_WIRELESS_ACCESS_POINT: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_6,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_7,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_MAINFRAME: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_8,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_COMM_LINK: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_9,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_10,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_11,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_MODEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_12,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SUPER_COMPUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_13,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_VIRTUAL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_14,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_PRINTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_15,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_PLOTTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_16,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SCANNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_17,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_COPIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_18,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_FAX: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_19,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_MULTI_FUNCTION_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_20,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_PROJECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_21,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_PROJECTOR_SCREEN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_22,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_EXTERNAL_MEDIA_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_23,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_TELEPHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_24,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_CELL_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_25,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SMART_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_26,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_VIDEO_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_27,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_DIGITAL_CAMERA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_28,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_VIDEO_CAMERA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_29,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_30,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LEGEND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(50.96, 27.66)) },
+    actions: &ACTIONS_2,
+    points: Points::Observed(0),
+    unknown: &["the US file's size (the metric size is built on every page)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_ETHERNET: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.5, height: 0.25 }, metric: mm(40.0, 6.25) },
+    data: &DATA_1,
+    actions: &ACTIONS_1,
+    points: Points::Observed(3),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_RING_NETWORK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 20.0)) },
+    data: &DATA_2,
+    actions: &ACTIONS_1,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.4 }, metric: mm(12.0, 10.0) },
+    data: &DATA_31,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 0.5 }, metric: mm(20.0, 15.0) },
+    data: &DATA_32,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_FIREWALL: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.625, height: 1.0 }, metric: mm(15.0, 25.0) },
+    data: &DATA_33,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_WIRELESS_ACCESS_POINT: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.625 }, metric: mm(5.0, 15.0) },
+    data: &DATA_34,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(18.0, 25.0) },
+    data: &DATA_35,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_MAINFRAME: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 30.0)) },
+    data: &DATA_36,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_COMM_LINK: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_37,
+    actions: &ACTIONS_1,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 10.0)) },
+    data: &DATA_38,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 10.0)) },
+    data: &DATA_39,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_MODEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.0, 10.0)) },
+    data: &DATA_40,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SUPER_COMPUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 30.0)) },
+    data: &DATA_36,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_PRINTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(20.0, 20.0) },
+    data: &DATA_41,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_3D_PLOTTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 30.0)) },
+    data: &DATA_42,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SCANNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 15.0)) },
+    data: &DATA_43,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_COPIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_44,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_FAX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(23.0, 20.0)) },
+    data: &DATA_45,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_MULTI_FUNCTION_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 22.0)) },
+    data: &DATA_46,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_CRT_PROJECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 15.0)) },
+    data: &DATA_47,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SCREEN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 30.0)) },
+    data: &DATA_48,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_TELEPHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_49,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_CELL_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_50,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_SMART_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 22.0)) },
+    data: &DATA_51,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_DIGITAL_CAMERA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 12.0)) },
+    data: &DATA_52,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_VIDEO_CAMERA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 15.0)) },
+    data: &DATA_53,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_USER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 20.0)) },
+    data: &DATA_30,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_3D_LEGEND: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.9777, height: 1.0891 }, metric: mm(50.96, 27.66) },
+    actions: &ACTIONS_2,
+    points: Points::Observed(0),
+    ..Catalog::NONE
+};
+static COMPUTERS_PC: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_54,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_VIRTUAL_PC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_54,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_LAPTOP: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_55,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_TERMINAL: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_56,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_SLATE_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_57,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_TABLET_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_58,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_PDA: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_59,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_CRT_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_60,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_LCD_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_60,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_WDM: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_61,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_DATA_PIPE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_62,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_PC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_63,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_ALL_IN_ONE_COMPUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_64,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_ALL_IN_ONE_COMPUTER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_64,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_LAPTOP_COMPUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_65,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_TERMINAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_66,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_TABLET_COMPUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 22.0)) },
+    data: &DATA_67,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_PDA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 20.0)) },
+    data: &DATA_68,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_CRT_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
+    data: &DATA_69,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_LCD_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(19.0, 25.0)) },
+    data: &DATA_69,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static COMPUTERS_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_ATM_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_4,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_ATM_FASTGB_ETHERSWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_70,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_ISDN_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_4,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_WORKGROUP_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_4,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_100BASET_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_71,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_SMALL_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_11,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_CDDI_FDDI_CONCENTRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_72,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 22.0) },
+    data: &DATA_10,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_ATM_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_GATEWAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_73,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_LOAD_BALANCER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_74,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_WAN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_75,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_DSU_CSU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_76,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_PROBE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_77,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_HOST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_78,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_COMM_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_79,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_TERMINAL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_80,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_DATA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_81,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_DATABASE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_82,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_OLAP_DATABASE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_83,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_KEY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_84,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_LOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_85,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_LOCK_AND_KEY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_86,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_ATM_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_87,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_ATM_FASTGB_ETHERSWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 44.0)) },
+    data: &DATA_88,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_ISDN_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_87,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_WORKGROUP_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 33.0)) },
+    data: &DATA_87,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_100BASET_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 33.0)) },
+    data: &DATA_89,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_SMALL_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 33.0)) },
+    data: &DATA_89,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_CDDI_FDDI_CONCENTRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 33.0)) },
+    data: &DATA_90,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_91,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_87,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_ATM_ROUTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_92,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_GATEWAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(19.0, 32.0)) },
+    data: &DATA_93,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_WAN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_94,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_DSU_CSU: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_95,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_PROBE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_96,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_HOST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 27.0)) },
+    data: &DATA_97,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_COMM_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 38.0)) },
+    data: &DATA_98,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_TERMINAL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(28.5, 32.0)) },
+    data: &DATA_99,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_CERTIFICATE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_100,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_PUBLIC_PRIVATE_KEY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_101,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_RELATIONAL_DATABASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_102,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_KEY: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.625, height: 0.625 }, metric: mm(16.0, 16.0) },
+    data: &DATA_84,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_LOCK: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 41.0) },
+    data: &DATA_85,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_LOCK_AND_KEY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 41.0)) },
+    data: &DATA_86,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_SYMBOLS_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_DATA_CENTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_103,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_CLOUD: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_104,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_105,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_GOVERNMENT_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_106,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_UNIVERSITY_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_107,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_HOUSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_108,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_TOWN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_109,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_CITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_110,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_CLOUD: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.75 }, metric: mm(25.0, 19.0) },
+    data: &DATA_111,
+    points: Points::Observed(5),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(19.0, 25.0)) },
+    data: &DATA_105,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_GOVERNMENT_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_112,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_UNIVERSITY_BUILDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_113,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_HOUSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_114,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_TOWN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 38.0)) },
+    data: &DATA_109,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_CITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(38.0, 50.0)) },
+    data: &DATA_110,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_LOCATIONS_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_WEB_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_115,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_APPLICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_116,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_E_COMMERCE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_117,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_CMS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_118,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_MOBILE_INFORMATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_119,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_STREAMING_MEDIA_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_120,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_REAL_TIME_COMMUNICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_121,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_FILE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_122,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_FTP_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_123,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_DATABASE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_124,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_PRINT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_125,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_MAIL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 26.0)) },
+    data: &DATA_126,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_DIRECTORY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_127,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_CERTIFICATE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(25.0, 25.0) },
+    data: &DATA_128,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_129,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_PROXY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_130,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_131,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_35,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_WEB_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(18.0, 25.0) },
+    data: &DATA_132,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_3D_APPLICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(14.0, 26.0)) },
+    data: &DATA_133,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_E_COMMERCE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_134,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_CONTENT_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_135,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_MOBILE_INFORMATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_136,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_STREAMING_MEDIA_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_137,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_138,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_FILE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(18.0, 25.0) },
+    data: &DATA_139,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_3D_FTP_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(18.0, 25.0) },
+    data: &DATA_140,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_3D_DATABASE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.7, height: 1.0 }, metric: mm(18.0, 25.0) },
+    data: &DATA_141,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static SERVERS_3D_PRINT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_142,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_EMAIL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_143,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_DIRECTORY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_144,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_PROXY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_145,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(18.0, 25.0)) },
+    data: &DATA_146,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static SERVERS_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_A_B_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_147,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_REPEATER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_148,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_PATCH_PANEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_149,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_FIBER_OPTIC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_150,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_MPLS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_151,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_DIAGNOSTIC_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_152,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_BIOMETRIC_READER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_153,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_SMART_CARD_READER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_154,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_PBX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_155,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_VOIP_PHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_156,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_RADIO_TOWER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_157,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_SATELLITE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_158,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_SATELLITE_DISH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_159,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_EXTERNAL_HARD_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_160,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_XML_WEB_SERVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_A_B_SWITCHBOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 22.0)) },
+    data: &DATA_161,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_REPEATER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 22.0)) },
+    data: &DATA_148,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_PATCH_PANEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 19.0)) },
+    data: &DATA_162,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_FIBER_OPTIC_TRANSMITTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 25.0)) },
+    data: &DATA_163,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_DIAGNOSTIC_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_164,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_BIOMETRIC_READER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 18.0)) },
+    data: &DATA_165,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_SMARTCARD_READER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 18.0)) },
+    data: &DATA_166,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_PBX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 30.0)) },
+    data: &DATA_167,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_RADIO_TOWER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 25.0)) },
+    data: &DATA_157,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_SATELLITE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
+    data: &DATA_168,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_SATELLITE_DISH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_169,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_EXTERNAL_HARD_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 18.0)) },
+    data: &DATA_170,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_EXTERNAL_MEDIA_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 18.0)) },
+    data: &DATA_170,
+    actions: &ACTIONS_3,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_DATA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    data: &DATA_171,
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_XML_WEB_SERVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static DETAILED_NETWORK_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_WEB_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_APPLICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_E_COMMERCE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_CMS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_MOBILE_INFORMATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_STREAMING_MEDIA_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_REAL_TIME_COMMUNICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_FILE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_FTP_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_DATABASE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(25.0, 25.0) },
+    points: Points::Observed(1),
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_PRINT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_MAIL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 26.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_DIRECTORY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_CERTIFICATE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_PROXY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 25.0)) },
+    points: Points::Observed(1),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_WEB_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_APPLICATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 35.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_E_COMMERCE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_CONTENT_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_MOBILE_INFORMATION_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_STREAMING_MEDIA_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_FILE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_FTP_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_DATABASE_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_PRINT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_EMAIL_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_DIRECTORY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_PROXY_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_MANAGEMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_SERVERS_3D_DYNAMIC_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    layers: &["Connector"],
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_RACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(26.67, 7.97)) },
+    data: &DATA_172,
+    actions: &ACTIONS_4,
+    points: Points::Observed(102),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_CABINET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(29.21, 7.97)) },
+    data: &DATA_173,
+    actions: &ACTIONS_4,
+    points: Points::Observed(102),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_174,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_LCD_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_175,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_KEYBOARD_TRAY: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_176,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_RAID_ARRAY: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_177,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_STANDALONE_FILE_STORAGE: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_178,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_TAPE_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_179,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_ROUTER_1: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_180,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_ROUTER_2: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_181,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_182,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_183,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_PATCH_PANEL: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_184,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_POWER_SUPPLY_UPS: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_185,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_POWER_STRIP: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_186,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_SHELF: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_187,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_CABLE_TRAY_SPACER: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_188,
+    actions: &ACTIONS_5,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_DIMENSIONING_HORIZONTAL: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_189,
+    actions: &ACTIONS_6,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static RACK_EQUIPMENT_DIMENSIONING_VERTICAL: Catalog = Catalog {
+    sizes: Sizes::Own,
+    data: &DATA_190,
+    actions: &ACTIONS_6,
+    unknown: &["what dragging a control handle does (only the documented arms are built)"],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_SERVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.0, 4.5)) },
+    data: &DATA_191,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_LAPTOP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 2.2)) },
+    data: &DATA_192,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_MONITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(4.5, 4.5)) },
+    data: &DATA_193,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_PRINTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.8, 3.6)) },
+    data: &DATA_194,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_A_B_SWITCHBOX: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.0, 0.5)) },
+    data: &DATA_195,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_MODEM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1.5, 0.25)) },
+    data: &DATA_196,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_HUB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2.0, 0.5)) },
+    data: &DATA_197,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_HARD_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1.8, 0.5)) },
+    data: &DATA_195,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static FREE_STANDING_EQUIPMENT_OPTICAL_DRIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1.8, 0.5)) },
+    data: &DATA_195,
+    actions: &ACTIONS_1,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_ROOM_DOOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 21.0)) },
+    data: &DATA_198,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_ROOM_WINDOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 14.0)) },
+    data: &DATA_199,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_ROOM_CHAIR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(4.5, 7.5)) },
+    data: &DATA_200,
+    actions: &ACTIONS_3,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static NETWORK_ROOM_TABLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 7.5)) },
+    data: &DATA_201,
+    actions: &ACTIONS_3,
+    points: Points::Observed(0),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "the drawing scale (not measured: built at 1:1)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_COUNTRY_REGION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_LOCALITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_ORGANIZATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_ORGANIZATIONAL_UNIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_PERSON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_ORGANIZATIONAL_PERSON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_RESIDENTIAL_PERSON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_INETORG_PERSON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_ORGANIZATIONAL_ROLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_GROUP_OF_NAMES: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_GROUP_OF_UNIQUE_NAMES: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_APPLICATION_PROCESS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_APPLICATION_ENTITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_CRL_DISTRIBUTION_POINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_DSA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_DMD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(4),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_ALIAS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_GENERIC_OBJECT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_UNKNOWN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
+    points: Points::Observed(5),
+    unknown: &[
+        "the US file's size (the metric size is built on every page)",
+        "what dragging a control handle does (only the documented arms are built)",
+    ],
+    ..Catalog::NONE
+};
+static LDAP_DIRECTORY_CONNECTOR: Catalog = Catalog { sizes: Sizes::Own, ..Catalog::NONE };
+
+/// What the catalogue knows of each master the family draws, by its identity.
+pub(in crate::stencil) static CATALOG: [((u16, u16), &Catalog); 299] = [
+    ((17, 9), &NETWORK_ETHERNET),
+    ((17, 10), &NETWORK_RING_NETWORK),
+    ((17, 1), &NETWORK_ROUTER),
+    ((17, 2), &NETWORK_SWITCH),
+    ((17, 3), &NETWORK_FIREWALL),
+    ((17, 5), &NETWORK_WIRELESS_ACCESS_POINT),
+    ((17, 13), &NETWORK_SERVER),
+    ((17, 14), &NETWORK_MAINFRAME),
+    ((17, 11), &NETWORK_COMM_LINK),
+    ((17, 15), &NETWORK_DYNAMIC_CONNECTOR),
+    ((17, 16), &NETWORK_BRIDGE),
+    ((17, 17), &NETWORK_HUB),
+    ((17, 7), &NETWORK_MODEM),
+    ((17, 18), &NETWORK_SUPER_COMPUTER),
+    ((17, 19), &NETWORK_VIRTUAL_SERVER),
+    ((17, 20), &NETWORK_PRINTER),
+    ((17, 21), &NETWORK_PLOTTER),
+    ((17, 22), &NETWORK_SCANNER),
+    ((17, 23), &NETWORK_COPIER),
+    ((17, 24), &NETWORK_FAX),
+    ((17, 25), &NETWORK_MULTI_FUNCTION_DEVICE),
+    ((17, 26), &NETWORK_PROJECTOR),
+    ((17, 27), &NETWORK_PROJECTOR_SCREEN),
+    ((17, 28), &NETWORK_EXTERNAL_MEDIA_DRIVE),
+    ((17, 29), &NETWORK_TELEPHONE),
+    ((17, 30), &NETWORK_CELL_PHONE),
+    ((17, 31), &NETWORK_SMART_PHONE),
+    ((17, 32), &NETWORK_VIDEO_PHONE),
+    ((17, 33), &NETWORK_DIGITAL_CAMERA),
+    ((17, 34), &NETWORK_VIDEO_CAMERA),
+    ((17, 35), &NETWORK_USER),
+    ((17, 36), &NETWORK_LEGEND),
+    ((500, 1), &NETWORK_3D_ETHERNET),
+    ((500, 2), &NETWORK_3D_RING_NETWORK),
+    ((500, 3), &NETWORK_3D_ROUTER),
+    ((500, 4), &NETWORK_3D_SWITCH),
+    ((500, 5), &NETWORK_3D_FIREWALL),
+    ((500, 6), &NETWORK_3D_WIRELESS_ACCESS_POINT),
+    ((500, 7), &NETWORK_3D_SERVER),
+    ((500, 8), &NETWORK_3D_MAINFRAME),
+    ((500, 9), &NETWORK_3D_COMM_LINK),
+    ((500, 10), &NETWORK_3D_DYNAMIC_CONNECTOR),
+    ((500, 11), &NETWORK_3D_BRIDGE),
+    ((500, 12), &NETWORK_3D_HUB),
+    ((500, 13), &NETWORK_3D_MODEM),
+    ((500, 14), &NETWORK_3D_SUPER_COMPUTER),
+    ((500, 15), &NETWORK_3D_PRINTER),
+    ((500, 16), &NETWORK_3D_PLOTTER),
+    ((500, 17), &NETWORK_3D_SCANNER),
+    ((500, 18), &NETWORK_3D_COPIER),
+    ((500, 19), &NETWORK_3D_FAX),
+    ((500, 20), &NETWORK_3D_MULTI_FUNCTION_DEVICE),
+    ((500, 21), &NETWORK_3D_CRT_PROJECTOR),
+    ((500, 22), &NETWORK_3D_SCREEN),
+    ((500, 23), &NETWORK_3D_TELEPHONE),
+    ((500, 24), &NETWORK_3D_CELL_PHONE),
+    ((500, 25), &NETWORK_3D_SMART_PHONE),
+    ((500, 26), &NETWORK_3D_DIGITAL_CAMERA),
+    ((500, 27), &NETWORK_3D_VIDEO_CAMERA),
+    ((500, 28), &NETWORK_3D_USER),
+    ((500, 29), &NETWORK_3D_LEGEND),
+    ((18, 17), &COMPUTERS_PC),
+    ((18, 18), &COMPUTERS_VIRTUAL_PC),
+    ((18, 3), &COMPUTERS_LAPTOP),
+    ((18, 19), &COMPUTERS_TERMINAL),
+    ((18, 20), &COMPUTERS_SLATE_DEVICE),
+    ((18, 21), &COMPUTERS_TABLET_DEVICE),
+    ((18, 22), &COMPUTERS_PDA),
+    ((18, 23), &COMPUTERS_CRT_MONITOR),
+    ((18, 24), &COMPUTERS_LCD_MONITOR),
+    ((18, 25), &COMPUTERS_WDM),
+    ((18, 26), &COMPUTERS_DATA_PIPE),
+    ((18, 27), &COMPUTERS_DYNAMIC_CONNECTOR),
+    ((501, 1), &COMPUTERS_3D_PC),
+    ((501, 2), &COMPUTERS_3D_ALL_IN_ONE_COMPUTER),
+    ((501, 3), &COMPUTERS_3D_ALL_IN_ONE_COMPUTER_2),
+    ((501, 4), &COMPUTERS_3D_LAPTOP_COMPUTER),
+    ((501, 5), &COMPUTERS_3D_TERMINAL),
+    ((501, 6), &COMPUTERS_3D_TABLET_COMPUTER),
+    ((501, 7), &COMPUTERS_3D_PDA),
+    ((501, 8), &COMPUTERS_3D_CRT_MONITOR),
+    ((501, 9), &COMPUTERS_3D_LCD_MONITOR),
+    ((501, 10), &COMPUTERS_3D_DYNAMIC_CONNECTOR),
+    ((502, 1), &NETWORK_SYMBOLS_ATM_SWITCH),
+    ((502, 2), &NETWORK_SYMBOLS_ATM_FASTGB_ETHERSWITCH),
+    ((502, 3), &NETWORK_SYMBOLS_ISDN_SWITCH),
+    ((502, 4), &NETWORK_SYMBOLS_WORKGROUP_SWITCH),
+    ((502, 5), &NETWORK_SYMBOLS_100BASET_HUB),
+    ((502, 6), &NETWORK_SYMBOLS_SMALL_HUB),
+    ((502, 7), &NETWORK_SYMBOLS_CDDI_FDDI_CONCENTRATOR),
+    ((502, 8), &NETWORK_SYMBOLS_BRIDGE),
+    ((502, 9), &NETWORK_SYMBOLS_ROUTER),
+    ((502, 10), &NETWORK_SYMBOLS_ATM_ROUTER),
+    ((502, 11), &NETWORK_SYMBOLS_GATEWAY),
+    ((502, 12), &NETWORK_SYMBOLS_LOAD_BALANCER),
+    ((502, 13), &NETWORK_SYMBOLS_WAN),
+    ((502, 14), &NETWORK_SYMBOLS_DSU_CSU),
+    ((502, 15), &NETWORK_SYMBOLS_PROBE),
+    ((502, 16), &NETWORK_SYMBOLS_HOST),
+    ((502, 17), &NETWORK_SYMBOLS_COMM_SERVER),
+    ((502, 18), &NETWORK_SYMBOLS_TERMINAL_SERVER),
+    ((502, 19), &NETWORK_SYMBOLS_DATA),
+    ((502, 20), &NETWORK_SYMBOLS_DATABASE),
+    ((502, 21), &NETWORK_SYMBOLS_OLAP_DATABASE),
+    ((502, 22), &NETWORK_SYMBOLS_KEY),
+    ((502, 23), &NETWORK_SYMBOLS_LOCK),
+    ((502, 24), &NETWORK_SYMBOLS_LOCK_AND_KEY),
+    ((503, 1), &NETWORK_SYMBOLS_3D_ATM_SWITCH),
+    ((503, 2), &NETWORK_SYMBOLS_3D_ATM_FASTGB_ETHERSWITCH),
+    ((503, 3), &NETWORK_SYMBOLS_3D_ISDN_SWITCH),
+    ((503, 4), &NETWORK_SYMBOLS_3D_WORKGROUP_SWITCH),
+    ((503, 5), &NETWORK_SYMBOLS_3D_100BASET_HUB),
+    ((503, 6), &NETWORK_SYMBOLS_3D_SMALL_HUB),
+    ((503, 7), &NETWORK_SYMBOLS_3D_CDDI_FDDI_CONCENTRATOR),
+    ((503, 8), &NETWORK_SYMBOLS_3D_BRIDGE),
+    ((503, 9), &NETWORK_SYMBOLS_3D_ROUTER),
+    ((503, 10), &NETWORK_SYMBOLS_3D_ATM_ROUTER),
+    ((503, 11), &NETWORK_SYMBOLS_3D_GATEWAY),
+    ((503, 12), &NETWORK_SYMBOLS_3D_WAN),
+    ((503, 13), &NETWORK_SYMBOLS_3D_DSU_CSU),
+    ((503, 14), &NETWORK_SYMBOLS_3D_PROBE),
+    ((503, 15), &NETWORK_SYMBOLS_3D_HOST),
+    ((503, 16), &NETWORK_SYMBOLS_3D_COMM_SERVER),
+    ((503, 17), &NETWORK_SYMBOLS_3D_TERMINAL_SERVER),
+    ((503, 18), &NETWORK_SYMBOLS_3D_CERTIFICATE_SERVER),
+    ((503, 19), &NETWORK_SYMBOLS_3D_PUBLIC_PRIVATE_KEY_SERVER),
+    ((503, 20), &NETWORK_SYMBOLS_3D_RELATIONAL_DATABASE),
+    ((503, 21), &NETWORK_SYMBOLS_3D_KEY),
+    ((503, 22), &NETWORK_SYMBOLS_3D_LOCK),
+    ((503, 23), &NETWORK_SYMBOLS_3D_LOCK_AND_KEY),
+    ((503, 24), &NETWORK_SYMBOLS_3D_DYNAMIC_CONNECTOR),
+    ((504, 1), &NETWORK_LOCATIONS_DATA_CENTER),
+    ((504, 2), &NETWORK_LOCATIONS_CLOUD),
+    ((504, 3), &NETWORK_LOCATIONS_BUILDING),
+    ((504, 4), &NETWORK_LOCATIONS_GOVERNMENT_BUILDING),
+    ((504, 5), &NETWORK_LOCATIONS_UNIVERSITY_BUILDING),
+    ((504, 6), &NETWORK_LOCATIONS_HOUSE),
+    ((504, 7), &NETWORK_LOCATIONS_TOWN),
+    ((504, 8), &NETWORK_LOCATIONS_CITY),
+    ((505, 1), &NETWORK_LOCATIONS_3D_CLOUD),
+    ((505, 2), &NETWORK_LOCATIONS_3D_BUILDING),
+    ((505, 3), &NETWORK_LOCATIONS_3D_GOVERNMENT_BUILDING),
+    ((505, 4), &NETWORK_LOCATIONS_3D_UNIVERSITY_BUILDING),
+    ((505, 5), &NETWORK_LOCATIONS_3D_HOUSE),
+    ((505, 6), &NETWORK_LOCATIONS_3D_TOWN),
+    ((505, 7), &NETWORK_LOCATIONS_3D_CITY),
+    ((505, 8), &NETWORK_LOCATIONS_3D_DYNAMIC_CONNECTOR),
+    ((506, 1), &SERVERS_WEB_SERVER),
+    ((506, 2), &SERVERS_APPLICATION_SERVER),
+    ((506, 3), &SERVERS_E_COMMERCE_SERVER),
+    ((506, 4), &SERVERS_CMS_SERVER),
+    ((506, 5), &SERVERS_MOBILE_INFORMATION_SERVER),
+    ((506, 6), &SERVERS_STREAMING_MEDIA_SERVER),
+    ((506, 7), &SERVERS_REAL_TIME_COMMUNICATION_SERVER),
+    ((506, 8), &SERVERS_FILE_SERVER),
+    ((506, 9), &SERVERS_FTP_SERVER),
+    ((506, 10), &SERVERS_DATABASE_SERVER),
+    ((506, 11), &SERVERS_PRINT_SERVER),
+    ((506, 12), &SERVERS_MAIL_SERVER),
+    ((506, 13), &SERVERS_DIRECTORY_SERVER),
+    ((506, 14), &SERVERS_CERTIFICATE_SERVER),
+    ((506, 15), &SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER),
+    ((506, 16), &SERVERS_PROXY_SERVER),
+    ((506, 17), &SERVERS_MANAGEMENT_SERVER),
+    ((507, 1), &SERVERS_3D_SERVER),
+    ((507, 2), &SERVERS_3D_WEB_SERVER),
+    ((507, 3), &SERVERS_3D_APPLICATION_SERVER),
+    ((507, 4), &SERVERS_3D_E_COMMERCE_SERVER),
+    ((507, 5), &SERVERS_3D_CONTENT_MANAGEMENT_SERVER),
+    ((507, 6), &SERVERS_3D_MOBILE_INFORMATION_SERVER),
+    ((507, 7), &SERVERS_3D_STREAMING_MEDIA_SERVER),
+    ((507, 8), &SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER),
+    ((507, 9), &SERVERS_3D_FILE_SERVER),
+    ((507, 10), &SERVERS_3D_FTP_SERVER),
+    ((507, 11), &SERVERS_3D_DATABASE_SERVER),
+    ((507, 12), &SERVERS_3D_PRINT_SERVER),
+    ((507, 13), &SERVERS_3D_EMAIL_SERVER),
+    ((507, 14), &SERVERS_3D_DIRECTORY_SERVER),
+    ((507, 15), &SERVERS_3D_PROXY_SERVER),
+    ((507, 16), &SERVERS_3D_MANAGEMENT_SERVER),
+    ((507, 17), &SERVERS_3D_DYNAMIC_CONNECTOR),
+    ((508, 1), &DETAILED_NETWORK_A_B_SWITCH),
+    ((508, 2), &DETAILED_NETWORK_REPEATER),
+    ((508, 3), &DETAILED_NETWORK_PATCH_PANEL),
+    ((508, 4), &DETAILED_NETWORK_FIBER_OPTIC),
+    ((508, 5), &DETAILED_NETWORK_MPLS),
+    ((508, 6), &DETAILED_NETWORK_DIAGNOSTIC_DEVICE),
+    ((508, 7), &DETAILED_NETWORK_BIOMETRIC_READER),
+    ((508, 8), &DETAILED_NETWORK_SMART_CARD_READER),
+    ((508, 9), &DETAILED_NETWORK_PBX),
+    ((508, 10), &DETAILED_NETWORK_VOIP_PHONE),
+    ((508, 11), &DETAILED_NETWORK_RADIO_TOWER),
+    ((508, 12), &DETAILED_NETWORK_SATELLITE),
+    ((508, 13), &DETAILED_NETWORK_SATELLITE_DISH),
+    ((508, 14), &DETAILED_NETWORK_EXTERNAL_HARD_DRIVE),
+    ((508, 15), &DETAILED_NETWORK_XML_WEB_SERVICE),
+    ((509, 1), &DETAILED_NETWORK_3D_A_B_SWITCHBOX),
+    ((509, 2), &DETAILED_NETWORK_3D_REPEATER),
+    ((509, 3), &DETAILED_NETWORK_3D_PATCH_PANEL),
+    ((509, 4), &DETAILED_NETWORK_3D_FIBER_OPTIC_TRANSMITTER),
+    ((509, 5), &DETAILED_NETWORK_3D_DIAGNOSTIC_DEVICE),
+    ((509, 6), &DETAILED_NETWORK_3D_BIOMETRIC_READER),
+    ((509, 7), &DETAILED_NETWORK_3D_SMARTCARD_READER),
+    ((509, 8), &DETAILED_NETWORK_3D_PBX),
+    ((509, 9), &DETAILED_NETWORK_3D_RADIO_TOWER),
+    ((509, 10), &DETAILED_NETWORK_3D_SATELLITE),
+    ((509, 11), &DETAILED_NETWORK_3D_SATELLITE_DISH),
+    ((509, 12), &DETAILED_NETWORK_3D_EXTERNAL_HARD_DRIVE),
+    ((509, 13), &DETAILED_NETWORK_3D_EXTERNAL_MEDIA_DRIVE),
+    ((509, 14), &DETAILED_NETWORK_3D_DATA),
+    ((509, 15), &DETAILED_NETWORK_3D_XML_WEB_SERVICE),
+    ((509, 16), &DETAILED_NETWORK_3D_DYNAMIC_CONNECTOR),
+    ((510, 1), &RACK_SERVERS_WEB_SERVER),
+    ((510, 2), &RACK_SERVERS_APPLICATION_SERVER),
+    ((510, 3), &RACK_SERVERS_E_COMMERCE_SERVER),
+    ((510, 4), &RACK_SERVERS_CMS_SERVER),
+    ((510, 5), &RACK_SERVERS_MOBILE_INFORMATION_SERVER),
+    ((510, 6), &RACK_SERVERS_STREAMING_MEDIA_SERVER),
+    ((510, 7), &RACK_SERVERS_REAL_TIME_COMMUNICATION_SERVER),
+    ((510, 8), &RACK_SERVERS_FILE_SERVER),
+    ((510, 9), &RACK_SERVERS_FTP_SERVER),
+    ((510, 10), &RACK_SERVERS_DATABASE_SERVER),
+    ((510, 11), &RACK_SERVERS_PRINT_SERVER),
+    ((510, 12), &RACK_SERVERS_MAIL_SERVER),
+    ((510, 13), &RACK_SERVERS_DIRECTORY_SERVER),
+    ((510, 14), &RACK_SERVERS_CERTIFICATE_SERVER),
+    ((510, 15), &RACK_SERVERS_PUBLIC_PRIVATE_ACCESS_SERVER),
+    ((510, 16), &RACK_SERVERS_PROXY_SERVER),
+    ((510, 17), &RACK_SERVERS_MANAGEMENT_SERVER),
+    ((511, 1), &RACK_SERVERS_3D_SERVER),
+    ((511, 2), &RACK_SERVERS_3D_WEB_SERVER),
+    ((511, 3), &RACK_SERVERS_3D_APPLICATION_SERVER),
+    ((511, 4), &RACK_SERVERS_3D_E_COMMERCE_SERVER),
+    ((511, 5), &RACK_SERVERS_3D_CONTENT_MANAGEMENT_SERVER),
+    ((511, 6), &RACK_SERVERS_3D_MOBILE_INFORMATION_SERVER),
+    ((511, 7), &RACK_SERVERS_3D_STREAMING_MEDIA_SERVER),
+    ((511, 8), &RACK_SERVERS_3D_REAL_TIME_COMMUNICATIONS_SERVER),
+    ((511, 9), &RACK_SERVERS_3D_FILE_SERVER),
+    ((511, 10), &RACK_SERVERS_3D_FTP_SERVER),
+    ((511, 11), &RACK_SERVERS_3D_DATABASE_SERVER),
+    ((511, 12), &RACK_SERVERS_3D_PRINT_SERVER),
+    ((511, 13), &RACK_SERVERS_3D_EMAIL_SERVER),
+    ((511, 14), &RACK_SERVERS_3D_DIRECTORY_SERVER),
+    ((511, 15), &RACK_SERVERS_3D_PROXY_SERVER),
+    ((511, 16), &RACK_SERVERS_3D_MANAGEMENT_SERVER),
+    ((511, 17), &RACK_SERVERS_3D_DYNAMIC_CONNECTOR),
+    ((512, 1), &RACK_EQUIPMENT_RACK),
+    ((512, 2), &RACK_EQUIPMENT_CABINET),
+    ((512, 3), &RACK_EQUIPMENT_SERVER),
+    ((512, 4), &RACK_EQUIPMENT_LCD_MONITOR),
+    ((512, 5), &RACK_EQUIPMENT_KEYBOARD_TRAY),
+    ((512, 6), &RACK_EQUIPMENT_RAID_ARRAY),
+    ((512, 7), &RACK_EQUIPMENT_STANDALONE_FILE_STORAGE),
+    ((512, 8), &RACK_EQUIPMENT_TAPE_DRIVE),
+    ((512, 9), &RACK_EQUIPMENT_ROUTER_1),
+    ((512, 10), &RACK_EQUIPMENT_ROUTER_2),
+    ((512, 11), &RACK_EQUIPMENT_SWITCH),
+    ((512, 12), &RACK_EQUIPMENT_BRIDGE),
+    ((512, 13), &RACK_EQUIPMENT_PATCH_PANEL),
+    ((512, 14), &RACK_EQUIPMENT_POWER_SUPPLY_UPS),
+    ((512, 15), &RACK_EQUIPMENT_POWER_STRIP),
+    ((512, 16), &RACK_EQUIPMENT_SHELF),
+    ((512, 17), &RACK_EQUIPMENT_CABLE_TRAY_SPACER),
+    ((512, 18), &RACK_EQUIPMENT_DIMENSIONING_HORIZONTAL),
+    ((512, 19), &RACK_EQUIPMENT_DIMENSIONING_VERTICAL),
+    ((513, 1), &FREE_STANDING_EQUIPMENT_SERVER),
+    ((513, 2), &FREE_STANDING_EQUIPMENT_LAPTOP),
+    ((513, 3), &FREE_STANDING_EQUIPMENT_MONITOR),
+    ((513, 4), &FREE_STANDING_EQUIPMENT_PRINTER),
+    ((513, 5), &FREE_STANDING_EQUIPMENT_A_B_SWITCHBOX),
+    ((513, 6), &FREE_STANDING_EQUIPMENT_MODEM),
+    ((513, 7), &FREE_STANDING_EQUIPMENT_HUB),
+    ((513, 8), &FREE_STANDING_EQUIPMENT_HARD_DRIVE),
+    ((513, 9), &FREE_STANDING_EQUIPMENT_OPTICAL_DRIVE),
+    ((514, 1), &NETWORK_ROOM_DOOR),
+    ((514, 2), &NETWORK_ROOM_WINDOW),
+    ((514, 3), &NETWORK_ROOM_CHAIR),
+    ((514, 4), &NETWORK_ROOM_TABLE),
+    ((515, 1), &LDAP_COUNTRY_REGION),
+    ((515, 2), &LDAP_LOCALITY),
+    ((515, 3), &LDAP_ORGANIZATION),
+    ((515, 4), &LDAP_ORGANIZATIONAL_UNIT),
+    ((515, 5), &LDAP_PERSON),
+    ((515, 6), &LDAP_ORGANIZATIONAL_PERSON),
+    ((515, 7), &LDAP_RESIDENTIAL_PERSON),
+    ((515, 8), &LDAP_INETORG_PERSON),
+    ((515, 9), &LDAP_ORGANIZATIONAL_ROLE),
+    ((515, 10), &LDAP_GROUP_OF_NAMES),
+    ((515, 11), &LDAP_GROUP_OF_UNIQUE_NAMES),
+    ((515, 12), &LDAP_DEVICE),
+    ((515, 13), &LDAP_APPLICATION_PROCESS),
+    ((515, 14), &LDAP_APPLICATION_ENTITY),
+    ((515, 15), &LDAP_CRL_DISTRIBUTION_POINT),
+    ((515, 16), &LDAP_DSA),
+    ((515, 17), &LDAP_DMD),
+    ((515, 18), &LDAP_ALIAS),
+    ((515, 19), &LDAP_GENERIC_OBJECT),
+    ((515, 20), &LDAP_UNKNOWN),
+    ((515, 21), &LDAP_DIRECTORY_CONNECTOR),
+];
+
+/// The search words of the master with this id, or `""`.
+pub(in crate::stencil) fn words(id: &str) -> &'static str {
+    match id {
+        "network.ethernet" => "backbone bus segment lan cable wired",
+        "network.ring-network" => "backbone token loop ring topology",
+        "network.router" => "gateway routing layer network device",
+        "network.switch" => "lan layer network device",
+        "network.firewall" => "security wall barrier filter protection",
+        "network.wireless-access-point" => "wireless wlan ap hotspot radio antenna",
+        "network.server" => "host machine tower",
+        "network.mainframe" => "host big iron central computer",
+        "network.comm-link" => "wireless link radio signal lightning microwave",
+        "network.dynamic-connector" => "connector line link wire",
+        "network.bridge" => "segment join network device",
+        "network.hub" => "repeater ports network device",
+        "network.modem" => "broadband dsl cable connection",
+        "network.super-computer" => "hpc high performance cluster",
+        "network.virtual-server" => "virtual machine vm guest hypervisor",
+        "network.printer" => "print paper office",
+        "network.plotter" => "large format print drawing",
+        "network.scanner" => "scan image document",
+        "network.copier" => "photocopier copy",
+        "network.fax" => "facsimile",
+        "network.multi-function-device" => "all in one printer scanner copier",
+        "network.projector" => "beamer presentation",
+        "network.projector-screen" => "projection wall presentation",
+        "network.external-media-drive" => "removable drive disc usb external",
+        "network.telephone" => "phone desk handset",
+        "network.cell-phone" => "mobile cell handset gsm",
+        "network.smart-phone" => "smartphone mobile handset",
+        "network.video-phone" => "video call conference",
+        "network.digital-camera" => "photo camera",
+        "network.video-camera" => "camcorder video recorder",
+        "network.user" => "person people client end user",
+        "network.legend" => "key legend count list",
+        "network-3d.ethernet" => "backbone bus segment lan cable wired",
+        "network-3d.ring-network" => "backbone token loop ring topology",
+        "network-3d.router" => "gateway routing layer network device",
+        "network-3d.switch" => "lan layer network device",
+        "network-3d.firewall" => "security wall barrier filter protection",
+        "network-3d.wireless-access-point" => "wireless wlan ap hotspot radio antenna",
+        "network-3d.server" => "host machine tower",
+        "network-3d.mainframe" => "host big iron central computer",
+        "network-3d.comm-link" => "wireless link radio signal lightning microwave",
+        "network-3d.dynamic-connector" => "connector line link wire",
+        "network-3d.bridge" => "segment join network device",
+        "network-3d.hub" => "repeater ports network device",
+        "network-3d.modem" => "broadband dsl cable connection",
+        "network-3d.super-computer" => "hpc high performance cluster",
+        "network-3d.printer" => "print paper office",
+        "network-3d.plotter" => "large format print drawing",
+        "network-3d.scanner" => "scan image document",
+        "network-3d.copier" => "photocopier copy",
+        "network-3d.fax" => "facsimile",
+        "network-3d.multi-function-device" => "all in one printer scanner copier",
+        "network-3d.crt-projector" => "beamer presentation three gun",
+        "network-3d.screen" => "projection wall presentation",
+        "network-3d.telephone" => "phone desk handset",
+        "network-3d.cell-phone" => "mobile cell handset gsm",
+        "network-3d.smart-phone" => "smartphone mobile handset",
+        "network-3d.digital-camera" => "photo camera",
+        "network-3d.video-camera" => "camcorder video recorder",
+        "network-3d.user" => "person people client end user",
+        "network-3d.legend" => "key legend count list",
+        "computers.pc" => "desktop workstation personal computer",
+        "computers.virtual-pc" => "virtual desktop vdi guest",
+        "computers.laptop" => "notebook portable computer",
+        "computers.terminal" => "dumb terminal thin client console",
+        "computers.slate-device" => "slate pen tablet",
+        "computers.tablet-device" => "slate touch pad",
+        "computers.pda" => "handheld organiser palmtop",
+        "computers.crt-monitor" => "monitor display screen tube",
+        "computers.lcd-monitor" => "monitor display screen flat panel",
+        "computers.wdm" => "optical multiplexer fibre fiber dwdm",
+        "computers.data-pipe" => "link channel trunk",
+        "computers.dynamic-connector" => "connector line link wire",
+        "computers-3d.pc" => "desktop workstation personal computer",
+        "computers-3d.all-in-one-computer" => "all in one desktop",
+        "computers-3d.all-in-one-computer-2" => "all in one desktop",
+        "computers-3d.laptop-computer" => "notebook portable computer",
+        "computers-3d.terminal" => "dumb terminal thin client console",
+        "computers-3d.tablet-computer" => "slate touch pad",
+        "computers-3d.pda" => "handheld organiser palmtop",
+        "computers-3d.crt-monitor" => "monitor display screen tube",
+        "computers-3d.lcd-monitor" => "monitor display screen flat panel",
+        "computers-3d.dynamic-connector" => "connector line link wire",
+        "network-symbols.atm-switch" => "atm cell switch",
+        "network-symbols.atm-fastgb-etherswitch" => "atm ethernet switch",
+        "network-symbols.isdn-switch" => "isdn switch telephone",
+        "network-symbols.workgroup-switch" => "workgroup lan switch",
+        "network-symbols.100baset-hub" => "fast ethernet hub",
+        "network-symbols.small-hub" => "hub small",
+        "network-symbols.cddi-fddi-concentrator" => "token ring concentrator dual ring",
+        "network-symbols.bridge" => "segment join network device",
+        "network-symbols.router" => "gateway routing layer network device",
+        "network-symbols.atm-router" => "atm cell router",
+        "network-symbols.gateway" => "protocol converter gateway",
+        "network-symbols.load-balancer" => "balancer traffic distribute",
+        "network-symbols.wan" => "wan long distance link",
+        "network-symbols.dsu-csu" => "t1 e1 line unit",
+        "network-symbols.probe" => "monitor sniffer analyser",
+        "network-symbols.host" => "computer node host",
+        "network-symbols.comm-server" => "remote access dial in",
+        "network-symbols.terminal-server" => "serial console server",
+        "network-symbols.data" => "information records",
+        "network-symbols.database" => "db sql store",
+        "network-symbols.olap-database" => "cube analytics warehouse",
+        "network-symbols.key" => "encryption credential secret",
+        "network-symbols.lock" => "secure padlock encryption",
+        "network-symbols.lock-and-key" => "encryption access credential",
+        "network-symbols-3d.atm-switch" => "atm cell switch",
+        "network-symbols-3d.atm-fastgb-etherswitch" => "atm ethernet switch",
+        "network-symbols-3d.isdn-switch" => "isdn switch telephone",
+        "network-symbols-3d.workgroup-switch" => "workgroup lan switch",
+        "network-symbols-3d.100baset-hub" => "fast ethernet hub",
+        "network-symbols-3d.small-hub" => "hub small",
+        "network-symbols-3d.cddi-fddi-concentrator" => "token ring concentrator dual ring",
+        "network-symbols-3d.bridge" => "segment join network device",
+        "network-symbols-3d.router" => "gateway routing layer network device",
+        "network-symbols-3d.atm-router" => "atm cell router",
+        "network-symbols-3d.gateway" => "protocol converter gateway",
+        "network-symbols-3d.wan" => "wan long distance link",
+        "network-symbols-3d.dsu-csu" => "t1 e1 line unit",
+        "network-symbols-3d.probe" => "monitor sniffer analyser",
+        "network-symbols-3d.host" => "computer node host",
+        "network-symbols-3d.comm-server" => "remote access dial in",
+        "network-symbols-3d.terminal-server" => "serial console server",
+        "network-symbols-3d.certificate-server" => "pki certificate authority ca",
+        "network-symbols-3d.public-private-key-server" => "pki key server",
+        "network-symbols-3d.relational-database" => "rdbms sql database",
+        "network-symbols-3d.key" => "encryption credential secret",
+        "network-symbols-3d.lock" => "secure padlock encryption",
+        "network-symbols-3d.lock-and-key" => "encryption access credential",
+        "network-symbols-3d.dynamic-connector" => "connector line link wire",
+        "network-locations.data-center" => "datacentre datacenter facility",
+        "network-locations.cloud" => "internet wan remote hosted service",
+        "network-locations.building" => "office site building",
+        "network-locations.government-building" => "government civic office",
+        "network-locations.university-building" => "university campus school college",
+        "network-locations.house" => "home residential",
+        "network-locations.town" => "town site group",
+        "network-locations.city" => "city metro skyline",
+        "network-locations-3d.cloud" => "internet wan remote hosted service",
+        "network-locations-3d.building" => "office site building",
+        "network-locations-3d.government-building" => "government civic office",
+        "network-locations-3d.university-building" => "university campus school college",
+        "network-locations-3d.house" => "home residential",
+        "network-locations-3d.town" => "town site group",
+        "network-locations-3d.city" => "city metro skyline",
+        "network-locations-3d.dynamic-connector" => "connector line link wire",
+        "servers.web-server" => "http www site",
+        "servers.application-server" => "app middleware",
+        "servers.e-commerce-server" => "shop store online retail",
+        "servers.cms-server" => "cms content management publishing",
+        "servers.mobile-information-server" => "mobile wap content",
+        "servers.streaming-media-server" => "media video audio streaming",
+        "servers.real-time-communication-server" => "chat voice video conference",
+        "servers.file-server" => "files share nas",
+        "servers.ftp-server" => "file transfer ftp",
+        "servers.database-server" => "db sql data storage",
+        "servers.print-server" => "printing queue",
+        "servers.mail-server" => "email smtp imap messaging",
+        "servers.directory-server" => "directory ldap identity",
+        "servers.certificate-server" => "pki certificate authority ca",
+        "servers.public-private-access-server" => "access gateway dmz",
+        "servers.proxy-server" => "proxy cache forward",
+        "servers.management-server" => "admin monitoring management",
+        "servers-3d.server" => "host machine tower",
+        "servers-3d.web-server" => "http www site",
+        "servers-3d.application-server" => "app middleware",
+        "servers-3d.e-commerce-server" => "shop store online retail",
+        "servers-3d.content-management-server" => "cms content management publishing",
+        "servers-3d.mobile-information-server" => "mobile wap content",
+        "servers-3d.streaming-media-server" => "media video audio streaming",
+        "servers-3d.real-time-communications-server" => "chat voice video conference",
+        "servers-3d.file-server" => "files share nas",
+        "servers-3d.ftp-server" => "file transfer ftp",
+        "servers-3d.database-server" => "db sql data storage",
+        "servers-3d.print-server" => "printing queue",
+        "servers-3d.email-server" => "email smtp imap messaging",
+        "servers-3d.directory-server" => "directory ldap identity",
+        "servers-3d.proxy-server" => "proxy cache forward",
+        "servers-3d.management-server" => "admin monitoring management",
+        "servers-3d.dynamic-connector" => "connector line link wire",
+        "detailed-network.a-b-switch" => "switchbox selector kvm",
+        "detailed-network.repeater" => "signal booster extender",
+        "detailed-network.patch-panel" => "patch panel cabling",
+        "detailed-network.fiber-optic" => "fibre fiber optical transmitter",
+        "detailed-network.mpls" => "label switching carrier",
+        "detailed-network.diagnostic-device" => "tester meter analyser",
+        "detailed-network.biometric-reader" => "fingerprint access security",
+        "detailed-network.smart-card-reader" => "card reader access badge",
+        "detailed-network.pbx" => "telephone exchange pabx",
+        "detailed-network.voip-phone" => "voip ip phone sip",
+        "detailed-network.radio-tower" => "mast antenna transmitter",
+        "detailed-network.satellite" => "satellite orbit space",
+        "detailed-network.satellite-dish" => "satellite antenna dish",
+        "detailed-network.external-hard-drive" => "usb disk drive external",
+        "detailed-network.xml-web-service" => "web service soap api",
+        "detailed-network-3d.a-b-switchbox" => "switchbox selector kvm",
+        "detailed-network-3d.repeater" => "signal booster extender",
+        "detailed-network-3d.patch-panel" => "patch panel cabling",
+        "detailed-network-3d.fiber-optic-transmitter" => "fibre fiber optical transmitter",
+        "detailed-network-3d.diagnostic-device" => "tester meter analyser",
+        "detailed-network-3d.biometric-reader" => "fingerprint access security",
+        "detailed-network-3d.smartcard-reader" => "card reader access badge",
+        "detailed-network-3d.pbx" => "telephone exchange pabx",
+        "detailed-network-3d.radio-tower" => "mast antenna transmitter",
+        "detailed-network-3d.satellite" => "satellite orbit space",
+        "detailed-network-3d.satellite-dish" => "satellite antenna dish",
+        "detailed-network-3d.external-hard-drive" => "usb disk drive external",
+        "detailed-network-3d.external-media-drive" => "removable drive disc usb external",
+        "detailed-network-3d.data" => "information records",
+        "detailed-network-3d.xml-web-service" => "web service soap api",
+        "detailed-network-3d.dynamic-connector" => "connector line link wire",
+        "rack-servers.web-server" => "http www site",
+        "rack-servers.application-server" => "app middleware",
+        "rack-servers.e-commerce-server" => "shop store online retail",
+        "rack-servers.cms-server" => "cms content management publishing",
+        "rack-servers.mobile-information-server" => "mobile wap content",
+        "rack-servers.streaming-media-server" => "media video audio streaming",
+        "rack-servers.real-time-communication-server" => "chat voice video conference",
+        "rack-servers.file-server" => "files share nas",
+        "rack-servers.ftp-server" => "file transfer ftp",
+        "rack-servers.database-server" => "db sql data storage",
+        "rack-servers.print-server" => "printing queue",
+        "rack-servers.mail-server" => "email smtp imap messaging",
+        "rack-servers.directory-server" => "directory ldap identity",
+        "rack-servers.certificate-server" => "pki certificate authority ca",
+        "rack-servers.public-private-access-server" => "access gateway dmz",
+        "rack-servers.proxy-server" => "proxy cache forward",
+        "rack-servers.management-server" => "admin monitoring management",
+        "rack-servers-3d.server" => "host machine tower",
+        "rack-servers-3d.web-server" => "http www site",
+        "rack-servers-3d.application-server" => "app middleware",
+        "rack-servers-3d.e-commerce-server" => "shop store online retail",
+        "rack-servers-3d.content-management-server" => "cms content management publishing",
+        "rack-servers-3d.mobile-information-server" => "mobile wap content",
+        "rack-servers-3d.streaming-media-server" => "media video audio streaming",
+        "rack-servers-3d.real-time-communications-server" => "chat voice video conference",
+        "rack-servers-3d.file-server" => "files share nas",
+        "rack-servers-3d.ftp-server" => "file transfer ftp",
+        "rack-servers-3d.database-server" => "db sql data storage",
+        "rack-servers-3d.print-server" => "printing queue",
+        "rack-servers-3d.email-server" => "email smtp imap messaging",
+        "rack-servers-3d.directory-server" => "directory ldap identity",
+        "rack-servers-3d.proxy-server" => "proxy cache forward",
+        "rack-servers-3d.management-server" => "admin monitoring management",
+        "rack-servers-3d.dynamic-connector" => "connector line link wire",
+        "rack-equipment.rack" => "rack frame 19 inch u",
+        "rack-equipment.cabinet" => "enclosure cabinet rack",
+        "rack-equipment.server" => "rack server 1u blade",
+        "rack-equipment.lcd-monitor" => "monitor console drawer",
+        "rack-equipment.keyboard-tray" => "keyboard tray drawer",
+        "rack-equipment.raid-array" => "raid disk array storage",
+        "rack-equipment.standalone-file-storage" => "nas storage filer",
+        "rack-equipment.tape-drive" => "tape backup library",
+        "rack-equipment.router-1" => "router rack",
+        "rack-equipment.router-2" => "router chassis modular",
+        "rack-equipment.switch" => "switch rack",
+        "rack-equipment.bridge" => "bridge rack",
+        "rack-equipment.patch-panel" => "patch panel rack",
+        "rack-equipment.power-supply-ups" => "ups battery power",
+        "rack-equipment.power-strip" => "pdu power strip sockets",
+        "rack-equipment.shelf" => "shelf tray",
+        "rack-equipment.cable-tray-spacer" => "blank spacer cable management",
+        "rack-equipment.dimensioning-horizontal" => "dimension measure length",
+        "rack-equipment.dimensioning-vertical" => "dimension measure height",
+        "free-standing-equipment.server" => "tower server pedestal",
+        "free-standing-equipment.laptop" => "notebook portable",
+        "free-standing-equipment.monitor" => "monitor display screen",
+        "free-standing-equipment.printer" => "printer",
+        "free-standing-equipment.a-b-switchbox" => "switchbox selector kvm",
+        "free-standing-equipment.modem" => "modem",
+        "free-standing-equipment.hub" => "hub ports",
+        "free-standing-equipment.hard-drive" => "disk drive external",
+        "free-standing-equipment.optical-drive" => "cd dvd disc drive",
+        "network-room.door" => "door elevation room",
+        "network-room.window" => "window elevation room",
+        "network-room.chair" => "chair furniture seat",
+        "network-room.table" => "table desk furniture",
+        "ldap.country-region" => "country c",
+        "ldap.locality" => "l locality place",
+        "ldap.organization" => "organization o company",
+        "ldap.organizational-unit" => "ou department unit",
+        "ldap.person" => "person cn",
+        "ldap.organizational-person" => "organizationalperson employee",
+        "ldap.residential-person" => "residentialperson",
+        "ldap.inetorg-person" => "inetorgperson user",
+        "ldap.organizational-role" => "role position",
+        "ldap.group-of-names" => "group members",
+        "ldap.group-of-unique-names" => "group unique members",
+        "ldap.device" => "device",
+        "ldap.application-process" => "application process",
+        "ldap.application-entity" => "application entity",
+        "ldap.crl-distribution-point" => "crl certificate revocation",
+        "ldap.dsa" => "dsa directory server",
+        "ldap.dmd" => "dmd management domain",
+        "ldap.alias" => "alias link pointer",
+        "ldap.generic-object" => "object generic",
+        "ldap.unknown" => "unknown class",
+        "ldap.directory-connector" => "connector tree link",
+        _ => "",
+    }
+}

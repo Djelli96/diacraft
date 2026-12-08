@@ -15,7 +15,8 @@ use diacraft_doc::{Cell, CellName, Row, Section, Shape, Value};
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
-use crate::shapeops::{Build, assert_unchanged, at, doc, ids, line, num, rect, session_with};
+use crate::model_guard::foreign_session;
+use crate::shapeops::{Build, assert_unchanged, at, doc, ids, line, num, put, rect, session_with};
 use crate::shapeops_join_trim_hostile::comb;
 use crate::{Snapshot, check_session, run, snapshot};
 
@@ -565,10 +566,12 @@ fn a_circle_of_a_hundred_thousand_points_is_arcs_with_the_circles_flag_in_counte
 }
 
 /// The looking for arcs is charged a step for each point looked at, and the command is refused in words past 40 million: a polygon of 1,000,000 points of a circle (the most a
-/// command reads is 524,288 elements, so this is refused by the reading first, in words).
+/// command reads is 524,288 elements, so this is refused by the reading first, in words). The shape stands in a VSDX drawing's session: no `.diacraft` save writes a section of so
+/// many rows, so that an edit of a drawing that saves so would not put it in.
 #[test]
 fn a_polyline_of_more_rows_than_a_command_reads_is_refused_in_words_by_the_reading() {
-    let mut s = session_with(vec![polygon(1, 600_000, 10.0)]);
+    let mut s = foreign_session("fit-polyline");
+    put(&mut s, vec![polygon(1, 600_000, 10.0)]);
     let (result, took) = timed(&mut s, "shape.fit_curve", &json!({"ids": [1], "tolerance": 0.0001, "flags": 2}));
     assert!(took < LIMIT, "{took:?}");
     assert_a_limit(&refused_in_words(&result));

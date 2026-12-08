@@ -413,7 +413,7 @@ fn the_pieces_save_to_vsdx_and_reopen_with_the_cells_equal() {
     let dir = Dir::new();
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut reopened = diacraft_engine::Session::new();
+    let mut reopened = diacraft_engine::Session::isolated();
     run(&mut reopened, "file.open", json!({"path": path}));
     for id in made {
         assert_eq!(cells_of(doc(&s), id), cells_of(doc(&reopened), id), "shape {id}");

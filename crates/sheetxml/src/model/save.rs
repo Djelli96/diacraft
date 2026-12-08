@@ -27,10 +27,10 @@ use super::decode::{Check, check_decodes, part_lists};
 use super::encode::{Caps, Encoder, NoSink, encode_capped, held_at_once};
 use super::escape::attr_written_total;
 use super::stream::{ByteSink, ChildCap};
-use super::weigh::{grown, held_bytes_of};
+use super::weigh::{floor_of, grown, held_bytes_of};
 use super::{
-    ADDRESS_SPACE_BYTES, BlobSink, BlobSource, Budget, CodecError, EDIT_MODEL_BYTES, Encoded, FORMAT_PART_ITEMS, OPEN_BLOB_BYTES, OPEN_MODEL_BYTES,
-    OPEN_PART_BYTES, OPEN_TREE_ITEMS, PartLists, SECTION_STREAM_BYTES,
+    ADDRESS_SPACE_BYTES, BlobSink, BlobSource, Budget, CodecError, EDIT_MODEL_BYTES, Encoded, FORMAT_PART_ITEMS, MemBlobs, OPEN_BLOB_BYTES,
+    OPEN_MODEL_BYTES, OPEN_PART_BYTES, OPEN_TREE_ITEMS, PartLists, SECTION_STREAM_BYTES, open_limits,
 };
 
 /// The XML declaration the container's writer starts a part with.
@@ -116,24 +116,17 @@ pub(super) fn items_and_depth(root: &El) -> (u64, usize) {
     (n, deepest)
 }
 
-/// The bytes of the model of `doc` **as it is held**, at the least: every page, master, style, shape, cell, row and section charged what the open charges its
+/// **The floor of what an open is charged** for the file a save writes of `doc`: every page, master, style, shape, cell, row and section charged what the open charges its
 /// element, the maps of cells their nodes, and the characters of the cells' values, units, errors and formulas and of the text's parts, and none of the other text,
-/// attributes and kept content that the open charges besides. **An allocation that more than one place holds is counted once** (a shape, a sheet, a section, a row, a text
-/// and a string: the model shares what a decode of equal units and a file's `same` give it, and a copy of the document shares everything with the one it was made from).
-/// It allocates nothing but the addresses of what is shared, so that a drawing whose model is too large to hold beside the tree of a part is refused **before any
-/// tree is made**. A floor is never more than the open will charge, so a drawing it refuses is one the open refuses. This walks all of it; [`held_bytes_until`]
-/// stops where a figure is passed, and [`held_bytes_of`] counts several documents between them.
+/// attributes and kept content that the open charges besides. **A unit that the file says once is counted once**: an allocation that more than one place holds (a shape, a
+/// sheet, a section, a row, a text and a string), and **equal sheets and sections that the model holds apart**, which the encoder writes once with a name and a `same` for each
+/// repeat, so that the open is charged a reference for each. **An empty sheet is not counted**: it has no element in a file. This is not what the model holds in memory, which counts the copies and is what a save and an
+/// edit are held to ([`held_bytes_of`]).
 pub fn held_bytes(doc: &Document) -> u64 {
-    held_bytes_until(doc, u64::MAX)
+    floor_of(doc)
 }
 
-/// [`held_bytes`], **stopped at the first count past `most`** (and then the count is more than `most` and not the whole): the save asks it of a drawing that might be larger
-/// than what it may hold, and does not need to count what is past the figure.
-pub fn held_bytes_until(doc: &Document, most: u64) -> u64 {
-    held_bytes_of(std::iter::once(doc), most)
-}
-
-/// What the edit that made `next` of `before` **added** to the model, at the least and as a figure that never counts a free, by the prices of [`held_bytes`] and with the
+/// What the edit that made `next` of `before` **added** to the model, at the least and as a figure that never counts a free, by the prices of [`held_bytes_of`] and with the
 /// characters the edit made: the shapes, sheets, sections, rows and strings of `next` that are not the very allocations `before` holds in the same places (a page, a chunk of a
 /// list of shapes, a shape, a sheet, a section, a row and a string that an edit did not copy is the same pointer in both), each allocation once. A walk of what an edit copied
 /// and not of the drawing, so an edit of one shape of a million costs a chunk of them. Stopped at the first count past `most`.
@@ -141,7 +134,7 @@ pub fn grown_bytes_until(before: &Document, next: &Document, most: u64) -> u64 {
     grown(before, next, most).bytes
 }
 
-/// What a save holds a drawing's model to, as it is held ([`held_bytes`]): what an edit may leave of one ([`EDIT_MODEL_BYTES`], 1.5 GiB at the limits of an open: the pool
+/// What a save holds a drawing's model to, as it is held ([`held_bytes_of`]): what an edit may leave of one ([`EDIT_MODEL_BYTES`], 1.5 GiB at the limits of an open: the pool
 /// of the model is 960 MiB and the figure is 1.6 times it), and in proportion to the pool the limits give. **A drawing is saved when the model it holds is more than
 /// an open takes, as long as what is written of it is not**: a reader that shares nothing makes a model of 1.2 GB of units that are equal in pairs, and the open of the
 /// file that says them in full shares what is equal ([`Budget::for_open`]), so that what refuses it is the check of the second pass and not this count.
@@ -177,11 +170,13 @@ pub fn save_room_items(held: u64) -> u64 {
     room / super::cost::TREE_ITEM_BYTES
 }
 
-/// Refuses, in words, a drawing whose model, as it is held, is more than a save holds ([`held_most`]): before any part is made. Gives what it holds, which the items of
-/// the trees are derived from ([`save_tree_items`]).
+/// Refuses, in words, a drawing whose model, as it is held, is more than a save holds ([`held_most`]): before any part is made, so that a model too large to hold beside the
+/// tree of a part is refused before any tree is. It is a guard of **memory**: equal units that the model holds apart count each ([`held_bytes_of`], and not the floor of
+/// [`held_bytes`]), though the file would say them once. It allocates nothing but the addresses of what is shared. Gives what the model holds, which the items of the trees
+/// are derived from ([`save_tree_items`]).
 fn check_held(doc: &Document, limits: &Limits) -> Result<u64, CodecError> {
     let most = held_most(limits);
-    let held = held_bytes_until(doc, most);
+    let held = held_bytes_of([doc], most);
     floor_within(held, most)?;
     Ok(held)
 }
@@ -493,25 +488,119 @@ pub fn save_parts_owned<B: BlobSink + BlobSource>(
     par: SaveThreads,
     emit: &mut dyn FnMut(SavedOwned<'_>) -> Result<(), CodecError>,
 ) -> Result<(), CodecError> {
+    let none = SaveCaps {
+        held_back: 0,
+        part_bytes: u64::MAX,
+        package_bytes: u64::MAX,
+        blob_bytes: u64::MAX,
+        items: u64::MAX,
+        part_items: u64::MAX,
+        child_items: u64::MAX,
+        document_items: u64::MAX,
+        parts: u64::MAX,
+    };
+    save_parts_within(doc, blobs, limits, par, &none, emit)
+}
+
+/// **Whether a `.diacraft` save of `doc` at the limits of an open would pass with `held_back` bytes of the open's pool left over**: the save's own work
+/// ([`save_parts_bytes`], with the parts thrown away), so that what a caller is told is what the save and the open of its file will say, and no second copy of their prices. A
+/// caller that guards an edit asks with a margin, so that a few edits more do not pass what was checked. It costs a save without the compression. [`CodecError::Limit`] is a
+/// drawing past a cap of the package, a part or the budget; any other error is not a matter of size.
+pub fn save_check(doc: &Document, held_back: u64) -> Result<(), CodecError> {
+    save_check_within(doc, &SaveCaps::open().holding_back(held_back))
+}
+
+/// **The caps a check of a save is made within**: what a save and the open of its file refuse a drawing past, besides the model's pool, and the bytes of that pool
+/// the check leaves over. [`SaveCaps::open`] is the save of this program; a caller that asks with a margin, or a test, makes one smaller. A field larger than the open's own cap
+/// changes nothing: a check is never more lenient than the save.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SaveCaps {
+    /// Bytes of the open's pool of the model that no charge of the check may take.
+    pub held_back: u64,
+    /// Bytes of one XML part as written ([`OPEN_PART_BYTES`]).
+    pub part_bytes: u64,
+    /// Bytes of the parts and the blobs of the package, together ([`OPEN_PACKAGE_BYTES`](super::OPEN_PACKAGE_BYTES)).
+    pub package_bytes: u64,
+    /// Bytes of the blobs, the pictures and the parts of another format the drawing keeps ([`OPEN_BLOB_BYTES`]).
+    pub blob_bytes: u64,
+    /// XML items of every part together ([`OPEN_ITEMS`](super::OPEN_ITEMS)).
+    pub items: u64,
+    /// XML items of one page or master part in all ([`FORMAT_PART_ITEMS`]).
+    pub part_items: u64,
+    /// XML items of one child of a page or master part, which is a shape with what it holds ([`OPEN_ELEMENT_ITEMS`](super::OPEN_ELEMENT_ITEMS)).
+    pub child_items: u64,
+    /// XML items of the document part ([`OPEN_TREE_ITEMS`]).
+    pub document_items: u64,
+    /// Parts of the package: the document part, the pages, the masters and the blobs.
+    pub parts: u64,
+}
+
+impl SaveCaps {
+    /// The caps of a save of this program: the figures of an open ([`open_limits`](super::open_limits), [`Budget::for_open`]).
+    pub fn open() -> SaveCaps {
+        let limits = open_limits();
+        SaveCaps {
+            held_back: 0,
+            part_bytes: part_cap(&limits),
+            package_bytes: limits.max_package_bytes,
+            blob_bytes: OPEN_BLOB_BYTES,
+            items: Budget::for_open(&limits).items,
+            part_items: FORMAT_PART_ITEMS,
+            child_items: super::OPEN_ELEMENT_ITEMS,
+            document_items: OPEN_TREE_ITEMS,
+            parts: u64::try_from(limits.max_parts).unwrap_or(u64::MAX),
+        }
+    }
+
+    /// These caps with `bytes` of the model's pool left over.
+    #[must_use]
+    pub fn holding_back(mut self, bytes: u64) -> SaveCaps {
+        self.held_back = bytes;
+        self
+    }
+}
+
+/// [`save_check`] within `caps` ([`SaveCaps`]).
+pub fn save_check_within(doc: &Document, caps: &SaveCaps) -> Result<(), CodecError> {
+    save_parts_within(doc, &mut MemBlobs::new(), &open_limits(), SaveThreads::ONE, caps, &mut |_| Ok(()))
+}
+
+/// [`save_parts_owned`], within `caps`, which a check makes smaller than the save's own ([`save_check_within`]).
+fn save_parts_within<B: BlobSink + BlobSource>(
+    doc: &Document,
+    blobs: &mut B,
+    limits: &Limits,
+    par: SaveThreads,
+    caps: &SaveCaps,
+    emit: &mut dyn FnMut(SavedOwned<'_>) -> Result<(), CodecError>,
+) -> Result<(), CodecError> {
     doc.check_limits()?;
     let held = check_held(doc, limits)?;
-    let max_items = Budget::for_open(limits).items;
+    // The limits of the package and of a part, as the caps make them smaller; the pools are the open's.
+    let capped = Limits {
+        max_part_bytes: limits.max_part_bytes.min(caps.part_bytes),
+        max_package_bytes: limits.max_package_bytes.min(caps.package_bytes),
+        max_parts: limits.max_parts.min(usize::try_from(caps.parts).unwrap_or(usize::MAX)),
+        ..limits.clone()
+    };
+    let max_items = Budget::for_open(limits).items.min(caps.items);
     let over = |total: u64| items_within(total, max_items);
-    let part_bytes = part_cap(limits);
+    let part_bytes = part_cap(&capped);
     let part_error = ("bytes in one part as written", part_bytes);
     // The first pass: every page and master is made as a stream of its children, measured and let go; the blobs they use are numbered; then the document part is whole.
     let mut enc = Encoder::new(blobs);
     enc.check_document(doc)?;
     // The document part is a tree, held to what the reader takes in one.
-    let doc_items_cap = part_items_for(limits, held);
+    let doc_items_cap = part_items_for(limits, held).min(caps.document_items);
     enc.set_cap(doc_items_cap, "XML items in one part", doc_items_cap);
     enc.set_byte_cap(part_bytes, part_error.0, part_error.1);
     let (mut document, doc_items) = enc.document_part(doc)?;
     let doc_bytes = enc.part_bytes();
     // A child has the room that is left beside the model and the document part's tree, which is held while the pages and masters are made.
-    let child_items = child_items_for(limits, held.saturating_add(doc_items.saturating_mul(super::cost::TREE_ITEM_BYTES)));
+    let child_items = child_items_for(limits, held.saturating_add(doc_items.saturating_mul(super::cost::TREE_ITEM_BYTES))).min(caps.child_items);
     // A part, however it is made, is at most the items the format allows (6.1): a page the reader opens as a stream of children is not a file that may pass it.
-    let child = ChildCap { items: child_items, what: "XML items in one element of a part", max: child_items, part: FORMAT_PART_ITEMS };
+    let child =
+        ChildCap { items: child_items, what: "XML items in one element of a part", max: child_items, part: FORMAT_PART_ITEMS.min(caps.part_items) };
     let first = FirstPass { doc, caps: (doc_items_cap, part_bytes), part_error };
     let (mut total, mut bytes) = (doc_items, 0u64);
     over(total)?;
@@ -584,13 +673,13 @@ pub fn save_parts_owned<B: BlobSink + BlobSource>(
     }
     enc.add_blob_list(&mut document, doc_items, doc_bytes)?;
     enc.finish_document(&mut document, doc)?;
-    bytes = bytes.saturating_add(check_part(&document, limits)?);
+    bytes = bytes.saturating_add(check_part(&document, &capped)?);
     let sizes: Vec<u64> = enc.records().iter().map(|r| r.size).collect();
     let count = 1usize.saturating_add(doc.pages.len()).saturating_add(doc.masters.len());
-    check_package(bytes, count, sizes.iter().copied(), sizes.len(), limits)?;
+    check_package(bytes, count, sizes.iter().copied(), sizes.len(), &capped)?;
     let state = enc.into_state();
     // The second pass: the budget an open has, spent in the order an open spends it, each part made again (or held from the first pass), read as an open reads its bytes, and handed over.
-    let (mut budget, mut notes) = (Budget::for_open(limits), Vec::new());
+    let (mut budget, mut notes) = (Budget::for_open(limits).holding_back(caps.held_back).capping_blobs(caps.blob_bytes), Vec::new());
     let blobs: &B = blobs;
     let mut check = Check::begin(&document, blobs, &mut budget, &mut notes)?;
     let (pages, masters) = (check.lists().pages.clone(), check.lists().masters.clone());
@@ -673,12 +762,36 @@ mod tests {
         page.shapes = ShapeList::from_vec((0..5).map(|i| std::sync::Arc::new(Shape::new(i))).collect());
         doc.pages.push(std::sync::Arc::new(page));
         let limits = Limits { max_package_bytes: super::super::OPEN_PACKAGE_BYTES, ..Limits::default() };
-        let held = held_bytes(&doc);
+        let held = held_bytes_of([&doc], u64::MAX);
         assert!(held > 0);
         assert_eq!(check_held(&doc, &limits), Ok(held), "what is held, from which the items of the trees are derived");
         // Past the figure it is refused, in words, with the figure.
         let tight = Limits { max_package_bytes: 1, ..Limits::default() };
         assert_eq!(check_held(&doc, &tight), Err(CodecError::Limit { what: "bytes of the model in memory", max: held_most(&tight) }));
+    }
+
+    #[test]
+    fn the_saves_guard_counts_copies_as_the_edits_guard_does_so_that_what_an_edit_admits_the_guard_lets_by() {
+        // An edit is refused past `EDIT_MODEL_BYTES` of the model as it is held (`held_bytes_of`). The save's guard is the same count and, at the limits of an
+        // open, the same figure: not the floor of what an open is charged, which counts equal sheets that are apart once.
+        use diacraft_doc::{Page, Shape, ShapeList, Sheet};
+        assert_eq!(held_most(&crate::model::open_limits()), super::super::EDIT_MODEL_BYTES);
+        let mut sheet = Sheet::default();
+        sheet.cells.insert(diacraft_doc::CellName::new("PinX"), diacraft_doc::Cell::new());
+        let shapes = (1..=50).map(|i| std::sync::Arc::new(Shape { sheet: std::sync::Arc::new(sheet.clone()), ..Shape::new(i) }));
+        let mut page = Page::new(1, "P");
+        page.shapes = ShapeList::from_vec(shapes.collect());
+        let mut doc = Document::empty();
+        doc.pages.push(std::sync::Arc::new(page));
+        let (held, floor) = (held_bytes_of([&doc], u64::MAX), held_bytes(&doc));
+        assert!(floor * 2 < held, "{floor} against {held}");
+        // The least package whose figure takes the drawing as it is held, and the one below it.
+        let at = |package: u64| Limits { max_package_bytes: package, ..Limits::default() };
+        let package = (1..=held).find(|p| held_most(&at(*p)) >= held).unwrap();
+        assert_eq!(check_held(&doc, &at(package)), Ok(held), "as much as is held is saved");
+        let below = at(package - 1);
+        assert!(floor <= held_most(&below), "the floor would have let it by: {floor} against {}", held_most(&below));
+        assert_eq!(check_held(&doc, &below), Err(CodecError::Limit { what: "bytes of the model in memory", max: held_most(&below) }));
     }
 
     #[test]

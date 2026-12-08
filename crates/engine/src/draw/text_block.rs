@@ -21,16 +21,17 @@
 //!   of the page. `TxtWidth` and `TxtHeight` are written; the local pin is worked out again for the new size (a pin at the middle stays at the
 //!   middle: `TxtWidth*0.5` is a formula still), and the pin is the corner carried by the block's turn and flips, so the corner lands there. The shape,
 //!   `TxtAngle` and the local pin's cells are not written.
-//! * Our rule (gives the angle). The block turns about its pin, which stays where it is: only `TxtAngle` is written. `by`
+//! * Our rule (gives the angle). The block turns about its pin. `TxtAngle` sets the orientation. `by`
 //!   is a turn on the page, counterclockwise: `TxtAngle` changes by it, or by its negative when the picture of the shape on the page is a mirror
 //!   image (an odd number of flips among the shape and its groups: the net angle is `Angle` − `TxtAngle` under one flip), so the text turns
 //!   the way it was asked and never mirrors. `to` sets the cell, in the range the files hold (just over -pi to pi, as the rotate rule keeps
 //!   `Angle`). A formula in `TxtAngle` that keeps the text upright (`-Angle`) is replaced by the value, as any write replaces a formula.
-//! * **No route and no label is placed again.** The cells are recalculated with what reads them (`settle_kept`) and nothing else: a connector's
-//!   label that is moved here stays where it was put until the connector is routed again, when the label rule places it on the middle leg.
+//! * **Connector labels.** The gesture recalculates changed cells and their dependents (`settle_kept`). Dragging the label on a native straight or
+//!   right-angle connector records its position along and beside the path. A handle turn tracks its directed heading as the connector reroutes.
+//!   An explicitly set local `TxtAngle` stays relative to the shape. See the native gesture vectors.
 
 use diacraft_calc::Changes;
-use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, SheetRef};
+use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, SheetRef, Value};
 
 use super::arrange::{MAX_TURN, SAME_PLACE, Turn, same_angle, tidy_angle, write_angle_cell};
 use super::read::{Pose, Reader};
@@ -140,8 +141,8 @@ pub fn text_block_place(doc: &Document, page: u32, id: u32) -> Option<BlockPlace
     })
 }
 
-/// Gives a shape that has none of the seven cells all seven. → the names written, for the recalculation.
-fn ensure_set(doc: &mut Document, sheet: &SheetRef) -> Result<Vec<&'static str>, Problem> {
+/// Gives a shape that has none of the seven cells all seven. → the addresses written, for the recalculation.
+fn ensure_set(doc: &mut Document, sheet: &SheetRef) -> Result<Vec<CellAddr>, Problem> {
     let (has_some, size) = {
         let reader = Reader::new(doc);
         let some = BLOCK_CELLS.iter().any(|name| reader.is_set(sheet, &CellAddr::direct(name)));
@@ -151,14 +152,14 @@ fn ensure_set(doc: &mut Document, sheet: &SheetRef) -> Result<Vec<&'static str>,
         return Ok(Vec::new());
     }
     let cells = text_transform_cells(size.0, size.1);
-    let names = cells.iter().map(|(name, _)| *name).collect();
+    let addresses = cells.iter().map(|(name, _)| CellAddr::direct(name)).collect();
     write_cells(doc, cells.into_iter().map(|(name, cell)| (sheet.clone(), CellAddr::direct(name), CellEdit::Cell(cell))).collect())?;
-    Ok(names)
+    Ok(addresses)
 }
 
 /// Works out again what reads the cells written, and nothing else.
-fn settle_cells(doc: &mut Document, page: u32, sheet: &SheetRef, names: &[&str]) -> Result<(), Problem> {
-    let changes = Changes { cells: names.iter().map(|name| (sheet.clone(), CellAddr::direct(name))).collect(), ..Changes::default() };
+fn settle_cells(doc: &mut Document, page: u32, sheet: &SheetRef, addresses: Vec<CellAddr>) -> Result<(), Problem> {
+    let changes = Changes { cells: addresses.into_iter().map(|addr| (sheet.clone(), addr)).collect(), ..Changes::default() };
     settle_kept(doc, page, &changes)
 }
 
@@ -168,11 +169,9 @@ pub fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, dy: f64)
     let (dx, dy) = (checked("dx", dx)?, checked("dy", dy)?);
     let at = require_shape(doc, page, id)?;
     let sheet = SheetRef::Shape(at.clone());
-    let (block, shift) = {
-        let reader = Reader::new(doc);
-        let in_parent = reader.vector_from_page(&at, (dx, dy));
-        (read_block(&reader, &sheet), reader.pose(&sheet).down_vector(in_parent))
-    };
+    let reader = Reader::new(doc);
+    let block = read_block(&reader, &sheet);
+    let shift = reader.pose(&sheet).down_vector(reader.vector_from_page(&at, (dx, dy)));
     let planned: Vec<(&'static str, f64)> = [("TxtPinX", block.pin.0, shift.0), ("TxtPinY", block.pin.1, shift.1)]
         .into_iter()
         .filter(|(_, _, by)| by.abs() > SAME_PLACE)
@@ -181,12 +180,23 @@ pub fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, dy: f64)
     if planned.is_empty() {
         return Ok(false);
     }
+    let anchor = super::label::position_after_drag(&reader, &at, &sheet, (block.pin.0 + shift.0, block.pin.1 + shift.1));
     let mut written = ensure_set(doc, &sheet)?;
     for (name, value) in planned {
         write_length(doc, &sheet, name, checked(name, value)?)?;
-        written.push(name);
+        written.push(CellAddr::direct(name));
     }
-    settle_cells(doc, page, &sheet, &written)?;
+    if let Some(anchor) = anchor {
+        let writes = anchor
+            .into_iter()
+            .map(|(addr, n)| {
+                written.push(addr.clone());
+                (sheet.clone(), addr, CellEdit::Value(Value::from_text(&n.to_string())))
+            })
+            .collect();
+        write_cells(doc, writes)?;
+    }
+    settle_cells(doc, page, &sheet, written)?;
     Ok(true)
 }
 
@@ -216,7 +226,7 @@ pub fn resize_text_block(doc: &mut Document, page: u32, id: u32, x: f64, y: f64,
     let mut written = ensure_set(doc, &sheet)?;
     write_length(doc, &sheet, "TxtWidth", width)?;
     write_length(doc, &sheet, "TxtHeight", height)?;
-    written.extend(["TxtWidth", "TxtHeight"]);
+    written.extend(["TxtWidth", "TxtHeight"].map(CellAddr::direct));
     // The local pin for the new size, worked out on its own (the pin is placed with it, and the page is recalculated once).
     let loc = (evaluate_number(doc, &sheet, "TxtLocPinX").unwrap_or(block.loc.0), evaluate_number(doc, &sheet, "TxtLocPinY").unwrap_or(block.loc.1));
     // The pin is the local pin carried from the corner by the block's turn and the flips of the shape and of its groups.
@@ -225,10 +235,10 @@ pub fn resize_text_block(doc: &mut Document, page: u32, id: u32, x: f64, y: f64,
     for (name, was, now) in [("TxtPinX", block.pin.0, corner.0 + to_pin.0), ("TxtPinY", block.pin.1, corner.1 + to_pin.1)] {
         if (now - was).abs() > SAME_PLACE {
             write_length(doc, &sheet, name, checked(name, now)?)?;
-            written.push(name);
+            written.push(CellAddr::direct(name));
         }
     }
-    settle_cells(doc, page, &sheet, &written)?;
+    settle_cells(doc, page, &sheet, written)?;
     Ok(true)
 }
 
@@ -241,10 +251,9 @@ pub fn rotate_text_block(doc: &mut Document, page: u32, id: u32, turn: Turn) -> 
     }
     let at = require_shape(doc, page, id)?;
     let sheet = SheetRef::Shape(at.clone());
-    let (block, mirrored) = {
-        let reader = Reader::new(doc);
-        (read_block(&reader, &sheet), reader.is_mirrored(&at))
-    };
+    let reader = Reader::new(doc);
+    let block = read_block(&reader, &sheet);
+    let mirrored = reader.is_mirrored(&at);
     let wanted = tidy_angle(match turn {
         Turn::To(angle) => angle,
         Turn::By(by) => block.angle + if mirrored { -by } else { by },
@@ -252,9 +261,28 @@ pub fn rotate_text_block(doc: &mut Document, page: u32, id: u32, turn: Turn) -> 
     if same_angle(wanted, block.angle) {
         return Ok(false);
     }
+    let native_pose = super::label::native_text(&reader, &at, &sheet).then(|| reader.pose(&sheet));
     let mut written = ensure_set(doc, &sheet)?;
     write_angle_cell(doc, &sheet, "TxtAngle", wanted)?;
-    written.push("TxtAngle");
-    settle_cells(doc, page, &sheet, &written)?;
+    // Respect redirected writes to BOUND or SETATREF: those formulas own the cell.
+    if let Some(pose) = native_pose
+        && doc.shape(&at).and_then(|shape| shape.sheet.cell("TxtAngle")).is_some_and(|cell| cell.formula.text().is_none())
+    {
+        let (addr, edit) = match turn {
+            Turn::By(_) => {
+                let heading = tidy_angle(pose.angle + if pose.flip_x != pose.flip_y { -wanted } else { wanted }).to_degrees();
+                let formula = diacraft_formula::parse(&format!("IF(FlipX=FlipY,1,-1)*({heading} deg-Angle)"));
+                (CellAddr::direct("TxtAngle"), CellEdit::Formula { formula: formula.into(), value: Some(Value::from_text(&wanted.to_string())) })
+            }
+            Turn::To(_) => {
+                let addr = super::label::user_value(super::label::LOCAL_ANGLE);
+                written.push(addr.clone());
+                (addr, CellEdit::Value(Value::from_text("1")))
+            }
+        };
+        write_cells(doc, vec![(sheet.clone(), addr, edit)])?;
+    }
+    written.push(CellAddr::direct("TxtAngle"));
+    settle_cells(doc, page, &sheet, written)?;
     Ok(true)
 }

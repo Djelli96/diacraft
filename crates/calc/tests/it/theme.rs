@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use diacraft_calc::CellError::{Na, Value as BadValue};
 use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator};
-use diacraft_doc::{CellAddr, Document, Owner, RowKey, ShapeRef, SheetRef, Theme};
+use diacraft_doc::{CellAddr, Document, Owner, RowKey, SchemeId, ShapeRef, SheetRef, Theme};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
-use diacraft_testkit::theme::{ThemeXml, colour_variant, font_props, gradient, ln, scheme_clr, solid, srgb_clr};
+use diacraft_testkit::theme::{ThemeXml, colour_variant, font_props, gradient, ln, scheme_clr, solid, srgb_clr, style_variant};
 
 use crate::{E, mismatch, probe, probe_addr};
 
@@ -546,4 +546,64 @@ fn a_hostile_part_and_the_most_parts_a_file_may_hold_answer_within_the_budget_an
     // A hang guard and no measure of cost (it takes about a hundredth of a second); the cost is the steps, asserted next.
     assert!(took < std::time::Duration::from_secs(60), "took {took:?}");
     assert!(ctx.stats.steps >= 768 && ctx.stats.steps < 5_000, "the walk is charged: {} steps", ctx.stats.steps);
+}
+
+/// A theme part read from `x` with its five `vt:schemeID` numbers replaced in code: the parts need format schemes that belong to the other
+/// part's theme, which no `ThemeXml` field states.
+fn with_ids(x: &ThemeXml, theme: u32, colour: u32, effect: u32) -> Arc<Theme> {
+    let id = |n: u32| Some(SchemeId { scheme_enum: n, scheme_guid: None });
+    let mut part = (*x.part()).clone();
+    part.theme_scheme_id = id(theme);
+    part.color_scheme_id = id(colour);
+    part.effect_scheme_id = id(effect);
+    part.connector_scheme_id = id(effect);
+    part.font_scheme_id = id(colour);
+    Arc::new(part)
+}
+
+/// The two parts: part A `vt:themeScheme` 21, colour scheme 21 and `vt:fmtSchemeEx` 22, its first style variant's first `vt:varStyle` naming
+/// fill entry 2, and its fill list `#404040`, `#4060C0`, `#808080`, `#909090`, `#A0A0A0`, `#B0B0B0`; part B `vt:themeScheme` 22, colour scheme 22 and
+/// `vt:fmtSchemeEx` 21, its variant naming fill entry 3, and its fill list `#101010`, `#20A040`, `#A02040`, `#303030`, `#505050`, `#606060`.
+fn book_c3_parts() -> (Arc<Theme>, Arc<Theme>) {
+    let fills = |hexes: [&str; 6]| hexes.iter().map(|h| solid(&srgb_clr(h, &[]))).collect::<Vec<_>>();
+    let a = ThemeXml {
+        scheme: 21,
+        fills: fills(["404040", "4060c0", "808080", "909090", "a0a0a0", "b0b0b0"]),
+        style_variants: Some(vec![style_variant(0, &[(2, 1, 1, 1)])]),
+        ..ThemeXml::default()
+    };
+    let b = ThemeXml {
+        scheme: 22,
+        fills: fills(["101010", "20a040", "a02040", "303030", "505050", "606060"]),
+        style_variants: Some(vec![style_variant(0, &[(3, 1, 1, 1)])]),
+        ..ThemeXml::default()
+    };
+    (with_ids(&a, 21, 21, 22), with_ids(&b, 22, 22, 21))
+}
+
+/// The page: a rectangle whose five scheme cells are 21, its `QuickStyleFillMatrix` `matrix`, and `FillForegnd` `THEMEVAL()`.
+fn book_c3_eval(matrix: &str, parts: (Arc<Theme>, Arc<Theme>)) -> diacraft_calc::Value {
+    let shape = FIVE.iter().fold(ShapeBuilder::new(1), |s, n| s.cell(n, "21")).cell("QuickStyleFillMatrix", matrix).formula(
+        "FillForegnd",
+        "THEMEVAL()",
+        "Themed",
+    );
+    let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
+    doc.themes.push(parts.0);
+    doc.themes.push(parts.1);
+    let at = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), CellAddr::direct("FillForegnd"));
+    eval_doc(&doc, &at)
+}
+
+/// Matrix 100 reads the variant style from the part `ThemeIndex` picks (part A, whose `fillIdx` is 2) and the entry from the effect
+/// scheme's part (part B), giving `#20A040`. Part B's own variant would give `#A02040`, and part A's list `#4060C0`.
+#[test]
+fn book_c3_a_quick_style_variant_comes_from_the_theme_index_part() {
+    expect("Vector", book_c3_eval("100", book_c3_parts()), col("20a040"));
+}
+
+/// Control: matrix 3 names entry 3 of the effect scheme's part's list, `#A02040`, with no variant involved.
+#[test]
+fn book_c3_a_quick_style_matrix_entry_names_no_variant() {
+    expect("Control", book_c3_eval("3", book_c3_parts()), col("a02040"));
 }

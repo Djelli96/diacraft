@@ -103,7 +103,7 @@ fn a_million_distinct_unknown_keys_are_counted_and_only_a_few_names_are_kept() {
 
 #[test]
 fn a_million_cells_of_one_style_parse_it_once_and_count_its_unknown_keys_for_each() {
-    let text = "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;aspect=fixed;";
+    let text = "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;pointerEvents=0;";
     let cells = 1_000_000u64;
     let mut reading = Reading::new(limits());
     let mut cache = StyleCache::new();
@@ -120,7 +120,7 @@ fn a_million_cells_of_one_style_parse_it_once_and_count_its_unknown_keys_for_eac
     cache.finish(&mut reading).unwrap();
     assert_eq!(reading.report.work.style_pieces, 9 + 6 + 1 + 1, "the finish visits the one name the style kept, once, and not once for each cell");
     let noted = reading.report.warnings.get(IGNORED).unwrap();
-    assert_eq!((noted.count, noted.cases.clone()), (cells, vec![format!("aspect {cells}")]), "the unknown key, once for each cell");
+    assert_eq!((noted.count, noted.cases.clone()), (cells, vec![format!("pointerEvents {cells}")]), "the unknown key, once for each cell");
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn timed_named_styles_a_million_cells_and_degenerate_colours() {
     let start = Instant::now();
     let (_, work, _) = read_one(&text, CellKind::Shape);
     within("200,000 icons", start.elapsed(), work.total(), yard);
-    let text = "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;aspect=fixed;";
+    let text = "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;pointerEvents=0;";
     let mut reading = Reading::new(limits());
     let mut cache = StyleCache::new();
     let start = Instant::now();

@@ -131,9 +131,41 @@ fn assert_both_kept(written: &[u8], said: &[String], first: &Image, what: &str) 
     assert!(!said.iter().any(|c| c == "pictures"), "{what}: the check names {said:?}");
 }
 
+/// The same for a frame whose first image is an SVG the file holds: that SVG is the frame's picture,
+/// an entry of the package first, and the file's own PNG stays behind it as its replacement, with no second PNG made.
+fn assert_svg_shown(written: &[u8], said: &[String], what: &str) {
+    let images = images_of(written);
+    assert_eq!(images.len(), 2, "{what}: the frame holds both images: {images:?}");
+    let package = diacraft_odg::Package::read(written, &diacraft_odg::Limits::default()).unwrap();
+    let held = |image: &Image| image.href.as_deref().and_then(|h| package.part(h)).map(<[u8]>::to_vec);
+    assert!(!images[0].inline, "{what}: the picture shown is an entry: {images:?}");
+    assert_eq!(images[0].mime.as_deref(), Some("image/svg+xml"), "{what}");
+    assert_eq!(held(&images[0]), Some(base64_bytes(SVG)), "{what}: the first names the SVG's bytes");
+    // The file's PNG is kept as the file had it, inline in its `draw:image`, and no PNG is made beside it.
+    assert!(images[1].inline && images[1].href.is_none(), "{what}: {images:?}");
+    assert_eq!(second_inline(written), base64_bytes(PNG), "{what}: the second holds the file's own PNG");
+    assert_eq!(png_entries(written).len(), 0, "{what}: no PNG is made beside the file's");
+    assert_eq!(dangling_links(written), Vec::<String>::new(), "{what}");
+    assert!(!said.iter().any(|c| c == "pictures"), "{what}: the check names {said:?}");
+}
+
+/// The bytes of the inline data of the second `draw:image` of the first frame of a package.
+fn second_inline(bytes: &[u8]) -> Vec<u8> {
+    let root = parse(&crate::odg_build::part_of(bytes, "content.xml"));
+    let mut list = Vec::new();
+    all(&root, &mut list);
+    let frame = list.iter().find(|el| el.name == "draw:frame").expect("a frame");
+    let image = frame.elements().filter(|el| el.name == "draw:image").nth(1).expect("a second image");
+    let data = image.child("binary-data").expect("inline data");
+    let text: String = data.text().chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    base64_bytes(&text)
+}
+
+/// The form of the vectors whose first image is an SVG held inline.
+const SVG_FIRST: &str = "fodg-frame-svg-then-png";
+
 /// The first image of each form of the vectors, with the picture the file holds for it: `(what, first image of the source, the image as written)`.
 fn cases() -> Vec<(&'static str, String, Image)> {
-    let svg_inline = Image { href: None, inline: true, mime: Some("image/svg+xml".to_owned()) };
     let pdf_inline = Image { href: None, inline: true, mime: Some("application/pdf".to_owned()) };
     vec![
         // A bare relative link, which in a flat file is a file beside the document: in a package, a link out of it.
@@ -147,7 +179,8 @@ fn cases() -> Vec<(&'static str, String, Image)> {
             linked("Pictures/p1.svg", "image/svg+xml"),
             Image { href: Some("../Pictures/p1.svg".to_owned()), inline: false, mime: Some("image/svg+xml".to_owned()) },
         ),
-        ("fodg-frame-svg-then-png", inline("image/svg+xml", SVG, ""), svg_inline),
+        // Judged by `assert_svg_shown`: the image as written is not the file's own spelling of it.
+        (SVG_FIRST, inline("image/svg+xml", SVG, ""), Image { href: None, inline: false, mime: None }),
         ("fodg-frame-pdf-then-png", inline("application/pdf", PDF, ""), pdf_inline),
     ]
 }
@@ -159,7 +192,7 @@ fn a_flat_frame_of_two_images_keeps_both_on_the_plain_visit() {
     for (what, first, expected) in cases() {
         let source = flat(&frame(&[first, inline("image/png", PNG, "")]), false);
         let (said, written) = plain_visit(&source, "fodg");
-        assert_both_kept(&written, &said, &expected, what);
+        if what == SVG_FIRST { assert_svg_shown(&written, &said, what) } else { assert_both_kept(&written, &said, &expected, what) }
     }
 }
 
@@ -169,7 +202,7 @@ fn a_flat_frame_of_two_images_keeps_both_on_the_direct_convert() {
     for (what, first, expected) in cases() {
         let source = flat(&frame(&[first, inline("image/png", PNG, "")]), false);
         let (said, written) = direct(&source, "fodg");
-        assert_both_kept(&written, &said, &expected, what);
+        if what == SVG_FIRST { assert_svg_shown(&written, &said, what) } else { assert_both_kept(&written, &said, &expected, what) }
     }
 }
 
@@ -187,7 +220,8 @@ fn a_frame_of_two_images_stays_as_it_is_through_three_visits() {
             said.extend(named(&leg(&dir, &format!("d{k}.diacraft"), &format!("v{}.odg", k + 1))));
         }
         for k in 1..=3 {
-            assert_both_kept(&dir.read(&format!("v{k}.odg")), &said, &expected, &format!("{what}, visit {k}"));
+            let (written, visit) = (dir.read(&format!("v{k}.odg")), format!("{what}, visit {k}"));
+            if what == SVG_FIRST { assert_svg_shown(&written, &said, &visit) } else { assert_both_kept(&written, &said, &expected, &visit) }
         }
     }
 }
@@ -201,9 +235,15 @@ fn a_flat_frame_whose_first_image_names_an_attribute_of_another_vocabulary_keeps
         let (said, written) = plain_visit(&source, "fodg");
         let images = images_of(&written);
         assert_eq!(images.len(), 2, "{what}: {images:?}");
-        assert_eq!((images[0].inline, images[0].mime.as_deref()), (true, Some(mime)), "{what}");
-        assert_eq!(png_entries(&written).len(), 1, "{what}");
-        assert_eq!(images[1].href.as_deref(), png_entries(&written).first().map(String::as_str), "{what}");
+        // An SVG the frame holds is the picture shown, so it is an entry; a PDF stays as it was, kept beside the PNG.
+        assert_eq!((images[0].inline, images[0].mime.as_deref()), (mime != "image/svg+xml", Some(mime)), "{what}");
+        if mime == "image/svg+xml" {
+            // The file's PNG stays as the file had it, behind the SVG shown.
+            assert_eq!(second_inline(&written), base64_bytes(PNG), "{what}");
+        } else {
+            assert_eq!(png_entries(&written).len(), 1, "{what}");
+            assert_eq!(images[1].href.as_deref(), png_entries(&written).first().map(String::as_str), "{what}");
+        }
         assert!(dangling_links(&written).is_empty(), "{what}");
         assert!(!said.iter().any(|c| c == "pictures"), "{what}: {said:?}");
     }
@@ -262,20 +302,24 @@ fn shown_picture(bytes: &[u8]) -> Vec<u8> {
 /// before it, before.
 #[test]
 fn the_images_of_a_frame_come_back_in_the_order_the_file_had_them() {
-    let (a, b, svg) = (inline("image/png", PNG_2X2, ""), inline("image/png", PNG_3X2, ""), inline("image/svg+xml", SVG, ""));
-    let shown = base64_bytes(PNG_2X2);
-    // The images of the source, and where the one the frame shows (the 2 by 2 PNG, the first the reader draws) stands among them.
-    for (what, images, own_at) in [
-        ("two PNGs", vec![a.clone(), b.clone()], 0),
-        ("a PNG then an SVG", vec![a.clone(), svg.clone()], 0),
-        ("an SVG then a PNG", vec![svg.clone(), a.clone()], 1),
-        ("a PNG, an SVG and a PNG", vec![a.clone(), svg.clone(), b.clone()], 0),
-        ("an SVG, a PNG and an SVG", vec![svg.clone(), a.clone(), svg.clone()], 1),
+    let (a, b, pdf) = (inline("image/png", PNG_2X2, ""), inline("image/png", PNG_3X2, ""), inline("application/pdf", PDF, ""));
+    let svg = inline("image/svg+xml", SVG, "");
+    let (png_bytes, svg_bytes) = (base64_bytes(PNG_2X2), base64_bytes(SVG));
+    // The images of the source, and where the one the frame shows (the first the reader holds: a PNG, or an SVG) stands among them.
+    for (what, images, own_at, shown) in [
+        ("two PNGs", vec![a.clone(), b.clone()], 0, &png_bytes),
+        ("a PNG then a PDF", vec![a.clone(), pdf.clone()], 0, &png_bytes),
+        ("a PDF then a PNG", vec![pdf.clone(), a.clone()], 1, &png_bytes),
+        ("a PNG, a PDF and a PNG", vec![a.clone(), pdf.clone(), b.clone()], 0, &png_bytes),
+        ("a PDF, a PNG and a PDF", vec![pdf.clone(), a.clone(), pdf.clone()], 1, &png_bytes),
+        ("a PNG then an SVG", vec![a.clone(), svg.clone()], 0, &png_bytes),
+        ("an SVG then a PNG", vec![svg.clone(), a.clone()], 0, &svg_bytes),
+        ("an SVG, a PNG and an SVG", vec![svg.clone(), a.clone(), svg.clone()], 0, &svg_bytes),
     ] {
         let (said, written) = plain_visit(&flat(&frame(&images), false), "fodg");
         let found = images_of(&written);
         assert_eq!(found.len(), images.len(), "{what}: {found:?}");
-        assert_eq!(shown_picture(&written), shown, "{what}: the frame shows the picture it showed");
+        assert_eq!(&shown_picture(&written), shown, "{what}: the frame shows the picture it showed");
         // The frame's own picture is an entry of the package, and stands where the picture it shows stood among the images.
         let own = found.iter().position(|i| !i.inline && i.href.as_deref().is_some_and(|h| h.starts_with("Pictures/")));
         assert_eq!(own, Some(own_at), "{what}: {found:?}");

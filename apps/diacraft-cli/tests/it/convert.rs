@@ -19,7 +19,8 @@ const MACRO_DRAWING: &str = "application/vnd.ms-visio.drawing.macroEnabled.main+
 const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
 
 /// Every type `convert` writes, as the help names it.
-const DRAWING_TYPES: [&str; 11] = ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg"];
+const DRAWING_TYPES: [&str; 12] =
+    ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"];
 const PICTURE_TYPES: [&str; 3] = ["png", "svg", "pdf"];
 
 /// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`) and a master. The names a person made up are `Secret`.
@@ -712,6 +713,8 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
         "dxf",
         "emf",
         "txt",
+        "drawio",
+        "dio",
     ];
     let help = text(&cli(&["--help"], None).stdout);
     let input = dir.path("d.vsdx");
@@ -722,8 +725,10 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
         }
         // Pictures are `export`'s and not the engine's Save As: they are in the list as they are.
         let picture = PICTURE_TYPES.contains(&extension);
-        let named = DRAWING_TYPES.contains(&extension) || picture;
-        assert_eq!(allowed, DRAWING_TYPES.contains(&extension), ".{extension}: the engine's answer and the list differ");
+        // `.dio` is another name of `.drawio` (W-R1): taken where typed, listed once.
+        let written = DRAWING_TYPES.contains(&extension) || extension == "dio";
+        let named = written || picture;
+        assert_eq!(allowed, written, ".{extension}: the engine's answer and the list differ");
         // A name that holds the type is taken by the line (the engine may refuse the save, which is not a mistake in the line).
         let run = cli(&["convert", s(&input), "--out", s(&dir.path(&format!("probe.{extension}")))], None);
         let mistaken = run.status.code() == Some(2) && text(&run.stderr).contains("--out must end in");
@@ -822,4 +827,111 @@ fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
         }
     }
     assert!(told_in_all > 0, "the fixtures give warnings (a stencil keeps its pages)");
+}
+
+// ------------------------------------------------------------------------------------------------------------------------ `.drawio`
+
+/// A drawing converts to `.drawio` (and to `.dio`, in any case), the file opens again as one, plain unless `--compressed` is given, and the summary of the write is said on standard
+/// error, one sentence a line, with nothing of it on standard output.
+#[test]
+fn a_drawing_converts_to_drawio_plain_or_compressed_and_says_what_it_could_not_keep() {
+    let dir = TempDir::new("conv-drawio");
+    let input = made_by_the_engine(&dir, "a.diacraft");
+    let out = dir.path("b.drawio");
+    let (line, run) = convert(&input, &out, &[]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!(
+        (line["in"].clone(), line["format"].clone(), line["variant"].clone()),
+        (json!("diacraft"), json!("drawio"), json!("drawio")),
+        "{line}"
+    );
+    assert_eq!(line["bytes"].as_u64(), Some(std::fs::metadata(&out).unwrap().len()), "{line}");
+    assert_eq!(variant_of(&out), json!("drawio"));
+    assert!(std::fs::read_to_string(&out).unwrap().contains("compressed=\"false\""), "plain unless asked");
+    let said = text(&run.stderr);
+    assert!(
+        said.lines()
+            .any(|l| l == "\u{201c}b.drawio\u{201d} keeps how its 2 pages look. Formulas, master shapes and other ShapeSheet data are not in it."),
+        "{said}"
+    );
+    assert!(!text(&run.stdout).contains("keeps how"), "{}", text(&run.stdout));
+
+    let packed = dir.path("c.drawio");
+    let line = converted(&input, &packed, &["--compressed"]);
+    assert_eq!(line["format"], "drawio", "{line}");
+    assert!(std::fs::read_to_string(&packed).unwrap().contains("compressed=\"true\""));
+    let other = dir.path("d.DIO");
+    let line = converted(&input, &other, &[]);
+    assert_eq!((line["format"].clone(), line["variant"].clone()), (json!("dio"), json!("dio")), "{line}");
+    assert_eq!(variant_of(&other), json!("drawio"));
+}
+
+/// W-R14: a drawing converts to a diagram inside a picture (`.drawio.svg` or `.drawio.png`, in any case): the first page's picture with every page inside, which opens again as that
+/// drawing in the picture's form. `--compressed` is taken, and a picture's own options are a mistake in the line, with nothing written.
+#[test]
+fn a_drawing_converts_to_a_diagram_inside_a_picture() {
+    let dir = TempDir::new("conv-drawio-picture");
+    let input = made_by_the_engine(&dir, "a.diacraft");
+    for (name, variant, form) in [("b.drawio.svg", "drawio_svg", "svg"), ("c.DRAWIO.PNG", "drawio_png", "png")] {
+        // An SVG has its root somewhere after an XML declaration; a PNG begins with its signature.
+        let is_the_picture = |bytes: &[u8]| {
+            if form == "svg" { bytes.windows(4).any(|w| w == b"<svg") } else { bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) }
+        };
+        let out = dir.path(name);
+        let (line, run) = convert(&input, &out, &[]);
+        assert!(run.status.success(), "{name}: {}", text(&run.stderr));
+        assert_eq!(
+            (line["in"].clone(), line["format"].clone(), line["variant"].clone()),
+            (json!("diacraft"), json!(format!("drawio.{form}")), json!(variant)),
+            "{name}: {line}"
+        );
+        assert!(is_the_picture(&std::fs::read(&out).unwrap()), "{name}: a picture of the form");
+        assert_eq!(line["bytes"].as_u64(), Some(std::fs::metadata(&out).unwrap().len()), "{name}: {line}");
+        let mut session = Session::new();
+        let opened = session.execute("file.open", &json!({ "path": out })).unwrap();
+        assert_eq!((opened["file"]["variant"].clone(), opened["file"]["form"].clone()), (json!("drawio"), json!(form)), "{name}: {opened}");
+        assert_eq!(session.document().unwrap().pages.len(), 2, "{name}: every page is inside");
+        // The compressed form of the file inside is the choice of `--compressed`.
+        let packed = dir.path(&format!("packed-{name}"));
+        converted(&input, &packed, &["--compressed"]);
+        assert!(is_the_picture(&std::fs::read(&packed).unwrap()), "{name}: {packed:?}");
+        // A picture's own options are for the plain pictures: here they are a mistake in the line.
+        for flag in [&["--dpi", "192"][..], &["--page", "2"], &["--transparent"]] {
+            let kept = dir.path(&format!("kept-{name}"));
+            let (said, run) = convert(&input, &kept, flag);
+            assert_eq!((run.status.code(), said), (Some(2), Value::Null), "{name} {flag:?}: {}", text(&run.stderr));
+            assert!(!kept.exists(), "{name} {flag:?}: nothing is written");
+        }
+    }
+}
+
+/// `--compressed` is for a draw.io file only (a mistake for any other type, nothing written), a stencil is not converted to `.drawio`, in the engine's words, and a macro project
+/// is left out only with `--drop-macros`.
+#[test]
+fn drawio_refusals_at_the_command_line() {
+    let dir = TempDir::new("conv-drawio-refused");
+    let input = made_by_the_engine(&dir, "a.diacraft");
+    for out in ["b.vsdx", "b.png", "b.diacraft"] {
+        let (line, run) = convert(&input, &dir.path(out), &["--compressed"]);
+        assert_eq!(run.status.code(), Some(2), "{out}: {}", text(&run.stderr));
+        assert!(text(&run.stderr).contains("--compressed"), "{out}: {}", text(&run.stderr));
+        assert_eq!(line, Value::Null);
+        assert!(!dir.path(out).exists(), "{out}");
+    }
+    let stencil = dir.write("s.vssx", &stencil());
+    refused(&stencil, "s.drawio", "a stencil is not saved as a draw.io diagram");
+    let with_macros = VsdxBuilder::new()
+        .document_type(MACRO_DRAWING)
+        .page(PageSpec::new(1, "A").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#))
+        .with(Pkg::new().default_type("bin", "application/vnd.ms-office.vbaProject").part_without_override("/visio/vbaProject.bin", b"vba").rel(
+            "/visio/document.xml",
+            "rId50",
+            VBA_REL,
+            "vbaProject.bin",
+        ))
+        .build();
+    let macros = dir.write("m.vsdm", &with_macros);
+    refused(&macros, "m.drawio", "a .drawio file cannot hold");
+    let line = converted(&macros, &dir.path("m.drawio"), &["--drop-macros"]);
+    assert_eq!(line["macros_dropped"], 1, "{line}");
 }

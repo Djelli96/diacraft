@@ -27,7 +27,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Gradient Fill",
             ["Home", "Shape Styles"],
             None,
-            "ids: array of whole numbers, the shapes to give the gradient (a group is formatted through the shapes inside it); \
+            "ids: array of whole numbers, the shapes to give the gradient (a group is formatted through the shapes inside it). A shape with LockFormat is not formatted and is listed in the answer's locked, with says, the words of why, a call of only such shapes is refused in words, and a member with LockFromGroupFormat is passed over by a format given to its group; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
              target: text, optional, fill (the default) or line: which of the two gradients is set; \
              on: boolean, optional, false to turn the gradient off (its stops stay) and anything else given turns it on; \
@@ -46,7 +46,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Shadow",
             ["Home", "Shape Styles"],
             None,
-            "ids: array of whole numbers, the shapes to give the shadow (a group is formatted through the shapes inside it); \
+            "ids: array of whole numbers, the shapes to give the shadow (a group is formatted through the shapes inside it). A shape with LockFormat is not formatted and is listed in the answer's locked, with says, the words of why, a call of only such shapes is refused in words, and a member with LockFromGroupFormat is passed over by a format given to its group; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
              on: boolean, optional, false to take the shadow away and anything else given turns it on; \
              preset: text, optional, a shadow to start from: none, bottom_right, bottom, bottom_left, right, center, left, top_right, top or top_left (the settings below replace the preset's); \
@@ -64,7 +64,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Quick Styles",
             ["Home", "Shape Styles"],
             None,
-            "ids: array of whole numbers, the shapes to put the style on (a group is formatted through the shapes inside it); \
+            "ids: array of whole numbers, the shapes to put the style on (a group is formatted through the shapes inside it). A shape with LockFormat is not formatted and is listed in the answer's locked, with says, the words of why, a call of only such shapes is refused in words, and a member with LockFromGroupFormat is passed over by a format given to its group; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
              row: whole number, optional, from 1 to 6: the row of the Theme Styles in the gallery, with column; \
              column: whole number, optional, from 1 to 7: the column of the Theme Styles, with row; \
@@ -206,10 +206,14 @@ fn shape_gradient(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad(ID, "`angle` must be from -360000 to 360000 degrees"));
     }
-    s.edit_if("Gradient", |doc| {
+    // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
+    let (ids, passed) = super::protect::formattable(s, page, &ids, ID)?;
+    let mut out = s.edit_if("Gradient", |doc| {
         let formatted = format_gradient(doc, page, &ids, target, &format).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "target": target.word(), "formatted": formatted }), formatted > 0))
-    })
+    })?;
+    super::protect::note(&passed, "formatted", &mut out);
+    Ok(out)
 }
 
 // ---- shape.shadow ------------------------------------------------------------------------------------------------------------------
@@ -257,10 +261,14 @@ fn shape_shadow(s: &mut Session, p: &Value) -> Result<Value> {
     if format.is_empty() {
         return Err(bad(ID, "nothing to set: give at least one of on, preset, color, transparency, size, blur, angle or distance"));
     }
-    s.edit_if("Shadow", |doc| {
+    // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
+    let (ids, passed) = super::protect::formattable(s, page, &ids, ID)?;
+    let mut out = s.edit_if("Shadow", |doc| {
         let formatted = format_shadow(doc, page, &ids, &format).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "formatted": formatted }), formatted > 0))
-    })
+    })?;
+    super::protect::note(&passed, "formatted", &mut out);
+    Ok(out)
 }
 
 // ---- Quick Styles ------------------------------------------------------------------------------------------------------------------
@@ -280,10 +288,14 @@ fn shape_quick_style(s: &mut Session, p: &Value) -> Result<Value> {
         (_, _, Some(_)) => return Err(bad(ID, "give `row` and `column`, or `variant`, and not both")),
         _ => return Err(bad(ID, "`row` and `column` go together: give both or neither")),
     };
-    s.edit_if("Quick Style", |doc| {
+    // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
+    let (ids, passed) = super::protect::formattable(s, page, &ids, ID)?;
+    let mut out = s.edit_if("Quick Style", |doc| {
         let formatted = format_quick_style(doc, page, &ids, style).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "formatted": formatted, "matrix": style.matrix, "colour": style.colour }), formatted > 0))
-    })
+    })?;
+    super::protect::note(&passed, "formatted", &mut out);
+    Ok(out)
 }
 
 fn stop_json(stop: &StopLook) -> Value {

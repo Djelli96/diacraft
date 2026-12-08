@@ -114,7 +114,7 @@ fn perf_control(word: &str) {
 fn child() {
     let Ok(path) = std::env::var(FILE) else { return };
     let yard_before = yardstick();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     let opened = cpu_ticks();
     run(&mut s, "file.open", json!({ "path": path }));
     let opening = cpu_ticks() - opened;
@@ -147,7 +147,7 @@ fn keep_files() {
     let Ok(dir) = std::env::var("NATIVE_SPEED_KEEP") else { return };
     let (vsdx, diacraft) = (format!("{dir}/a.vsdx"), format!("{dir}/a.diacraft"));
     std::fs::write(&vsdx, typical_drawing(1, 12_000, None)).unwrap();
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": vsdx }));
     run(&mut s, "file.save_as", json!({ "path": diacraft }));
 }
@@ -217,7 +217,7 @@ fn an_edit_after_a_diacraft_open_costs_no_more_than_after_a_vsdx_open() {
     let dir = Dir::new();
     let vsdx = dir.write("a.vsdx", &typical_drawing(1, 12_000, None));
     let diacraft = dir.path("a.diacraft");
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     run(&mut s, "file.open", json!({ "path": vsdx }));
     run(&mut s, "file.save_as", json!({ "path": diacraft }));
     drop(s);

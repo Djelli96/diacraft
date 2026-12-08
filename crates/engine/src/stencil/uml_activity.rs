@@ -1,14 +1,28 @@
-//! UML Activity (`uml-activity`, GUID series 12): a stub that batch C fills.
-//!
-//! The stencil is registered in the catalogue with no masters, so it is **not shipped**: no listing, search, `stencil.open`, More Shapes menu or `template.list` answer reaches it
-//! until it has masters (`StencilSpec::shipped`). The task fills `MASTERS`, in the order the Shapes window lists them, with ids `uml-activity.<name>` and the identity
-//! `(SERIES, ordinal)` (a `const SERIES: u8 = 12;` of its own), and the search words of its masters in `keywords`. It touches no other family's file.
+//! UML Activity (`uml-activity`, GUID series 12): the fifteen masters of the reference stencil: the control nodes, the vertical swimlane and the note, then the six hidden parts of a cross-functional structure, filled by. The descriptors, facts and figures are the family's
+//! (`family_software_notation`); this module holds the stencil's listing in the order the Shapes window shows it.
 
 use super::MasterSpec;
+use super::family_software_notation::masters;
 
-pub(super) static MASTERS: [MasterSpec; 0] = [];
+pub(super) static MASTERS: [MasterSpec; 15] = [
+    masters::UML_ACTIVITY_INITIAL_NODE,
+    masters::UML_ACTIVITY_ACTION,
+    masters::UML_ACTIVITY_DECISION,
+    masters::UML_ACTIVITY_MERGE_NODE,
+    masters::UML_ACTIVITY_FORK_NODE,
+    masters::UML_ACTIVITY_JOIN_NODE,
+    masters::UML_ACTIVITY_FINAL_NODE,
+    masters::UML_ACTIVITY_SWIMLANE_VERTICAL,
+    masters::UML_ACTIVITY_NOTE,
+    masters::UML_ACTIVITY_CFF_CONTAINER,
+    masters::UML_ACTIVITY_SWIMLANE_LIST,
+    masters::UML_ACTIVITY_PHASE_LIST,
+    masters::UML_ACTIVITY_SWIMLANE,
+    masters::UML_ACTIVITY_SEPARATOR_VERTICAL,
+    masters::UML_ACTIVITY_SEPARATOR,
+];
 
-/// The search words of the master with this id, space separated, or `""`.
+/// The search words of the master with this id, space separated, or `""`: the family's words are read first (`family_software_notation::tables::words`).
 pub(super) fn keywords(_master_id: &str) -> &'static str {
     ""
 }

@@ -64,11 +64,48 @@ pub(crate) struct HatchKey {
     pub rgb: u32,
 }
 
-/// What a name in `office:styles` of DiaCraft's own makes: a gradient or a hatch.
+/// The prefix of DiaCraft's own fill images: the tiles of custom fill patterns (`tiles.rs`).
+pub(crate) const TILE_PREFIX: &str = "DiaCraft_20_tile_20_";
+
+/// A tile of a custom fill pattern as a `draw:fill-image` of DiaCraft's own: named by the hash of its picture, whose package entry the name gives (`tiles::picture_name`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct TileDef {
+    pub hash: u64,
+}
+
+impl TileDef {
+    pub(crate) fn name(self) -> String {
+        format!("{TILE_PREFIX}{:016x}", self.hash)
+    }
+
+    pub(crate) fn display_name(self) -> String {
+        format!("DiaCraft tile {:016x}", self.hash)
+    }
+
+    /// The tile a name spells: the canonical form only.
+    pub(crate) fn of_name(name: &str) -> Option<TileDef> {
+        let rest = name.strip_prefix(TILE_PREFIX)?;
+        (rest.len() == 16 && rest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then_some(())?;
+        Some(TileDef { hash: u64::from_str_radix(rest, 16).ok()? })
+    }
+
+    /// The element, as `office:styles` holds it: `xlink` is the prefix of the XLink namespace where it is put (`declare` declares the ones that are new).
+    pub(crate) fn element(self, draw: &str, xlink: &str, declare: &str) -> String {
+        format!(
+            "<{draw}:fill-image{declare} {draw}:name=\"{}\" {draw}:display-name=\"{}\" {xlink}:href=\"{}\" {xlink}:type=\"simple\" {xlink}:show=\"embed\" {xlink}:actuate=\"onLoad\"/>",
+            self.name(),
+            self.display_name(),
+            super::tiles::picture_name(self.hash)
+        )
+    }
+}
+
+/// What a name in `office:styles` of DiaCraft's own makes: a gradient, a hatch or a tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Fx {
     Gradient(GradientKey),
     Hatch(HatchKey),
+    Tile(TileDef),
 }
 
 fn hex6(rgb: u32) -> String {
@@ -338,21 +375,26 @@ impl HatchKey {
 impl Fx {
     /// The definition a name in `office:styles` is, when it is one of DiaCraft's own.
     pub(crate) fn of_name(name: &str) -> Option<Fx> {
-        GradientKey::of_name(name).map(Fx::Gradient).or_else(|| HatchKey::of_name(name).map(Fx::Hatch))
+        GradientKey::of_name(name)
+            .map(Fx::Gradient)
+            .or_else(|| HatchKey::of_name(name).map(Fx::Hatch))
+            .or_else(|| TileDef::of_name(name).map(Fx::Tile))
     }
 
     pub(crate) fn name(&self) -> String {
         match self {
             Fx::Gradient(g) => g.name(),
             Fx::Hatch(h) => h.name(),
+            Fx::Tile(t) => t.name(),
         }
     }
 
-    /// The element, as `office:styles` holds it.
+    /// The element, as `office:styles` holds it. A tile's needs the XLink prefix, which its writer gives ([`TileDef::element`]): here it is none.
     pub(crate) fn element(&self, draw: &str, svg: &str, declare: &str) -> String {
         match self {
             Fx::Gradient(g) => g.element(draw, svg, declare),
             Fx::Hatch(h) => h.element(draw, declare),
+            Fx::Tile(_) => String::new(),
         }
     }
 }
@@ -388,6 +430,13 @@ pub(crate) enum Fill {
     Hatch(HatchKey, u32),
     /// A stipple, as the one flat colour it is drawn in (`0xRRGGBB`).
     Stipple(u32),
+    /// A custom fill pattern's tile: the picture's definition, how it covers the fill, and its size in thousandths of an inch.
+    Tile {
+        def: TileDef,
+        repeat: super::tiles::TileRepeat,
+        width: u32,
+        height: u32,
+    },
 }
 
 /// The number a cell holds as a constant (no formula, no error, nothing else of its own), finite.
@@ -452,6 +501,10 @@ pub(crate) fn odf_angle_tenths(radians: f64) -> u16 {
 /// layout ODF has a form for and its own stops; **a hatch** when `FillPattern` is a constant of a hatch's and the marks and the ground are constant colours. `None` for any other fill: it is
 /// written as it always was.
 pub(crate) fn fill_of(sheet: &Sheet) -> Option<Fill> {
+    // A master as the pattern, whose tile the save was given: `FillPattern` 254 by a formula of its own that is `USE("<name>")`.
+    if let Some(tile) = tile_of(sheet) {
+        return Some(tile);
+    }
     // The pattern the shape has of its own; a shape that has none paints the one its style gives, which `shape.gradient` has made one that paints.
     let pattern = match sheet.cell("FillPattern") {
         None => None,
@@ -487,6 +540,15 @@ pub(crate) fn fill_of(sheet: &Sheet) -> Option<Fill> {
     Some(Fill::Stipple(mixture(ground, marks, stipple_share(pattern)?)))
 }
 
+/// The tile a shape's own `FillPattern` names: 254 with a formula of its own that is `USE` of a master whose tile the save holds (`tiles.rs`). `None` for any other fill.
+fn tile_of(sheet: &Sheet) -> Option<Fill> {
+    let cell = sheet.cell("FillPattern")?;
+    let diacraft_doc::FormulaSlot::Local(formula) = &cell.formula else { return None };
+    (cell.value.as_ref()?.number() == Some(254.0)).then_some(())?;
+    let tile = super::tiles::find(super::tiles::used_name(&formula.source)?)?;
+    Some(Fill::Tile { def: TileDef { hash: tile.hash }, repeat: tile.repeat, width: tile.width, height: tile.height })
+}
+
 impl Fill {
     /// The attributes of the style that say the fill, after `draw:fill` and the names it takes out (`stylemap::fill_ops`).
     pub(crate) fn ops(&self) -> Vec<Op> {
@@ -507,6 +569,17 @@ impl Fill {
             Fill::Stipple(mix) => {
                 let mut ops = super::stylemap::fill_ops("solid");
                 ops.push(op("fill-color", Val::Text(format!("#{}", hex6(*mix)))));
+                ops
+            }
+            // The tile's picture, repeated, centred or stretched; its size on paper for the first two (a stretched one takes the fill's).
+            Fill::Tile { def, repeat, width, height } => {
+                let mut ops = super::stylemap::fill_ops("bitmap");
+                ops.push(op("fill-image-name", Val::Text(def.name())));
+                ops.push(Op { prop: super::stylemap::GRAPHIC, ns: Ns::Style, local: "repeat", val: Val::Text(repeat.word().to_owned()) });
+                if *repeat != super::tiles::TileRepeat::Stretch {
+                    ops.push(op("fill-image-width", Val::Length(f64::from(*width) / 1000.0)));
+                    ops.push(op("fill-image-height", Val::Length(f64::from(*height) / 1000.0)));
+                }
                 ops
             }
         };
@@ -555,6 +628,10 @@ pub(crate) fn display_of(sheet: &Sheet, ops: &[Op]) -> Display {
                 display.adds.push("FillGradientAngle");
             }
             display.adds_sections.push("FillGradient");
+            display.unjudged.push("FillPattern");
+        }
+        // A tile of DiaCraft's own: the reader makes no pattern of a bitmap fill (`FillPattern` 0), and the cell, 254 by its `USE` formula, rides in DiaCraft's data.
+        Some("bitmap") if text("fill-image-name").is_some_and(|n| TileDef::of_name(n).is_some()) => {
             display.unjudged.push("FillPattern");
         }
         Some("hatch") if text("fill-hatch-name").is_some_and(|n| HatchKey::of_name(n).is_some()) => {

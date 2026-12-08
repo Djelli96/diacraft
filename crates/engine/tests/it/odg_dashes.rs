@@ -67,7 +67,7 @@ const FLAT: [(u32, u32, u32, u32, u32, u32); 22] = [
 ];
 
 fn reopened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
 }
@@ -256,7 +256,7 @@ fn vsdx_with_patterns(own: u32, sheet: u32) -> Vec<u8> {
 fn a_vsdx_drawing_saved_as_odg_writes_each_shapes_pattern_as_a_dash_and_both_patterns_come_back() {
     let dir = Dir::new();
     let source = dir.write("source.vsdx", &vsdx_with_patterns(5, 9));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": source }));
     let before = lines(&mut s);
     assert_eq!(before.iter().map(|l| l.1).collect::<Vec<_>>(), [5, 9], "the VSDX drawing's own pattern, and the sheet's through the style");
@@ -735,8 +735,11 @@ fn a_pattern_formula_that_is_only_a_number_is_no_data_of_ours_and_an_own_one_is_
     // A formula that is a bare number says what a constant says: the masters of the UML and Chen stencils hold `2` and `3` for their dashed lines, and a copy of one of them must
     // not carry a formula for it. Any other formula a person gives a shape's pattern is carried, in a drawing that is no VSDX file too.
     let mut s = blank_session();
-    for (k, (stencil, master)) in [("uml-class", "uml-class.realization"), ("chen", "chen.derived-attribute")].iter().enumerate() {
-        run(&mut s, "stencil.open", json!({ "id": stencil }));
+    for (k, (stencil, master)) in [("uml-class", "uml-class.realization"), ("legacy-chen", "legacy.chen.derived-attribute")].iter().enumerate() {
+        // Chen's Derived Attribute switches its dots by a formula: the first batch's, a test-only legacy master, holds the bare number.
+        if !stencil.starts_with("legacy") {
+            run(&mut s, "stencil.open", json!({ "id": stencil }));
+        }
         run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": 2.0 + 2.0 * k as f64, "y": 3.0}));
     }
     let extra = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 3.0}))["id"].as_u64().unwrap();

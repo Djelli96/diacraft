@@ -131,6 +131,9 @@ fn a_second_file_is_an_error_and_says_so() {
     let error = run(&["a.vsdx", "b.vsdx"], None).unwrap_err();
     assert!(error.contains("only one file") && error.contains("b.vsdx"), "{error}");
     assert!(run(&["--", "a.vsdx", "b.vsdx"], None).is_err());
+    // No start opens two files, and the refusal names the second.
+    let error = run(&["a.diacraft", "b.diacraft"], None).unwrap_err();
+    assert!(error.contains("only one file") && error.contains("b.diacraft"), "{error}");
 }
 
 /// `--version` and `--help` still win over a file.
@@ -318,4 +321,42 @@ fn the_usage_text_documents_reset_graphics_and_the_probe_fault_diagnostic() {
     let seconds = diacraft_desktop::graphics::PROBE_GIVE_UP.as_secs();
     assert!(USAGE.contains(&format!("gives up after {seconds} s")), "the usage text names the time the start waits for a test ({seconds} s)");
     assert_eq!(seconds, 12);
+}
+
+// ---- --automation-open-links ----
+
+fn opens_links(args: &[&str], environment: Environment) -> Result<bool, String> {
+    match parse_with(args.iter().map(|a| (*a).to_owned()), environment)? {
+        Action::Run(Options { open_links, .. }) => Ok(open_links),
+        other => panic!("expected to run, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_program_may_open_links_only_when_the_start_says_so() {
+    assert_eq!(opens_links(&[], Environment::default()), Ok(false));
+    assert_eq!(opens_links(&["--control", "7997"], Environment::default()), Ok(false));
+    assert_eq!(opens_links(&["--control", "7997", "--automation-open-links"], Environment::default()), Ok(true));
+    assert_eq!(opens_links(&["--automation-open-links", "--control=7997"], Environment::default()), Ok(true));
+    // A port from the environment is a control channel too, and no variable gives the leave itself.
+    assert_eq!(opens_links(&["--automation-open-links"], Environment { control_port: Some("7001".into()), ..Environment::default() }), Ok(true));
+    assert_eq!(file(&["--", "--automation-open-links"]), Some("--automation-open-links".to_owned()));
+    let refused =
+        parse_with(["--control".to_owned(), "7997".to_owned(), "--automation-open-links=yes".to_owned()], Environment::default()).unwrap_err();
+    assert!(refused.contains("--automation-open-links=yes") && refused.contains("unknown argument"), "{refused}");
+}
+
+#[test]
+fn the_leave_to_open_links_without_a_control_channel_is_an_error_in_words() {
+    let error = opens_links(&["--automation-open-links"], Environment::default()).unwrap_err();
+    for word in ["--automation-open-links", "no control channel", "--control"] {
+        assert!(error.contains(word), "{word}: {error}");
+    }
+}
+
+#[test]
+fn the_help_says_what_the_leave_to_open_links_does() {
+    for word in ["--automation-open-links", "window.followLink", "web or mail address", "Needs --control"] {
+        assert!(USAGE.contains(word), "the help does not say {word}");
+    }
 }

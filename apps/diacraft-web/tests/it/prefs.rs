@@ -3,13 +3,16 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use diacraft_browser::page::{new_app, with_prefs_in_browser};
+use diacraft_browser::page::{new_app, new_app_in_browser, with_prefs_in_browser};
 use diacraft_browser::prefs::{BROKEN_KEY, CONFIG_KEY, FILE_PREFIX, KEY_PREFIX, Storage, StorageHost, WEB_PREFS_BYTES, file_key};
+use diacraft_ui_egui::Asset;
 use diacraft_ui_egui::prefs_host::{FileKind, FileName, LocaleSource, PrefsError, Profile, WindowPrefs};
+
+use crate::loading::{Asked, InATab, NoFiles};
 
 /// The storage of a test: strings by name, which can be made to refuse a write.
 #[derive(Clone, Default)]
-struct Map {
+pub(crate) struct Map {
     keys: Arc<Mutex<BTreeMap<String, String>>>,
     refuse: Arc<Mutex<Option<String>>>,
 }
@@ -19,11 +22,11 @@ impl Map {
         self.keys.lock().unwrap().insert(key.to_owned(), value.to_owned());
     }
 
-    fn value(&self, key: &str) -> Option<String> {
+    pub(crate) fn value(&self, key: &str) -> Option<String> {
         self.keys.lock().unwrap().get(key).cloned()
     }
 
-    fn names(&self) -> Vec<String> {
+    pub(crate) fn names(&self) -> Vec<String> {
         self.keys.lock().unwrap().keys().cloned().collect()
     }
 
@@ -204,4 +207,43 @@ fn the_page_keeps_the_minimum_distance_of_doubled_points() {
     assert!(text.contains("connection_min_gap = 0.25"), "{text}");
     let again = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
     assert_eq!(again.window_state()["connectionMinGap"].as_f64(), Some(0.25));
+}
+
+/// In the browser the setting is in the same text under `diacraft.config`, off at first; set and kept, the next page reads it
+/// and starts on the File view's Home page.
+#[test]
+fn the_page_keeps_show_new_screen_on_launch_and_the_next_page_starts_on_home() {
+    let map = Map::default();
+    let mut app = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
+    assert_eq!(app.window_state()["newScreenOnLaunch"], false);
+    assert!(app.window_state()["backstage"].is_null());
+    app.execute("window.newScreenOnLaunch", &serde_json::json!({"on": true})).unwrap();
+    app.prefs_mut().unwrap().flush().unwrap();
+    assert_eq!(CONFIG_KEY, "diacraft.config");
+    let text = map.value(CONFIG_KEY).expect("the settings are in the storage");
+    assert!(text.contains("new_screen_on_launch = true"), "{text}");
+    let again = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
+    assert_eq!(again.window_state()["newScreenOnLaunch"], true);
+    assert_eq!(again.window_state()["backstage"], "Home");
+    assert_eq!(again.status_text(), "Drawing1 · 1 page", "with the new drawing behind it");
+}
+
+/// The Home page's cover is asked for when the page starts on Home, and not when it starts on the drawing.
+#[test]
+fn the_page_asks_for_the_home_cover_only_when_it_starts_on_home() {
+    for on in [false, true] {
+        let map = Map::default();
+        map.put(CONFIG_KEY, &format!("[interface]\nnew_screen_on_launch = {on}\n"));
+        let asked = Arc::new(Asked::default());
+        let (host, storage) = (asked.clone(), map.clone());
+        let mut window = egui_kittest::Harness::builder().with_size([900.0, 600.0]).build_eframe(move |_| {
+            let app = new_app_in_browser(Arc::new(NoFiles), host, Arc::new(InATab));
+            with_prefs_in_browser(app, Arc::new(StorageHost::new(storage)))
+        });
+        for _ in 0..4 {
+            window.step();
+        }
+        let asked = asked.0.lock().unwrap().clone();
+        assert_eq!(asked.contains(&Asset::Cover), on, "{on}: {asked:?}");
+    }
 }

@@ -5,7 +5,8 @@
 //! held (0.9 ms at 2,000 shapes and 17 ms at 20,000).
 //!
 //! **What is kept.** For each chunk of a shape list ([`diacraft_doc::SharedVec`], 64 shapes) that was asked about: the lowest and highest `ID` and the count of the shapes in it and in
-//! their groups, the masters its shapes name, and whether a shape of it could be a container. Nothing here is a second truth: every figure is read off the chunk it is kept for, and a
+//! their groups, the masters its shapes name, whether a shape of it could be a container, and a mark of each shape's name, which a drop, a paste and Change Shape ask about (
+//! `names.rs`). Nothing here is a second truth: every figure is read off the chunk it is kept for, and a
 //! figure that is not kept is read again.
 //!
 //! **Why it cannot be stale.** The index holds a `Weak` to each chunk it read. A list writes a chunk through `Arc::make_mut`, which gives a chunk that is watched by a `Weak` (or
@@ -24,6 +25,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use diacraft_doc::{CHUNK, Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeList, ShapeRef, Sheet};
@@ -46,12 +48,35 @@ struct Facts {
     ties_or_type: bool,
     /// A shape of the chunk or inside one has a `User.msvStructureType` row of its own: of a master's list, that an instance of it may inherit one.
     typed_inside: bool,
+    /// A shape of the chunk itself holds a `BeginX` of its own: it may be one-dimensional (every 1-D shape DiaCraft makes or a file holds has its ends of its own).
+    ends: bool,
     /// The masters the shapes of the chunk itself name, each once.
     masters: Box<[u32]>,
     /// How many levels of shapes were read, the chunk's own the first.
     levels: usize,
     /// A group at the bound of the walks ([`MAX_SHAPE_DEPTH`]) was not looked into, here or further in: the figures are those of the depth they were read at.
     cut: bool,
+    /// A mark of each `Name` of a shape of the chunk itself, sorted, and the facts of the chunks inside them that mark a name of their own. A mark that is not there says that no
+    /// shape has the name; one that is there says only that one may, and the shapes are then read.
+    names: Box<[u64]>,
+    inner: Box<[Arc<Facts>]>,
+}
+
+/// The mark of a name in [`Facts::names`].
+fn mark(name: &str) -> u64 {
+    BuildHasherDefault::<DefaultHasher>::default().hash_one(name)
+}
+
+impl Facts {
+    /// Whether a shape of the chunk, or inside one, may have the name marked `mark`.
+    fn may_name(&self, mark: u64) -> bool {
+        self.names.binary_search(&mark).is_ok() || self.inner.iter().any(|facts| facts.may_name(mark))
+    }
+
+    /// Whether a shape of the chunk, or inside one, has a name at all.
+    fn names_something(&self) -> bool {
+        !self.names.is_empty() || !self.inner.is_empty()
+    }
 }
 
 #[derive(Debug)]
@@ -71,7 +96,11 @@ impl Entry {
         const FIXED: usize = law_bytes(COUNTS + size_of::<Facts>()) + law_bytes(COUNTS + size_of::<Vec<Arc<Shape>>>());
         let masters = &*self.facts.masters;
         let extra = if masters.is_empty() { 0 } else { law_bytes(std::mem::size_of_val(masters)) };
-        (FIXED as u64).saturating_add(extra as u64)
+        let names = &*self.facts.names;
+        let marks = if names.is_empty() { 0 } else { law_bytes(std::mem::size_of_val(names)) };
+        let inner = &*self.facts.inner;
+        let held = if inner.is_empty() { 0 } else { law_bytes(std::mem::size_of_val(inner)) };
+        (FIXED as u64).saturating_add(extra as u64).saturating_add(marks as u64).saturating_add(held as u64)
     }
 
     /// Pruning releases the allocations behind a dead entry and retains the table itself.
@@ -156,11 +185,16 @@ impl PageIndex {
             count: 0,
             ties_or_type: false,
             typed_inside: false,
+            ends: false,
             masters: Box::default(),
             levels: 1,
             cut: false,
+            names: Box::default(),
+            inner: Box::default(),
         };
         let mut masters = BTreeSet::new();
+        let mut names = Vec::new();
+        let mut named_inside = Vec::new();
         let first = at.saturating_mul(CHUNK);
         for place in first..first.saturating_add(chunk.len()) {
             let Some(shape) = list.get(place) else { break };
@@ -170,7 +204,12 @@ impl PageIndex {
             let typed = declares_a_structure(&shape.sheet);
             facts.typed_inside |= typed;
             facts.ties_or_type |= typed || shape.sheet.cell("Relationships").is_some();
+            facts.ends |= shape.sheet.cell("BeginX").is_some();
             masters.extend(shape.master);
+            // A deleted member of a master (`Del`) is no shape of the page, and its name holds nothing.
+            if !shape.del {
+                names.extend(shape.name.as_deref().map(mark));
+            }
             if depth < MAX_SHAPE_DEPTH {
                 for inner in 0..shape.children.chunk_count() {
                     let Some(inside) = self.facts(&shape.children, inner, depth + 1) else { break };
@@ -180,12 +219,19 @@ impl PageIndex {
                     facts.typed_inside |= inside.typed_inside;
                     facts.levels = facts.levels.max(inside.levels.saturating_add(1));
                     facts.cut |= inside.cut;
+                    if inside.names_something() && !shape.del {
+                        named_inside.push(inside);
+                    }
                 }
             } else {
                 facts.cut |= !shape.children.is_empty();
             }
         }
         facts.masters = masters.into_iter().collect();
+        names.sort_unstable();
+        names.dedup();
+        facts.names = names.into_boxed_slice();
+        facts.inner = named_inside.into_boxed_slice();
         let facts = Arc::new(facts);
         self.let_go();
         let entry = Entry { chunk: Arc::downgrade(chunk), depth, facts: Arc::clone(&facts) };
@@ -243,6 +289,34 @@ impl PageIndex {
         None
     }
 
+    /// Whether a shape of `list` or inside one has exactly the `Name` `name`, the shape with the `ID` `except` and what is in it apart.
+    /// Only the shapes of a chunk whose marks hold the name's are read.
+    pub(crate) fn holds_name(&mut self, list: &ShapeList, name: &str, except: Option<u32>) -> bool {
+        self.holds_name_at(list, name, mark(name), except, 1)
+    }
+
+    fn holds_name_at(&mut self, list: &ShapeList, name: &str, marked: u64, except: Option<u32>, depth: usize) -> bool {
+        for at in 0..list.chunk_count() {
+            let Some(facts) = self.facts(list, at, depth) else { break };
+            if !facts.may_name(marked) {
+                continue;
+            }
+            let first = at.saturating_mul(CHUNK);
+            for place in first..first.saturating_add(CHUNK) {
+                let Some(shape) = list.get(place) else { break };
+                if shape.del || except == Some(shape.id) {
+                    continue;
+                }
+                if shape.name.as_deref() == Some(name)
+                    || (depth < MAX_SHAPE_DEPTH && self.holds_name_at(&shape.children, name, marked, except, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Whether a shape of page `page` of `doc` may be a container: it says yes for every page that `container::Page::read` finds one on, and may say yes for a page that holds none. A
     /// shape can be a container only by a `Relationships` cell of its own, or by a `User.msvStructureType` that it, its master or the root style holds. It says yes for a page that is not
     /// there and for one of more shapes than the model allows, which that read refuses in its own words.
@@ -266,6 +340,15 @@ impl PageIndex {
             .iter()
             .filter(|m| masters.contains(&m.id))
             .any(|m| (0..m.shapes.chunk_count()).any(|at| self.facts(&m.shapes, at, 1).is_none_or(|f| f.typed_inside)))
+    }
+}
+
+impl PageIndex {
+    /// The chunks of the list of page `page` that may hold a one-dimensional shape of the page's own (a shape with a `BeginX` of its own): what the search for a connector under a shape
+    /// dropped or moved reads (`connector_split.rs`), so that a drop on a page of boxes reads none of their shapes. `None` for a page that is not there.
+    pub(crate) fn chunks_with_ends(&mut self, doc: &Document, page: u32) -> Option<Vec<usize>> {
+        let p = doc.page(page)?;
+        Some((0..p.shapes.chunk_count()).filter(|at| self.facts(&p.shapes, *at, 1).is_none_or(|facts| facts.ends)).collect())
     }
 }
 

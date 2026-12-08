@@ -8,19 +8,16 @@ use diacraft_ui_egui::edit::Tool;
 use egui::{Key, Modifiers, Pos2, Rect};
 use serde_json::{Value, json};
 
-use crate::editing::{at, edit_window, hold, key, shape_ids};
+use crate::editing::{at, edit_window, hold, key, legacy_drop, shape_ids};
 use crate::support::{Rest, Window, button, move_to, run_command};
 
 fn page_id(w: &Window) -> u32 {
     w.state().session().document().unwrap().pages.get(0).unwrap().id
 }
 
-/// A rectangle (1.5 by 1) centred at `(x, y)`, dropped by the command. → its `ID`.
+/// A legacy rectangle (1.5 by 1, a point at the middle of each side) centred at `(x, y)`, dropped by the command. → its `ID`.
 fn rectangle_at(w: &mut Window, x: f64, y: f64) -> u32 {
-    let page = page_id(w);
-    let answer = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": x, "y": y})).unwrap();
-    w.rest();
-    u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+    legacy_drop(w, "rectangle", x, y)
 }
 
 /// A window with a rectangle at (2, 3) and one at (6, 5), joined from the first's right point to the second's left point: a Z of three legs, (2.75, 3), (4, 3), (4, 5),
@@ -268,7 +265,7 @@ fn the_context_menu_of_a_connector_has_the_connector_rows_and_runs_reset_and_the
     for name in ["Cut", "Copy", "Paste", "Delete", "BringToFront", "SendToBack", "ResetConnector", "Reroute"] {
         assert!(w.state().element(&format!("menu.Connector{name}")).is_some(), "{name} is in the connector's menu");
     }
-    assert!(w.state().element("menu.CanvasGroup").is_none(), "the shape menu's own rows are not the connector's");
+    assert!(w.state().element("menu.CanvasGroupMenu").is_none(), "the shape menu's own rows are not the connector's");
     let enabled = |w: &Window, name: &str| w.state().element(&format!("menu.Connector{name}")).is_some_and(|e| e.enabled);
     assert!(enabled(&w, "ResetConnector") && enabled(&w, "Reroute") && enabled(&w, "Cut") && enabled(&w, "Delete"));
     // Reset Connector: the route is the routed one, the code is 0, one undo step.
@@ -323,12 +320,15 @@ fn a_shape_that_is_no_connector_has_the_shape_menu_and_a_mixed_selection_too() {
     w.state_mut().select(&[rect]);
     w.rest();
     right_click_at(&mut w, 2.0, 3.0);
-    assert!(w.state().element("menu.CanvasGroup").is_some() && w.state().element("menu.ConnectorResetConnector").is_none());
+    assert!(w.state().element("menu.CanvasGroupMenu").is_some() && w.state().element("menu.ConnectorResetConnector").is_none());
     key(&mut w, Key::Escape, Modifiers::NONE);
     w.state_mut().select(&[rect, c]);
     w.rest();
     right_click_at(&mut w, 2.0, 3.0);
-    assert!(w.state().element("menu.CanvasGroup").is_some() && w.state().element("menu.ConnectorResetConnector").is_none(), "a shape among them");
+    assert!(
+        w.state().element("menu.CanvasGroupMenu").is_some() && w.state().element("menu.ConnectorResetConnector").is_some(),
+        "a shape among them keeps the shape menu and ends it with the connector rows"
+    );
 }
 
 #[test]
@@ -453,4 +453,113 @@ fn a_connector_with_a_free_end_is_nudged_as_before() {
 
 fn near_to(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-4
+}
+
+// ---- the connector's text marker against its own handles -----------------------------------------------------------------------------
+
+/// Gives connector `c` a text marker, a control handle its label follows (`TxtPinX` and `TxtPinY` read it), at the page place `place`, and selects the connector.
+fn text_marker(w: &mut Window, c: u32, place: P) {
+    let page = page_id(w);
+    run_command(w, "sheet.add_section", json!({"id": c, "section": "Controls", "page": page}));
+    let writes = json!([
+        {"cell": "Controls.Row_1.X", "formula": "0 in"}, {"cell": "Controls.Row_1.Y", "formula": "0 in"},
+        {"cell": "TxtPinX", "formula": "Controls.Row_1"}, {"cell": "TxtPinY", "formula": "Controls.Row_1.Y"}]);
+    run_command(w, "sheet.set_cells", json!({"id": c, "page": page, "writes": writes}));
+    run_command(w, "shape.set_text", json!({"id": c, "text": "Route label", "page": page}));
+    run_command(w, "shape.move_control", json!({"id": c, "page": page, "row": 0, "x": place.0, "y": place.1}));
+    w.state_mut().select(&[c]);
+    w.rest();
+    let marker = w.state().control_handle_point(c, 0).expect("the marker is offered");
+    assert!((marker - at(w, place.0, place.1)).length() < 1.0, "the marker is at {place:?}: {marker:?}");
+}
+
+fn last_undo(w: &Window) -> String {
+    w.state().session().history().and_then(|h| h.next_undo_label()).unwrap_or_default().to_owned()
+}
+
+fn cursor_at(w: &mut Window, p: Pos2) -> egui::CursorIcon {
+    for _ in 0..3 {
+        move_to(w, p);
+    }
+    w.output().platform_output.cursor_icon
+}
+
+/// Presses at `from`, moves to `to` in steps and stops there with the button still down.
+fn drag_to(w: &mut Window, from: Pos2, to: Pos2) {
+    for _ in 0..3 {
+        move_to(w, from);
+    }
+    button(w, from, true);
+    for step in 1..=5 {
+        move_to(w, from + (to - from) * (step as f32 / 5.0));
+    }
+}
+
+/// V17 (census), the leg: with the text marker on the middle handle of a leg, a press within two points of it takes the leg and not the marker; the pointer
+/// says so, and the drag moves the leg in one `connector.edit_path`.
+#[test]
+fn a_leg_s_middle_handle_takes_the_press_before_the_text_marker_on_it() {
+    let (mut w, c) = z_window();
+    text_marker(&mut w, c, (4.0, 4.0));
+    let leg = w.state().connector_leg_point(c, 1).unwrap();
+    let marker = w.state().control_handle_point(c, 0).unwrap();
+    assert!((leg - marker).length() < 1.0, "the fixture puts the marker on the leg's handle: {leg:?} {marker:?}");
+    let from = leg + egui::vec2(2.0, 0.0);
+    assert_eq!(cursor_at(&mut w, from), egui::CursorIcon::ResizeHorizontal, "the pointer is the upright leg's");
+    let steps = undo_steps(&w);
+    let to = at(&w, 5.0, 4.0) + egui::vec2(2.0, 0.0);
+    drag_to(&mut w, from, to);
+    let preview = w.state().drag_preview().expect("a drag");
+    assert!(preview.leg_to.is_some_and(|x| near(x, 5.0)), "the leg is dragged: {preview:?}");
+    assert!(w.state().window_state()["controls"]["dragging"].is_null(), "not the marker");
+    release(&mut w, to);
+    assert_route(&route(&w, c), &[(2.75, 3.0), (5.0, 3.0), (5.0, 5.0), (5.25, 5.0)]);
+    assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    assert_ne!(last_undo(&w), "Modify Control", "no `shape.move_control`");
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_route(&route(&w, c), &[(2.75, 3.0), (4.0, 3.0), (4.0, 5.0), (5.25, 5.0)]);
+}
+
+/// The end: with the text marker on the route's end, a press and a drag move the marker (`shape.move_control`), and the route stays as it was.
+#[test]
+fn the_text_marker_on_a_connector_s_end_takes_the_press_before_the_end() {
+    let (mut w, c) = z_window();
+    text_marker(&mut w, c, (5.25, 5.0));
+    let from = w.state().control_handle_point(c, 0).unwrap();
+    assert_eq!(cursor_at(&mut w, from), egui::CursorIcon::Crosshair);
+    let steps = undo_steps(&w);
+    let to = at(&w, 5.0, 4.5);
+    drag_to(&mut w, from, to);
+    assert!(!w.state().window_state()["controls"]["dragging"].is_null(), "the marker is dragged");
+    release(&mut w, to);
+    assert_eq!(undo_steps(&w), steps + 1);
+    assert_eq!(last_undo(&w), "Modify Control");
+    assert_route(&route(&w, c), &[(2.75, 3.0), (4.0, 3.0), (4.0, 5.0), (5.25, 5.0)]);
+    assert!((w.state().control_handle_point(c, 0).unwrap() - to).length() < 1.0, "the marker went with the pointer");
+}
+
+/// Over an end the text marker still wins, though a leg's handle is within reach too (a short leg on the screen); without the marker the end wins there, as built.
+#[test]
+fn over_an_end_the_text_marker_wins_though_a_leg_s_handle_is_within_reach_too() {
+    let (mut w, c) = z_window();
+    run_command(&mut w, "view.zoom", json!({"percent": 23}));
+    w.rest();
+    let (begin, leg) = (at(&w, 2.75, 3.0), w.state().connector_leg_point(c, 0).expect("the first leg has a handle at this zoom"));
+    // Between the begin and the leg's handle, within eight points of both.
+    let spot = begin + (leg - begin) * 0.5;
+    assert!((spot - begin).length() <= 8.0 && (spot - leg).length() <= 8.0, "begin {begin:?}, leg {leg:?}");
+    drag_to(&mut w, spot, spot + egui::vec2(0.0, -30.0));
+    assert!(w.state().drag_preview().is_some_and(|d| d.end.is_some()), "with no marker the end is taken: {:?}", w.state().drag_preview());
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    release(&mut w, spot + egui::vec2(0.0, -30.0));
+    let place = (2.75 + 0.5 * (3.375 - 2.75), 3.0);
+    text_marker(&mut w, c, place);
+    let spot = w.state().control_handle_point(c, 0).unwrap();
+    assert_eq!(cursor_at(&mut w, spot), egui::CursorIcon::Crosshair);
+    let steps = undo_steps(&w);
+    drag_to(&mut w, spot, spot + egui::vec2(0.0, -30.0));
+    assert!(!w.state().window_state()["controls"]["dragging"].is_null(), "the marker is dragged");
+    release(&mut w, spot + egui::vec2(0.0, -30.0));
+    assert_eq!((undo_steps(&w), last_undo(&w).as_str()), (steps + 1, "Modify Control"));
+    assert_route(&route(&w, c), &[(2.75, 3.0), (4.0, 3.0), (4.0, 5.0), (5.25, 5.0)]);
 }

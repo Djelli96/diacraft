@@ -10,6 +10,8 @@
 //! * **A call that only reads is no edit**. A command that reads and writes in one call is journaled, as a command that can write is, so the journal flag cannot tell its reads
 //!   from its writes: [`READ_UNLESS_GIVEN`] lists those commands with the keys that make a call a write, and a call that gives none of them answers about a shape on a locked layer. Every other
 //!   command that reads is a query of its own (`shape.behavior`, `sheet.get`) and is not journaled.
+//! * **A command that passes over a shape on a locked layer** ([`PASSES_OVER_LOCKED`]) is not refused here: it leaves that shape as it is, changes the others and names the shape in its
+//!   answer, and is refused in the same words when every shape it names is on one (`hyperlink.add`: a link given to the shapes selected).
 //! * **A `sheet.*` call**: its `id` is a shape of a page unless it names a `master` (a master's shape, which no page's layer locks), and a `sheet.set_cells` call names a
 //!   shape in each of its writes that names one (a write that names any sheet key names its sheet whole, else it takes the call's): one on a locked layer refuses the whole call.
 //! * **Which page.** The page the command names, else the first page that holds every shape named (the pages that are not backgrounds first), else the first page that is not a background: the page the commands themselves work on (`page_for`).
@@ -28,6 +30,10 @@ use crate::error::{Result, bad};
 /// The commands whose `id` names no shape: a page's (`page.*`), a master's (`master.alt_text`) or a stencil's (`stencil.*`). Their `ids`, if they had any, would be shapes.
 pub(crate) const ID_NAMES_NO_SHAPE: &[&str] =
     &["page.rename", "page.duplicate", "page.delete", "page.move", "master.alt_text", "stencil.open", "stencil.close"];
+
+/// The commands that pass over a shape on a locked layer themselves (they change the others, name it in their answer's `skipped`, and are refused in the words of the lock when
+/// every shape they name is on one), so the registry does not refuse them for it.
+pub(crate) const PASSES_OVER_LOCKED: &[&str] = &["hyperlink.add", "shape.convert_to_group"];
 
 /// The commands that read, set and clear in one call, each with the keys that make a call a write: a call that gives none of them only reads, and a read changes nothing, so it is no
 /// edit of the shape it names (the alt text of a shape on a locked layer can be read: the window reads it, and so must a program). A key is given when the call has it and it is
@@ -121,7 +127,7 @@ fn refuse_group(s: &Session, spec: &CommandSpec, named: Option<u32>, ids: &[u32]
 /// Refuses `spec` run with `p` when it changes the drawing and names a shape that is on a locked layer: a bad-parameters error whose words name the shape
 /// and the layer. Anything else passes: a query, a call that only reads ([`READ_UNLESS_GIVEN`]), a command that names no shape, no document, a page that is not there.
 pub(crate) fn refuse(s: &Session, spec: &CommandSpec, p: &Value) -> Result<()> {
-    if !spec.journal || only_reads(spec, p) {
+    if !spec.journal || only_reads(spec, p) || PASSES_OVER_LOCKED.contains(&spec.id) {
         return Ok(());
     }
     let ids = named_shapes(spec, p);
@@ -220,5 +226,22 @@ mod tests {
         // A command that is not in the list is never a read.
         let delete = specs.iter().find(|spec| spec.id == "shape.delete").unwrap();
         assert!(!only_reads(delete, &serde_json::json!({"ids": [1]})));
+    }
+
+    /// Each command that passes over a shape on a locked layer is a registered, journaled command that names shapes by `ids`, and its params doc says it passes over them and
+    /// lists them in `skipped`, so that a program reading the doc knows the call is not refused for one.
+    #[test]
+    fn the_commands_that_pass_over_a_locked_shape_say_so_in_their_docs() {
+        let specs = super::super::command_specs();
+        for id in PASSES_OVER_LOCKED {
+            let spec = specs.iter().find(|spec| spec.id == *id).unwrap_or_else(|| panic!("{id} is not a registered command"));
+            assert!(spec.journal, "{id}: a command that is no query");
+            assert!(super::super::param_keys(spec.params).unwrap().contains(&"ids"), "{id}: it names shapes by `ids`");
+            assert!(
+                spec.params.contains("locked layer is passed over") && spec.params.contains("skipped"),
+                "{id}: its params doc does not say it passes over them"
+            );
+            assert!(!READ_UNLESS_GIVEN.iter().any(|(read, _)| read == id), "{id}: a command is in one list or the other");
+        }
     }
 }

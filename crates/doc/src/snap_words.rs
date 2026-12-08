@@ -133,10 +133,14 @@ fn is_word(node: &RawNode) -> bool {
     matches!(node, RawNode::Element(el) if [GLUE, SNAP, EXTENSIONS, DYNAMIC].iter().any(|w| is_named(el, w)))
 }
 
+/// Whether a `DocumentSettings` holds the words alone: no attribute, and no child but a word or a blank.
+fn words_alone(settings: &RawElement) -> bool {
+    settings.attrs.is_empty() && settings.children.iter().all(|c| is_word(c) || matches!(c, RawNode::Text(t) if t.trim().is_empty()))
+}
+
 /// Whether a node is a `DocumentSettings` that holds the words alone: no attribute, and no child but a word or a blank.
 fn words_only(node: &RawNode) -> bool {
-    let Some(settings) = is_settings(node) else { return false };
-    settings.attrs.is_empty() && settings.children.iter().all(|c| is_word(c) || matches!(c, RawNode::Text(t) if t.trim().is_empty()))
+    is_settings(node).is_some_and(words_alone)
 }
 
 /// Whether two unknown nodes are the same, the words of a `DocumentSettings` aside.
@@ -160,6 +164,23 @@ impl Document {
             extensions: word(settings, EXTENSIONS),
             dynamic_grid: word(settings, DYNAMIC),
         }
+    }
+
+    /// Whether every `DocumentSettings` the document holds is the element [`Document::set_snap_words`] makes when there is none: no attribute, and no child but
+    /// a word or a blank. **The four words alone do not make an element the file's own**: a fresh VSDX write gives such a document the skeleton's settings,
+    /// with their attributes and the empty `SnapAngles` a file holds. An element with an attribute, a `SnapAngles` or any other child is the file's own and is
+    /// never replaced. `false` for a document with no `DocumentSettings`.
+    pub fn snap_settings_are_words_only(&self) -> bool {
+        let mut found = false;
+        for placed in self.passthrough.iter() {
+            if let Some(settings) = is_settings(&placed.node) {
+                found = true;
+                if !words_alone(settings) {
+                    return false;
+                }
+            }
+        }
+        found
     }
 
     /// Makes the Snap & Glue words of `DocumentSettings` `words`: a word that is the same is not touched, one that differs is replaced where it

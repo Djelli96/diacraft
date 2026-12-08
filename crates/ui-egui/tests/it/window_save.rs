@@ -26,7 +26,7 @@ fn new_window(answer: PathBuf) -> Window {
     edit_window_with([1280.0, 900.0], |app| app.with_save_picker(save_picker(answer)))
 }
 
-/// A window whose Open dialog answers `file`, with `file` opened by Ctrl+O; its Save dialog answers `answer` when there is one.
+/// A window whose Open dialog answers `file`, with `file` opened by Ctrl+F12, the Open dialog; its Save dialog answers `answer` when there is one.
 fn window_on(file: &Path, answer: Option<PathBuf>) -> Window {
     let path = file.to_path_buf();
     let open: FilePicker = Arc::new(move || Some(path.clone()));
@@ -37,7 +37,7 @@ fn window_on(file: &Path, answer: Option<PathBuf>) -> Window {
             None => app,
         }
     });
-    key_without_waiting(&mut w, Key::O, ctrl());
+    key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().open_error().is_none(), "{} did not open: {:?}", file.display(), w.state().open_error());
     w

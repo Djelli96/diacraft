@@ -3,14 +3,17 @@
 //! Tests of layout need faces whose numbers are known exactly: a letter 600 units wide, a face with no bold, a face that lacks a
 //! Han character, an `OS/2` table that says what a raised letter does, a `kern` table to prove nothing kerns. No shipped font
 //! gives that, and no test may depend on what happens to be installed. A [`SynthFont`] builds the bytes of such a face: box
-//! glyphs for outlines, a cmap, advances, names, `OS/2`, `post` and optionally `kern`.
+//! glyphs for outlines, a cmap, advances, names, `OS/2`, `post` and optionally `kern`, and pictures of glyphs in an `sbix` table, as a
+//! colour emoji face holds them.
 
-/// One glyph: the character it is for, its advance in font units, and whether it has an outline (a space doesn't).
+/// One glyph: the character it is for, its advance in font units, whether it has an outline (a space doesn't), and whether the face's
+/// `sbix` table holds a picture of it.
 #[derive(Clone, Debug)]
 pub struct GlyphSpec {
     pub ch: char,
     pub advance: u16,
     pub outline: bool,
+    pub picture: bool,
 }
 
 /// A `ySubscript...` or `ySuperscript...` set of `OS/2` fields.
@@ -64,6 +67,9 @@ pub struct SynthFont {
     pub legacy_family: Option<String>,
     /// `OS/2` `fsType`, the embedding licence bits: 0 (installable) unless a test says otherwise (2 is restricted licence).
     pub fs_type: u16,
+    /// Characters whose glyph's outline is two contours of one point each, at the corners of the glyph's box: no area, and no ink. A
+    /// colour emoji face may keep such an outline beside each picture, to give the glyph its box.
+    pub point_outlines: Vec<char>,
 }
 
 impl SynthFont {
@@ -94,6 +100,7 @@ impl SynthFont {
             ligature_feature: *b"liga",
             legacy_family: None,
             fs_type: 0,
+            point_outlines: Vec::new(),
         }
     }
 
@@ -109,7 +116,43 @@ impl SynthFont {
     pub fn chars(mut self, chars: &str, advance: u16) -> SynthFont {
         for ch in chars.chars() {
             self.glyphs.retain(|g| g.ch != ch);
-            self.glyphs.push(GlyphSpec { ch, advance, outline: !ch.is_whitespace() });
+            self.point_outlines.retain(|c| *c != ch);
+            self.glyphs.push(GlyphSpec { ch, advance, outline: !ch.is_whitespace(), picture: false });
+        }
+        self
+    }
+
+    /// Add a glyph for each character of `chars` that is a picture only, as a colour emoji face's glyphs are: the `sbix` table holds a
+    /// picture of it and its outline is blank (the font keeps `glyf` and `loca`, as such a face does, unless [`SynthFont::omit_outlines`]
+    /// leaves them out).
+    pub fn pictures(mut self, chars: &str, advance: u16) -> SynthFont {
+        for ch in chars.chars() {
+            self.glyphs.retain(|g| g.ch != ch);
+            self.point_outlines.retain(|c| *c != ch);
+            self.glyphs.push(GlyphSpec { ch, advance, outline: false, picture: true });
+        }
+        self
+    }
+
+    /// Add a glyph for each character of `chars` that is a picture whose outline is two contours of one point each, at the corners of its
+    /// box: a path with points and no area, as the glyphs of a colour emoji face on a Mac are. The renderer fills
+    /// such an outline with nothing.
+    pub fn point_pictures(mut self, chars: &str, advance: u16) -> SynthFont {
+        for ch in chars.chars() {
+            self.glyphs.retain(|g| g.ch != ch);
+            self.glyphs.push(GlyphSpec { ch, advance, outline: false, picture: true });
+            self.point_outlines.retain(|c| *c != ch);
+            self.point_outlines.push(ch);
+        }
+        self
+    }
+
+    /// Add a glyph for each character of `chars` that has both an outline and a picture in the `sbix` table.
+    pub fn outlined_pictures(mut self, chars: &str, advance: u16) -> SynthFont {
+        for ch in chars.chars() {
+            self.glyphs.retain(|g| g.ch != ch);
+            self.point_outlines.retain(|c| *c != ch);
+            self.glyphs.push(GlyphSpec { ch, advance, outline: true, picture: true });
         }
         self
     }
@@ -123,7 +166,8 @@ impl SynthFont {
     /// Set one character's advance (adding it if it isn't there).
     pub fn advance(mut self, ch: char, advance: u16) -> SynthFont {
         self.glyphs.retain(|g| g.ch != ch);
-        self.glyphs.push(GlyphSpec { ch, advance, outline: !ch.is_whitespace() });
+        self.point_outlines.retain(|c| *c != ch);
+        self.glyphs.push(GlyphSpec { ch, advance, outline: !ch.is_whitespace(), picture: false });
         self
     }
 
@@ -139,9 +183,9 @@ impl SynthFont {
         let mut glyphs = self.glyphs.clone();
         glyphs.sort_by_key(|g| g.ch);
         glyphs.dedup_by_key(|g| g.ch);
-        let notdef = GlyphSpec { ch: '\0', advance: self.notdef_advance, outline: true };
+        let notdef = GlyphSpec { ch: '\0', advance: self.notdef_advance, outline: true, picture: false };
         let ligature_glyphs: Vec<GlyphSpec> =
-            self.ligatures.iter().map(|(_, _, advance)| GlyphSpec { ch: '\0', advance: *advance, outline: true }).collect();
+            self.ligatures.iter().map(|(_, _, advance)| GlyphSpec { ch: '\0', advance: *advance, outline: true, picture: false }).collect();
         let all: Vec<&GlyphSpec> = std::iter::once(&notdef).chain(glyphs.iter()).chain(ligature_glyphs.iter()).collect();
         let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
             (*b"OS/2", self.os2(&glyphs)),
@@ -149,7 +193,7 @@ impl SynthFont {
             (*b"head", self.head()),
             (*b"hhea", self.hhea(&all)),
             (*b"hmtx", hmtx(&all)),
-            (*b"maxp", maxp(all.len())),
+            (*b"maxp", maxp(all.len(), if self.point_outlines.is_empty() { 1 } else { 2 })),
             (*b"name", self.name()),
             (*b"post", self.post()),
         ];
@@ -157,6 +201,9 @@ impl SynthFont {
             let (glyf, loca) = self.glyf_and_loca(&all);
             tables.push((*b"glyf", glyf));
             tables.push((*b"loca", loca));
+        }
+        if all.iter().any(|g| g.picture) {
+            tables.push((*b"sbix", sbix(&all)));
         }
         if !self.kern.is_empty() {
             tables.push((*b"kern", self.kern_table(&glyphs)));
@@ -226,7 +273,9 @@ impl SynthFont {
         let (mut glyf, mut loca) = (Vec::new(), Vec::new());
         for g in all {
             loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
-            if g.outline {
+            if g.ch != '\0' && self.point_outlines.contains(&g.ch) {
+                glyf.extend(point_glyph(g.advance, self.ascent));
+            } else if g.outline {
                 // A box of three quarters the advance wide and seven tenths of an em high.
                 let w = (u32::from(g.advance) * 3 / 4) as i16;
                 let h = (u32::from(self.units_per_em) * 7 / 10) as i16;
@@ -393,15 +442,71 @@ fn box_glyph(w: i16, h: i16) -> Vec<u8> {
     g
 }
 
+/// A simple glyph of two contours of one on-curve point each, at (1, 0) and (`advance` + 1, `top`): the corners of its box, which the
+/// header states. 26 bytes, padded to 28. It encloses no area.
+fn point_glyph(advance: u16, top: i16) -> Vec<u8> {
+    let right = i16::try_from(u32::from(advance) + 1).unwrap_or(i16::MAX);
+    let mut g = Vec::new();
+    g.extend_from_slice(&2i16.to_be_bytes());
+    for v in [1, 0, right, top] {
+        g.extend_from_slice(&v.to_be_bytes());
+    }
+    // The last point of each contour, no instructions, and two on-curve points with 16-bit deltas.
+    for v in [0u16, 1, 0] {
+        g.extend_from_slice(&v.to_be_bytes());
+    }
+    g.extend_from_slice(&[1, 1]);
+    for dx in [1i16, right - 1] {
+        g.extend_from_slice(&dx.to_be_bytes());
+    }
+    for dy in [0i16, top] {
+        g.extend_from_slice(&dy.to_be_bytes());
+    }
+    g.resize(g.len().div_ceil(4) * 4, 0);
+    g
+}
+
+/// An `sbix` table of one strike, 20 pixels to the em at 72 pixels to the inch, in which each glyph that has a picture holds a `png `
+/// record. The record's data is the eight bytes of the PNG signature and nothing more: no reader here decodes a picture, and the test
+/// face is ours, made in code (no picture of any real font).
+fn sbix(all: &[&GlyphSpec]) -> Vec<u8> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    // The strike's header: its size and resolution, then an offset for every glyph and one past the last, from the strike's start.
+    let header = 4 + 4 * (all.len() + 1);
+    let mut data = Vec::new();
+    let mut offsets = Vec::new();
+    for g in all {
+        offsets.push((header + data.len()) as u32);
+        if g.picture {
+            data.extend_from_slice(&0i16.to_be_bytes());
+            data.extend_from_slice(&0i16.to_be_bytes());
+            data.extend_from_slice(b"png ");
+            data.extend_from_slice(&SIGNATURE);
+        }
+    }
+    offsets.push((header + data.len()) as u32);
+    let mut t = Vec::new();
+    // Version 1; flags with bit 0 set, as the format asks; one strike, which starts after this header of 12 bytes.
+    t.extend_from_slice(&1u16.to_be_bytes());
+    t.extend_from_slice(&1u16.to_be_bytes());
+    t.extend_from_slice(&1u32.to_be_bytes());
+    t.extend_from_slice(&12u32.to_be_bytes());
+    t.extend_from_slice(&20u16.to_be_bytes());
+    t.extend_from_slice(&72u16.to_be_bytes());
+    offsets.iter().for_each(|o| t.extend_from_slice(&o.to_be_bytes()));
+    t.extend(data);
+    t
+}
+
 fn hmtx(all: &[&GlyphSpec]) -> Vec<u8> {
     all.iter().flat_map(|g| g.advance.to_be_bytes().into_iter().chain([0, 0])).collect()
 }
 
-fn maxp(glyph_count: usize) -> Vec<u8> {
+fn maxp(glyph_count: usize, contours: u16) -> Vec<u8> {
     let mut t = Vec::new();
     t.extend_from_slice(&0x0001_0000u32.to_be_bytes());
     t.extend_from_slice(&(glyph_count as u16).to_be_bytes());
-    for v in [4u16, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0] {
+    for v in [4u16, contours, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0] {
         t.extend_from_slice(&v.to_be_bytes());
     }
     t

@@ -11,42 +11,33 @@ use super::glyphs;
 use crate::stencil::{MasterSpec, computers};
 use crate::{Session, draw};
 
-// ---- what the design lists ------------------------------------------------------------------------------------------------------------
+// ---- what the first batches made --------------------------------------------------------------------------------------------------------
 
-/// The twelve masters of Network Devices as the design's table gives them: id, name, width, height (inches), and how many connection points.
-const NETWORK: [(&str, &str, f64, f64, usize); 12] = [
-    ("network.router", "Router", 1.0, 0.6, 4),
-    ("network.switch", "Switch", 1.2, 0.5, 4),
-    ("network.firewall", "Firewall", 0.9, 0.8, 4),
-    ("network.cloud", "Cloud", 1.4, 0.9, 4),
-    ("network.wireless-access-point", "Wireless Access Point", 0.9, 0.8, 4),
-    ("network.load-balancer", "Load Balancer", 1.0, 0.6, 4),
-    ("network.modem", "Modem", 1.0, 0.5, 4),
-    ("network.internet", "Internet", 0.9, 0.9, 8),
-    ("network.ethernet", "Ethernet", 6.0, 0.12, 18),
-    ("network.ring-network", "Ring Network", 2.0, 2.0, 8),
-    ("network.comm-link", "Comm-link", 1.5, 0.0, 0),
-    ("network.link", "Network Link", 1.5, 0.0, 0),
+/// DiaCraft's own four masters of the network stencil, which the spec keeps: id, name, width, height (inches), how many connection points, and the identity.
+const OWN: [(&str, &str, f64, f64, usize, u16); 4] = [
+    ("network.cloud", "Cloud", 1.4, 0.9, 4, 4),
+    ("network.load-balancer", "Load Balancer", 1.0, 0.6, 4, 6),
+    ("network.internet", "Internet", 0.9, 0.9, 8, 8),
+    ("network.link", "Network Link", 1.5, 0.0, 0, 12),
 ];
 
-/// The sixteen masters of Computers and Devices.
-const COMPUTERS: [(&str, &str, f64, f64, usize); 16] = [
-    ("computers.server", "Server", 0.6, 1.0, 4),
-    ("computers.desktop", "Desktop", 1.0, 0.9, 4),
-    ("computers.laptop", "Laptop", 1.1, 0.75, 4),
-    ("computers.database-server", "Database Server", 0.8, 1.0, 4),
-    ("computers.web-server", "Web Server", 0.8, 1.0, 4),
-    ("computers.file-server", "File Server", 0.8, 1.0, 4),
-    ("computers.mail-server", "Mail Server", 0.8, 1.0, 4),
-    ("computers.application-server", "Application Server", 0.8, 1.0, 4),
-    ("computers.print-server", "Print Server", 0.8, 1.0, 4),
-    ("computers.rack-server", "Rack Server", 1.2, 0.35, 4),
-    ("computers.tablet", "Tablet", 0.6, 0.8, 4),
-    ("computers.mobile-phone", "Mobile Phone", 0.4, 0.75, 4),
-    ("computers.telephone", "Telephone", 0.8, 0.6, 4),
-    ("computers.printer", "Printer", 0.9, 0.7, 4),
-    ("computers.storage", "Storage", 0.9, 0.8, 4),
-    ("computers.user", "User", 0.6, 0.8, 4),
+/// The masters of Computers and Devices that other stencils replace: hidden, as the first batch made them, and DiaCraft's own Storage, shown.
+const MOVED: [(&str, &str, f64, f64, usize, u16); 15] = [
+    ("computers.server", "Server", 0.6, 1.0, 4, 1),
+    ("computers.desktop", "Desktop", 1.0, 0.9, 4, 2),
+    ("computers.database-server", "Database Server", 0.8, 1.0, 4, 4),
+    ("computers.web-server", "Web Server", 0.8, 1.0, 4, 5),
+    ("computers.file-server", "File Server", 0.8, 1.0, 4, 6),
+    ("computers.mail-server", "Mail Server", 0.8, 1.0, 4, 7),
+    ("computers.application-server", "Application Server", 0.8, 1.0, 4, 8),
+    ("computers.print-server", "Print Server", 0.8, 1.0, 4, 9),
+    ("computers.rack-server", "Rack Server", 1.2, 0.35, 4, 10),
+    ("computers.tablet", "Tablet", 0.6, 0.8, 4, 11),
+    ("computers.mobile-phone", "Mobile Phone", 0.4, 0.75, 4, 12),
+    ("computers.telephone", "Telephone", 0.8, 0.6, 4, 13),
+    ("computers.printer", "Printer", 0.9, 0.7, 4, 14),
+    ("computers.storage", "Storage", 0.9, 0.8, 4, 15),
+    ("computers.user", "User", 0.6, 0.8, 4, 16),
 ];
 
 /// Every master of the two stencils with the stencil's id.
@@ -54,18 +45,20 @@ fn all() -> Vec<(&'static str, &'static MasterSpec)> {
     super::MASTERS.iter().map(|m| ("network", m)).chain(computers::MASTERS.iter().map(|m| ("computers", m))).collect()
 }
 
-/// The two-dimensional masters: the devices.
+/// The two-dimensional masters the first batches drew with the glyph kit: DiaCraft's own devices and the moved masters.
 fn devices() -> Vec<(&'static str, &'static MasterSpec)> {
-    all().into_iter().filter(|(_, m)| !m.is_connector()).collect()
+    let first: Vec<&str> = OWN.iter().chain(MOVED.iter()).map(|m| m.0).collect();
+    all().into_iter().filter(|(_, m)| !m.is_connector() && first.contains(&m.id)).collect()
 }
 
 fn master(id: &str) -> &'static MasterSpec {
     all().into_iter().map(|(_, m)| m).find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"))
 }
 
-/// Asserts that the twenty-eight masters are there, so that a test that loops over them is not a loop over nothing.
+/// Asserts that the masters are there, so that a test that loops over them is not a loop over nothing: the spec's 32 and DiaCraft's four, the spec's 12, Storage and the 14 moved.
 fn all_present() {
-    assert_eq!((super::MASTERS.len(), computers::MASTERS.len()), (12, 16), "the stencils hold their twelve and sixteen masters");
+    assert_eq!((super::MASTERS.len(), computers::MASTERS.len()), (36, 27), "the stencils hold their masters");
+    assert_eq!(devices().len(), 18, "three own devices of the network, Storage and the fourteen moved masters of the computers");
 }
 
 /// A page with the master dropped at (5, 5): the document, the page and the shape's `ID`.
@@ -96,30 +89,24 @@ fn put(s: &mut Session, id: &str, (x, y): (f64, f64)) -> u32 {
 // ---- the catalogue of the design ---------------------------------------------------------------------------------------------------------
 
 #[test]
-fn network_devices_holds_the_twelve_masters_of_the_design_in_order_with_their_sizes_and_points() {
-    assert_eq!(super::MASTERS.len(), 12);
-    for (at, (m, (id, name, w, h, points))) in super::MASTERS.iter().zip(NETWORK).enumerate() {
-        assert_eq!((m.id, m.name, m.width, m.height), (id, name, w, h), "master {at}");
-        assert_eq!(m.point_count(), points, "{id}: connection points");
-        assert_eq!(m.identity, (17, u16::try_from(at + 1).unwrap()), "{id}: series 17, in the window's order");
+fn the_first_batches_own_and_moved_masters_keep_their_identities_sizes_and_points() {
+    for (id, name, w, h, points, at) in OWN {
+        let m = master(id);
+        assert_eq!((m.id, m.name, m.width, m.height, m.point_count(), m.identity), (id, name, w, h, points, (17, at)), "{id}");
+        assert!(!m.is_hidden(), "{id}: shown");
+    }
+    for (id, name, w, h, points, at) in MOVED {
+        let m = computers::MASTERS.iter().find(|m| m.id == id).unwrap();
+        assert_eq!((m.id, m.name, m.width, m.height, m.point_count(), m.identity), (id, name, w, h, points, (18, at)), "{id}");
+        assert_eq!(m.is_hidden(), id != "computers.storage", "{id}: a moved master is hidden");
     }
 }
 
 #[test]
-fn computers_and_devices_holds_the_sixteen_masters_of_the_design_in_order_with_their_sizes_and_points() {
-    assert_eq!(computers::MASTERS.len(), 16);
-    for (at, (m, (id, name, w, h, points))) in computers::MASTERS.iter().zip(COMPUTERS).enumerate() {
-        assert_eq!((m.id, m.name, m.width, m.height), (id, name, w, h), "master {at}");
-        assert_eq!(m.point_count(), points, "{id}: connection points");
-        assert_eq!(m.identity, (18, u16::try_from(at + 1).unwrap()), "{id}: series 18, in the window's order");
-    }
-}
-
-#[test]
-fn both_stencils_ship_and_stay_closed_in_a_new_session() {
+fn both_stencils_ship_with_the_specs_titles_and_stay_closed_in_a_new_session() {
     let (network, computers) = (crate::stencil::builtin_stencil("network"), crate::stencil::builtin_stencil("computers"));
-    assert_eq!(network.map(|s| (s.name, s.category, s.default_open, s.masters().len())), Some(("Network Devices", "Network", false, 12)));
-    assert_eq!(computers.map(|s| (s.name, s.category, s.default_open, s.masters().len())), Some(("Computers and Devices", "Network", false, 16)));
+    assert_eq!(network.map(|s| (s.name, s.category(), s.default_open, s.shown_masters())), Some(("Network and Peripherals", "Network", false, 36)));
+    assert_eq!(computers.map(|s| (s.name, s.category(), s.default_open, s.shown_masters())), Some(("Computers and Monitors", "Network", false, 13)));
     let listed = crate::stencil::list();
     let open: Vec<&str> = listed["stencils"].as_array().unwrap().iter().filter_map(|s| s["id"].as_str()).collect();
     assert!(!open.contains(&"network") && !open.contains(&"computers"), "a new session opens neither: {open:?}");
@@ -141,9 +128,7 @@ fn the_two_lines_are_a_fixed_zigzag_that_glues_and_a_right_angle_connector_with_
     let route =
         Resolver::new(&doc).resolve(&sheet, &diacraft_doc::CellAddr::direct("ShapeRouteStyle")).and_then(|f| f.value.cell?.value.as_ref()?.number());
     assert_eq!(route, Some(1.0));
-    for line in [zigzag, link] {
-        assert!(line.dress().is_none(), "{}: a line holds no device data", line.id);
-    }
+    assert!(link.dress().is_none(), "the Network Link holds no device data");
     // The listing gives both their ends and pattern (a window draws a tile from them).
     let mut s = session();
     run(&mut s, "stencil.open", json!({ "id": "network" }));
@@ -185,7 +170,7 @@ fn ink_box(doc: &Document, page: u32, id: u32) -> Option<(f64, f64, f64, f64)> {
 
 #[test]
 fn every_glyphs_strokes_lie_inside_its_icon_box() {
-    assert_eq!(devices().len(), 26, "ten devices of the network and sixteen computers");
+    all_present();
     for (_, m) in devices() {
         // At the default size, and stretched to twice the width and half the height: a glyph is shares of its box, so it stays in it.
         for (stretch_w, stretch_h) in [(1.0, 1.0), (2.0, 0.5)] {
@@ -214,18 +199,6 @@ fn every_glyphs_strokes_lie_inside_its_icon_box() {
             );
         }
     }
-}
-
-#[test]
-fn the_comm_links_zigzag_is_five_legs_a_fifth_of_an_inch_across_the_line() {
-    let (doc, page, id) = dropped(master("network.comm-link"));
-    let rows = zigzag_rows(&doc, page, id);
-    assert_eq!(rows.len(), 6, "a start and five legs");
-    let width = 1.5;
-    let along: Vec<f64> = rows.iter().map(|r| r.1 / width).collect();
-    assert_eq!(along.iter().map(|a| (a * 10.0).round() / 10.0).collect::<Vec<_>>(), [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]);
-    let across: Vec<f64> = rows.iter().map(|r| (r.2 * 1000.0).round() / 1000.0).collect();
-    assert_eq!(across, [0.0, 0.1, -0.1, 0.1, -0.1, 0.0], "0.2 inch from crest to trough, by a fixed length");
 }
 
 /// The rows of the first `Geometry` section of a shape: the kind of each row, and its X and Y.
@@ -281,35 +254,6 @@ fn a_comm_links_ends_glue_and_it_keeps_its_zigzag_when_a_device_moves() {
     assert_eq!([number(doc, 1, link, "BeginArrow"), number(doc, 1, link, "EndArrow")], [0.0, 0.0]);
 }
 
-#[test]
-fn the_ethernet_bar_has_18_points_in_order() {
-    let bar = master("network.ethernet");
-    assert_eq!(bar.point_count(), 18);
-    let offsets = bar.connection_offsets();
-    let (w, h) = (bar.width, bar.height);
-    // Eight along the top from the left at the odd sixteenths, the left end, eight along the bottom the same, the right end.
-    for k in 0..8 {
-        let share = (2 * k + 1) as f64 / 16.0;
-        let (top, bottom) = (offsets[k], offsets[9 + k]);
-        assert!((top.0 - w * share).abs() < 1e-9 && (top.1 - h).abs() < 1e-9, "top {k}: {top:?}");
-        assert!((bottom.0 - w * share).abs() < 1e-9 && bottom.1.abs() < 1e-9, "bottom {k}: {bottom:?}");
-    }
-    assert!(offsets[8].0.abs() < 1e-9 && (offsets[8].1 - h / 2.0).abs() < 1e-9, "left end: {:?}", offsets[8]);
-    assert!((offsets[17].0 - w).abs() < 1e-9 && (offsets[17].1 - h / 2.0).abs() < 1e-9, "right end: {:?}", offsets[17]);
-    // Each leaves away from the bar: up along the top, down along the bottom, out at the ends.
-    let ways: Vec<(f64, f64)> = bar.points.iter().map(|p| (p.dx, p.dy)).collect();
-    for k in 0..8 {
-        assert_eq!((ways[k], ways[9 + k]), ((0.0, 1.0), (0.0, -1.0)), "point {k}");
-    }
-    assert_eq!((ways[8], ways[17]), ((-1.0, 0.0), (1.0, 0.0)));
-    // On a page they are in the same order, and each sits on the bar's outline.
-    let (doc, page, id) = dropped(bar);
-    let points = draw::connection_points(&doc, page, id);
-    assert_eq!(points.iter().map(|p| p.index).collect::<Vec<_>>(), (0..18).collect::<Vec<_>>());
-    let left = 5.0 - w / 2.0;
-    assert!((points[0].x - (left + w / 16.0)).abs() < 1e-6 && (points[17].x - (left + w)).abs() < 1e-6, "{:?} {:?}", points[0], points[17]);
-}
-
 // ---- the label and the data -----------------------------------------------------------------------------------------------------------
 
 /// The shown text of the fields of a shape's text, in order, and the characters between them.
@@ -322,13 +266,10 @@ fn label(s: &Session, id: u32) -> (Vec<String>, String) {
 fn the_label_shows_the_host_name_over_the_address_and_follows_the_fields() {
     let mut s = session();
     // A new router's first line is its kind, and the address line is empty.
-    let router = put(&mut s, "network.router", (3.0, 5.0));
-    assert_eq!(label(&s, router), (vec!["Router".to_owned(), String::new()], "\n".to_owned()), "the name over the address, a line break between");
-    // A firewall holds the equipment rows only, so it has no network name or address to show: its label is plain text that starts as its kind.
-    let wall = put(&mut s, "network.firewall", (5.0, 5.0));
-    assert_eq!(label(&s, wall), (Vec::<String>::new(), "Firewall".to_owned()), "the shape's own text, so that every format reads it back the same");
+    let cloud = put(&mut s, "network.cloud", (3.0, 5.0));
+    assert_eq!(label(&s, cloud), (vec!["Cloud".to_owned(), String::new()], "\n".to_owned()), "the name over the address, a line break between");
     // A switch with its network name and address typed in the Shape Data window shows both, the name over the address.
-    let switch = put(&mut s, "network.switch", (7.0, 5.0));
+    let switch = put(&mut s, "network.internet", (7.0, 5.0));
     run(
         &mut s,
         "shapedata.set",
@@ -428,14 +369,12 @@ const COMPUTER_GROUP: [&str; 11] = [
 /// The rows say a master holds, in order, as (row, label).
 fn wanted_rows(id: &str) -> Vec<(&'static str, &'static str)> {
     let mut rows: Vec<(&str, &str)> = EQUIPMENT.to_vec();
-    if id != "network.firewall" {
-        rows.extend(NETWORKED);
-    }
+    rows.extend(NETWORKED);
     if COMPUTER_GROUP.contains(&id) {
         rows.extend(COMPUTER);
     }
     // `Department` is on the computers and, as the samples show, on the backbones.
-    if COMPUTER_GROUP.contains(&id) || ["network.ethernet", "network.ring-network"].contains(&id) {
+    if COMPUTER_GROUP.contains(&id) {
         rows.push(DEPARTMENT);
     }
     rows
@@ -446,8 +385,11 @@ fn every_device_has_the_equipment_fields_and_each_group_of_the_reference_apps_ro
     // A router has the equipment and network rows and no computer rows; a server has all three groups and Department; a firewall has the equipment rows only.
     all_present();
     for (_, m) in devices() {
-        let mut s = session();
-        let id = put(&mut s, m.id, (4.0, 5.0));
+        let s = session();
+        // A moved master is dropped by its own identity, as a drawing that holds it does: its old id finds the master that replaces it.
+        let mut doc = s.document().unwrap().clone();
+        let id = draw::drop_shape(&mut doc, 1, m, 4.0, 5.0).unwrap().id;
+        let mut s = Session::with_test_document(doc).unwrap();
         let listed = run(&mut s, "shapedata.list", json!({ "id": id }));
         let fields = listed["fields"].as_array().unwrap();
         let got: Vec<(&str, &str)> = fields.iter().map(|f| (f["row"].as_str().unwrap(), f["label"].as_str().unwrap())).collect();
@@ -459,16 +401,13 @@ fn every_device_has_the_equipment_fields_and_each_group_of_the_reference_apps_ro
             assert_eq!(f["value"].as_str().unwrap_or(""), want, "{}: {row} starts as {want:?}", m.id);
         }
     }
-    assert_eq!(wanted_rows("network.router").len(), 17);
-    assert_eq!(wanted_rows("network.firewall").len(), 9);
+    assert_eq!(wanted_rows("network.cloud").len(), 17);
     assert_eq!(wanted_rows("computers.server").len(), 22);
-    // A line holds no device data: it is no device.
-    for id in ["network.comm-link", "network.link"] {
-        let mut s = session();
-        let line = put(&mut s, id, (4.0, 5.0));
-        let listed = run(&mut s, "shapedata.list", json!({ "id": line }));
-        assert!(listed["fields"].as_array().unwrap().is_empty(), "{id}: {listed}");
-    }
+    // DiaCraft's own line holds no device data: it is no device.
+    let mut s = session();
+    let line = put(&mut s, "network.link", (4.0, 5.0));
+    let listed = run(&mut s, "shapedata.list", json!({ "id": line }));
+    assert!(listed["fields"].as_array().unwrap().is_empty(), "network.link: {listed}");
 }
 
 // ---- the Quick Shapes, the search and the template -------------------------------------------------------------------------------
@@ -480,17 +419,28 @@ fn quick(s: &mut Session, stencil: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_quick_shapes_are_router_switch_firewall_cloud_and_server_desktop_laptop_database_server() {
+fn the_quick_shapes_are_the_ones_each_spec_names_and_the_window_offers_them() {
     let mut s = session();
-    assert_eq!(quick(&mut s, "network"), ["network.router", "network.switch", "network.firewall", "network.cloud"]);
-    assert_eq!(quick(&mut s, "computers"), ["computers.server", "computers.desktop", "computers.laptop", "computers.database-server"]);
-    // The two lines are no Quick Shapes and the strip offers none of them.
+    for id in ["network", "computers"] {
+        run(&mut s, "stencil.open", json!({ "id": id }));
+    }
+    let network = [
+        "network.wireless-access-point",
+        "network.ring-network",
+        "network.ethernet",
+        "network.server",
+        "network.mainframe",
+        "network.router",
+        "network.switch",
+        "network.firewall",
+    ];
+    assert_eq!(quick(&mut s, "network"), network);
+    assert_eq!(quick(&mut s, "computers"), ["computers.pc", "computers.virtual-pc", "computers.terminal", "computers.wdm"]);
     let answer = run(&mut s, "stencil.quick", json!({ "stencil": "network" }));
     let offered: Vec<&str> = answer["offer"]["masters"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
-    assert_eq!(offered, ["network.router", "network.switch", "network.firewall", "network.cloud"]);
+    assert_eq!(offered, network[..4], "the strip offers the first four");
 }
 
-/// The ids a search for `text` finds.
 fn found(s: &mut Session, text: &str) -> Vec<String> {
     let answer = run(s, "stencil.search", json!({ "text": text }));
     answer["results"]
@@ -504,27 +454,27 @@ fn found(s: &mut Session, text: &str) -> Vec<String> {
 
 #[test]
 fn every_master_has_search_words_and_c32s_names_find_their_masters() {
-    for (_, m) in all() {
-        assert!(!crate::stencil::keywords::of(m.id).is_empty(), "{} has no search words", m.id);
+    for (_, m) in all().into_iter().filter(|(_, m)| !m.is_hidden()) {
+        assert!(!crate::stencil::catalogue::current().keywords(m.id).is_empty(), "{} has no search words", m.id);
     }
     let mut s = session();
     // The names of the inventory's sample list (C32), and the master that serves each. A name finds its master, and a name that is one master's alone finds only it.
     let by_name: [(&str, &str, bool); 17] = [
-        ("Server", "computers.server", false),
-        ("Database server", "computers.database-server", true),
+        ("Server", "network.server", false),
+        ("Database server", "servers.database-server", false),
         ("Ethernet", "network.ethernet", false),
-        ("PC", "computers.desktop", true),
-        ("Router", "network.router", true),
-        ("Firewall", "network.firewall", true),
-        ("Printer", "computers.printer", false),
-        ("Web server", "computers.web-server", true),
-        ("Application server", "computers.application-server", true),
+        ("PC", "computers.pc", false),
+        ("Router", "network.router", false),
+        ("Firewall", "network.firewall", false),
+        ("Printer", "network.printer", false),
+        ("Web server", "servers.web-server", false),
+        ("Application server", "servers.application-server", false),
         ("Cloud", "network.cloud", false),
-        ("Laptop", "computers.laptop", true),
-        ("Switch", "network.switch", true),
-        ("File server", "computers.file-server", true),
-        ("Mail server", "computers.mail-server", true),
-        ("Print server", "computers.print-server", true),
+        ("Laptop", "computers.laptop", false),
+        ("Switch", "network.switch", false),
+        ("File server", "servers.file-server", false),
+        ("Mail server", "servers.mail-server", false),
+        ("Print server", "servers.print-server", false),
         ("Wireless access point", "network.wireless-access-point", true),
         ("Comm-link", "network.comm-link", true),
     ];
@@ -532,7 +482,9 @@ fn every_master_has_search_words_and_c32s_names_find_their_masters() {
         let hits = found(&mut s, name);
         assert!(hits.iter().any(|h| h == id), "`{name}` does not find {id}: {hits:?}");
         if only {
-            assert_eq!(hits, [id], "`{name}` finds {id} alone");
+            // Alone among the network's own stencils: the Extras connectors have two masters of the comm-link name too.
+            let own: Vec<&str> = hits.iter().map(String::as_str).filter(|h| h.starts_with("network.") || h.starts_with("computers.")).collect();
+            assert_eq!(own, [id], "`{name}` finds {id} alone");
         }
     }
 }
@@ -546,7 +498,7 @@ fn no_master_or_search_word_names_a_vendor_or_a_product() {
         "ipad", "macbook", "android", "windows", "linux", "aws", "azure", "google", "vmware", "oracle",
     ];
     for (_, m) in all() {
-        let text = format!("{} {} {}", m.id, m.name, crate::stencil::keywords::of(m.id)).to_ascii_lowercase();
+        let text = format!("{} {} {}", m.id, m.name, crate::stencil::catalogue::current().keywords(m.id)).to_ascii_lowercase();
         for word in text.split(|c: char| !c.is_ascii_alphanumeric()) {
             assert!(!VENDORS.contains(&word), "{}: `{word}` is a vendor's or a product's name", m.id);
         }
@@ -556,15 +508,15 @@ fn no_master_or_search_word_names_a_vendor_or_a_product() {
 #[test]
 fn the_basic_network_template_is_listed_and_opens_the_network_the_computers_and_the_basic_shapes() {
     let template = crate::template::find("basic_network").expect("both stencils ship, so the template is listed");
-    assert_eq!((template.name, template.stencils), ("Basic Network Diagram", &["network", "computers", "basic"][..]));
+    assert_eq!((template.name, template.default_start().stencils), ("Basic Network Diagram", &["computers", "network"][..]));
     // The description names the groups of Shape Data the devices hold now, not the design's five fields.
     for stale in ["host name", "asset tag", "notes"] {
         assert!(!template.description.contains(stale), "the description still says `{stale}`: {}", template.description);
     }
-    assert!(template.description.contains("based on"), "{}", template.description);
+    assert!(template.description.contains("network"), "{}", template.description);
     let mut s = Session::new();
     let started = run(&mut s, "file.new", json!({ "template": "basic_network" }));
-    assert_eq!(started["stencils"]["open"], json!(["network", "computers", "basic"]), "{started}");
+    assert_eq!(started["stencils"]["open"], json!(["computers", "network"]), "{started}");
     let listed = run(&mut s, "template.list", json!({}));
     assert!(listed["templates"].as_array().unwrap().iter().any(|t| t["id"] == "basic_network"));
 }

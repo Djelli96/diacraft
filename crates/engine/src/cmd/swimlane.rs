@@ -1,4 +1,4 @@
-//! Swimlanes: `swimlane.create`, `swimlane.insert`, `swimlane.insert_phase`, `swimlane.move`, `swimlane.resize`, `swimlane.orientation`, `swimlane.rotate_label` and the query
+//! Swimlanes: `swimlane.create`, `swimlane.insert`, `swimlane.insert_phase`, `swimlane.move`, `swimlane.resize`, `swimlane.orientation`, `swimlane.rotate_label`, `swimlane.style` and the query
 //! `swimlane.info`: the Cross-Functional Flowchart's lanes and phases. The rules are in `draw/container/swimlane.rs`, `draw/container/lists.rs` and `docs/editing-commands.md` ("Swimlanes
 //! "). Lengths are paper inches, as every command's are.
 
@@ -8,10 +8,13 @@ use super::params::{optional_number, optional_whole, page_for, required_ids, uni
 use super::{CommandSpec, has_document, optional_text, required_u32};
 use crate::Session;
 use crate::draw::container::swimlane::{self, Create, DEFAULT_THICKNESS_INCHES, Inserted, MAX_NEW, POOL_LANE_LABEL, Place, PoolCreate, Sizes};
+use crate::draw::container::swimlane_style::{self, FlowchartStyle, find_flowchart_style};
 use crate::draw::container::{Dir, MIN_INCHES};
 use crate::draw::{self, Problem};
 use crate::error::{Result, bad, failed};
 use crate::stencil::swimlane::{LANE_LABEL, PHASE_LABEL};
+use crate::stencil::{MasterSpec, xfunc};
+use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -21,7 +24,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Cross-Functional Flowchart"],
             None,
             "ids: array of whole numbers, optional, the shapes to tell the part of (each that is the frame, a list, a lane or a phase of a structure is listed in `selected` with its role); \
-             page: whole number, optional, the id of the page (default: the first page holding all the shapes, else the first page that is not a background)",
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes, else the first page that is not a background). Each structure tells its `style`, \
+             the id of the Style gallery's look its frame names, or null for one that names none (a drawing saved before the styles, a pool, another program's), and its `margin`, the frame's \
+             margin in inches as the Margins menu marks it",
             has_document,
             info
         ),
@@ -34,7 +39,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              phases: whole number, optional, 0 to 256 (default 0, no list of phases); x: number, optional, the left edge of the first lane in inches from the page's left edge (default 0.5); \
              y: number, optional, the top edge of the first lane in inches from the page's bottom edge (default 0.5 inch below the page's top); length: number, optional, how long every lane is in inches \
              (default the page's width less 1 inch for horizontal lanes, its height less 1 for vertical ones); thickness: number, optional, how thick each lane is in inches (default 1.25); \
-             label: text, optional, the lane label (default Function); phase_label: text, optional, the phase label (default Phase); page: whole number, optional, the id of the page \
+             label: text, optional, the lane label (default Function); labels: array of texts, optional, each lane's own title, the first lane first, at most as many as the lanes \
+             (the others take `label`, and with no `lanes` there are as many lanes as titles); thicknesses: array of numbers, optional, each lane's own thickness in inches, at least 0.4, the \
+             first lane first, at most as many as the lanes (the others take `thickness`, and with no `lanes` and no `labels` there are as many lanes as thicknesses); phase_label: text, \
+             optional, the phase label (default Phase); style: text, optional, one of the Style gallery's eight looks \
+             (`swimlane.style`, default no-fill-1, Style No Fill 1); margin: number, optional, the margin round the frame's lists and round what each lane holds, in inches, for the new \
+             frame and every new lane (default a new structure's: 0.25 in a US-units drawing, 7.5 mm in a metric one); page: whole number, optional, the id of the page \
              (default: the first page that is not a background). A frame that holds a list of lanes and, for phases, a list of phases is made at the back of the page, and it takes no shape that lies under it",
             has_document,
             create
@@ -102,7 +112,91 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_document,
             rotate_label
         ),
+        cmd!(
+            "swimlane.style",
+            "Apply Style",
+            ["Cross-Functional Flowchart", "Design", "Style"],
+            None,
+            "style: text, one of the Style gallery's twelve tiles: no-fill-1, no-fill-2, no-fill-3, fill-1, fill-2, fill-3 (the title bar across the top), side-no-fill-1, side-no-fill-2, \
+             side-no-fill-3, side-fill-1, side-fill-2, side-fill-3 (down the left); id: whole number, optional, any shape that is a part of the structure (default the page's first); page: whole \
+             number, optional, the id of the page. The frame fills its title bar and, but for an ordinary 2, an edge band beside it, and grows outside its lists for them. The lists take the \
+             inside's fill (none for No Fill, #7098AA for with Fill), and each lane fills its label strip. Every style draws a #0C445E line on every edge of the frame and the lanes, and a 3 \
+             is its 1 with lane title bands a fifth wider (12 mm). One undo step, and none for the style the structure has. A pool is refused",
+            has_document,
+            style
+        ),
     ]
+}
+
+/// The list of texts `key` names, if it names one: at most [`MAX_NEW`], each a text.
+fn text_list<'a>(p: &'a Value, key: &str, cmd: &str) -> Result<Vec<&'a str>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            if items.len() > MAX_NEW {
+                return Err(bad(cmd, format!("`{key}` holds at most {MAX_NEW} titles, one for each lane")));
+            }
+            items.iter().map(|v| v.as_str().ok_or_else(|| bad(cmd, format!("`{key}` is a list of texts")))).collect()
+        }
+        Some(_) => Err(bad(cmd, format!("`{key}` is a list of texts, one for each lane"))),
+    }
+}
+
+/// The list of numbers `key` names, if it names one: at most [`MAX_NEW`], each a finite number (paper inches).
+fn number_list(p: &Value, key: &str, cmd: &str) -> Result<Vec<f64>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            if items.len() > MAX_NEW {
+                return Err(bad(cmd, format!("`{key}` holds at most {MAX_NEW} numbers, one for each lane")));
+            }
+            items
+                .iter()
+                .map(|v| v.as_f64().filter(|n| n.is_finite()).ok_or_else(|| bad(cmd, format!("`{key}` is a list of numbers in inches"))))
+                .collect()
+        }
+        Some(_) => Err(bad(cmd, format!("`{key}` is a list of numbers, one for each lane"))),
+    }
+}
+
+/// The `style` named, if one is: one of the table's.
+fn optional_style(p: &Value, cmd: &str) -> Result<Option<&'static FlowchartStyle>> {
+    match optional_text(p, "style", cmd)? {
+        None => Ok(None),
+        Some(word) => find_flowchart_style(word.trim()).map(Some).ok_or_else(|| bad(cmd, swimlane_style::unknown_words(word))),
+    }
+}
+
+/// Puts a style on a structure → `{page, style, changed}`; the style it has already changes nothing and is no undo step.
+fn style(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "swimlane.style";
+    let style =
+        optional_style(p, ID)?.ok_or_else(|| bad(ID, "missing `style`: one of the Style gallery's looks, such as no-fill-1 or side-fill-2"))?;
+    let named = optional_id(p, "id", ID)?;
+    let ids: Vec<u32> = named.into_iter().collect();
+    let page = page_of(s, p, &ids, ID)?;
+    // The style the structure has already changes nothing and is no undo step (applying the start style "changed nothing and made no undo step").
+    let has = {
+        let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+        swimlane_style::style_of_structure(doc, page, named).map_err(|e| e.into_engine(ID))?
+    };
+    if has.is_some_and(|h| h.id == style.id) {
+        return Ok(json!({ "page": page, "style": style.id, "changed": false }));
+    }
+    s.edit_if("Apply Style", |doc| {
+        let before = doc.clone();
+        swimlane_style::apply(doc, page, named, style).map_err(|e| e.into_engine(ID))?;
+        let changed = *doc != before;
+        if changed {
+            // The frame grew for its bars: the page grows to take it in when its Auto Size is on (a part named stands for its structure, `grow_for_structure`).
+            let part = match named {
+                Some(id) => Some(id),
+                None => swimlane::describe(doc, page).map_err(|e| e.into_engine(ID))?.first().map(|st| st.lane_list),
+            };
+            grow_for_structure(doc, page, &part.into_iter().collect::<Vec<u32>>()).map_err(|e| e.into_engine(ID))?;
+        }
+        Ok((json!({ "page": page, "style": style.id, "changed": changed }), changed))
+    })
 }
 
 /// The page the command works on: the one named, else the first page holding all `ids`, else the first page that is not a background.
@@ -196,7 +290,7 @@ fn part_json(parts: &[swimlane::PartInfo], size_key: &str) -> Vec<Value> {
     parts.iter().map(|p| json!({ "id": p.id, size_key: p.size, "heading": p.heading.word(), "text": p.text, "rect": p.rect })).collect()
 }
 
-/// → `{page, structures: [{frame, lane_list, phase_list, orientation, length, rect, lanes: [{id, thickness, heading, text, rect}], phases: [{id, width, heading, text, rect}]}], selected: [{id, role, lane_list}]}`
+/// → `{page, structures: [{frame, lane_list, phase_list, orientation, length, margin, rect, lanes: [{id, thickness, heading, text, rect}], phases: [{id, width, heading, text, rect}], style}], selected: [{id, role, lane_list}]}`
 /// (a query): the structures of the page, and for the shapes named what part each is (`frame`, `lanes`, `phases`, `lane` or `phase`) and which structure it is in.
 fn info(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "swimlane.info";
@@ -219,9 +313,11 @@ fn info(s: &mut Session, p: &Value) -> Result<Value> {
                 "phase_list": st.phase_list,
                 "orientation": dir_word(st.dir),
                 "length": st.length,
+                "margin": st.margin,
                 "rect": st.rect,
                 "lanes": part_json(&st.lanes, "thickness"),
                 "phases": part_json(&st.phases, "width"),
+                "style": st.style,
             })
         })
         .collect();
@@ -237,10 +333,20 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
         None => Dir::Down,
         Some(word) => dir_of(word, ID)?,
     };
-    let lanes = whole_in(p, "lanes", ID, 3, MAX_NEW)?;
+    let labels = text_list(p, "labels", ID)?;
+    let thicknesses = number_list(p, "thicknesses", ID)?;
+    // With no `lanes`, as many lanes as titles, else as thicknesses, else three.
+    let given = labels.len().max(thicknesses.len());
+    let lanes = whole_in(p, "lanes", ID, if given > 0 { given } else { 3 }, MAX_NEW)?;
     let phases = whole_in(p, "phases", ID, 0, MAX_NEW)?;
     if lanes == 0 {
         return Err(bad(ID, format!("`lanes` must be from 1 to {MAX_NEW}")));
+    }
+    if labels.len() > lanes {
+        return Err(bad(ID, format!("`labels` holds {} titles, more than the {lanes} lanes", labels.len())));
+    }
+    if thicknesses.len() > lanes {
+        return Err(bad(ID, format!("`thicknesses` holds {} thicknesses, more than the {lanes} lanes", thicknesses.len())));
     }
     let (setup, k) = {
         let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
@@ -254,16 +360,37 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let length = optional_number(p, "length", ID)?.unwrap_or((room - 1.0).max(4.0));
     let thickness = optional_number(p, "thickness", ID)?.unwrap_or(DEFAULT_THICKNESS_INCHES);
+    let margin = optional_number(p, "margin", ID)?;
     let lane_label = optional_text(p, "label", ID)?.unwrap_or(LANE_LABEL);
     let phase_label = optional_text(p, "phase_label", ID)?.unwrap_or(PHASE_LABEL);
+    let style = optional_style(p, ID)?;
+    let thick: Vec<f64> = thicknesses.iter().map(|t| t * k).collect();
     let above = s.id_floor(page);
     let made = s.edit("Add swimlanes", |doc| {
         let made = swimlane::create(
             doc,
             page,
-            Create { dir, lanes, phases, left: x * k, top: y * k, length: length * k, thickness: thickness * k, lane_label, phase_label, above },
+            Create {
+                dir,
+                lanes,
+                phases,
+                left: x * k,
+                top: y * k,
+                length: length * k,
+                thickness: thickness * k,
+                lane_label,
+                phase_label,
+                lane_labels: &labels,
+                thicknesses: &thick,
+                margin,
+                above,
+            },
         )
         .map_err(|e| e.into_engine(ID))?;
+        // A new structure is Style No Fill 1 (`swimlane::create`); another style named is put on it in the same step.
+        if let Some(style) = style.filter(|st| st.id != swimlane_style::DEFAULT_FLOWCHART_STYLE) {
+            swimlane_style::apply(doc, page, Some(made.frame), style).map_err(|e| e.into_engine(ID))?;
+        }
         let mut all = vec![made.frame, made.lane_list];
         all.extend(&made.lanes);
         all.extend(made.phase_list);
@@ -308,7 +435,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     let place = place_of(p, ID)?;
     let label = optional_text(p, "label", ID)?.unwrap_or(LANE_LABEL);
     let above = s.id_floor(page);
-    let done = s.edit("Insert swimlane", |doc| {
+    let done = s.edit(undo_label::INSERT_SWIMLANE, |doc| {
         let done = swimlane::insert_lane(doc, page, target, place, label, above).map_err(|e| e.into_engine(ID))?;
         settle_new(doc, page, &[done.id]).map_err(|e| e.into_engine(ID))?;
         Ok(done)
@@ -418,22 +545,28 @@ fn within(r: &Option<[f64; 4]>, x: f64, y: f64) -> bool {
     r.is_some_and(|[x0, y0, x1, y1]| x >= x0 && x <= x1 && y >= y0 && y <= y1)
 }
 
-/// A drop of the Swimlane or the Separator of the Cross-Functional Flowchart stencil at the paper-inch point (`x`, `y`) of page `page` (`shape.drop`): on a page that has a
-/// structure of lanes a Swimlane is **inserted** in the list of lanes under the point, before the lane it is dropped on when the point is in its first half and after it when it is in its second
-/// (at the end when no lane is under it), and a Separator splits the phase it is dropped across, at the point; **on a page with no lanes** either is dropped as the shape it is drawn as
-/// (`None`: the caller drops the master). → `{id, master: null, name, page, width, height}` as a drop answers.
-pub(super) fn drop_part(s: &mut Session, master: &str, page: u32, x: f64, y: f64) -> Result<Option<Value>> {
+/// A drop of a Swimlane or a Separator (horizontal or vertical) of the Cross-Functional Flowchart stencil at the paper-inch point (`x`, `y`) of page `page` (`shape.drop`): on a
+/// page that has a structure of lanes a Swimlane is **inserted** in the list of lanes under the point, before the lane it is dropped on when the point is in its first half and after it when it is in
+/// its second (at the end when no lane is under it), and a Separator splits the phase it is dropped across, at the point. **On a page with no lanes** a Swimlane makes a structure centred on the
+/// point ([`create_by_drop`]) and a Separator is refused. → `{id, master: null, name, page, width, height}` as a drop answers.
+pub(super) fn drop_part(s: &mut Session, spec: &MasterSpec, page: u32, x: f64, y: f64) -> Result<Value> {
     const ID: &str = "shape.drop";
     let found = {
         let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
         swimlane::describe(doc, page).map_err(|e| e.into_engine(ID))?
     };
+    let lane = matches!(spec.id, xfunc::SWIMLANE | xfunc::SWIMLANE_VERTICAL);
     // The structure the point is over, else the page's first.
     let at = found.iter().position(|st| within(&st.rect, x, y)).unwrap_or(0);
-    let Some(here) = found.get(at) else { return Ok(None) };
+    let Some(here) = found.get(at) else {
+        if lane {
+            return create_by_drop(s, spec, page, (x, y));
+        }
+        return Err(bad(ID, "a separator needs a cross-functional flowchart: drop a Swimlane on the page first"));
+    };
     let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
     let above = s.id_floor(page);
-    if master == crate::stencil::xfunc::SWIMLANE {
+    if lane {
         let under = here.lanes.iter().find(|l| within(&l.rect, x, y));
         let (target, place) = match under {
             Some(lane) => {
@@ -446,13 +579,14 @@ pub(super) fn drop_part(s: &mut Session, master: &str, page: u32, x: f64, y: f64
             }
             None => (Some(here.lane_list), Place::After),
         };
-        let done = s.edit("Drop swimlane", |doc| {
+        // The tile dropped on a lane, or on the structure past its lanes, inserts a lane, as Insert, Swimlane does; the drop that makes a flowchart keeps its own name.
+        let done = s.edit(undo_label::INSERT_SWIMLANE, |doc| {
             let done = swimlane::insert_lane(doc, page, target, place, LANE_LABEL, above).map_err(|e| e.into_engine(ID))?;
             settle_new(doc, page, &[done.id]).map_err(|e| e.into_engine(ID))?;
             Ok(done.id)
         })?;
         s.note_id(page, done);
-        return Ok(Some(dropped_json(s, page, done, "Swimlane")));
+        return Ok(dropped_json(s, page, done, spec.name));
     }
     // The Separator: across the phase it is dropped on, at the point; with the phases out of reach, the last.
     let phase = here.phases.iter().find(|p| within(&p.rect, x, y)).map(|p| p.id);
@@ -475,7 +609,48 @@ pub(super) fn drop_part(s: &mut Session, master: &str, page: u32, x: f64, y: f64
         Ok((done.id, all))
     })?;
     s.note_id(page, done.1.iter().copied().max().unwrap_or(0));
-    Ok(Some(dropped_json(s, page, done.0, "Separator")))
+    Ok(dropped_json(s, page, done.0, spec.name))
+}
+
+/// A Swimlane dropped on a page with no lanes: the frame, the list of lanes with one lane of the master's size, lying across the page or standing as the master says, and the list of phases
+/// with one phase, the lane centred on the point. As a pool's, the size is the master's on paper where the page's scale is beyond the range of eight (`draw::drop_scale::built_in_fit`).
+fn create_by_drop(s: &mut Session, spec: &MasterSpec, page: u32, (x, y): (f64, f64)) -> Result<Value> {
+    const ID: &str = "shape.drop";
+    let dir = if spec.id == xfunc::SWIMLANE_VERTICAL { Dir::Across } else { Dir::Down };
+    let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
+    let ((width, height), inch) = draw::drop_scale::built_in_fit(spec.width, spec.height, k);
+    let (length, thickness) = match dir {
+        Dir::Down => (width, height),
+        Dir::Across => (height, width),
+    };
+    let above = s.id_floor(page);
+    let made = s.edit("Drop swimlane", |doc| {
+        let request = Create {
+            dir,
+            lanes: 1,
+            phases: 1,
+            left: x * k - width / 2.0,
+            top: y * k + height / 2.0,
+            length,
+            thickness,
+            lane_label: LANE_LABEL,
+            phase_label: PHASE_LABEL,
+            lane_labels: &[],
+            thicknesses: &[],
+            margin: None,
+            above,
+        };
+        let made = swimlane::create_in_unit(doc, page, request, inch).map_err(|e| e.into_engine(ID))?;
+        let mut all = vec![made.frame, made.lane_list];
+        all.extend(made.phase_list);
+        all.extend(made.lanes.iter().chain(&made.phases));
+        settle_new(doc, page, &all).map_err(|e| e.into_engine(ID))?;
+        Ok(made)
+    })?;
+    let highest = made.lanes.iter().chain(&made.phases).copied().chain([made.frame, made.lane_list]).chain(made.phase_list).max().unwrap_or(0);
+    s.note_id(page, highest);
+    let lane = made.lanes.first().copied().ok_or_else(|| failed(ID, "the structure has no lane"))?;
+    Ok(dropped_json(s, page, lane, spec.name))
 }
 
 /// A drop of BPMN's Pool at the paper-inch point (`x`, `y`) of page `page`, the master being `width` by `height` drawing units, an inch of the master's measure being `inch` drawing units
@@ -544,7 +719,7 @@ pub(super) fn drop_lane(s: &mut Session, page: u32, x: f64, y: f64) -> Result<Op
     Ok(Some(dropped_json(s, page, done, "Lane")))
 }
 
-/// The answer of a drop that inserted the part `id`: its box's size as the drop of a master tells it.
+/// The answer of a drop that inserted or made the part `id`: its box's size as the drop of a master tells it.
 fn dropped_json(s: &Session, page: u32, id: u32, name: &str) -> Value {
     let size = s
         .document()

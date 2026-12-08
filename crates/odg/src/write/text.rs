@@ -78,7 +78,7 @@ pub(crate) const MOST_EDITED_TEXT: usize = 16 << 20;
 const WORDS_BULLET_STR: &str = "a bullet that is more than one character (a list level holds one character, `text:bullet-char`; R25)";
 
 /// The words of a refusal of a text format that no character carries.
-const WORDS_UNUSED_ROW: &str = "a text format set on a shape that has no character to carry it (the cells of a run's or a paragraph's row that no paragraph of the text uses are not written, and the file would read as having none)";
+pub(crate) const WORDS_UNUSED_ROW: &str = "a text format set on a shape that has no character to carry it (the cells of a run's or a paragraph's row that no paragraph of the text uses are not written, and the file would read as having none)";
 
 /// The bytes of memory a retext holds for each paragraph of a text (its view: the characters' place, the row, the runs; and the place of its element), and for
 /// each paragraph of the plan (a step, the place the next paragraph is looked for from, and the list of the paragraphs of the file): about 240 in all, measured by
@@ -171,6 +171,19 @@ pub(crate) fn text_edit(
     steps: &mut u64,
     room: &mut u64,
 ) -> Result<Option<TextEdit>, &'static str> {
+    let ride = super::own::text_rows_ride(&new.sheet, steps);
+    text_edit_with(old, new, palette, (steps, room), ride)
+}
+
+/// [`text_edit`], **the text's rows riding whole in DiaCraft's data when `rows_ride`** (ORG.GROUPS.ODG; `own::shape_change` carries them): a row that no character uses is kept there, and is
+/// no loss, so it is not refused.
+pub(crate) fn text_edit_with(
+    old: &Shape,
+    new: &Shape,
+    palette: &dyn Fn(i64) -> Option<String>,
+    (steps, room): (&mut u64, &mut u64),
+    rows_ride: bool,
+) -> Result<Option<TextEdit>, &'static str> {
     // The lists of the paragraphs of the two texts, and the plan, are charged to the memory a save may hold before they are made: the paragraphs are counted
     // from the line feeds of the texts (a step for each part), and what they come to is taken from `room`, what is left of the estimate the gate made.
     let paragraphs = |s: &Shape| -> usize {
@@ -189,11 +202,14 @@ pub(crate) fn text_edit(
     let need = (before.saturating_add(after) as u64).saturating_mul(VIEW_BYTES).saturating_add((before.max(after) as u64).saturating_mul(PLAN_BYTES));
     *room = room.checked_sub(need).ok_or(MEMORY_WORDS)?;
     let mut a = {
-        let (mut characters, mut paragraphs) = (Rows::of(&old.sheet, false, palette, steps), Rows::of(&old.sheet, true, palette, steps));
+        let (mut characters, mut paragraphs) =
+            (Rows::of_values(&old.sheet, false, palette, steps), Rows::of_values(&old.sheet, true, palette, steps));
         runs::views(old.text.as_ref(), &mut characters, &mut paragraphs, steps)?
     };
     let mut b = {
-        let (mut characters, mut paragraphs) = (Rows::of(&new.sheet, false, palette, steps), Rows::of(&new.sheet, true, palette, steps));
+        // A run's cell that holds a formula is written as its value, and the formula rides in DiaCraft's data (ORG.GROUPS.ODG; `own::sheet_change`).
+        let (mut characters, mut paragraphs) =
+            (Rows::of_values(&new.sheet, false, palette, steps), Rows::of_values(&new.sheet, true, palette, steps));
         runs::views(new.text.as_ref(), &mut characters, &mut paragraphs, steps)?
     };
     let plan = runs::plan(&a, &b, steps);
@@ -207,7 +223,8 @@ pub(crate) fn text_edit(
     let was = runs::row_keys(&old.sheet, steps);
     let mut now = runs::row_keys(&new.sheet, steps);
     now.retain(|k| !was.contains(k));
-    if !now.is_empty() {
+    // Rows that ride whole in DiaCraft's data (ORG.GROUPS.ODG; `rows_ride`): a row no character uses is kept there, and is no loss.
+    if !now.is_empty() && !rows_ride {
         if all_kept {
             return Err(WORDS_UNUSED_ROW);
         }
@@ -889,6 +906,8 @@ impl StyleKeys {
 /// their attributes (asked for once, the first time one is wanted).
 #[derive(Default)]
 pub(crate) struct TextStyles {
+    /// The style that says each default size (the bits of the size in inches) the save has written, with its name: one for each size, shared by every text of the save.
+    default_sizes: HashMap<u64, String>,
     faces: Vec<super::scan::FaceDef>,
     by_family: Option<HashMap<String, String>>,
     made: HashMap<Fam, HashMap<String, Option<String>>>,
@@ -1080,6 +1099,54 @@ impl Editor<'_, '_> {
             return Err(WriteError::Mismatch("a zero-width element a text edit carries over was put in no paragraph"));
         }
         Ok(Retexted { styles: cache.inserted, expect: cache.expect })
+    }
+
+    /// **The paragraphs of the model for a shape that holds no content**, as new markup that stands where the shape's text does, and what a retext of the shape gives (the bullet on flips, item 2:
+    /// an element written empty that a flip writes anew has its tag opened once, with everything it is given). The paragraphs of a list's rows are items of lists made here.
+    pub(crate) fn first_paragraphs(&mut self, shape: &super::scan::ScanShape, edit: &TextEdit) -> Result<(String, Retexted), WriteError> {
+        if edit.old.iter().any(|old| !old.chars.is_empty()) {
+            return Err(WriteError::Mismatch("a shape written empty that the model had a text of"));
+        }
+        let pfx = Pfx::of(&mut self.scopes, shape.scope, self.work);
+        let t = &pfx.text;
+        let mut out = String::new();
+        let mut styles: super::StyleNames = Vec::new();
+        let mut list: Option<(Arc<Props>, Vec<String>)> = None;
+        for (ix, new) in edit.new.iter().enumerate() {
+            let style = self.paragraph_style(&new.pp)?;
+            let body = self.content_of(new, t, "", &[], (&HashMap::new(), None))?;
+            self.work.charge_copy(new.chars.len(), self.limits)?;
+            self.work.charge_attribute(self.limits)?;
+            let attr = style.as_deref().map(|n| format!(" {t}:style-name=\"{}\"", super::splice::escape_value(n, b'"'))).unwrap_or_default();
+            styles.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the paragraphs of a shape", max: ix as u64 })?;
+            styles.push((ix, style));
+            let row = new.pp.as_ref().filter(|p| p.bullet);
+            if let Some((props, items)) = list.take() {
+                match row {
+                    Some(p) if p.key == props.key => list = Some((props, items)),
+                    _ => out.push_str(&self.list_of(&props, &items, &pfx)?),
+                }
+            }
+            let declare = if row.is_some() { "" } else { pfx.declare.as_str() };
+            let paragraph = if body.is_empty() { format!("<{t}:p{declare}{attr}/>") } else { format!("<{t}:p{declare}{attr}>{body}</{t}:p>") };
+            match row {
+                Some(p) => list.get_or_insert_with(|| (Arc::clone(p), Vec::new())).1.push(format!("<{t}:list-item>{paragraph}</{t}:list-item>")),
+                None => out.push_str(&paragraph),
+            }
+        }
+        if let Some((props, items)) = list {
+            out.push_str(&self.list_of(&props, &items, &pfx)?);
+        }
+        self.texts.restructured = true;
+        Ok((out, Retexted { styles, expect: Vec::new() }))
+    }
+
+    /// A list of the items `items`, in the list style of the row `props`.
+    fn list_of(&mut self, props: &Props, items: &[String], pfx: &Pfx) -> Result<String, WriteError> {
+        let name = self.list_style(props)?;
+        self.work.charge_attribute(self.limits)?;
+        let t = &pfx.text;
+        Ok(format!("<{t}:list{} {t}:style-name=\"{}\">{}</{t}:list>", pfx.declare, super::splice::escape_value(&name, b'"'), items.concat()))
     }
 
     fn para_at(&self, paras: &[ParaAt], at: usize) -> Result<ParaAt, WriteError> {
@@ -2706,6 +2773,38 @@ impl Editor<'_, '_> {
         Ok(Some(parts.join(";")))
     }
 
+    /// **The automatic text style that says the size a text has when it states none**: `fo:font-size` in points, with DiaCraft's mark that the size is no row's
+    /// ([`crate::ext::names::DEFAULT_SIZE_ATTR`]). LibreOffice takes no size from the default graphic style or from the shape's own styles (measured, 26.8.3.1: it draws such a text at 18 points), but it takes one from
+    /// a span. One style for each size, put into the part once and shared by every text of the save.
+    pub(super) fn default_size_style(&mut self, inches: f64) -> Result<String, WriteError> {
+        if let Some(name) = self.texts.default_sizes.get(&inches.to_bits()) {
+            return Ok(name.clone());
+        }
+        let points = (inches * 72.0 * 1000.0).round() / 1000.0;
+        if !points.is_finite() || points <= 0.0 {
+            return Err(WriteError::Unsupported("a text size the file cannot say"));
+        }
+        let book = self.book.as_mut().ok_or(WriteError::Mismatch("a new text without the styles of the part"))?;
+        let name = book.names.next(Fam::Text);
+        let scope =
+            book.auto.as_ref().map(|a| a.scope).ok_or(WriteError::Unsupported("a part with no office:automatic-styles to put a new style in"))?;
+        let pfx = Pfx::of(&mut self.scopes, scope, self.work);
+        let (s, fo) = (&pfx.style, &pfx.fo);
+        let text = format!(
+            "<{s}:style {s}:name=\"{}\" {s}:family=\"text\"{}><{s}:text-properties {fo}:font-size=\"{points}pt\" xmlns:diacraft=\"{}\" diacraft:{}=\"true\"/></{s}:style>",
+            super::splice::escape_value(&name, b'"'),
+            pfx.declare,
+            diacraft_doc::DIACRAFT_URN,
+            crate::ext::names::DEFAULT_SIZE_ATTR
+        );
+        self.put_style(text)?;
+        let book = self.book.as_mut().ok_or(WriteError::Mismatch("a new text without the styles of the part"))?;
+        book.written.push(Written { name: name.clone(), family: Fam::Text, attrs: vec![(Ns::Fo, "font-size")], prop: 2 });
+        self.texts.default_sizes.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
+        self.texts.default_sizes.insert(inches.to_bits(), name.clone());
+        Ok(name)
+    }
+
     /// A new automatic style of `family` with the attributes `ops`, put at the end of `office:automatic-styles`.
     fn make_style(&mut self, family: Fam, ops: &[Op]) -> Result<String, WriteError> {
         let (word, element, prop) = if family == Fam::Text { ("text", "text-properties", 2) } else { ("paragraph", "paragraph-properties", 1) };
@@ -2728,6 +2827,66 @@ impl Editor<'_, '_> {
         book.written.push(Written { name: name.clone(), family, attrs: wrote, prop });
         Ok(name)
     }
+}
+
+/// `xml`, the paragraphs of a new shape's text, with the characters of each `text:p` inside one `text:span` of the style `style`: a span that holds spans of its own keeps their sizes, and
+/// the characters round them take the size of this one. A paragraph with no characters (`<text:p/>`) and every other element are left as they are.
+pub(crate) fn wrap_paragraphs(xml: &str, text: &str, style: &str) -> String {
+    let open = format!("<{text}:p");
+    let close = format!("</{text}:p>");
+    let span_open = format!("<{text}:span {text}:style-name=\"{}\">", super::splice::escape_value(style, b'"'));
+    let span_close = format!("</{text}:span>");
+    let mut out = String::with_capacity(xml.len().saturating_add(64));
+    let mut rest = xml;
+    while let Some(at) = rest.find(&open) {
+        let (before, tail) = rest.split_at(at);
+        out.push_str(before);
+        let after = tail.get(open.len()..).unwrap_or_default();
+        // A longer name (`text:page-...`) is no paragraph.
+        if !after.starts_with(|c: char| c == '>' || c == '/' || c.is_ascii_whitespace()) {
+            out.push_str(&tail[..open.len()]);
+            rest = after;
+            continue;
+        }
+        // The end of the start tag, with the quotes of its attributes honoured.
+        let (mut quote, mut end) = (None, None);
+        for (i, c) in after.char_indices() {
+            match (quote, c) {
+                (Some(q), c) if c == q => quote = None,
+                (None, '"' | '\'') => quote = Some(c),
+                (None, '>') => {
+                    end = Some(i);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            rest = tail;
+            break;
+        };
+        let (tag, body_and_rest) = tail.split_at(open.len() + end + 1);
+        if tag.ends_with("/>") {
+            out.push_str(tag);
+            rest = body_and_rest;
+            continue;
+        }
+        let Some(stop) = body_and_rest.find(&close) else {
+            rest = tail;
+            break;
+        };
+        let (body, remainder) = body_and_rest.split_at(stop);
+        out.push_str(tag);
+        if !body.is_empty() {
+            out.push_str(&span_open);
+            out.push_str(body);
+            out.push_str(&span_close);
+        }
+        rest = remainder;
+    }
+    // What is left over (or the whole of an unbalanced markup, which is not changed from where it stops being a paragraph).
+    out.push_str(rest);
+    out
 }
 
 /// A `text:span` of the file whose run is unchanged, to be kept as it is: the bytes of the element, and the style it names.
@@ -3707,7 +3866,7 @@ mod tests {
         assert!(words(shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Locale", 3.0)])], &[])).contains("no attribute of a text style"));
         assert!(words(shape(vec![TextPart::Pp(0), chars("x")], &[], &[(0, &[("Tabs", 3.0)])])).contains("no attribute of a paragraph style"));
         assert!(words(shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Style", 300.0)])], &[])).contains("value its attribute cannot hold"));
-        // A cell that holds a formula is tier 2.
+        // A cell that holds a formula is written as the value it was worked out to (ORG.GROUPS.ODG): its formula rides in DiaCraft's data (`own::sheet_change`).
         let mut formula = shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Size", 0.2)])], &[]);
         {
             let sheet = Arc::make_mut(&mut formula.sheet);
@@ -3715,7 +3874,8 @@ mod tests {
             let row = Arc::make_mut(section.rows.get_mut(0).unwrap());
             row.cells.insert(CellName::new("Size"), Cell::read(Some("1/4"), Some("0.25"), None, None, &mut 1_000));
         }
-        assert!(words(formula).contains("formula"));
+        let edit = text_edit(&ok, &formula, &runs::no_palette, &mut 0, &mut runs::all_the_room()).unwrap().unwrap();
+        assert!(edit.new[0].runs.iter().any(|r| r.props.as_ref().is_some_and(|p| p.key.contains("Size=0.25"))), "{edit:?}");
         // A text of more than 16 MiB, and of more paragraphs than a retext holds.
         let big = shape(vec![TextPart::Chars(Arc::from("x".repeat(MOST_EDITED_TEXT + 1)))], &[], &[]);
         assert!(text_edit(&ok, &big, &runs::no_palette, &mut 0, &mut runs::all_the_room()).unwrap_err().contains("16 MiB"));

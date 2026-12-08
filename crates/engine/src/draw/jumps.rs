@@ -122,6 +122,14 @@ impl Settings {
     }
 }
 
+/// How far a line jump of page `page` stands off the line it is drawn on, in drawing units: half the longer of its two chords, as an arc's bow, a square's corners and a
+/// two-sided jump's point stand.
+pub(super) fn height(reader: &Reader<'_>, page: u32) -> f64 {
+    let settings = Settings::of_page(reader, page);
+    let half = (settings.spacing.0 * settings.factor.0).abs().max((settings.spacing.1 * settings.factor.1).abs()) / 2.0;
+    if half.is_finite() { half } else { 0.0 }
+}
+
 /// One connector that takes part.
 struct Part {
     id: u32,

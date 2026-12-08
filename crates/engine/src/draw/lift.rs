@@ -51,6 +51,16 @@ impl Affine {
         self
     }
 
+    /// The parts of the map, for a copy that carries it to another drawing: the angle, the flips, and the move.
+    pub fn parts(&self) -> (f64, bool, bool, P) {
+        (self.angle, self.flip_x, self.flip_y, self.t)
+    }
+
+    /// The map whose parts are these ([`Affine::parts`]).
+    pub fn from_parts(angle: f64, flip_x: bool, flip_y: bool, t: P) -> Affine {
+        Affine { angle, flip_x, flip_y, t }.normal()
+    }
+
     /// Where a point goes.
     pub fn apply(&self, p: P) -> P {
         Pose { pin: self.t, loc: (0.0, 0.0), angle: self.angle, flip_x: self.flip_x, flip_y: self.flip_y }.up(p)

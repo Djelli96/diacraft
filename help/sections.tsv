@@ -2,8 +2,65 @@
 # of its rows, in the order of the rows. The title of a section is a string of the window, so it is translated with the window.
 # A topic that is in no row must say `unlisted: yes` in its header.
 Get started	use-help
+Get started	the-ribbon
 Get help	get-help
 Get started	open-drawio-diagrams
+Get started	save-drawio-diagrams
+Design	theme-colour-sets
+Get started	copy-and-paste
+Get started	paste-special
+Get started	paste-as-hyperlink
+Get started	add-hyperlinks
 Get started	zoom-and-pan
+Get started	customize-the-status-bar
+Design	page-backgrounds-and-borders
+Design	page-measurement-units
+Get started	start-from-template
+Get started	shape-menu-and-data
+Get started	decorative-line-styles
 Get started	shapes-window
+Design	org-chart-styles
+Get started	callouts
+Design	data-graphics
+Get started	containers
+Get started	business-process-diagrams
+Get started	control-handles
+Design	shape-reports
+Get started	software-and-web
+Get started	mechanical-and-process-drawings
+Get started	electrical-diagrams
+Get started	electrical-panels
+Design	custom-patterns
+Get started	uml-and-database
+Get started	business-figures
+Get started	calendars-gantt-timelines
+Get started	network
+Get started	cloud
+Get started	floor-plans
+Get started	icons
+Get started	wireframes
+Get started	site-and-map-stencils
+Get started	garden-and-panel-artwork
+Get started	building-services
+Get started	raised-bed-gardens
+Get started	software-icons
+Get started	drawing-aids
+Get started	infographic-shapes
+Get started	kubernetes
+Get started	org-chart-families
+Get started	shapes-that-do-not-move
+Get started	protect-shapes
+Get started	locked-shapes
+Design	connectors-and-line-jumps
+Get started	present-a-drawing
+Get started	format-text
+Get started	reopen-drawings
+Get started	manage-the-recent-list
+Get started	delete-a-drawing-file
+Get started	next-shape-formatting
 Get started	edit-text
+Get started	print-a-drawing
+Design	drawing-scales
+Design	page-setup
+Get started	connector-splitting
+Get started	pictures

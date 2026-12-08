@@ -67,6 +67,16 @@ fn refusal(s: &mut Session, params: Json) -> String {
     e.to_string()
 }
 
+/// The `ID` the shape that had `was` has after the change the answer `r` is of (`renumbered`).
+fn now_of(r: &Json, was: u32) -> u32 {
+    r["renumbered"]
+        .as_array()
+        .and_then(|all| all.iter().find(|p| p["was"].as_u64() == Some(u64::from(was))))
+        .and_then(|p| p["now"].as_u64())
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or_else(|| panic!("shape {was} took no new ID: {r}"))
+}
+
 /// Where the end of connector `id` is, on the page (the connector is on the page itself).
 fn end_of(d: &Document, id: u32, which: &str) -> (f64, f64) {
     (num(d, id, &format!("{which}X")), num(d, id, &format!("{which}Y")))
@@ -84,16 +94,17 @@ fn a_process_becomes_a_decision_where_it_was_as_big_as_it_was_with_its_text() {
     let before = doc(&s).clone();
     let steps = s.history().unwrap().undo_len();
     let r = run(&mut s, "shape.change", json!({"ids": [a], "master": "decision"}));
+    let a = now_of(&r, a);
     assert_eq!(r["changed"], json!([a]), "{r}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
     let d = doc(&s);
     assert_eq!(master_name(d, a).as_deref(), Some("Decision"));
-    assert_eq!(shape_of(d, a).id, a, "the shape keeps its ID");
+    assert!(a > other, "the shape takes the next free ID");
     for (cell, was) in [("PinX", 3.0), ("PinY", 2.0), ("Width", 2.2), ("Height", 1.1)] {
         assert_near(cell, num(d, a, cell), was);
     }
     assert_eq!(text_of(d, a), "Check");
-    assert!(shape_of(d, a).name.as_deref().is_some_and(|n| n.starts_with("Decision.")), "{:?}", shape_of(d, a).name);
+    assert_eq!(shape_of(d, a).name.as_deref(), Some("Decision"), "no other shape of the page holds the name");
     // The outline is the decision's, at the size the shape had: the geometry of a decision dropped and made as big.
     let probe = drop_shape(&mut s, "decision", 9.0, 9.0);
     run(&mut s, "shape.resize", json!({"id": probe, "x": 7.9, "y": 8.45, "width": 2.2, "height": 1.1}));
@@ -114,14 +125,17 @@ fn a_process_becomes_a_decision_where_it_was_as_big_as_it_was_with_its_text() {
 fn the_new_shape_is_drawn_as_the_new_master_draws_it_where_the_old_one_was() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 4.0, 3.0);
-    run(&mut s, "shape.change", json!({"ids": [a], "master": "ellipse"}));
+    let a = now_of(&run(&mut s, "shape.change", json!({"ids": [a], "master": "ellipse"})), a);
     let d = doc(&s);
     assert_eq!(master_name(d, a).as_deref(), Some("Ellipse"));
     // The ellipse is one `Ellipse` row; the old rectangle's five rows are not there.
     assert_eq!(geometry(d, a).iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Ellipse"]);
+    // At its master's size, it takes the Ellipse master's, and keeps its pin (R31 (c), census answer (a)).
+    let ellipse = diacraft_engine::stencil::find_master("ellipse").unwrap();
     assert_near("PinX", num(d, a, "PinX"), 4.0);
-    assert_near("Width", num(d, a, "Width"), 1.5);
-    assert_near("Height", num(d, a, "Height"), 1.0);
+    assert_near("PinY", num(d, a, "PinY"), 3.0);
+    assert_near("Width", num(d, a, "Width"), ellipse.width);
+    assert_near("Height", num(d, a, "Height"), ellipse.height);
 }
 
 #[test]
@@ -136,7 +150,7 @@ fn a_shape_keeps_its_local_formatting_and_takes_the_rest_from_the_new_master() {
     };
     let red = fill(&s, a);
     assert!(red.is_some());
-    run(&mut s, "shape.change", json!({"ids": [a], "master": "diamond"}));
+    let a = now_of(&run(&mut s, "shape.change", json!({"ids": [a], "master": "diamond"})), a);
     assert_eq!(fill(&s, a), red, "the colour the shape was given stays");
 }
 
@@ -148,6 +162,8 @@ fn several_shapes_are_changed_in_one_undo_step_and_a_second_change_of_the_same_m
     let c = drop_shape(&mut s, "rectangle", 8.0, 2.0);
     let steps = s.history().unwrap().undo_len();
     let r = run(&mut s, "shape.change", json!({"ids": [a, b, c], "master": "hexagon"}));
+    // Each takes a new ID, in the order named ((a)).
+    let (a, b, c) = (now_of(&r, a), now_of(&r, b), now_of(&r, c));
     assert_eq!(r["changed"], json!([a, b, c]), "{r}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
     for id in [a, b, c] {
@@ -157,7 +173,7 @@ fn several_shapes_are_changed_in_one_undo_step_and_a_second_change_of_the_same_m
     let before = snapshot(&s);
     let r = run(&mut s, "shape.change", json!({"ids": [a, b, c], "master": "hexagon"}));
     assert_eq!(r["changed"], json!([]), "{r}");
-    assert_eq!(r["unchanged"], json!([a, b, c]), "{r}");
+    assert_eq!(r["unchanged"], json!([a, b, c]), "in the order named: {r}");
     assert_eq!(snapshot(&s).document, before.document);
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "no empty step");
 }
@@ -169,6 +185,7 @@ fn a_shape_with_no_master_gets_one() {
     let t = id_of(&run(&mut s, "text.box", json!({"page": 1, "x": 4.0, "y": 4.0, "text": "Label"})));
     assert!(shape_of(doc(&s), t).master.is_none());
     let r = run(&mut s, "shape.change", json!({"ids": [t], "master": "rectangle"}));
+    let t = now_of(&r, t);
     assert_eq!(r["changed"], json!([t]), "{r}");
     assert_eq!(master_name(doc(&s), t).as_deref(), Some("Rectangle"));
     assert_eq!(text_of(doc(&s), t), "Label");
@@ -192,12 +209,28 @@ fn connectors_glued_to_the_shape_stay_glued_and_their_ends_follow_the_new_connec
     assert_eq!(rows.len(), 2);
     // Make the first shape a good deal bigger and another outline: its connection points are somewhere else now.
     run(&mut s, "shape.resize", json!({"id": 1, "x": 1.0, "y": 1.0, "width": 3.0, "height": 2.0}));
-    run(&mut s, "shape.change", json!({"ids": [1], "master": "triangle"}));
+    let was = connects(doc(&s)).into_iter().find(|c| c.1 == "BeginX").map(|c| c.3 - 100).unwrap();
+    let old = connection_points(doc(&s), 1, 1).into_iter().find(|p| p.index == was).unwrap();
+    let n = now_of(&run(&mut s, "shape.change", json!({"ids": [1], "master": "triangle"})), 1);
     let d = doc(&s);
-    assert_eq!(connects(d), rows, "the same Connect rows");
+    // The end goes to the triangle's point nearest the place the old point had (R31 (b)): the box is the same, so the nearest on the page, the lower number on a tie.
+    let nearest = connection_points(d, 1, n)
+        .into_iter()
+        .map(|p| (p.index, (p.x - old.x).hypot(p.y - old.y)))
+        .fold(None::<(u32, f64)>, |best, (i, dist)| match best {
+            Some((_, b)) if dist >= b - 1.0e-9 => best,
+            _ => Some((i, dist)),
+        })
+        .map(|(i, _)| i)
+        .unwrap();
+    let mut want: Vec<_> = rows.iter().map(|r| if r.2 == 1 { (r.0, r.1.clone(), n, 100 + nearest) } else { r.clone() }).collect();
+    let mut got = connects(d);
+    want.sort();
+    got.sort();
+    assert_eq!(got, want, "the same connector ends, naming the new ID, the begin at the point nearest its old place");
     // The connector's begin is at the connection point it is glued to, which is the triangle's now.
     let begin = connects(d).into_iter().find(|c| c.1 == "BeginX").map(|c| c.3 - 100).unwrap();
-    let point = connection_points(d, 1, 1).into_iter().find(|p| p.index == begin).unwrap();
+    let point = connection_points(d, 1, n).into_iter().find(|p| p.index == begin).unwrap();
     let got = end_of(d, 3, "Begin");
     assert!(near(got.0, point.x) && near(got.1, point.y), "the begin {got:?} is at point {begin} {point:?}");
     assert_eq!(check_session(&s), Ok(()));
@@ -220,14 +253,16 @@ fn a_connector_is_swapped_for_a_connector_master_and_keeps_its_glue_ends_and_arr
     let mut s = two_joined();
     let before = doc(&s).clone();
     let r = run(&mut s, "shape.change", json!({"ids": [3], "master": "gane-sarson.data-flow"}));
-    assert_eq!(r["changed"], json!([3]), "{r}");
+    let c = now_of(&r, 3);
+    assert_eq!(r["changed"], json!([c]), "{r}");
     let d = doc(&s);
-    assert_eq!(master_name(d, 3).as_deref(), Some("Data Flow"));
-    assert_eq!(connects(d), connects(&before), "still glued to the same shapes at the same points");
+    assert_eq!(master_name(d, c).as_deref(), Some("Data Flow"));
+    let was: Vec<_> = connects(&before).into_iter().map(|r| (if r.0 == 3 { c } else { r.0 }, r.1, r.2, r.3)).collect();
+    assert_eq!(connects(d), was, "still glued to the same shapes at the same points, as the new connector");
     for cell in ["BeginX", "BeginY", "EndX", "EndY", "PinX", "PinY", "Width", "Angle"] {
-        assert_near(cell, num(d, 3, cell), num(&before, 3, cell));
+        assert_near(cell, num(d, c, cell), num(&before, 3, cell));
     }
-    assert_eq!(geometry(d, 3), geometry(&before, 3), "the route is the connector's own");
+    assert_eq!(geometry(d, c), geometry(&before, 3), "the route is the connector's own");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -244,11 +279,11 @@ fn a_connector_is_refused_a_rectangle_and_a_rectangle_a_connector_in_words_and_n
 fn a_mixed_selection_changes_the_shapes_that_can_be_changed_and_says_why_it_left_the_others() {
     let mut s = two_joined();
     let r = run(&mut s, "shape.change", json!({"ids": [1, 3, 2], "master": "ellipse"}));
-    assert_eq!(r["changed"], json!([1, 2]), "{r}");
+    assert_eq!(r["changed"], json!([now_of(&r, 1), now_of(&r, 2)]), "{r}");
     assert_eq!(r["skipped"].as_array().map(Vec::len), Some(1), "{r}");
     assert_eq!(r["skipped"][0]["id"], 3);
     assert!(r["skipped"][0]["why"].as_str().unwrap().contains("one-dimensional"), "{r}");
-    assert_eq!(master_name(doc(&s), 1).as_deref(), Some("Ellipse"));
+    assert_eq!(master_name(doc(&s), now_of(&r, 1)).as_deref(), Some("Ellipse"));
     assert!(shape_of(doc(&s), 3).master.is_none());
 }
 
@@ -283,8 +318,11 @@ fn a_shape_that_cannot_be_swapped_is_skipped_and_a_selection_of_only_those_is_re
     let why = refusal(&mut s, json!({"ids": [g], "master": "ellipse"}));
     assert!(why.contains(&format!("{g}")) && why.contains("group"), "{why}");
     let r = run(&mut s, "shape.change", json!({"ids": [a], "master": "ellipse"}));
-    assert_eq!(r["changed"], json!([a]), "a member can be swapped on its own: {r}");
-    assert_eq!(master_name(doc(&s), a).as_deref(), Some("Ellipse"));
+    let n = now_of(&r, a);
+    assert_eq!(r["changed"], json!([n]), "a member can be swapped on its own: {r}");
+    let d = doc(&s);
+    let shape = d.shape(&d.find_shape(Owner::Page(1), n).expect("the new member is found")).unwrap();
+    assert_eq!(shape.master.and_then(|m| d.master(m)).and_then(|m| m.name.as_deref()), Some("Ellipse"));
 }
 
 #[test]
@@ -295,7 +333,7 @@ fn the_locks_of_the_replace_cells_keep_a_shape_out_of_the_swap() {
     let b = drop_shape(&mut s, "rectangle", 5.0, 2.0);
     write_cell(&mut s, a, "LockReplace", "1");
     let r = run(&mut s, "shape.change", json!({"ids": [a, b], "master": "ellipse"}));
-    assert_eq!(r["changed"], json!([b]), "{r}");
+    assert_eq!(r["changed"], json!([now_of(&r, b)]), "{r}");
     assert!(r["skipped"][0]["why"].as_str().unwrap().contains("LockReplace"), "{r}");
     assert_eq!(master_name(doc(&s), a).as_deref(), Some("Rectangle"));
     let why = refusal(&mut s, json!({"ids": [a], "master": "ellipse"}));
@@ -333,7 +371,8 @@ fn the_ids_are_capped_and_a_repeated_id_is_changed_once() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
     let r = run(&mut s, "shape.change", json!({"ids": [a, a, a], "master": "ellipse"}));
-    assert_eq!(r["changed"], json!([a]), "{r}");
+    assert_eq!(r["changed"], json!([now_of(&r, a)]), "{r}");
+    assert_eq!(r["renumbered"].as_array().map(Vec::len), Some(1), "changed once: {r}");
     let many: Vec<u32> = (0..600).collect();
     let why = refusal(&mut s, json!({"ids": many, "master": "ellipse"}));
     assert!(why.contains("at most"), "{why}");

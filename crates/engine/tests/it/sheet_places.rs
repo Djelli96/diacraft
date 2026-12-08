@@ -341,7 +341,7 @@ fn cases() -> Vec<Case> {
 // ---------------------------------------------------------------------------------------------------------------------------------- trips
 
 fn open(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     s.execute("file.open", &json!({ "path": path })).unwrap_or_else(|e| panic!("the file does not open: {e}"));
     s
 }

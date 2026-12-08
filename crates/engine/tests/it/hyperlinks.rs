@@ -556,3 +556,183 @@ fn junk_parameters_are_refused_in_words() {
     }
     check_session(&s).unwrap();
 }
+
+// ----: the list of schemes, the window's last check, the user part --------------------------------------------------------------------------------------
+
+#[test]
+fn the_schemes_that_may_open_are_one_list_of_five() {
+    assert_eq!(diacraft_engine::draw::links::OPEN_SCHEMES, ["http", "https", "ftp", "ftps", "mailto"]);
+}
+
+/// The window's last check takes an address of the list written as a follow writes it, in any case of its scheme, and refuses every other.
+#[test]
+fn the_last_check_takes_the_listed_schemes_and_refuses_every_other_address() {
+    use diacraft_engine::draw::links::check_opening;
+    for url in [
+        "http://example.org/a",
+        "https://example.org/a%20b",
+        "https://example.org/a#part",
+        "HtTpS://Example.org/Up",
+        "ftp://files.example.org/pub",
+        "ftps://files.example.org/pub",
+        "ftp://anonymous@files.example.org/pub",
+        "mailto:a@example.org",
+        "mailto:a@example.org?subject=hi%20there",
+        "https://opensource.org/license/mit",
+        "https://www.apache.org/licenses/LICENSE-2.0",
+    ] {
+        assert_eq!(check_opening(url), Ok(()), "{url}");
+    }
+    for url in [
+        "file:///etc/hosts",
+        "\\\\server\\share\\x",
+        "//server/share/x",
+        "javascript:alert(1)",
+        "JaVaScRiPt:alert(1)",
+        "data:text/html,x",
+        "vbscript:msgbox(1)",
+        "ms-msdt:/id",
+        "smb://server/share",
+        "https://example.org/a\nb",
+        "https://example.org/a\r\n",
+        "https://example.org/a\u{2028}b",
+        "https://example.org/a\u{202e}b",
+        "-https://example.org/",
+        "--help",
+        "https://exa mple.org/",
+        " https://example.org/",
+        "https://example.org/ ",
+        "https://example.com@evil.example/",
+        "HTTP://user:secret@evil.example/",
+        "mailto:a@example.org?attach=x",
+        "https://",
+        "https:example.org",
+        "",
+    ] {
+        let words = check_opening(url).expect_err(url);
+        assert!(!words.is_empty(), "{url}: a refusal in words");
+    }
+}
+
+/// A user part of an http or https address hides the host that is opened (RFC 9110, 4.2.4): refused. FTP keeps it, where a user name is an ordinary part of an address.
+#[test]
+fn an_http_address_with_a_user_part_is_not_followed_and_an_ftp_one_is() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    for address in ["https://example.com@evil.example/", "http://user:secret@evil.example/", "HTTPS://@evil.example/", "https://@example.org/"] {
+        let words = followed(&mut s, id, address, "").expect_err(address);
+        assert!(words.contains("user"), "{address}: {words}");
+    }
+    for address in ["ftp://anonymous@files.example.org/pub", "ftps://user@files.example.org/pub"] {
+        let go = followed(&mut s, id, address, "").unwrap_or_else(|w| panic!("{address}: {w}"));
+        assert_eq!(go["url"], address);
+    }
+    // An at sign in the path or the query is no user part.
+    for address in ["https://example.org/@a", "https://example.org/?to=a@b.example", "https://example.org#a@b"] {
+        followed(&mut s, id, address, "").unwrap_or_else(|w| panic!("{address}: {w}"));
+    }
+}
+
+/// Whatever a follow writes passes the last check: the check never refuses what the engine says to open.
+#[test]
+fn every_address_a_follow_writes_passes_the_last_check() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    for (address, sub) in [
+        ("https://example.org/a", ""),
+        ("http://example.org/a b", ""),
+        ("https://example.org/a", "part one"),
+        ("https://example.org/a<b>{c}|d^e`f\"g", ""),
+        ("ftp://files.example.org/pub", ""),
+        ("HTTPS://Example.org/Up", ""),
+        ("https://example.org/caf\u{e9}", "caf\u{e9}"),
+        ("https://example.org/#old", "new"),
+        ("mailto:me@example.org", ""),
+        ("MAILTO:a@b.example?SUBJECT=Hello there&body=a%26b", ""),
+        ("mailto:a@b.example%3Fattach=/etc/passwd", ""),
+        ("mailto:a%2Cb@x.example,c@d.example?cc=e@f.example", ""),
+        ("mailto:?subject=x", ""),
+        ("mailto:a@b.example,%20", ""),
+        ("mailto:a@b.example?subject=", ""),
+    ] {
+        let go = followed(&mut s, id, address, sub).unwrap_or_else(|w| panic!("{address}: {w}"));
+        let url = go["url"].as_str().unwrap();
+        assert_eq!(diacraft_engine::draw::links::check_opening(url), Ok(()), "{address} became {url}");
+    }
+    // A mail link that names nobody once it is read is refused when it is followed, not written as an address with nothing in it.
+    for address in ["mailto:%20", "mailto:,%20,"] {
+        let words = followed(&mut s, id, address, "").expect_err(address);
+        assert!(words.contains("no one"), "{address}: {words}");
+    }
+}
+
+/// A backslash is looked for in the address as the drawing holds it, in every kind of address, since `url` reads `https:\\host\share` and `https://host\..\x` as addresses.
+#[test]
+fn an_address_with_a_backslash_is_not_followed() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    for address in
+        ["https:\\\\host\\share", "https://host\\..\\x", "https://example.org/a\\b", "ftp://files.example.org\\pub", "mailto:a\\b@example.org"]
+    {
+        let words = followed(&mut s, id, address, "").expect_err(address);
+        assert!(words.contains("backslash") && words.contains("not followed"), "{address}: {words}");
+    }
+    // Written as a percent sequence it is a sequence like any other, and a sub-address is written with it as one.
+    assert_eq!(followed(&mut s, id, "https://example.org/a%5Cb", "").unwrap()["url"], "https://example.org/a%5Cb");
+    assert_eq!(followed(&mut s, id, "https://[::1]/", "").unwrap()["url"], "https://[::1]/");
+    assert_eq!(followed(&mut s, id, "https://example.org/", "a\\b").unwrap()["url"], "https://example.org/#a%5Cb");
+}
+
+/// An address or sub-address longer than the engine reads (4,096 characters) is refused in words, never cut and followed.
+#[test]
+fn a_cut_address_is_refused_and_never_followed() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    let stem = "https://example.org/";
+    let longest = format!("{stem}{}", "a".repeat(4096 - stem.len()));
+    assert_eq!(followed(&mut s, id, &longest, "").unwrap()["url"], longest.as_str());
+    for (address, sub) in
+        [(format!("{longest}b"), String::new()), (stem.to_owned(), "p".repeat(4097)), (String::new(), format!("Page-1/{}", "s".repeat(4096)))]
+    {
+        let words = followed(&mut s, id, &address, &sub).expect_err("cut");
+        assert!(words.contains("4096") && words.contains("not followed"), "{words}");
+    }
+    // The same limit written for the system: 8,192 bytes.
+    use diacraft_engine::draw::links::{MAX_OPEN_BYTES, check_opening};
+    assert_eq!(MAX_OPEN_BYTES, 8192);
+    let at_limit = format!("{stem}{}", "a".repeat(MAX_OPEN_BYTES - stem.len()));
+    assert_eq!(check_opening(&at_limit), Ok(()));
+    assert!(check_opening(&format!("{at_limit}a")).unwrap_err().contains("8192"));
+}
+
+/// The shortcut menu's order and names (Q74 (a)): not the invisible ones, the lowest `SortKey` first, links of one key in row order,
+/// each called by its description, or by where it goes when it has none.
+#[test]
+fn a_list_says_each_links_place_in_the_shortcut_menu_and_what_the_menu_calls_it() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    run(
+        &mut s,
+        "hyperlink.set",
+        json!({"id": id, "links": [
+            {"address": "https://example.org/a", "description": "Site"},
+            {"address": "https://example.org/n"},
+            {"address": "https://example.org/h", "description": "Hidden", "invisible": true},
+            {"sub_address": "Page-1"},
+        ]}),
+    );
+    let menu = |s: &mut Session| -> Vec<(Option<u64>, String)> {
+        links_of(s, id).iter().map(|l| (l["menu"].as_u64(), l["menu_label"].as_str().unwrap().to_owned())).collect()
+    };
+    let named = |place: Option<u64>, words: &str| (place, words.to_owned());
+    assert_eq!(menu(&mut s), [named(Some(0), "Site"), named(Some(1), "https://example.org/n"), named(None, "Hidden"), named(Some(2), "Page-1")]);
+    // The lowest key at the top; a link with no key has 0, and links of one key keep the row order.
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Hyperlink.Row_1.SortKey", "formula": "2"}));
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Hyperlink.Row_2.SortKey", "formula": "1"}));
+    let places: Vec<Option<u64>> = menu(&mut s).into_iter().map(|(place, _)| place).collect();
+    assert_eq!(places, [Some(2), Some(1), None, Some(0)]);
+    // A name a file holds with control characters is written out, and a long one is cut for the menu.
+    raw_link(&mut s, id, &format!("https://example.org/{}", "n".repeat(200)), "");
+    let label = menu(&mut s)[0].1.clone();
+    assert!(label.chars().count() <= 61 && label.starts_with("https://example.org/n"), "{label}");
+}

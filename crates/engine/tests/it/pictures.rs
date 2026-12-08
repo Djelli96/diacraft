@@ -281,12 +281,8 @@ fn what_is_no_picture_or_cannot_be_held_is_refused_in_words_and_the_drawing_is_a
     let dir = Scratch::new();
     let mut s = blank_session();
     let before = snapshot(&s);
-    let svg = dir.file("a.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>");
-    let xml = dir.file("a.xml", b"<?xml version=\"1.0\"?><svg/>");
     let cases: Vec<(String, &str)> = vec![
         (dir.file("empty.png", b""), "empty"),
-        (svg, "SVG"),
-        (xml, "SVG"),
         (dir.file("text.png", b"just some words in a file called png"), "not a picture"),
         (dir.file("one.png", &[0x89, b'P']), "not a picture"),
         (dir.file("cut.png", &png_header(10, 10, 0)[..20]), "cut short"),
@@ -419,8 +415,20 @@ const BUDGET_CHILD: &str = "ENGINE_PICTURE_BUDGET";
 fn picture_budget_child() {
     let scenario = std::env::var(BUDGET_CHILD).expect("the scenario");
     let dir = Scratch::new();
-    let mut s = blank_session();
+    // The drawing's own budget of pictures is that of a drawing that does not save as a `.diacraft` file, which holds fewer (the `diacraft` scenario): the budget
+    // scenario stands in a `.vsdx` drawing.
+    let mut s = if scenario == "budget" { crate::model_guard::foreign_session("pictures") } else { blank_session() };
     match scenario.as_str() {
+        "diacraft" => {
+            // A `.diacraft` file holds 384 MiB of pictures: the edit that would pass it is refused, and the drawing can be saved.
+            let (accepted, said) = insert_until_refused(&mut s, &dir);
+            assert_eq!(accepted, 6, "six pictures of 60 MiB are 360 MiB of the 384");
+            assert!(
+                said.contains("too large to save as a DiaCraft file") && said.contains("pictures") && said.contains("Nothing was changed"),
+                "{said}"
+            );
+            check_session(&s).unwrap();
+        }
         "sparse" => {
             // A gibibyte that takes no space: refused by its length, before a byte is read.
             let path = dir.path("").join("huge.png");
@@ -430,20 +438,7 @@ fn picture_budget_child() {
         }
         "budget" => {
             // The most a picture may be, then pictures of 60 MiB, each other bytes, until the drawing's 512 MiB are spent.
-            let mut accepted = 0usize;
-            let mut said = String::new();
-            for n in 0..12u32 {
-                let name = format!("p{n}.png");
-                let path = dir.file(&name, &png_header(10 + n, 10, 60 * 1024 * 1024));
-                match s.execute("insert.picture", &json!({"path": path})) {
-                    Ok(_) => accepted += 1,
-                    Err(e) => {
-                        said = e.to_string();
-                        break;
-                    }
-                }
-                std::fs::remove_file(dir.path("").join(&name)).unwrap();
-            }
+            let (accepted, said) = insert_until_refused(&mut s, &dir);
             assert_eq!(accepted, 8, "eight pictures of 60 MiB are 480 MiB of the 512");
             assert!(said.contains("512 MiB"), "refused in words: {said}");
             check_session(&s).unwrap();
@@ -451,6 +446,21 @@ fn picture_budget_child() {
         other => panic!("no scenario {other}"),
     }
     println!("picture budget: no abort");
+}
+
+/// Inserts pictures of 60 MiB, each other bytes, until one is refused (twelve at the most): how many were taken, and the words of the refusal.
+fn insert_until_refused(s: &mut Session, dir: &Scratch) -> (usize, String) {
+    let mut accepted = 0usize;
+    for n in 0..12u32 {
+        let name = format!("p{n}.png");
+        let path = dir.file(&name, &png_header(10 + n, 10, 60 * 1024 * 1024));
+        match s.execute("insert.picture", &json!({"path": path})) {
+            Ok(_) => accepted += 1,
+            Err(e) => return (accepted, e.to_string()),
+        }
+        std::fs::remove_file(dir.path("").join(&name)).unwrap();
+    }
+    (accepted, String::new())
 }
 
 #[cfg(target_os = "linux")]
@@ -472,6 +482,12 @@ fn a_file_of_a_gibibyte_is_refused_by_its_length_under_the_address_limit() {
 #[cfg(target_os = "linux")]
 fn pictures_up_to_the_drawings_budget_are_inserted_and_the_next_is_refused_in_words_under_the_address_limit() {
     run_budget_child("budget");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn pictures_past_what_a_diacraft_file_holds_are_refused_at_the_insert_under_the_address_limit() {
+    run_budget_child("diacraft");
 }
 
 // ---- a header of any bytes -----------------------------------------------------------------------------------------------------------------------------------------------

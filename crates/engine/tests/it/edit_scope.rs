@@ -151,7 +151,7 @@ impl Drop for Dir {
 fn opened(dir: &Dir) -> Session {
     let path = dir.path("in.vsdx");
     std::fs::write(&path, drawing()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -343,7 +343,7 @@ fn a_save_after_the_move_leaves_every_other_cell_of_the_file_byte_for_byte_as_it
     assert_eq!(differing_cells, 8, "the cells of shapes 10 and 12 that changed");
     assert_eq!(kept_cells, 13, "the rest of their cells (8 + 13 hold 21, without the route) are as they were");
     // And the saved file reads back as the drawing in the window.
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": edited}));
     assert_eq!(dump(again.document().unwrap()), dump(s.document().unwrap()));
 }

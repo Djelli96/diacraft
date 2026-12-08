@@ -10,8 +10,8 @@
 //!
 //! **Text is text where the font allows it** (`text.rs`): a run whose letters are one glyph each is a `<text>` element naming the face, with
 //! the x of every letter, so a viewer that has the face draws what we laid out and the letters can be selected and searched. Anything else
-//! (ligatures, joined and right-to-left scripts, a made-up bold or slant, a letter the face lacks) is outlines, and counted as
-//! `TextAsOutlines`. [`TextMode::AsOutlines`] writes every letter as outlines, for a file that must look the same on any machine.
+//! (ligatures, joined and right-to-left scripts, a letter the face lacks) is outlines, and counted as `TextAsOutlines`. A bold or italic the
+//! face lacks, which the renderer makes up, stays text that asks for weight 700 and italic. [`TextMode::AsOutlines`] writes every letter as outlines, for a file that must look the same on any machine.
 //!
 //! **Alt text.** The file says what the SVG standard says it with. A shape that is drawn is a `<g>` whose first child is a `<title>` holding the shape's alt text title
 //! and next a `<desc>` holding its description, written as they are and escaped, and holding the shape's drawing and its members' (a group's `<g>` holds its members'). A shape with no alt text at all
@@ -28,13 +28,14 @@
 #![forbid(unsafe_code)]
 
 mod num;
+pub mod read;
 mod target;
 mod text;
 
 use diacraft_color::Rgba;
 use diacraft_doc::{Document, SheetRef};
-use diacraft_render::Renderer;
-use diacraft_render::export::{PageLayout, draw_page};
+use diacraft_render::export::{MAX_EXPORT_BYTES, PageLayout, draw_page_within, export_limits};
+use diacraft_render::{Limits, Renderer};
 
 use crate::target::SvgTarget;
 
@@ -50,11 +51,14 @@ pub struct SvgOptions {
     pub text: TextMode,
     /// The `<title>` of the file.
     pub title: Option<String>,
+    /// The most bytes of the file: past it the export fails ([`ExportError::TooLarge`]) and stops growing. At most
+    /// [`diacraft_render::export::MAX_EXPORT_BYTES`], which is the default.
+    pub max_bytes: usize,
 }
 
 impl Default for SvgOptions {
     fn default() -> SvgOptions {
-        SvgOptions { px_per_inch: 96.0, paper: Some(Rgba::WHITE), text: TextMode::AsText, title: None }
+        SvgOptions { px_per_inch: 96.0, paper: Some(Rgba::WHITE), text: TextMode::AsText, title: None, max_bytes: MAX_EXPORT_BYTES }
     }
 }
 
@@ -63,13 +67,51 @@ impl Default for SvgOptions {
 /// The renderer is the caller's: it holds the fonts the text is laid out in and what it keeps between pages. Its paper colour and limits
 /// are put back as they were. Never panics: a bug in drawing is an [`ExportError::Bug`], and nothing is written.
 pub fn export_page(renderer: &mut Renderer, doc: &Document, page: u32, options: &SvgOptions) -> Result<Exported, ExportError> {
+    export_page_within(renderer, doc, page, options, export_limits())
+}
+
+/// [`export_page`] drawn within `limits`.
+pub fn export_page_within(renderer: &mut Renderer, doc: &Document, page: u32, options: &SvgOptions, limits: Limits) -> Result<Exported, ExportError> {
     let layout = PageLayout::of(doc, page, options.px_per_inch)?;
-    let mut target = SvgTarget::new(layout.to_px, (layout.width, layout.height), options.text);
-    let (width, height) = layout.whole();
-    let skipped = draw_page(renderer, doc, page, options.paper, &mut target)?;
     // The page's alt text is the file's own title and description; a page with no title leaves the `<title>` to the option.
     let alt = diacraft_doc::alt_text::read_in(doc, &SheetRef::Page(page));
     let title = if alt.title.has_text() { Some(alt.title.text) } else { options.title.as_deref() };
-    let svg = target.finish(title, Some(alt.description.text))?;
+    write(renderer, doc, page, layout, options, limits, (title, Some(alt.description.text)))
+}
+
+/// Writes the part of `page` that `layout` maps to the file (its `to_px` takes paper inches to CSS pixels and its size is the file's), drawn within `limits`.
+/// `options.px_per_inch` is not used, and the file's title is `options.title` alone: the page's alt text is the page's, not a part's.
+pub fn export_area(
+    renderer: &mut Renderer,
+    doc: &Document,
+    page: u32,
+    layout: PageLayout,
+    options: &SvgOptions,
+    limits: Limits,
+) -> Result<Exported, ExportError> {
+    if doc.page(page).is_none() {
+        return Err(ExportError::NoSuchPage(page));
+    }
+    write(renderer, doc, page, layout, options, limits, (options.title.as_deref(), None))
+}
+
+/// The file of `page` through `layout`, with `said`, its title and description.
+fn write(
+    renderer: &mut Renderer,
+    doc: &Document,
+    page: u32,
+    layout: PageLayout,
+    options: &SvgOptions,
+    limits: Limits,
+    said: (Option<&str>, Option<&str>),
+) -> Result<Exported, ExportError> {
+    let cap = options.max_bytes.min(MAX_EXPORT_BYTES);
+    let mut target = SvgTarget::new(layout.to_px, (layout.width, layout.height), options.text, cap);
+    let (width, height) = layout.whole();
+    let skipped = draw_page_within(renderer, doc, page, options.paper, &mut target, limits)?;
+    let svg = target.finish(said.0, said.1)?;
+    if svg.len() > cap {
+        return Err(ExportError::TooLarge(format!("the file would pass {cap} bytes")));
+    }
     Ok(Exported { bytes: svg.into_bytes(), width, height, skipped })
 }

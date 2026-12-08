@@ -38,7 +38,7 @@ impl Editor<'_, '_> {
         let alt = std::mem::take(&mut self.kept.alt);
         let asread = self.kept.read.take();
         // Its text, as a line's is: the characters of `text:p`, and the rest of what a text holds tier 2.
-        let (paragraphs, holds_text, read, plain, text_native) = self.paragraphs_text(n, pfx)?;
+        let (paragraphs, holds_text, read, plain, text_native) = self.paragraphs_sized(n, pfx, asread.is_some())?;
         let (paragraphs, read) =
             if !holds_text && asread.as_ref().is_some_and(|r| !r.bare_text) { (String::new(), Vec::new()) } else { (paragraphs, read) };
         let (_, mut ops, mut style_names) = super::native_style_as(sheet, &[], asread.is_some(), true);
@@ -75,6 +75,7 @@ impl Editor<'_, '_> {
             name: n.shape.name_u.as_deref(),
             layer: layer_row,
             outline: Some(outline_fp(&outline)),
+            object: false,
         };
         // (It is glued at no end: the caller wrote a glued segment as a connector.)
         let (tier2, dia) = self.extension_of(n, &native, tc)?;

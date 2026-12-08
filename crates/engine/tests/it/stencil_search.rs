@@ -44,6 +44,17 @@ fn names(answer: &Value) -> Vec<String> {
     found(answer).into_iter().map(|(_, m)| m).collect()
 }
 
+/// The masters found in the stencil files a test opened, in order: the built-in stencils hold masters of the same words (Air conditioner, House plant, Storage unit;  Calendar Shapes' Travel-air; House event and House of Quality; the LDAP and EPC Organizational units, and B05;  the engineering masters Air compressor, Chilling evaporator and Centrifugal pump).
+fn file_names(answer: &Value) -> Vec<String> {
+    answer["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|group| group["builtin"] == false)
+        .flat_map(|group| group["masters"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap().to_owned()))
+        .collect()
+}
+
 fn refusal(s: &mut diacraft_engine::Session, params: Value) -> String {
     let before = snapshot(s);
     let e = s.execute("stencil.search", &params).unwrap_err().to_string();
@@ -65,12 +76,12 @@ fn all_of_the_words_is_the_default_and_a_word_is_a_whole_word() {
     assert_eq!(explicit["matches"], 0);
     let or = run(&mut s, "stencil.search", json!({"text": "Air Cond", "mode": "any"}));
     assert_eq!(or["mode"], "any");
-    assert_eq!(names(&or), ["Air Conditioner", "Air Vent"], "{or}");
+    assert_eq!(file_names(&or), ["Air Conditioner", "Air Vent"], "{or}");
     // A whole word is found in the name, and every word of an AND must be there.
     let both = run(&mut s, "stencil.search", json!({"text": "conditioner air"}));
-    assert_eq!(names(&both), ["Air Conditioner"], "the order of the words does not matter");
+    assert_eq!(file_names(&both), ["Air Conditioner"], "the order of the words does not matter");
     let one = run(&mut s, "stencil.search", json!({"text": "Vent"}));
-    assert_eq!(names(&one), ["Air Vent"]);
+    assert_eq!(file_names(&one), ["Air Vent"]);
 }
 
 #[test]
@@ -80,11 +91,15 @@ fn the_search_ignores_case_and_punctuation_and_the_results_are_grouped_by_stenci
     stencil_with(&mut s, &dir, "a.vssx", vec![master(1, "Pump-House", None, false), master(2, "Valve", None, false)]);
     stencil_with(&mut s, &dir, "b.vssx", vec![master(1, "HOUSE of Cards", None, false)]);
     let v = run(&mut s, "stencil.search", json!({"text": "house"}));
-    assert_eq!(found(&v), [("a".to_owned(), "Pump-House".to_owned()), ("b".to_owned(), "HOUSE of Cards".to_owned())], "{v}");
-    let groups = v["results"].as_array().unwrap();
+    // The built-in stencils' house plants come after the files: the files' groups are the first two.
+    let files: Vec<(String, String)> = found(&v).into_iter().filter(|(stencil, _)| ["a", "b"].contains(&stencil.as_str())).collect();
+    assert_eq!(files, [("a".to_owned(), "Pump-House".to_owned()), ("b".to_owned(), "HOUSE of Cards".to_owned())], "{v}");
+    let groups: Vec<&Value> = v["results"].as_array().unwrap().iter().filter(|g| g["builtin"] == false).collect();
     assert_eq!((groups[0]["id"].as_str(), groups[0]["builtin"].as_bool(), groups[0]["open"].as_bool()), (Some("file-1"), Some(false), Some(true)));
-    assert_eq!(v["matches"], 2);
-    assert_eq!(v["listed"], 2);
+    let built_in =
+        v["results"].as_array().unwrap().iter().filter(|g| g["builtin"] == true).map(|g| g["masters"].as_array().unwrap().len()).sum::<usize>();
+    assert_eq!(v["matches"], 2 + built_in);
+    assert_eq!(v["listed"], 2 + built_in);
     assert_eq!(v["complete"], true);
     // A master is the entry `stencil.list` gives, so a drop takes its `id`.
     let m = &groups[0]["masters"][0];
@@ -105,7 +120,7 @@ fn a_master_is_found_by_its_search_words_in_either_form_of_the_cell() {
             master(3, "Unit Three", None, false),
         ],
     );
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "chiller"}))), ["Unit One"]);
+    assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "chiller"}))), ["Unit One"]);
     assert_eq!(
         names(&run(&mut s, "stencil.search", json!({"text": "Heating boiler"}))),
         ["Unit Two"],
@@ -113,9 +128,12 @@ fn a_master_is_found_by_its_search_words_in_either_form_of_the_cell() {
     );
     // A word of the name and a word of the search words together, for the AND.
     assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "two heating"}))), ["Unit Two"]);
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "unit"}))), ["Unit One", "Unit Two", "Unit Three"]);
-    assert_eq!(run(&mut s, "stencil.search", json!({"text": "cooling heating"}))["matches"], 0, "no master has both");
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "cooling heating", "mode": "any"}))), ["Unit One", "Unit Two"]);
+    // Blocks' Box is a "unit" by its search words, before the file's masters.
+    let unit = run(&mut s, "stencil.search", json!({"text": "unit"}));
+    assert_eq!(names(&unit).first().map(String::as_str), Some("Box"));
+    assert_eq!(file_names(&unit), ["Unit One", "Unit Two", "Unit Three"]);
+    assert!(file_names(&run(&mut s, "stencil.search", json!({"text": "cooling heating"}))).is_empty(), "no master of the file has both");
+    assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "cooling heating", "mode": "any"}))), ["Unit One", "Unit Two"]);
 }
 
 #[test]
@@ -124,7 +142,7 @@ fn a_hidden_master_is_not_found() {
     let mut s = blank_session();
     let hidden = MasterSpec::new(2, "Secret Pump").attrs(&format!(r#"{} Hidden="1""#, ids(2, 3))).shapes(&shape(5, &box_cells(1.0, 1.0)));
     stencil_with(&mut s, &dir, "h.vssx", vec![master(1, "Open Pump", None, false), hidden]);
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "pump"}))), ["Open Pump"]);
+    assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "pump"}))), ["Open Pump"]);
 }
 
 #[test]
@@ -134,7 +152,8 @@ fn the_built_in_stencils_are_searched_by_name_and_by_their_words_open_or_not() {
     let v = run(&mut s, "stencil.search", json!({"text": "diamond"}));
     let all = found(&v);
     assert!(all.contains(&("Basic Shapes".to_owned(), "Diamond".to_owned())), "{all:?}");
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "rect"}))), Vec::<String>::new(), "a part of a word is not a word");
+    // "Rect" is a whole word of Furniture's "Rect. table": the part of a word is one no master holds whole.
+    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "rectang"}))), Vec::<String>::new(), "a part of a word is not a word");
     assert!(names(&run(&mut s, "stencil.search", json!({"text": "rectangle"}))).contains(&"Rectangle".to_owned()));
     // By the words the stencil gives its master: a rhombus is a diamond, a branch is a decision.
     let rhombus = run(&mut s, "stencil.search", json!({"text": "Rhombus"}));
@@ -142,7 +161,7 @@ fn the_built_in_stencils_are_searched_by_name_and_by_their_words_open_or_not() {
     let branch = run(&mut s, "stencil.search", json!({"text": "branch"}));
     assert!(found(&branch).contains(&("Basic Flowchart".to_owned(), "Decision".to_owned())), "{branch}");
     // A built-in stencil that a template left closed is searched too, and the answer says it is not open.
-    run(&mut s, "file.new", json!({ "template": "Basic Diagram" }));
+    run(&mut s, "file.new", json!({ "template": "c4_diagram" }));
     let process = run(&mut s, "stencil.search", json!({"text": "process"}));
     let groups: Vec<(String, bool)> =
         process["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap().to_owned(), g["open"].as_bool().unwrap())).collect();
@@ -163,7 +182,7 @@ fn a_stencil_that_is_closed_is_not_searched() {
 
 #[test]
 fn a_search_is_no_edit_and_runs_without_a_document() {
-    let mut s = diacraft_engine::Session::new();
+    let mut s = diacraft_engine::Session::isolated();
     let v = run(&mut s, "stencil.search", json!({"text": "arrow"}));
     assert!(v["matches"].as_u64().unwrap() >= 4, "{v}");
     let mut s = blank_session();
@@ -206,17 +225,17 @@ fn what_is_not_a_search_is_refused_in_words_and_nothing_changes() {
 fn a_search_lists_so_many_and_counts_them_all() {
     let dir = Dir::new();
     let mut s = blank_session();
-    let masters: Vec<MasterSpec> = (1..=700).map(|i| master(i, &format!("Pump {i}"), None, false)).collect();
+    let masters: Vec<MasterSpec> = (1..=700).map(|i| master(i, &format!("Zorp {i}"), None, false)).collect();
     stencil_with(&mut s, &dir, "many.vssx", masters);
-    let v = run(&mut s, "stencil.search", json!({"text": "pump"}));
+    let v = run(&mut s, "stencil.search", json!({"text": "zorp"}));
     assert_eq!((v["matches"].as_u64(), v["listed"].as_u64()), (Some(700), Some(500)), "{}", v["matches"]);
     assert_eq!(names(&v).len(), 500);
     assert_eq!(v["truncated"], true);
     let notes = v["notes"].as_array().unwrap();
     assert!(notes.iter().any(|n| n.as_str().unwrap().contains("700 masters match") && n.as_str().unwrap().contains("first 500")), "{notes:?}");
     // The listed ones are the first in the stencil's order, and each drops by its `id`.
-    assert_eq!(names(&v)[0], "Pump 1");
+    assert_eq!(names(&v)[0], "Zorp 1");
     // A word that one master has is found past the listed part.
     let one = run(&mut s, "stencil.search", json!({"text": "699"}));
-    assert_eq!(names(&one), ["Pump 699"]);
+    assert_eq!(names(&one), ["Zorp 699"]);
 }

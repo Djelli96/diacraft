@@ -1,6 +1,6 @@
 //! Workspace tooling for `cargo xtask <command>`: the gates behind `cargo xtask ci`, and helpers.
 //!
-//! Pure Rust (std, serde_json, toml, roxmltree and sha2). External tools (`cargo`, `git`, and `trunk` for `site --web`) run
+//! Pure Rust (std, serde_json, toml, roxmltree, sha2, and kurbo with craft-pathops for the icon importer). External tools (`cargo`, `git`, and `trunk` for `site --web`) run
 //! through `std::process::Command`.
 //! The commands are in `main.rs`; the checks are modules here so the integration tests can reach them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -13,6 +13,7 @@ pub mod deny;
 pub mod docs_check;
 pub mod fuzzcheck;
 pub mod help;
+pub mod icons;
 pub mod kani;
 pub mod langdata;
 pub mod layers;
@@ -25,6 +26,18 @@ pub mod version;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use sha2::{Digest, Sha256};
+
+/// The audited collection download's path relative to the site root.
+pub const GARDEN_PANEL_COLLECTIONS_PATH: &str = "downloads/0.2.6/garden-panel-collections.zip";
+/// SHA-256 shared by the site check and the public export's ZIP member-name check.
+pub const GARDEN_PANEL_COLLECTIONS_SHA256: &str = "dbd75c4c77c54b099785c9c6b81ac3884b4ddd821f548f5e00b56dc7e12739c3";
+
+/// The SHA-256 of `bytes`, in lower-case hexadecimal.
+pub fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
 
 /// Workspace root (parent of the xtask crate).
 pub fn root() -> PathBuf {
@@ -98,4 +111,17 @@ pub fn metadata() -> Result<serde_json::Value, String> {
 /// Whether `cargo <subcommand> --version` succeeds, that is whether the cargo plug-in is installed.
 pub fn has_cargo_tool(subcommand: &str) -> bool {
     cargo().args([subcommand, "--version"]).output().is_ok_and(|o| o.status.success())
+}
+
+/// The line that installs the test runner the workspace tests need.
+pub const NEXTEST_INSTALL: &str = "cargo install cargo-nextest --locked --version 0.9.152";
+
+/// The gate `cargo xtask test` passes before it runs anything: without cargo-nextest it fails, naming the install line.
+/// A single-process `cargo test` runs the engine's integration tests in one process, where about twenty stencil tests
+/// fail on state they share, so there is no fallback.
+pub fn require_nextest(installed: bool, run: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    if !installed {
+        return Err(format!("the tests need cargo-nextest, and `cargo nextest --version` failed: install it with `{NEXTEST_INSTALL}`"));
+    }
+    run()
 }

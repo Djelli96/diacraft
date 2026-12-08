@@ -200,7 +200,7 @@ fn r27_fit_curve_of_an_instance_marks_the_masters_section_deleted_and_the_new_on
     let dir = Dir::new();
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut reopened = Session::new();
+    let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": path}));
     let (before, after) = (built(doc(&s), id), built(doc(&reopened), id));
     assert_eq!(before.len(), after.len());
@@ -396,7 +396,7 @@ fn the_produced_and_changed_shapes_save_to_vsdx_and_reopen_with_the_cells_equal(
         let dir = Dir::new();
         let path = dir.path("out.vsdx");
         run(&mut s, "file.save_as", json!({"path": path}));
-        let mut reopened = Session::new();
+        let mut reopened = Session::isolated();
         run(&mut reopened, "file.open", json!({"path": path}));
         for id in changed {
             assert_eq!(cells_of(doc(&s), id), cells_of(doc(&reopened), id), "{command}: shape {id}");

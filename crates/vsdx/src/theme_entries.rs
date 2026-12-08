@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
 use diacraft_doc::{
-    ColourVariant, EffectEntry, FillEntry, FillProps, FontProps, GradientEntry, GradientKind, LineEntry, LineEx, MAX_THEME_ENTRIES,
+    ColourVariant, EffectEntry, FillEntry, FillProps, FillToRect, FontProps, GradientEntry, GradientKind, LineEntry, LineEx, MAX_THEME_ENTRIES,
     MAX_THEME_MODIFIERS, MAX_THEME_STOPS, ShadowEntry, StyleLists, StyleVariant, ThemeBase, ThemeColour, ThemeEntries, ThemeStop, VarStyle,
 };
 use diacraft_opc::xml::El;
@@ -267,10 +267,19 @@ fn fill_entry(el: &El, tally: &Tally) -> Option<FillEntry> {
     let kind = if let Some(lin) = el.child("lin") {
         GradientKind::Linear { degrees: opt_i64(lin, "ang")?.unwrap_or(0) as f64 / 60_000.0 }
     } else if let Some(path) = el.child("path") {
+        // The focus rectangle, kept for the origin it picks and for a theme written again; an inset that is no number leaves the entry
+        // unread, as `a:lin`'s angle does.
+        let focus = match path.child("fillToRect") {
+            Some(r) => {
+                let inset = |name: &str| opt_i64(r, name).map(|v| v.unwrap_or(0));
+                Some(FillToRect { l: inset("l")?, t: inset("t")?, r: inset("r")?, b: inset("b")? })
+            }
+            None => None,
+        };
         match path.attr("path") {
-            Some("circle") => GradientKind::Circle,
-            Some("rect") => GradientKind::Rect,
-            Some("shape") => GradientKind::Shape,
+            Some("circle") => GradientKind::Circle { focus },
+            Some("rect") => GradientKind::Rect { focus },
+            Some("shape") => GradientKind::Shape { focus },
             _ => GradientKind::Unstated,
         }
     } else {
@@ -294,7 +303,7 @@ fn line_entry(el: &El, tally: &Tally) -> Option<LineEntry> {
     })
 }
 
-/// An `a:effectStyle`: its outer shadow, if it has one.
+/// An `a:effectStyle`: its outer shadow, if it has one, with its scales and skews (reads `kx` and `sy`).
 fn effect_entry(el: &El, tally: &Tally) -> Option<EffectEntry> {
     let Some(list) = el.child("effectLst") else { return Some(EffectEntry::default()) };
     let outer_shadow = match list.child("outerShdw") {
@@ -306,6 +315,8 @@ fn effect_entry(el: &El, tally: &Tally) -> Option<EffectEntry> {
                 dir: opt_i64(s, "dir")?.unwrap_or(0),
                 scale_x: scale("sx")?,
                 scale_y: scale("sy")?,
+                skew_x: opt_i64(s, "kx")?.unwrap_or(0),
+                skew_y: opt_i64(s, "ky")?.unwrap_or(0),
                 colour: colour_in(s, tally)?,
             })
         }

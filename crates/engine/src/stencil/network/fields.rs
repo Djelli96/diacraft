@@ -51,11 +51,13 @@ const NETWORK_NAME: usize = 9;
 /// Which groups of rows a device holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::stencil) enum Groups {
-    /// The equipment group only: the firewall.
+    /// The equipment group only: the firewall of the first batch (the specs' masters hold their own rows).
+    #[allow(dead_code, reason = "no master of the catalogue holds the group alone any more; the group's tests read it")]
     Equipment,
     /// Equipment and network: a network device, a printer, a phone, storage, a user.
     Networked,
-    /// Equipment, network and `Department`: a backbone.
+    /// Equipment, network and `Department`: a backbone of the first batch.
+    #[allow(dead_code, reason = "the backbones hold their spec's rows now; the group's tests read it")]
     Backbone,
     /// Equipment, network, computer and `Department`: a computer.
     Computer,
@@ -143,7 +145,11 @@ macro_rules! device {
             static DATA: [FieldDef; GROUPS.count()] = fields::data::<{ GROUPS.count() }>($kind, GROUPS);
             static TEXT: [FieldText; 2] = fields::label($kind);
             static DRESS: Dress = Dress { $($over)* ..fields::device_dress(GROUPS, $kind, &DATA, &TEXT) };
+            #[allow(dead_code, reason = "a master that a later stencil replaces is hidden")]
             pub(super) static MORE: More = More { dress: Some(&DRESS), hidden: false, brings: &[] };
+            /// The same master hidden: one a later stencil replaces, kept for the drawings that hold it.
+            #[allow(dead_code, reason = "only the masters that a later stencil replaces are hidden")]
+            pub(super) static HIDDEN: More = More { dress: Some(&DRESS), hidden: true, brings: &[] };
         }
     };
 }

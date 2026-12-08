@@ -19,10 +19,12 @@
 //! * a text left with nothing in it is no `Text`, **unless the shape shows its master's text** (a member of a group master, a shape of a master with a label): then it is a `Text` of its own with
 //!   nothing in it, which shows nothing, and not the master's placeholder coming back ([`kept_text`]).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Ext, OdfText, Owner, Resolver, ShapeRef, Text, TextPart};
+use diacraft_doc::{Document, Ext, OdfText, Owner, Resolver, ShapeRef, ShapeType, SheetRef, Text, TextPart};
 
+use super::read::Reader;
 use super::settle::{route_recalculated, settle_text};
 use super::{MAX_TEXT_CHARS, Problem, require_shape, shape_mut};
 
@@ -60,6 +62,22 @@ pub fn shown_text_view(doc: &Document, page: u32, id: u32) -> Option<TextView> {
     let at = doc.find_shape(Owner::Page(page), id)?;
     doc.shape(&at)?;
     Some(view_of(shown_parts(doc, &at).iter()))
+}
+
+/// Why the text of shape `id` on page `page` cannot be opened for editing, if it cannot (`window.editText`, the shape menu's Edit Text): the page has no such shape,
+/// it is a guide (a guide holds no text), or its `LockTextEdit` is on, as the shape inherits it from its master or its style (TRUE means the text cannot be edited).
+/// `None` when it can. Every other shape holds text, a one-dimensional one too (
+/// excludes none).
+pub fn text_edit_refusal(doc: &Document, page: u32, id: u32) -> Option<String> {
+    let Some(shape) = doc.find_shape(Owner::Page(page), id).and_then(|at| doc.shape(&at).map(|shape| (at, shape))) else {
+        return Some(format!("shape {id} is not on the page"));
+    };
+    let (at, shape) = shape;
+    if shape.kind == ShapeType::Guide {
+        return Some(format!("shape {id} is a guide, which holds no text"));
+    }
+    let lock = Reader::new(doc).number(&SheetRef::Shape(at), "LockTextEdit");
+    (lock.is_finite() && lock != 0.0).then(|| format!("the text of shape {id} is locked (its LockTextEdit cell is on)"))
 }
 
 /// The characters of `parts` and where their fields sit among them.
@@ -121,19 +139,24 @@ fn inherits_text(doc: &Document, at: &ShapeRef) -> bool {
 }
 
 /// **The parts of the text the shape `at` shows, which is the text its editors open on and its ranges count in**: its own `Text`, and when it holds none the text its master gives it
-/// ([`master_parts`]): the characters, the markers that start a run, a paragraph and a tab list, and the fields. A shape that holds an empty `Text` of its own shows none, and a
-/// shape with no master text to show has no parts. The text a shape does not hold itself is not changed by reading it: an edit that changes it writes the shape's own `Text`, made of these parts with
-/// the change in them ([`set_text_range`]), so the runs of the master's text go on being its runs: the rows the markers name are found by inheritance, as they were.
-pub(crate) fn shown_parts<'a>(doc: &'a Document, at: &ShapeRef) -> &'a [TextPart] {
+/// ([`master_parts`]): the characters, the markers that start a run, a paragraph and a tab list, and the fields, **each field of a master's text showing the shape's own `Field` row**
+/// (`diacraft_calc::inherited_parts`, the renderer's reader too). A shape that holds an empty `Text` of its own shows none, and a shape with no master
+/// text to show has no parts. The text a shape does not hold itself is not changed by reading it: an edit that changes it writes the shape's own `Text`, made of these parts with the change in them
+/// ([`set_text_range`]), so the runs of the master's text go on being its runs (the rows the markers name are found by inheritance, as they were), and its fields keep the text they showed.
+pub(crate) fn shown_parts<'a>(doc: &'a Document, at: &ShapeRef) -> Cow<'a, [TextPart]> {
     shown_parts_with(&Resolver::new(doc), at)
 }
 
-/// The parts of the text the shape `at` shows, its own and when it holds none its master's (what the editors open on), **for a reader of many shapes**: it keeps one resolver,
-/// which maps the pages, the masters and each master's shapes once, however many shapes are asked. No parts for a shape that shows no text, or that is not there.
-pub fn shown_parts_with<'a>(res: &Resolver<'a>, at: &ShapeRef) -> &'a [TextPart] {
+/// The parts of the text the shape `at` shows, its own and when it holds none its master's with the shape's own field values (what the editors open on), **for a reader of
+/// many shapes**: it keeps one resolver, which maps the pages, the masters and each master's shapes once, however many shapes are asked. No parts for a shape that shows no text, or that is not there.
+/// Borrowed unless a field of a master's text shows other characters on this shape.
+pub fn shown_parts_with<'a>(res: &Resolver<'a>, at: &ShapeRef) -> Cow<'a, [TextPart]> {
     match res.shape(at).and_then(|shape| shape.text.as_ref()) {
-        Some(own) => own.parts.as_slice(),
-        None => master_parts(res, at).unwrap_or(&[]),
+        Some(own) => Cow::Borrowed(own.parts.as_slice()),
+        None => match master_parts(res, at) {
+            Some(parts) => diacraft_calc::inherited_parts(res, at, parts),
+            None => Cow::Borrowed(&[]),
+        },
     }
 }
 
@@ -187,6 +210,8 @@ pub fn set_text(doc: &mut Document, page: u32, id: u32, text: &str) -> Result<bo
     let kept = kept_text(doc, &at, parts, ext);
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     shape.text = kept;
+    // Words on a filled bar are the bar's white.
+    crate::draw::container::swimlane_style::words_on_bars(doc, page, &at)?;
     settle_text(doc, page, &at)?;
     // A text that makes a compartment taller resizes its shape by a formula, and the connectors glued to the shape follow it.
     route_recalculated(doc, &was, page)?;
@@ -217,7 +242,7 @@ pub fn set_text_range(doc: &mut Document, page: u32, id: u32, start: usize, end:
         doc.shape(&at).ok_or_else(|| Problem::failed("the shape went away"))?;
         // The range counts the characters the shape shows: its own, or its master's when it holds none of its own. The shape then holds a `Text` of its own, made of the master's parts with the
         // change in them, so the markers, the fields and the runs of the master's text are the shape's own now, as they were shown.
-        match replaced(shown_parts(doc, &at), start, end, text)? {
+        match replaced(&shown_parts(doc, &at), start, end, text)? {
             Some(parts) => parts,
             // Nothing is asked: nothing changes.
             None => return Ok(false),
@@ -230,6 +255,8 @@ pub fn set_text_range(doc: &mut Document, page: u32, id: u32, start: usize, end:
     let kept = kept_text(doc, &at, parts, ext);
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     shape.text = kept;
+    // Words on a filled bar are the bar's white.
+    crate::draw::container::swimlane_style::words_on_bars(doc, page, &at)?;
     settle_text(doc, page, &at)?;
     route_recalculated(doc, &was, page)?;
     Ok(true)

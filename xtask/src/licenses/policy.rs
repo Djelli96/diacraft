@@ -89,3 +89,37 @@ pub const NATIVE_CODE: &[(&str, &str)] = &[
 
 /// The copyright holders of the Rust standard library, for its standard MIT text.
 pub const RUST_HOLDERS: &str = "The Rust Project Contributors";
+
+/// Addresses in the crates' notices that have moved, as (from, to, why). A notice's address is a pointer for the reader, so an old one is brought up to date
+/// when the notices are written; only an address inside a notice text is rewritten, never licence wording, which is quoted as its authors wrote it.
+///
+/// `musl` (owner, 2026-12-04): the old address no longer answers; the owner chose the new one. The rule can be dropped once upstream PR
+/// rust-lang/compiler-builtins#1384 ("libm: update the musl URL in LICENSE.txt") is merged and a libm release carries it.
+pub const MOVED_ADDRESSES: &[(&str, &str, &str)] = &[(
+    "https://www.musl-libc.org/",
+    "https://musl.libc.org/",
+    "the old address no longer answers; the owner chose the new one (2026-12-04); the rule can be dropped once upstream PR \
+     rust-lang/compiler-builtins#1384 (\"libm: update the musl URL in LICENSE.txt\") is merged and a libm release carries it",
+)];
+
+/// `text` with the addresses of [`MOVED_ADDRESSES`] brought up to date, every other byte kept.
+pub fn rewrite_addresses(text: &str) -> String {
+    MOVED_ADDRESSES.iter().fold(text.to_owned(), |text, (from, to, _)| text.replace(*from, to))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_addresses;
+
+    #[test]
+    fn a_moved_notice_address_is_rewritten_and_nothing_else_changes() {
+        let notice = "Portions of this software are derived from third-party works:\n\
+                      * musl libc https://www.musl-libc.org/. This library contains the following\n\
+                      * The CORE-MATH project https://core-math.gitlabpages.inria.fr/.\n";
+        let expected = "Portions of this software are derived from third-party works:\n\
+                        * musl libc https://musl.libc.org/. This library contains the following\n\
+                        * The CORE-MATH project https://core-math.gitlabpages.inria.fr/.\n";
+        assert_eq!(rewrite_addresses(notice), expected);
+        assert_eq!(rewrite_addresses("A notice without an address."), "A notice without an address.");
+    }
+}

@@ -4,11 +4,13 @@
 //! send **one `page.set_routing` and one `connector.line_jumps`, each holding only what the person changed** (a cell nobody touched is never written), all in the one
 //! `command.batch` labelled Page setup, so that they are one undo step; Cancel and Escape send nothing.
 //!
-//! * **Routing:** Style and Direction (Direction is greyed for the styles that take none: Right Angle, Straight, Network and Center to Center), Separate, Overlap and Appearance;
+//! * **Routing:** Style and Direction (Direction is greyed for the styles that take none: Right Angle, Straight, Network and Center to Center; **Network is no
+//!   entry of the list**, so a page whose `RouteStyle` is 9 shows a blank Style with nothing marked and a blank, greyed Direction, and keeps 9 unless another
+//!   style is chosen, owner ruling 2026-11-29), Separate, Overlap and Appearance;
 //!   a new Style asks the engine to route again the connectors that follow the page, and nothing else on this tab routes anything.
 //! * **Line jumps:** Add line jumps to, Line jump style, and Vertical size and Horizontal size, each a slider and a box from 0 to 10 (`LineJumpFactorY` and `LineJumpFactorX`).
-//! * **Other:** Move other shapes away on drop and Enable connector splitting write `PlowCode` and `PageShapeSplit`; DiaCraft acts on neither yet, and the group says so in a line
-//!   under the boxes and in each box's tip.
+//! * **Other:** Move other shapes away on drop and Enable connector splitting write `PlowCode` and `PageShapeSplit`. DiaCraft does not act on the first yet, and the group says so in a
+//!   line under the boxes and in its tip; the second decides whether a shape dropped or moved onto a connector of the page splits it, as its tip says.
 //! * **Spacing...** opens the Layout and Routing Spacing dialog (`routing_spacing.rs`), whose OK puts four groups of two lengths in this draft.
 //! * **The preview** (`routing_preview.rs`) is routed by `diacraft-route` with the draft's choices.
 //!
@@ -35,12 +37,17 @@ pub(super) type Seen = Vec<(String, egui::Rect, bool)>;
 pub(super) const GROUPS: usize = 4;
 
 /// The keys of the four groups in `page.routing` and `page.set_routing`, and their captions in the Spacing dialog.
-pub(super) const GROUP_KEYS: [&str; GROUPS] = ["between_shapes", "shape_size", "connector_to_connector", "connector_to_shape"];
-pub(super) const GROUP_NAMES: [&str; GROUPS] = ["Space between shapes", "Average shape size", "Connector to connector", "Connector to shape"];
+pub(super) const GROUP_KEYS: [&str; GROUPS] = ["between_shapes", "connector_to_connector", "shape_size", "connector_to_shape"];
+pub(super) const GROUP_NAMES: [&str; GROUPS] = ["Space between shapes", "Connector to connector", "Average shape size", "Connector to shape"];
 
-/// The root style's values, in the order of the groups: 3/8, 1/4, 1/8 and 1/8 inch, or 7.5, 5, 2.5 and 2.5 mm.
-const ROOT_INCHES: [f64; GROUPS] = [0.375, 0.25, 0.125, 0.125];
-const ROOT_MILLIMETRES: [f64; GROUPS] = [7.5, 5.0, 2.5, 2.5];
+/// The place of group `key` in the order above, so that a reader names a group instead of counting it.
+fn group(key: &str) -> usize {
+    GROUP_KEYS.iter().position(|k| *k == key).unwrap_or(GROUPS)
+}
+
+/// The root style's values, in the order of the groups: 3/8, 1/8, 1/4 and 1/8 inch, or 7.5, 2.5, 5 and 2.5 mm.
+const ROOT_INCHES: [f64; GROUPS] = [0.375, 0.125, 0.25, 0.125];
+const ROOT_MILLIMETRES: [f64; GROUPS] = [7.5, 2.5, 5.0, 2.5];
 
 /// The widths of the tab's columns and parts, in points.
 const LABEL_W: f32 = 112.0;
@@ -62,11 +69,10 @@ const MOST_SIZE: f64 = 10.0;
 /// The tip of the Direction list while it is greyed: which styles take one.
 const DIRECTION_TIP: &str = "A direction is for the Organization Chart, Flowchart, Tree and Simple styles.";
 
-/// The words under the Other group and in the tip of each box: DiaCraft keeps the two cells and does nothing with them yet.
-const OTHER_NOTE: &str = "DiaCraft does not act on these two settings yet; it keeps them with the page.";
+/// The words under the Other group and in the tip of each box: DiaCraft keeps `PlowCode` and does nothing with it yet, and splits connectors by `PageShapeSplit`.
+const OTHER_NOTE: &str = "DiaCraft does not move shapes away on a drop yet; it keeps that setting with the page.";
 const PLOW_TIP: &str = "Kept as the page's setting. DiaCraft does not move shapes aside when one is dropped, moved or resized, so this box changes nothing on the page yet.";
-const SPLIT_TIP: &str =
-    "Kept as the page's setting. DiaCraft does not split a connector when a shape is dropped on it, so this box changes nothing on the page yet.";
+const SPLIT_TIP: &str = "A shape dropped or moved onto a connector of this page splits it in two and goes between the two parts. Clear the box to keep the page's connectors whole.";
 
 /// A row of a list: the word the commands take, the words the list shows and, for the jump lists, the cell's code.
 #[derive(Clone, Copy)]
@@ -84,29 +90,28 @@ const fn coded(word: &'static str, label: &'static str, code: u32) -> Row {
     Row { word, label, code }
 }
 
-const STYLES: [Row; 8] = [
+const STYLES: [Row; 9] = [
     row("right_angle", "Right Angle"),
     row("straight", "Straight"),
-    row("org_chart", "Organization Chart"),
+    row("centre_to_centre", "Center to Center"),
     row("flowchart", "Flowchart"),
     row("tree", "Tree"),
-    row("network", "Network"),
-    row("centre_to_centre", "Center to Center"),
+    row("org_chart", "Organization Chart"),
     row("simple", "Simple"),
+    row("simple_horizontal_vertical", "Simple Horizontal-Vertical"),
+    row("simple_vertical_horizontal", "Simple Vertical-Horizontal"),
 ];
 const FLOWS: [Row; 4] = [
     row("top_to_bottom", "Top to Bottom"),
-    row("left_to_right", "Left to Right"),
     row("bottom_to_top", "Bottom to Top"),
+    row("left_to_right", "Left to Right"),
     row("right_to_left", "Right to Left"),
 ];
-const SIMPLE_WAYS: [Row; 6] = [
+const SIMPLE_WAYS: [Row; 4] = [
     row("top_to_bottom", "Top to Bottom"),
-    row("left_to_right", "Left to Right"),
     row("bottom_to_top", "Bottom to Top"),
+    row("left_to_right", "Left to Right"),
     row("right_to_left", "Right to Left"),
-    row("level_first", "Level First"),
-    row("upright_first", "Upright First"),
 ];
 const SEPARATE: [Row; 4] =
     [row("unrelated", "Unrelated lines"), row("all", "All lines"), row("none", "No lines"), row("by_style", "Using routing style")];
@@ -142,12 +147,22 @@ fn known(rows: &'static [Row], word: &str, otherwise: &'static str) -> &'static 
     find(rows, word).map_or(otherwise, |r| r.word)
 }
 
-/// The directions a style takes: none for Right Angle, Straight, Network and Center to Center.
+/// The directions a style takes: none for Right Angle, Straight, Network, Center to Center and the two Simple variants.
 fn directions(style: &str) -> &'static [Row] {
     match style {
         "simple" => &SIMPLE_WAYS,
         "org_chart" | "flowchart" | "tree" => &FLOWS,
         _ => &[],
+    }
+}
+
+/// The words `page.set_routing` takes for a style of the list: the two Simple variants write what Level First and Upright First wrote
+/// before they became styles of their own (codes 21 and 22).
+fn engine_words(style: &'static str, direction: Option<&'static str>) -> (&'static str, Option<&'static str>) {
+    match style {
+        "simple_horizontal_vertical" => ("simple", Some("level_first")),
+        "simple_vertical_horizontal" => ("simple", Some("upright_first")),
+        other => (other, direction),
     }
 }
 
@@ -283,10 +298,24 @@ impl Routing {
         Some(Routing::from_base(Base::of(&answer)?, Shown::of(paper_unit)))
     }
 
-    /// The draft of a page that says `base`. **A word the lists do not have is the first row of its list, in the draft and in what it is compared with**, so that a list the person did
-    /// not touch never sends a word of its own.
+    /// The draft of a page that says `base`. **A page whose `RouteStyle` is 9 shows no style**: the list has no Network, so the Style field is blank with nothing marked
+    /// and Direction is blank and greyed, while the first row of the list stands for every other word it does not have, **in the draft and in what it is compared with**, so
+    /// that a list the person did not touch never sends a word of its own (owner ruling 2026-11-29).
     fn from_base(mut base: Base, shown: Shown) -> Routing {
-        base.style = known(&STYLES, &base.style, "right_angle").to_owned();
+        // The two Simple variants were the Simple style's Level First and Upright First: a page that holds one shows the style it is now.
+        let variant = match (base.style.as_str(), base.direction.as_deref()) {
+            ("simple", Some("level_first")) => Some("simple_horizontal_vertical"),
+            ("simple", Some("upright_first")) => Some("simple_vertical_horizontal"),
+            _ => None,
+        };
+        if let Some(variant) = variant {
+            base.style = variant.to_owned();
+        }
+        // The Network style is no entry of the list: its page keeps the engine's word, so that the draft and the page agree and OK without touching Style sends nothing.
+        let network = base.style == "network";
+        if !network {
+            base.style = known(&STYLES, &base.style, "right_angle").to_owned();
+        }
         base.separate = known(&SEPARATE, &base.separate, "unrelated").to_owned();
         base.overlap = known(&OVERLAP, &base.overlap, "by_style").to_owned();
         base.appearance = known(&APPEARANCE, &base.appearance, "straight").to_owned();
@@ -296,7 +325,7 @@ impl Routing {
         let spacing = base.spacing.map(|(x, y)| (shown.text(x), shown.text(y)));
         let (vertical, horizontal) = (number_text(base.factor_y), number_text(base.factor_x));
         Routing {
-            style: known(&STYLES, &base.style, "right_angle"),
+            style: if network { "network" } else { known(&STYLES, &base.style, "right_angle") },
             direction,
             separate: known(&SEPARATE, &base.separate, "unrelated"),
             overlap: known(&OVERLAP, &base.overlap, "by_style"),
@@ -332,7 +361,8 @@ impl Routing {
 
     /// The style the draft says, as the engine reads it.
     fn route_style(&self) -> RouteStyle {
-        RouteStyle::choose(Some(self.style), self.direction_now(), RouteStyle::RightAngle).unwrap_or(RouteStyle::RightAngle)
+        let (style, direction) = engine_words(self.style, self.direction_now());
+        RouteStyle::choose(Some(style), direction, RouteStyle::RightAngle).unwrap_or(RouteStyle::RightAngle)
     }
 
     /// A length typed in a box, in inches, if it is one: more than 0.
@@ -351,8 +381,8 @@ impl Routing {
         Inputs {
             style: self.route_style(),
             curved: self.appearance == "curved",
-            clearance: pair(3),
-            spacing: pair(2),
+            clearance: pair(group("connector_to_shape")),
+            spacing: pair(group("connector_to_connector")),
             jump_to: find(&JUMP_TO, self.jump_to).map_or(0, |r| r.code),
             look: Look::of_code(find(&JUMP_STYLES, self.jump_style).map_or(0, |r| r.code)),
             sizes: (size_of(&self.horizontal, self.sliders.1), size_of(&self.vertical, self.sliders.0)),
@@ -381,8 +411,9 @@ impl Routing {
         let mut params = Map::new();
         let now = self.direction_now();
         if self.base.style != self.style || self.base.direction.as_deref() != now {
-            params.insert("style".to_owned(), json!(self.style));
-            if let Some(direction) = now {
+            let (style, direction) = engine_words(self.style, now);
+            params.insert("style".to_owned(), json!(style));
+            if let Some(direction) = direction {
                 params.insert("direction".to_owned(), json!(direction));
             }
         }
@@ -463,7 +494,7 @@ impl Routing {
             Value::Object(map)
         };
         json!({
-            "style": self.style,
+            "style": find(&STYLES, self.style).map(|r| r.word),
             "direction": self.direction_now(),
             "directionEnabled": !directions(self.style).is_empty(),
             "separate": self.separate,
@@ -611,7 +642,7 @@ fn jumps_group(ui: &mut Ui, t: &Tokens, r: &mut Routing, seen: &mut Seen) {
     size_row(ui, t, "Horizontal size", "horizontal_size", (&mut r.horizontal, &mut r.sliders.1), seen);
 }
 
-/// The Other group: the two boxes, the line that says DiaCraft does not act on them, and Spacing....
+/// The Other group: the two boxes, the line that says DiaCraft does not move shapes away on a drop yet, and Spacing....
 fn other_group(ui: &mut Ui, t: &Tokens, r: &mut Routing, seen: &mut Seen) {
     heading(ui, t, "Other");
     for (id, words, tip, on) in
@@ -716,16 +747,23 @@ mod tests {
             words.dedup();
             assert_eq!(words.len(), rows.len(), "{name}: a word twice");
         }
-        // Every style and direction is one the engine takes, and gives the style the words say.
+        // Every style and direction is one the engine takes, and gives the style the words say (the two Simple variants write the simple style's 21 and 22).
         for style in STYLES {
             let ways = directions(style.word);
             let routes: Vec<RouteStyle> = if ways.is_empty() {
-                vec![RouteStyle::choose(Some(style.word), None, RouteStyle::RightAngle).unwrap()]
+                let (word, direction) = engine_words(style.word, None);
+                vec![RouteStyle::choose(Some(word), direction, RouteStyle::RightAngle).unwrap()]
             } else {
-                ways.iter().map(|d| RouteStyle::choose(Some(style.word), Some(d.word), RouteStyle::RightAngle).unwrap()).collect()
+                ways.iter()
+                    .map(|d| {
+                        let (word, direction) = engine_words(style.word, Some(d.word));
+                        RouteStyle::choose(Some(word), direction, RouteStyle::RightAngle).unwrap()
+                    })
+                    .collect()
             };
             assert_eq!(routes.len(), ways.len().max(1));
-            assert!(routes.iter().all(|r| r.family() == style.word), "{}", style.word);
+            let (family, _) = engine_words(style.word, None);
+            assert!(routes.iter().all(|r| r.family() == family), "{}", style.word);
         }
         assert_eq!(FLOWS[0].word, Flow::TopToBottom.word());
     }
@@ -754,8 +792,8 @@ mod tests {
             // 3/8 inch and 7.5 mm are not equal lengths: the two roots are two sets of files, each in its own unit.
             assert!((inches * 25.4 - millimetres).abs() < 3.0, "group {group}: {inches} in against {millimetres} mm");
         }
-        assert_eq!([0, 1, 2, 3].map(|g| Shown::Inches.root(g)), ["0.375", "0.25", "0.125", "0.125"]);
-        assert_eq!([0, 1, 2, 3].map(|g| Shown::Millimetres.root(g)), ["7.5", "5", "2.5", "2.5"]);
+        assert_eq!([0, 1, 2, 3].map(|g| Shown::Inches.root(g)), ["0.375", "0.125", "0.25", "0.125"]);
+        assert_eq!([0, 1, 2, 3].map(|g| Shown::Millimetres.root(g)), ["7.5", "2.5", "5", "2.5"]);
         assert_eq!(Shown::Inches.root(9), "0", "a group that is not there has no root");
     }
 
@@ -788,7 +826,7 @@ mod tests {
             factor_y: 2.0 / 3.0,
             plow: false,
             split: true,
-            spacing: [(0.375, 0.375), (0.25, 0.25), (0.125, 0.125), (0.125, 0.125)],
+            spacing: [(0.375, 0.375), (0.125, 0.125), (0.25, 0.25), (0.125, 0.125)],
         }
     }
 
@@ -875,12 +913,12 @@ mod tests {
     #[test]
     fn a_spacing_box_is_a_length_in_the_unit_shown_and_a_changed_one_that_is_none_is_refused() {
         let mut r = draft();
-        r.spacing[2].1 = "1 cm".to_owned();
+        r.spacing[1].1 = "1 cm".to_owned();
         let commands = r.commands(1).unwrap();
         let sent = params(&commands, "page.set_routing")["connector_to_connector"]["y"].as_f64().unwrap();
         assert!((sent - 10.0 / 25.4).abs() < 1.0e-9, "1 cm is {sent} inch");
         for bad in ["0", "-1", "abc", "", "1e400"] {
-            r.spacing[2].1 = bad.to_owned();
+            r.spacing[1].1 = bad.to_owned();
             let words = r.commands(1).unwrap_err();
             assert!(words.contains("Connector to connector") && words.contains("Vertical") && words.contains("more than 0"), "`{bad}`: {words}");
         }
@@ -903,5 +941,19 @@ mod tests {
         odd.jump_style = 77;
         let r = Routing::from_base(odd, Shown::Inches);
         assert_eq!((r.style, r.separate, r.jump_to, r.jump_style), ("right_angle", "unrelated", "0", "arc"));
+    }
+
+    #[test]
+    fn a_route_style_9_page_is_blank_and_sends_nothing_until_a_style_is_chosen() {
+        let mut network = root();
+        network.style = "network".to_owned();
+        let mut r = Routing::from_base(network, Shown::Inches);
+        assert_eq!(r.style, "network", "the draft holds the engine's word, so that an untouched Style sends nothing");
+        assert!(r.state_json()["style"].is_null(), "the Style field is blank");
+        assert_eq!(r.direction_now(), None, "and Direction is blank");
+        assert_eq!(r.commands(1).unwrap(), Vec::new(), "OK without touching Style keeps 9");
+        r.style = "straight";
+        r.restyled();
+        assert_eq!(params(&r.commands(1).unwrap(), "page.set_routing"), json!({"style": "straight", "page": 1}));
     }
 }

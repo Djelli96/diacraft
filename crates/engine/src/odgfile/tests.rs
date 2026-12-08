@@ -11,7 +11,8 @@ use diacraft_doc::{Cell, CellName, Document, Master, Row, Section, Shape, Value}
 use serde_json::json;
 
 use super::flatten::{
-    Flat, Flattened, MAX_ROWS, MAX_STEPS, OBJECT_NOT_IN_FILE, Work, constant_colour, flatten, flatten_counted, flatten_model, is_object, without_ids,
+    Flat, Flattened, MAX_ROWS, MAX_STEPS, OBJECT_NOT_IN_FILE, Work, constant_colour, flatten, flatten_counted, flatten_model, is_object,
+    measures_words, without_ids,
 };
 use crate::Session;
 
@@ -42,8 +43,12 @@ fn rectangles(n: usize) -> String {
 
 /// A drawing of one A4 page holding `shapes`, which may name the style `gr1` (a blue fill and a black line).
 fn drawing_of(shapes: &str) -> Vec<u8> {
+    drawing_with_styles(shapes, "")
+}
+
+fn drawing_with_styles(shapes: &str, styles: &str) -> Vec<u8> {
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NS} office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"gr1\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#3465a4\" draw:stroke=\"solid\" svg:stroke-color=\"#000000\"/></style:style></office:automatic-styles><office:body><office:drawing><draw:page draw:name=\"p\" draw:master-page-name=\"Default\">{shapes}</draw:page></office:drawing></office:body></office:document-content>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NS} office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"gr1\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#3465a4\" draw:stroke=\"solid\" svg:stroke-color=\"#000000\"/></style:style>{styles}</office:automatic-styles><office:body><office:drawing><draw:page draw:name=\"p\" draw:master-page-name=\"Default\">{shapes}</draw:page></office:drawing></office:body></office:document-content>"
     );
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles {NS} office:version=\"1.3\"><office:styles/><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout></office:automatic-styles><office:master-styles><draw:layer-set><draw:layer draw:name=\"layout\"/></draw:layer-set><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
@@ -62,6 +67,144 @@ fn drawing_of(shapes: &str) -> Vec<u8> {
 /// A session that has opened a drawing of `n` rectangles from a file of its own, and the folder to take away.
 fn opened(n: usize) -> (Session, PathBuf) {
     opened_with(&drawing(n))
+}
+
+/// An independently authored ODF rectangle. Each fingerprint describes its original public colour.
+fn drawing_with_shape_colours(line: &str, fill: &str) -> Vec<u8> {
+    let style = format!(
+        r##"<style:style style:name="box" style:family="graphic"><style:graphic-properties
+        draw:stroke="solid" svg:stroke-color="{line}" draw:fill="solid" draw:fill-color="{fill}"
+        xmlns:dc="urn:app.diacraft:extension" dc:version="1" dc:fp-c-LineColor="3368936f21f2a8a5" dc:fp-c-FillForegnd="bd073620db039e1e"
+        dc:cells="&lt;Sheet>&lt;Cell N=&quot;LineColor&quot; V=&quot;#123456&quot; F=&quot;RGB(18,52,86)&quot;/>&lt;Cell N=&quot;FillForegnd&quot; V=&quot;#6789ab&quot; F=&quot;RGB(103,137,171)&quot;/>&lt;/Sheet>"/></style:style>"##
+    );
+    drawing_with_styles(r#"<draw:rect draw:style-name="box" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#, &style)
+}
+
+fn assert_shape_colour(session: &Session, name: &str, rgb: &str, expression: Option<&str>) {
+    let shape = session.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap();
+    let cell = shape.sheet.cell(name).unwrap();
+    assert_eq!(cell.value.as_ref().unwrap().text().to_ascii_lowercase(), rgb, "{name} colour");
+    assert_eq!(cell.formula.text(), expression, "{name} expression");
+}
+
+#[test]
+fn carried_shape_colours_survive_save_as_only_while_their_public_colours_match() {
+    for (line, fill) in [("#123456", "#6789ab"), ("#abcdef", "#6789ab"), ("#123456", "#abcdef"), ("#abcdef", "#abcdef")] {
+        let bytes = drawing_with_shape_colours(line, fill);
+        let (mut session, dir) = opened_with(&bytes);
+        let expected = |s: &Session| {
+            assert_shape_colour(s, "LineColor", line, (line == "#123456").then_some("RGB(18,52,86)"));
+            assert_shape_colour(s, "FillForegnd", fill, (fill == "#6789ab").then_some("RGB(103,137,171)"));
+        };
+        expected(&session);
+        let copy = dir.join("copy.odg");
+        session.execute("file.save_as", &json!({"path": copy})).unwrap();
+        let mut fresh = Session::new();
+        fresh.execute("file.open", &json!({"path": copy})).unwrap();
+        expected(&fresh);
+        let saved = std::fs::read(&copy).unwrap();
+        let file = diacraft_odg::package::Package::read(&saved, &Default::default()).unwrap();
+        let xml = std::str::from_utf8(file.part("content.xml").unwrap()).unwrap();
+        if line == "#123456" {
+            assert!(xml.contains(r#"fp-c-LineColor="3368936f21f2a8a5""#));
+        }
+        if fill == "#6789ab" {
+            assert!(xml.contains(r#"fp-c-FillForegnd="bd073620db039e1e""#));
+        }
+        assert_eq!(std::fs::read(dir.join("a.odg")).unwrap(), bytes);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn carried_shape_colours_can_be_replaced_by_a_new_public_colour() {
+    let (mut session, dir) = opened_with(&drawing_with_shape_colours("#123456", "#6789ab"));
+    session.execute("shape.format", &json!({"ids": [1], "line": "#654321"})).unwrap();
+    let copy = dir.join("copy.odg");
+    session.execute("file.save_as", &json!({"path": copy})).unwrap();
+    // Use the index returned by the edited save. Only the original fill expression is still carried.
+    session.execute("file.save", &json!({})).unwrap();
+    let mut fresh = Session::new();
+    fresh.execute("file.open", &json!({"path": copy})).unwrap();
+    assert_shape_colour(&fresh, "LineColor", "#654321", None);
+    assert_shape_colour(&fresh, "FillForegnd", "#6789ab", Some("RGB(103,137,171)"));
+    session.execute("shape.format", &json!({"ids": [1], "fill": "#abcdef"})).unwrap();
+    session.execute("file.save", &json!({})).unwrap();
+    let saved = std::fs::read(&copy).unwrap();
+    let file = diacraft_odg::package::Package::read(&saved, &Default::default()).unwrap();
+    let xml = std::str::from_utf8(file.part("content.xml").unwrap()).unwrap();
+    assert!(xml.contains(r##"svg:stroke-color="#654321""##));
+    assert!(xml.contains(r##"draw:fill-color="#abcdef""##));
+    fresh.execute("file.open", &json!({"path": copy})).unwrap();
+    assert_shape_colour(&fresh, "LineColor", "#654321", None);
+    assert_shape_colour(&fresh, "FillForegnd", "#abcdef", None);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The colour is public as an ODF text style and carried exactly as a ShapeSheet expression.
+fn drawing_with_carried_rgb() -> Vec<u8> {
+    let styles = r##"<style:style style:name="ink" style:family="text"><style:text-properties fo:color="#123456"/></style:style>
+        <style:style style:name="caption" style:family="graphic"><style:graphic-properties xmlns:dc="urn:app.diacraft:extension" dc:version="1"
+        dc:text="&lt;Text>&lt;cp IX=&quot;0&quot;/>Route&lt;/Text>" dc:fp-text="5e4eee00feb9f85c"
+        dc:s-Character="&lt;Sheet>&lt;Section N=&quot;Character&quot;>&lt;Row IX=&quot;0&quot;>&lt;Cell N=&quot;Color&quot; V=&quot;#123456&quot; F=&quot;RGB(18,52,86)&quot;/>&lt;/Row>&lt;/Section>&lt;/Sheet>"/></style:style>"##;
+    let shapes = r#"<draw:rect draw:style-name="caption" xmlns:x="urn:example:resave" x:note="retain" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p><text:span text:style-name="ink">Route</text:span></text:p></draw:rect>
+        <draw:connector svg:x1="2cm" svg:y1="1cm" svg:x2="5cm" svg:y2="3cm"><text:p>Before</text:p></draw:connector>"#;
+    drawing_with_styles(shapes, styles)
+}
+
+#[test]
+fn carried_run_colour_survives_save_as_and_another_connectors_label_edit() {
+    let bytes = drawing_with_carried_rgb();
+    let (mut session, dir) = opened_with(&bytes);
+    let copy = dir.join("copy.odg");
+    let colour = |s: &mut Session| s.execute("sheet.cell", &json!({"id": 1, "cell": "Char.Color"})).unwrap()["formula"].clone();
+    assert_eq!(colour(&mut session), "RGB(18,52,86)");
+    session.execute("file.save_as", &json!({"path": copy})).unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+    for label in ["Revised", "Revised again"] {
+        session.execute("shape.set_text", &json!({"id": 2, "text": label})).unwrap();
+        session.execute("file.save", &json!({})).unwrap();
+    }
+    session.execute("text.format", &json!({"ids": [2], "color": "#654321"})).unwrap();
+    session.execute("file.save", &json!({})).unwrap();
+    let saved = std::fs::read(&copy).unwrap();
+    let file = diacraft_odg::package::Package::read(&saved, &Default::default()).unwrap();
+    let xml = std::str::from_utf8(file.part("content.xml").unwrap()).unwrap();
+    assert!(xml.contains("x:note=\"retain\"") && xml.contains("fo:color=\"#123456\""));
+    assert!(xml.contains("fo:color=\"#654321\""));
+    assert_eq!(xml.matches(">Revised again<").count(), 1);
+    session.execute("file.open", &json!({"path": copy})).unwrap();
+    assert_eq!(colour(&mut session), "RGB(18,52,86)");
+    assert_eq!(std::fs::read(dir.join("a.odg")).unwrap(), bytes);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A retext of the shape whose run colour holds a carried expression saves, and keeps it: the public colour in the file is the value the expression comes to, and the file read
+/// again holds `RGB(18,52,86)` on the new text. (0.2.5 refused this retext, since its writer would have lost the expression; 0.2.6's writes the value into the run's style and
+/// carries the text's rows with their formulas in DiaCraft's data, ORG.GROUPS.ODG.)
+#[test]
+fn a_retext_of_a_carried_run_colour_saves_and_keeps_the_expression() {
+    let bytes = drawing_with_carried_rgb();
+    let (mut session, dir) = opened_with(&bytes);
+    let dest = dir.join("existing.odg");
+    std::fs::write(&dest, b"existing destination").unwrap();
+    session.execute("shape.set_text", &json!({"id": 1, "text": "Changed source"})).unwrap();
+    session.execute("file.save_as", &json!({"path": dest})).unwrap();
+    session.execute("file.open", &json!({"path": dir.join("a.odg")})).unwrap();
+    session.execute("shape.set_text", &json!({"id": 1, "text": "Changed source"})).unwrap();
+    session.execute("file.save", &json!({})).unwrap();
+    for written in [dir.join("a.odg"), dest] {
+        let saved = std::fs::read(&written).unwrap();
+        let file = diacraft_odg::package::Package::read(&saved, &Default::default()).unwrap();
+        let xml = std::str::from_utf8(file.part("content.xml").unwrap()).unwrap();
+        assert!(xml.contains("fo:color=\"#123456\""), "{written:?}: {xml}");
+        assert_eq!(xml.matches(">Changed source<").count(), 1, "{written:?}: {xml}");
+        session.execute("file.open", &json!({"path": written})).unwrap();
+        assert_eq!(session.execute("sheet.cell", &json!({"id": 1, "cell": "Char.Color"})).unwrap()["formula"], "RGB(18,52,86)", "{written:?}");
+        let text = session.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().text.clone().unwrap();
+        assert_eq!(text.parts, vec![diacraft_doc::TextPart::Chars("Changed source".into())], "{written:?}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A session that has opened the drawing `bytes` from a file of its own, and the folder to take away.
@@ -84,9 +227,12 @@ fn flat_of(s: &Session, before: &Flattened) -> (Result<Flat, String>, u64) {
     (flat, work.steps)
 }
 
+/// The legacy rectangle, whose step counts the flattening's cost tests hold (a four-port box of its own cells).
 fn drop_rectangles(s: &mut Session, n: usize) {
+    let _legacy = crate::stencil::synthetic::legacy::install();
     for k in 0..n {
-        s.execute("shape.drop", &json!({ "master": "rectangle", "page": 0, "x": 1.0 + (k % 10) as f64, "y": 1.0 + (k / 10 % 8) as f64 })).unwrap();
+        s.execute("shape.drop", &json!({ "master": "legacy.rectangle", "page": 0, "x": 1.0 + (k % 10) as f64, "y": 1.0 + (k / 10 % 8) as f64 }))
+            .unwrap();
     }
 }
 
@@ -214,7 +360,8 @@ fn a_long_outline_is_refused_by_its_rows_and_many_of_them_by_the_budget() {
 }
 
 /// Each shape is visited once whatever its depth: a chain of groups of the file 150 deep holding a shape whose colour is `RGB(r,g,b)` is one step for the visit
-/// of the group and one for each of the 151 shapes in it.
+/// of the group and one for each of the 151 shapes in it, **and one more for each of them in the walk that looks for the figures groups draw themselves** (
+/// `flatten::group_figures`: a step for each shape of the page, at every depth).
 #[test]
 fn a_chain_of_groups_is_walked_once() {
     let depth = 150;
@@ -236,7 +383,11 @@ fn a_chain_of_groups_is_walked_once() {
     let (flat, steps) = flat_of(&s, &Flattened::default());
     let flat = flat.unwrap();
     let copy = flat.doc.expect("the colour is made a constant in a copy");
-    assert_eq!((flat.visited, steps), (1, 1 + 151), "one visit of the group and one step for each shape in the chain");
+    assert_eq!(
+        (flat.visited, steps),
+        (1, 1 + 151 + 151),
+        "one visit of the group, one step for each shape in the chain, and one for each in the walk for the groups' figures"
+    );
     let leaf_of = |doc: &Document| {
         let mut shape = doc.pages.get(0).unwrap().shapes.get(0).unwrap().clone();
         while let Some(child) = shape.children.get(0).cloned() {
@@ -283,7 +434,8 @@ fn only_an_rgb_formula_that_is_its_own_value_is_a_constant() {
 #[test]
 fn a_dropped_shape_is_flattened_to_its_resolved_cells_and_sections() {
     let (mut s, dir) = opened(1);
-    let made = s.execute("shape.drop", &json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 })).unwrap();
+    let _legacy = crate::stencil::synthetic::legacy::install();
+    let made = s.execute("shape.drop", &json!({ "master": "legacy.rectangle", "page": 0, "x": 4.0, "y": 2.0 })).unwrap();
     let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
     let (flat, _) = flat_of(&s, &Flattened::default());
     let flat = flat.unwrap();
@@ -392,6 +544,7 @@ fn put_shapes(s: &mut Session, shapes: Vec<Shape>, glued: &[u32]) {
                 to_part: Some(100),
                 raw: diacraft_doc::RawAttrs::new(),
                 ext: Default::default(),
+                derived: false,
             });
         }
         page.connects = diacraft_doc::Connects::from_vec(rows);
@@ -469,7 +622,8 @@ fn a_section_flag_that_is_an_inherited_cell_with_a_value_is_kept() {
 }
 
 /// The walk of a chain of groups is held to the model's own depth: a chain of 250 is walked to 200 and no further, a shape at the bottom is left as it is,
-/// and the work is that many steps.
+/// and the work is that many steps, **twice**: the walk that looks for the figures groups draw themselves is held to the same depth. The chain is new under the file's group, so the
+/// walk that asks whether every member of the group was made again goes down it too, to the same depth, a step for each level.
 #[test]
 fn a_chain_of_groups_deeper_than_the_model_allows_is_walked_to_its_bound_and_no_further() {
     // A group of the file, whose one member the model then replaces by a chain of 250 groups with a shape whose colour is `RGB(r,g,b)` at the bottom.
@@ -496,8 +650,8 @@ fn a_chain_of_groups_deeper_than_the_model_allows_is_walked_to_its_bound_and_no_
     assert!(flat.unwrap().doc.is_none(), "nothing within the bound changes, and nothing beyond it is looked at");
     assert_eq!(
         steps,
-        1 + diacraft_doc::MAX_SHAPE_DEPTH as u64,
-        "one visit of the group at the top and one step for each of the levels the model allows"
+        2 * (1 + diacraft_doc::MAX_SHAPE_DEPTH as u64) + diacraft_doc::MAX_SHAPE_DEPTH as u64,
+        "one visit of the group at the top and one step for each of the levels the model allows, in the flattening, in the walk for the groups' figures and in the walk for a group made again"
     );
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -673,6 +827,382 @@ fn edit_every_shape(s: &mut Session) {
         Ok(())
     })
     .unwrap();
+}
+
+/// Records the baseline of the text runs handed to a drawing target, in page coordinates.
+fn rendered_odg_baselines(session: &Session) -> std::collections::BTreeMap<String, (f64, f64)> {
+    use diacraft_render::{Paint, Pixmap, Renderer, Target, TextRun, View};
+    use kurbo::{Affine, BezPath, Stroke};
+
+    struct Baselines {
+        view: View,
+        runs: std::collections::BTreeMap<String, (f64, f64)>,
+    }
+
+    impl Target for Baselines {
+        fn to_px(&self) -> Affine {
+            self.view.to_px
+        }
+        fn size(&self) -> (f64, f64) {
+            (f64::from(self.view.width), f64::from(self.view.height))
+        }
+        fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
+        fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
+        fn stroke(&mut self, _: &BezPath, _: &Stroke, _: &Paint) {}
+        fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
+            draw(self);
+        }
+        fn push_clip(&mut self, _: &BezPath) {}
+        fn pop_clip(&mut self) {}
+        fn image(&mut self, _: &Arc<Pixmap>, _: Affine) {}
+        fn mark(&self) -> usize {
+            0
+        }
+        fn rewind(&mut self, _: usize) {}
+        fn wants_text(&self) -> bool {
+            true
+        }
+        fn text_run(&mut self, run: &TextRun<'_>) -> bool {
+            let [x, y, ..] = run.to_paper.as_coeffs();
+            self.runs.insert(run.source.text.to_owned(), (x, y));
+            true
+        }
+    }
+
+    let doc = session.document().unwrap();
+    let page = doc.pages.get(0).unwrap().id;
+    let mut target = Baselines { view: View::fit_page(doc, page, 96.0).unwrap(), runs: Default::default() };
+    Renderer::new().draw_onto(doc, page, &mut target);
+    target.runs
+}
+
+#[test]
+fn ordinary_odg_connector_labels_render_page_horizontal_on_open_and_after_move() {
+    let shapes = r#"
+        <draw:rect xml:id="target" draw:name="Target" draw:style-name="gr1" svg:x="6cm" svg:y="2cm" svg:width="2cm" svg:height="2cm"/>
+        <draw:connector draw:name="Reverse" draw:style-name="gr1" draw:type="line" draw:start-shape="target" draw:start-glue-point="1"
+                        svg:x1="6cm" svg:y1="3cm" svg:x2="3cm" svg:y2="5cm"><text:p>Reverse</text:p></draw:connector>
+        <draw:connector draw:name="Elbow" draw:style-name="gr1" draw:type="standard" draw:end-shape="target" draw:end-glue-point="1"
+                        svg:x1="2.5cm" svg:y1="5cm" svg:x2="6cm" svg:y2="3cm" svg:d="M 2500 5000 L 2500 4000 6000 4000 6000 3000"
+                        svg:viewBox="0 0 6001 5001"><text:p>Elbow</text:p></draw:connector>
+        <draw:connector draw:name="Forward" draw:style-name="gr1" draw:type="line" draw:end-shape="target" draw:end-glue-point="1"
+                        svg:x1="2.85cm" svg:y1="6cm" svg:x2="6cm" svg:y2="3cm"><text:p>Forward</text:p></draw:connector>
+        <draw:connector draw:style-name="gr1" draw:transform="rotate (0.25)"
+                        svg:x1="1cm" svg:y1="1cm" svg:x2="4cm" svg:y2="1cm"><text:p>Turned</text:p></draw:connector>
+        <draw:g><draw:connector draw:style-name="gr1"
+                        svg:x1="2cm" svg:y1="8cm" svg:x2="5cm" svg:y2="5cm"><text:p>Grouped</text:p></draw:connector></draw:g>
+        <draw:rect draw:style-name="gr1" draw:transform="rotate (0.25)" svg:x="1cm" svg:y="7cm" svg:width="3cm" svg:height="2cm">
+            <text:p>Shape</text:p>
+        </draw:rect>
+    "#;
+    let (mut session, dir) = opened_with(&drawing_of(shapes));
+    let on_open = rendered_odg_baselines(&session);
+    let page = session.document().unwrap().pages.get(0).unwrap();
+    let target = page.shapes.get(0).unwrap().id;
+    assert_eq!(page.connects.len(), 3);
+    assert!(page.connects.iter().all(|glue| glue.to_sheet == target));
+    let end_x = |session: &Session| {
+        let shape = session.document().unwrap().pages.get(0).unwrap().shapes.get(3).unwrap();
+        shape.sheet.cell("EndX").unwrap().value.as_ref().and_then(Value::number).unwrap()
+    };
+    let before_x = end_x(&session);
+    session.execute("shape.move", &json!({"ids": [target], "dx": 0.7, "dy": -0.3, "snap": false})).unwrap();
+    let after_x = end_x(&session);
+    assert!((after_x - before_x).abs() > 0.5, "the connector's glued end moved from {before_x} to {after_x}");
+    let after_move = rendered_odg_baselines(&session);
+    session.execute("file.save", &json!({})).unwrap();
+    session.execute("file.open", &json!({"path": dir.join("a.odg")})).unwrap();
+    let reopened = rendered_odg_baselines(&session);
+    std::fs::remove_dir_all(dir).unwrap();
+    for (when, runs) in [("on open", on_open), ("after move", after_move), ("after reopen", reopened)] {
+        let angles: Vec<_> = runs.iter().map(|(name, (x, y))| (name, y.atan2(*x).to_degrees())).collect();
+        eprintln!("{when}: {angles:?}");
+        for name in ["Reverse", "Elbow", "Forward"] {
+            let (x, y) = runs[name];
+            assert!(x > 0.0 && y.abs() <= 1e-9 * x, "{when}: {angles:?}");
+        }
+        for (name, expected) in [("Turned", 0.25), ("Grouped", std::f64::consts::FRAC_PI_4), ("Shape", 0.25)] {
+            let (x, y) = runs[name];
+            assert!((y.atan2(x) - expected).abs() < 1e-9, "{when}: {angles:?}");
+        }
+    }
+}
+
+/// A connector of another program's drawing keeps its label along the page's x axis once a save has given its style DiaCraft's data by an edit of something else: its line colour,
+/// which the markup says by itself, and a lock on its text, which only the data holds. The default of is for a style that carries none, so the save that makes the data
+/// carries the angle the open gave.
+#[test]
+fn an_ordinary_connector_label_stays_horizontal_once_a_save_gives_its_style_data() {
+    let shapes = r#"
+        <draw:rect xml:id="target" draw:name="Target" draw:style-name="gr1" svg:x="6cm" svg:y="2cm" svg:width="2cm" svg:height="2cm"/>
+        <draw:connector draw:name="Forward" draw:style-name="gr1" draw:type="line" draw:end-shape="target" draw:end-glue-point="1"
+                        svg:x1="2.85cm" svg:y1="6cm" svg:x2="6cm" svg:y2="3cm"><text:p>Forward</text:p></draw:connector>
+    "#;
+    let (mut session, dir) = opened_with(&drawing_of(shapes));
+    let path = dir.join("a.odg");
+    let ids: Vec<u32> = session.document().unwrap().pages.get(0).unwrap().shapes.iter().map(|s| s.id).collect();
+    let (target, connector) = (ids[0], ids[1]);
+    let horizontal = |session: &Session, when: &str| {
+        let (x, y) = rendered_odg_baselines(session)["Forward"];
+        assert!(x > 0.0 && y.abs() <= 1e-9 * x, "{when}: {} degrees", y.atan2(x).to_degrees());
+    };
+    horizontal(&session, "on open");
+    session.execute("shape.format", &json!({"ids": [connector], "line": "#654321"})).unwrap();
+    session.execute("shape.protect", &json!({"ids": [connector], "locks": {"text_edit": true}})).unwrap();
+    session.execute("file.save", &json!({})).unwrap();
+    let saved = std::fs::read(&path).unwrap();
+    let file = diacraft_odg::package::Package::read(&saved, &Default::default()).unwrap();
+    let xml = std::str::from_utf8(file.part("content.xml").unwrap()).unwrap();
+    assert!(xml.contains("urn:app.diacraft:extension"), "the premise: the connector's style carries DiaCraft's data now: {xml}");
+    session.execute("file.open", &json!({"path": path})).unwrap();
+    horizontal(&session, "after reopen");
+    session.execute("shape.move", &json!({"ids": [target], "dx": 0.7, "dy": -0.9, "snap": false})).unwrap();
+    horizontal(&session, "after the target moved");
+    session.execute("file.save", &json!({})).unwrap();
+    session.execute("file.open", &json!({"path": path})).unwrap();
+    horizontal(&session, "after the second reopen");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A glued one-dimensional master of 0.2.6 that holds no `TxtAngle` has its text turn with its line, and a save as `.odg` and a reopen keep it so: the page-horizontal default of
+/// is for a connector whose style carries no data of DiaCraft's.
+#[test]
+fn a_glued_line_master_without_a_text_angle_reopens_with_its_text_turning_with_the_line() {
+    let (mut s, dir) = opened(0);
+    s.execute("file.new", &json!({"units": "us"})).unwrap();
+    for (x, y) in [(2.0, 4.0), (6.0, 6.0)] {
+        s.execute("shape.drop", &json!({"page": 1, "master": "rectangle", "x": x, "y": y})).unwrap();
+    }
+    let link =
+        s.execute("shape.drop", &json!({"page": 1, "master": "planting.plant-callout", "stencil": "planting", "x": 4.0, "y": 8.0})).unwrap()["id"]
+            .clone();
+    s.execute("connector.reconnect", &json!({"page": 1, "id": link, "end": "begin", "target": {"id": 1}})).unwrap();
+    s.execute("connector.reconnect", &json!({"page": 1, "id": link, "end": "end", "target": {"id": 2}})).unwrap();
+    s.execute("shape.set_text", &json!({"id": link, "text": "Callout"})).unwrap();
+    let angle = |s: &Session| {
+        let (x, y) = rendered_odg_baselines(s)["Callout"];
+        y.atan2(x).to_degrees()
+    };
+    let drawn = angle(&s);
+    assert!(drawn.abs() > 5.0, "the premise: the text turns with the line, {drawn} degrees");
+    let path = dir.join("callout.odg");
+    s.execute("file.save_as", &json!({"path": path})).unwrap();
+    s.execute("file.open", &json!({"path": path})).unwrap();
+    let reopened = angle(&s);
+    assert!((reopened - drawn).abs() < 1e-6, "drawn at {drawn} degrees, reopened at {reopened}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Change the public coordinates of our own ODG as an editor would when it moves the target up 13 mm.
+/// The connector's saved ShapeSheet and its off-centre, hand-edited middle leg are part of the test.
+fn move_odg_bend_target(bytes: &[u8]) -> Vec<u8> {
+    let package = diacraft_odg::package::Package::read(bytes, &Default::default()).unwrap();
+    let mut xml = std::str::from_utf8(package.part("content.xml").unwrap()).unwrap().to_owned();
+    for (old, new) in [("svg:y=\"3.675in\"", "svg:y=\"80.345mm\""), ("svg:y2=\"4.175in\"", "svg:y2=\"93.045mm\"")] {
+        assert_eq!(xml.matches(old).count(), 1);
+        xml = xml.replace(old, new);
+    }
+    let start = xml.find("<draw:connector ").unwrap();
+    let end = start + xml[start..].find('>').unwrap();
+    let mut tag = xml[start..end].to_owned();
+    for (name, value) in [("svg:d", "M 14478 6921 H 17907 V 9305 H 22225"), ("svg:viewBox", "0 0 7748 2385")] {
+        let attr = format!(" {name}=\"");
+        let value_start = tag.find(&attr).unwrap() + attr.len();
+        let value_end = value_start + tag[value_start..].find('"').unwrap();
+        tag.replace_range(value_start..value_end, value);
+    }
+    xml.replace_range(start..end, &tag);
+    let mut out = ArchiveWriter::new();
+    out.add("mimetype", DRAWING.as_bytes(), Method::Stored).unwrap();
+    for part in package.parts().filter(|name| *name != "mimetype") {
+        let data = if part == "content.xml" { xml.as_bytes() } else { package.part(part).unwrap() };
+        out.add(part, data, Method::Deflated).unwrap();
+    }
+    out.finish().unwrap()
+}
+
+/// The shaft stops short of an arrowhead. Its tip is the first point of the filled arrow triangle in the rendered SVG.
+fn rendered_bend_tip(doc: &Document) -> kurbo::Point {
+    let svg = diacraft_svg::export_page(&mut diacraft_render::Renderer::new(), doc, 1, &Default::default()).unwrap();
+    let text = std::str::from_utf8(&svg.bytes).unwrap();
+    let group = text.split_once("<title>Connector.3</title>").unwrap().1.split_once("</g>").unwrap().0;
+    let arrow = group.lines().find(|line| line.starts_with("<path ") && line.contains("fill=\"#000000\"")).unwrap();
+    let d = arrow.split_once(" d=\"").unwrap().1.split_once('"').unwrap().0;
+    let triangle = kurbo::BezPath::from_svg(d).unwrap();
+    let Some(kurbo::PathEl::MoveTo(tip)) = triangle.elements().first() else { panic!("missing arrow tip: {d}") };
+    let view = diacraft_render::View::fit_page(doc, 1, 96.0).unwrap();
+    view.to_px.inverse() * *tip
+}
+
+#[test]
+fn odg_bend_reopens_at_its_glue_after_an_external_target_move() {
+    // 0.2.5's Rectangle, whose connection points the glue names (0.2.6's Rectangle has points of its own).
+    let _legacy = crate::stencil::synthetic::legacy::install();
+    let (mut s, dir) = opened(0);
+    s.execute("file.new", &json!({"units": "us"})).unwrap();
+    // The page is 11 in by 8.5 in, whose coordinates the edit of the saved file below names (0.2.6's US blank page is Letter portrait).
+    s.execute("page.orientation", &json!({"orientation": "landscape"})).unwrap();
+    for (x, y) in [(4.95, 5.775), (9.5, 4.325)] {
+        s.execute("shape.drop", &json!({"page": 1, "master": "legacy.rectangle", "x": x, "y": y})).unwrap();
+    }
+    s.execute("connector.add", &json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}})).unwrap();
+    s.execute("connector.edit_path", &json!({"id": 3, "leg": 1, "to": 7.05, "snap": false})).unwrap();
+    s.execute("shape.set_text", &json!({"id": 3, "text": "Bend"})).unwrap();
+    s.execute("text.block_rotate", &json!({"id": 3, "angle": -30})).unwrap();
+    let drawn = dir.join("bend.odg");
+    s.execute("file.save_as", &json!({"path": drawn})).unwrap();
+    let moved = dir.join("moved.odg");
+    std::fs::write(&moved, move_odg_bend_target(&std::fs::read(&drawn).unwrap())).unwrap();
+    for (file, dy) in [(&drawn, 0.0), (&moved, 13.0 / 25.4)] {
+        s.execute("file.open", &json!({"path": file})).unwrap();
+        for again in [false, true] {
+            if again {
+                s.execute("shape.set_text", &json!({"id": 3, "text": "Edited bend"})).unwrap();
+                let saved = dir.join("again.odg");
+                s.execute("file.save_as", &json!({"path": saved})).unwrap();
+                s.execute("file.open", &json!({"path": saved})).unwrap();
+            }
+            let path = s.execute("connector.path", &json!({"id": 3})).unwrap();
+            let vertices: Vec<[f64; 2]> = serde_json::from_value(path["points"].clone()).unwrap();
+            assert_eq!(vertices.len(), 4);
+            let doc = s.document().unwrap();
+            let page = doc.page(1).unwrap();
+            for (end, shape, row, vertex, expected) in [("BeginX", 1, 3, 0, (5.7, 5.775)), ("EndX", 2, 1, 3, (8.75, 4.325 + dy))] {
+                let glue = page.connects.iter().find(|c| c.from_sheet == 3 && c.from_cell.as_deref() == Some(end)).unwrap();
+                assert_eq!((glue.to_sheet, glue.to_part), (shape, Some(100 + row)));
+                let point = crate::draw::connection_points(doc, 1, glue.to_sheet).into_iter().find(|p| p.index == row).unwrap();
+                assert!((point.x - expected.0).hypot(point.y - expected.1) < 1e-8);
+                let [x, y] = vertices[vertex];
+                let gap_mm = (x - point.x).hypot(y - point.y) * 25.4;
+                assert!(gap_mm < 0.01, "{file:?} {end} at ({x}, {y}), glue at ({}, {}), gap {gap_mm} mm", point.x, point.y);
+                if end == "EndX" {
+                    let tip = rendered_bend_tip(doc);
+                    assert!((tip.x - point.x).hypot(tip.y - point.y) * 25.4 < 0.01, "rendered arrow at {tip:?}, glue at {point:?}");
+                }
+            }
+            assert_eq!(path["editable"], true);
+            assert_eq!(path["hand_edited"], true);
+            for (index, y) in [(1, 5.775), (2, 4.325 + dy)] {
+                let [x, actual_y] = vertices[index];
+                assert!((x - 7.05).hypot(actual_y - y) * 25.4 < 0.01, "manual bend: {vertices:?}");
+            }
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn move_bend_target_of_the_stock_page(bytes: &[u8]) -> Vec<u8> {
+    let package = diacraft_odg::package::Package::read(bytes, &Default::default()).unwrap();
+    let mut xml = std::str::from_utf8(package.part("content.xml").unwrap()).unwrap().to_owned();
+    for (old, new) in [("svg:y=\"6.175in\"", "svg:y=\"143.845mm\""), ("svg:y2=\"6.675in\"", "svg:y2=\"156.545mm\"")] {
+        assert_eq!(xml.matches(old).count(), 1);
+        xml = xml.replace(old, new);
+    }
+    let start = xml.find("<draw:connector ").unwrap();
+    let end = start + xml[start..].find('>').unwrap();
+    let mut tag = xml[start..end].to_owned();
+    for (name, value) in [("svg:d", "M 9398 13272 H 12827 V 15655 H 17145"), ("svg:viewBox", "0 0 7748 2384")] {
+        let attr = format!(" {name}=\"");
+        let value_start = tag.find(&attr).unwrap() + attr.len();
+        let value_end = value_start + tag[value_start..].find('"').unwrap();
+        tag.replace_range(value_start..value_end, value);
+    }
+    xml.replace_range(start..end, &tag);
+    let mut out = ArchiveWriter::new();
+    out.add("mimetype", DRAWING.as_bytes(), Method::Stored).unwrap();
+    for part in package.parts().filter(|name| *name != "mimetype") {
+        let data = if part == "content.xml" { xml.as_bytes() } else { package.part(part).unwrap() };
+        out.add(part, data, Method::Deflated).unwrap();
+    }
+    out.finish().unwrap()
+}
+
+/// The return path of the test above with what a person draws in 0.2.6: 0.2.6's own Rectangle (its points: bottom 0, right 1, top 2, left 3) on the blank US drawing `file.new`
+/// makes (Letter portrait), the same shape of bend two inches to the left so that it stands on the page. The edit of the saved file names that page's coordinates.
+#[test]
+fn odg_bend_of_the_stock_rectangle_reopens_at_its_glue_after_an_external_target_move() {
+    let (mut s, dir) = opened(0);
+    s.execute("file.new", &json!({"units": "us"})).unwrap();
+    for (x, y) in [(2.95, 5.775), (7.5, 4.325)] {
+        s.execute("shape.drop", &json!({"page": 1, "master": "rectangle", "x": x, "y": y})).unwrap();
+    }
+    s.execute("connector.add", &json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}})).unwrap();
+    s.execute("connector.edit_path", &json!({"id": 3, "leg": 1, "to": 5.05, "snap": false})).unwrap();
+    s.execute("shape.set_text", &json!({"id": 3, "text": "Bend"})).unwrap();
+    s.execute("text.block_rotate", &json!({"id": 3, "angle": -30})).unwrap();
+    let drawn = dir.join("bend.odg");
+    s.execute("file.save_as", &json!({"path": drawn})).unwrap();
+    let moved = dir.join("moved.odg");
+    std::fs::write(&moved, move_bend_target_of_the_stock_page(&std::fs::read(&drawn).unwrap())).unwrap();
+    for (file, dy) in [(&drawn, 0.0), (&moved, 13.0 / 25.4)] {
+        s.execute("file.open", &json!({"path": file})).unwrap();
+        for again in [false, true] {
+            if again {
+                s.execute("shape.set_text", &json!({"id": 3, "text": "Edited bend"})).unwrap();
+                let saved = dir.join("again.odg");
+                s.execute("file.save_as", &json!({"path": saved})).unwrap();
+                s.execute("file.open", &json!({"path": saved})).unwrap();
+            }
+            let path = s.execute("connector.path", &json!({"id": 3})).unwrap();
+            let vertices: Vec<[f64; 2]> = serde_json::from_value(path["points"].clone()).unwrap();
+            assert_eq!(vertices.len(), 4);
+            let doc = s.document().unwrap();
+            let page = doc.page(1).unwrap();
+            for (end, shape, row, vertex, expected) in [("BeginX", 1, 1, 0, (3.7, 5.775)), ("EndX", 2, 3, 3, (6.75, 4.325 + dy))] {
+                let glue = page.connects.iter().find(|c| c.from_sheet == 3 && c.from_cell.as_deref() == Some(end)).unwrap();
+                assert_eq!((glue.to_sheet, glue.to_part), (shape, Some(100 + row)));
+                let point = crate::draw::connection_points(doc, 1, glue.to_sheet).into_iter().find(|p| p.index == row).unwrap();
+                assert!((point.x - expected.0).hypot(point.y - expected.1) < 1e-8);
+                let [x, y] = vertices[vertex];
+                let gap_mm = (x - point.x).hypot(y - point.y) * 25.4;
+                assert!(gap_mm < 0.01, "{file:?} {end} at ({x}, {y}), glue at ({}, {}), gap {gap_mm} mm", point.x, point.y);
+                if end == "EndX" {
+                    let tip = rendered_bend_tip(doc);
+                    assert!((tip.x - point.x).hypot(tip.y - point.y) * 25.4 < 0.01, "rendered arrow at {tip:?}, glue at {point:?}");
+                }
+            }
+            assert_eq!(path["editable"], true);
+            assert_eq!(path["hand_edited"], true);
+            for (index, y) in [(1, 5.775), (2, 4.325 + dy)] {
+                let [x, actual_y] = vertices[index];
+                assert!((x - 5.05).hypot(actual_y - y) * 25.4 < 0.01, "manual bend: {vertices:?}");
+            }
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn odg_connector_label_defaults_yield_to_native_text_angles() {
+    let shapes = r#"
+        <draw:connector draw:type="line" svg:x1="2cm" svg:y1="5cm" svg:x2="5cm" svg:y2="2cm"><text:p>Authored</text:p></draw:connector>
+        <draw:connector draw:type="line" svg:x1="2cm" svg:y1="7cm" svg:x2="5cm" svg:y2="4cm"><text:p>Chord</text:p></draw:connector>
+    "#;
+    let (mut session, dir) = opened_with(&drawing_of(shapes));
+    session
+        .edit("Set connector label angles", |doc| {
+            let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+            for (index, radians) in ["0.35", "0"].into_iter().enumerate() {
+                let connector = Arc::make_mut(page.shapes.get_mut(index).unwrap());
+                let angle = Cell::constant(Value::from_text(radians)).with_unit("DEG");
+                Arc::make_mut(&mut connector.sheet).cells.insert(CellName::new("TxtAngle"), angle);
+            }
+            Ok(())
+        })
+        .unwrap();
+    for name in ["native.diacraft", "extended.odg"] {
+        let path = dir.join(name);
+        session.execute("file.save_as", &json!({"path": path})).unwrap();
+        session.execute("file.open", &json!({"path": path})).unwrap();
+        let runs = rendered_odg_baselines(&session);
+        for (label, own_turn) in [("Authored", 0.35), ("Chord", 0.0)] {
+            let (x, y) = runs[label];
+            let actual = y.atan2(x);
+            let expected = std::f64::consts::FRAC_PI_4 + own_turn;
+            assert!((actual - expected).abs() < 1e-9, "{name}: {label} at {} degrees", actual.to_degrees());
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// The engine puts the place of a label on a connector it routes, and the writer has no attribute for it: the copy of a connector that holds no text has none of
@@ -1317,23 +1847,29 @@ fn restating_a_member_charges_the_group_copy_once() {
     }
 }
 
-/// A shape whose only change is the colour of a run a person chose (an `RGB(r,g,b)` in a `Character` row, no colour of the shape's own) is copied with a constant
-/// there, and the copy is charged as any other: the shape it replaces at what it holds, and the copy at that and the size of a shape (the review,
-/// and the mutation of `constants`).
+/// A shape whose only change is the colour of a run a person chose (an `RGB(r,g,b)` in a `Character` row, no colour of the shape's own) **is not copied**: the run's formula stays
+/// as it is, and the writer writes the colour it shows and carries the formula in DiaCraft's data (ORG.GROUPS.ODG; it was made a constant in a copy while the writer refused a
+/// run's cell that holds a formula, which lost the formula an org chart family gives a name). Nothing is charged for a copy that is not made.
 #[test]
-fn the_copy_of_a_shape_whose_run_colour_was_chosen_is_charged_to_the_byte() {
-    use super::hold::Sizer;
+fn a_shape_whose_run_colour_was_chosen_is_not_copied_and_its_run_keeps_the_formula() {
     let (mut s, dir) = opened(1);
     let id = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
     s.execute("shape.set_text", &json!({ "id": id, "text": "abcde" })).unwrap();
     s.execute("text.format", &json!({ "ids": [id], "start": 1, "end": 3, "color": "#cc0000" })).unwrap();
     let (doc, state) = (s.document().unwrap(), s.source().and_then(|f| f.odg()).unwrap());
-    let own = Sizer::default().shape(doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap());
+    let shape = doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap();
+    let formula = shape
+        .sheet
+        .sections
+        .iter()
+        .filter(|x| x.name.as_str() == "Character")
+        .flat_map(|x| x.rows.iter())
+        .find_map(|r| r.cells.get("Color").and_then(|c| c.formula.text().map(str::to_owned)));
+    assert!(formula.as_deref().is_some_and(|f| f.starts_with("RGB(")), "the run's colour is a formula in the model: {formula:?}");
     let mut work = Work::new(MAX_STEPS, u64::MAX);
     let flat = flatten_counted(doc, state.index(), &Flattened::default(), &mut work).unwrap();
-    assert!(flat.doc.is_some(), "the run's colour is made a constant in a copy");
-    assert_eq!(work.replaced, own, "the shape the copy replaces is charged at what it holds");
-    assert_eq!(work.charged, own + own + std::mem::size_of::<diacraft_doc::Shape>() as u64, "and the copy at that and the size of a shape");
+    assert!(flat.doc.is_none(), "the run's colour is not made a constant in a copy");
+    assert_eq!((work.replaced, work.charged), (0, 0), "and no copy is charged");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1498,6 +2034,7 @@ fn the_connects_of_a_page_are_counted_once_by_the_versions_that_share_them() {
         to_part: Some(100),
         raw: diacraft_doc::RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     };
     s.edit("Test connects", |doc: &mut Document| {
         let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
@@ -1659,7 +2196,7 @@ fn the_first_save_of_a_drawing_with_no_file_yet_writes_the_thumbnail_of_its_firs
     let package = drawing(2);
     assert!(thumbnail_of(&package).is_none());
     let (doc, file) = unsaved(&package);
-    let saved = super::save::save("file.save", &doc, &file, false, None, None, crate::across::Options::default()).unwrap();
+    let saved = super::save::save("file.save", &doc, &file, false, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
     assert!(!saved.edited && saved.warnings.is_empty(), "{:?}", saved.warnings);
     let png = thumbnail_of(&saved.bytes).expect("a thumbnail");
     let (w, h) = png_size(&png);
@@ -1678,7 +2215,8 @@ fn a_drawing_that_has_a_file_keeps_its_bytes_on_a_save_that_is_no_edit_whatever_
     let package = drawing(2);
     let (doc, file) = saved_as(&package, "/some/where/a.odg");
     for dirty in [false, true] {
-        let saved = super::save::save("file.save", &doc, &file, dirty, None, None, crate::across::Options::default()).unwrap();
+        let saved =
+            super::save::save("file.save", &doc, &file, dirty, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
         assert_eq!((saved.bytes.as_slice(), saved.edited), (package.as_slice(), false), "dirty {dirty}");
     }
 }
@@ -1689,15 +2227,16 @@ fn a_drawing_that_has_a_file_keeps_its_bytes_on_a_save_that_is_no_edit_whatever_
 fn a_thumbnail_the_package_has_is_kept_and_a_second_save_is_the_same_bytes() {
     let package = drawing(2);
     let (doc, file) = unsaved(&package);
-    let first = super::save::save("file.save", &doc, &file, false, None, None, crate::across::Options::default()).unwrap();
+    let first = super::save::save("file.save", &doc, &file, false, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
     let png = thumbnail_of(&first.bytes).unwrap();
     // The next save of the drawing, which has its file now, with the index the first gave.
     let next = crate::file::OpenFile::new(std::path::Path::new("/some/where/a.odg"), first.bytes.clone()).with_odg(first.state.clone());
-    let second = super::save::save("file.save", &doc, &next, false, None, None, crate::across::Options::default()).unwrap();
+    let second = super::save::save("file.save", &doc, &next, false, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
     assert_eq!((second.bytes.as_slice(), second.edited), (first.bytes.as_slice(), false));
     // The package that has a thumbnail, as the source of a drawing with no file yet: kept, not rendered over.
     let (doc_again, again) = unsaved(&first.bytes);
-    let kept = super::save::save("file.save", &doc_again, &again, true, None, None, crate::across::Options::default()).unwrap();
+    let kept =
+        super::save::save("file.save", &doc_again, &again, true, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
     assert_eq!(thumbnail_of(&kept.bytes), Some(png));
     assert_eq!(kept.bytes, first.bytes);
 }
@@ -1749,9 +2288,12 @@ fn an_object_that_is_a_placeholder_is_moved_and_saved_by_its_frame_alone() {
     let _ = std::fs::remove_dir_all(again_dir);
 }
 
-/// The caption of a drawing of one rectangle and one callout (an object DiaCraft cannot draw, with no picture, which the reader gives a `User` row that names it).
+/// The caption of a drawing of one rectangle and one callout (which a copy writes as an element again, so it is no object a save refuses).
 const CALLOUT: &str =
     r#"<draw:caption draw:name="C" svg:x="3cm" svg:y="3cm" svg:width="4cm" svg:height="2cm" draw:caption-point-x="1cm" draw:caption-point-y="1cm"/>"#;
+
+/// A form control: an object DiaCraft cannot draw, with no picture, which the reader gives a `User` row that names it, and which a copy cannot write as its element.
+const CONTROL: &str = r#"<draw:control draw:name="C" draw:control="c1" svg:x="3cm" svg:y="3cm" svg:width="4cm" svg:height="2cm"/>"#;
 
 /// A section called `name` with rows of these names.
 fn section_of(name: &str, rows: &[&str]) -> Arc<Section> {
@@ -1986,7 +2528,7 @@ fn names_an_object(doc: &Document, at: usize) -> bool {
 /// usual one: undo the copy, or delete it. The file is as it was, and so is the drawing.
 #[test]
 fn a_copy_of_an_object_that_is_a_placeholder_is_refused_in_words_and_nothing_is_written() {
-    let (mut s, dir) = opened_with(&drawing_of(&format!("{}{CALLOUT}", rectangles(1))));
+    let (mut s, dir) = opened_with(&drawing_of(&format!("{}{CONTROL}", rectangles(1))));
     let file = dir.join("a.odg");
     let before = std::fs::read(&file).unwrap();
     s.execute("shape.duplicate", &json!({ "ids": [2] })).unwrap();
@@ -1994,7 +2536,7 @@ fn a_copy_of_an_object_that_is_a_placeholder_is_refused_in_words_and_nothing_is_
     // The flattening refuses it, in words that say what it is and why, and name nothing from the file.
     let refused = flat_of(&s, &Flattened::default()).0.map(|_| ()).expect_err("the copy is refused");
     assert_eq!(refused, OBJECT_NOT_IN_FILE);
-    assert!(refused.contains("an object (") && refused.contains("not copied") && !refused.contains("Callout"), "{refused}");
+    assert!(refused.contains("an object (") && refused.contains("not copied") && !refused.contains("Form control"), "{refused}");
     // So does the save, with the way out, and the file is the one it was.
     let said = s.execute("file.save", &json!({})).unwrap_err().to_string();
     assert!(said.contains(OBJECT_NOT_IN_FILE) && said.contains("edit.undo"), "{said}");
@@ -2011,7 +2553,7 @@ fn a_copy_of_an_object_that_is_a_placeholder_is_refused_in_words_and_nothing_is_
 /// deleted it was the file's (its element and files went), and the way out here is to redo the delete or delete it again.
 #[test]
 fn an_object_put_back_by_an_undo_after_a_save_deleted_it_is_refused_in_the_same_words() {
-    let (mut s, dir) = opened_with(&drawing_of(&format!("{}{CALLOUT}", rectangles(1))));
+    let (mut s, dir) = opened_with(&drawing_of(&format!("{}{CONTROL}", rectangles(1))));
     s.execute("shape.delete", &json!({ "ids": [2] })).unwrap();
     s.execute("file.save", &json!({})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
@@ -2043,7 +2585,9 @@ fn a_first_save_whose_picture_cannot_be_made_says_no_thumbnail_was_written() {
     let mut broken = (*doc).clone();
     let page = Arc::make_mut(broken.pages.get_mut(0).unwrap());
     Arc::make_mut(&mut page.sheet).cells.insert(CellName::new("PageWidth"), Cell::constant(Value::from_text("0")));
-    let saved = super::save::save("file.save", &Arc::new(broken), &file, false, None, None, crate::across::Options::default()).unwrap();
+    let saved =
+        super::save::save("file.save", &Arc::new(broken), &file, false, super::save::Beside::default(), None, crate::across::Options::default())
+            .unwrap();
     // It saves (the page's size is written as the model has it), no thumbnail is in the package, and the one word says what is true: none was written, and not
     // that a picture "was not renewed" where there was none to renew.
     assert_eq!(saved.warnings, ["the picture of the first page could not be made, so no thumbnail was written: the page has no size"]);
@@ -2059,7 +2603,8 @@ fn an_edited_first_save_writes_the_thumbnail_once() {
     s.execute("shape.move", &json!({ "ids": [1], "dx": 1.0, "dy": 0.5 })).unwrap();
     let moved = Arc::new(s.document().unwrap().clone());
     let (_, unnamed) = unsaved(&package);
-    let saved = super::save::save("file.save", &moved, &unnamed, true, None, None, crate::across::Options::default()).unwrap();
+    let saved =
+        super::save::save("file.save", &moved, &unnamed, true, super::save::Beside::default(), None, crate::across::Options::default()).unwrap();
     assert!(saved.edited);
     assert_eq!(manifest_rows(&saved.bytes).iter().filter(|r| *r == "Thumbnails/thumbnail.png").count(), 1);
     assert!(thumbnail_of(&saved.bytes).is_some());
@@ -2247,10 +2792,10 @@ fn with_a_new_group(s: &mut Session) {
     .unwrap();
 }
 
-/// The copy of a new group: its links are the root style's, its frame cells are constants of what they resolve to (a width that is a formula is its value), a flip is
+/// The copy of a new group: its links are the root style's, its frame cells carry what they resolve to and a width that is a formula keeps its formula, a flip is
 /// carried and an angle of zero is not, a cell of its own is as it is, and what a member lost is the group's.
 #[test]
-fn a_new_group_is_copied_with_its_frame_as_constants_its_own_cells_as_they_are_and_what_its_members_lost() {
+fn a_new_group_is_copied_with_its_frame_formulas_its_own_cells_as_they_are_and_what_its_members_lost() {
     let (mut s, dir) = opened(1);
     with_a_new_group(&mut s);
     let (flat, _) = flat_of(&s, &Flattened::default());
@@ -2261,8 +2806,8 @@ fn a_new_group_is_copied_with_its_frame_as_constants_its_own_cells_as_they_are_a
     let links = group.sheet.links;
     assert_eq!((links.line, links.fill, links.text), (Some(0), Some(0), Some(0)), "the links of the root style");
     let width = group.sheet.cell("Width").expect("the width is carried");
-    assert!(width.formula.text().is_none(), "as a constant: {:?}", width.formula.text());
-    assert_eq!(width.value.as_ref().and_then(Value::number), Some(4.0), "of what it resolves to");
+    assert_eq!(width.formula.text(), Some("Sheet.901!Width*2"), "the formula rides with the group");
+    assert_eq!(width.value.as_ref().and_then(Value::number), Some(4.0), "and the value is what it resolves to");
     assert_eq!(group.sheet.cell("Cost").and_then(|c| c.value.as_ref().and_then(Value::number)), Some(42.0), "a cell of its own is as it is");
     assert!(group.sheet.cell("FlipX").is_some(), "a flip is carried");
     assert!(group.sheet.cell("Angle").is_none(), "an angle of zero is not");
@@ -2541,4 +3086,37 @@ fn a_new_shape_whose_geometry_cells_hold_formulas_and_no_values_is_flattened_wit
     assert_eq!(x.value.as_ref().map(Value::text), Some("2"), "X of Width: {x:?}");
     assert_eq!(y.value.as_ref().map(Value::text), Some("3"), "Y of Height: {y:?}");
     assert_eq!((x.formula.text(), y.formula.text()), (Some("Width"), Some("Height")), "the formulas are carried as they were");
+}
+
+/// CodeRabbit s3-04 #7: **a save over the memory it may hold is refused before any fill tile is drawn** (up to 256 pictures that a refused save would draw for nothing).
+#[test]
+fn a_save_over_its_memory_draws_no_pattern_tile() {
+    use super::save::seam::{MEMORY, TILES_DRAWN};
+
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    let mut doc = s.document().unwrap().clone();
+    doc.add_master(Master { id: 77, name: Some(Arc::from("Gx1")), name_u: Some(Arc::from("Gx1")), pattern_flags: Some(4), ..Master::default() })
+        .unwrap();
+    let doc = Arc::new(doc);
+    let save = || super::save::save_model("file.save_as", &s, &doc, diacraft_odg::Variant::Drawing, Default::default()).map(|_| ());
+    // The control: a save with the memory it has draws the tile.
+    TILES_DRAWN.set(0);
+    save().unwrap();
+    assert_eq!(TILES_DRAWN.get(), 1, "the counter counts the one pattern master");
+    TILES_DRAWN.set(0);
+    MEMORY.set(Some(0));
+    let refused = save().expect_err("a save over its memory is refused").to_string();
+    MEMORY.set(None);
+    assert!(refused.contains("memory"), "{refused}");
+    assert_eq!(TILES_DRAWN.get(), 0, "and no tile was drawn");
+}
+
+/// The look for a master height that measures words reads no formula longer than the copy would carry (security review): a file may hold one of any length on a master that many shapes stand for.
+#[test]
+fn a_master_height_is_read_for_words_only_up_to_the_longest_formula_carried() {
+    assert!(measures_words("MAX(0.25,TEXTHEIGHT(TheText,Width))"), "the Member's");
+    assert!(!measures_words("MAX(0.25,0.5)"), "no words measured");
+    let long = format!("TEXTHEIGHT(TheText,Width){}", "+0".repeat(2000));
+    assert!(!measures_words(&long), "past the longest formula carried, not read");
 }

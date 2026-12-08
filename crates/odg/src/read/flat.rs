@@ -247,6 +247,10 @@ impl Reader<'_> {
         let mut doc = Document::empty();
         let mut index = ShapeIndex::default();
         pages::assemble(self, &mut doc, &mut index, pages, out)?;
+        // The PNG beside each SVG and WebP picture is what shows it.
+        for (original, png) in shared.take_stand_ins() {
+            doc.stand_ins.insert(original, png, true);
+        }
         // The pages' annotations are the document's comments: a flat drawing has no document file that gives a page another `ID`.
         super::comments::finish(self, &mut doc)?;
         doc.styles = diacraft_doc::SharedVec::from_vec(sheets.into_styles());

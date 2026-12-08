@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use diacraft_engine::doc::{Cell, Document, FormulaSlot, SheetRef};
 use diacraft_engine::draw::units_per_inch;
 use diacraft_engine::draw::worked::Worked;
-use diacraft_units::{Measure, Unit, parse_unit};
+use diacraft_units::{Unit, parse_unit};
 use egui::{CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, pos2, vec2};
 
 use super::picture::PageImage;
@@ -42,8 +42,8 @@ pub struct PageSettings {
     pub ruler_origin: (f64, f64),
     /// `XRulerDensity` and `YRulerDensity`.
     pub ruler_density: (f64, f64),
-    /// The unit the rulers count in: the unit `U` of the page's `DrawingScale`.
-    /// The inch where the cell has none or names no length.
+    /// The unit the rulers count in: the unit `U` of the page's `DrawingScale`,
+    /// the page's measurement units. The inch where the cell has none or names neither a length nor a unit of time.
     pub ruler_unit: Unit,
     /// Paper inches over drawing inches (`PageScale` over `DrawingScale`, 1 where either is missing or not above 0): the rulers
     /// measure at the drawing's scale, so a point `p` paper inches along reads `p` over this, less the ruler origin.
@@ -65,10 +65,10 @@ impl Default for PageSettings {
     }
 }
 
-/// The unit a cell's `U` names, if it names a length.
+/// The unit a cell's `U` names, if it names one a page's measurements show in: a length, or a unit of time.
 fn length_unit(cell: Option<&Cell>) -> Option<Unit> {
     let unit = parse_unit(cell?.unit.as_deref()?)?;
-    (unit.measure() == Measure::Length).then_some(unit)
+    diacraft_engine::lengths::shows_measurements(unit).then_some(unit)
 }
 
 /// The number a cell of the page's own sheet holds, if it holds a finite one.

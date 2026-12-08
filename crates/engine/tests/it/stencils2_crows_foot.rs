@@ -12,7 +12,8 @@ fn every_master_of_crows_foot_is_dropped_labelled_resized_turned_copied_undone_a
 
 #[test]
 fn every_master_of_crows_foot_draws_with_nothing_skipped_and_its_ink_inside_its_box() {
-    support::render_inside_its_box("crows-foot");
+    // Each master drops with the text its spec gives, which fits its box; a lifeline's stem hangs below its head.
+    support::render_inside_its_box_but("crows-foot", |_| None, &[]);
 }
 
 #[test]

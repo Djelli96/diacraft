@@ -147,7 +147,7 @@ fn open_page(shapes: &str, connects: &str) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.path("in.vsdx");
     std::fs::write(&path, VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(shapes).connects(connects)).build()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     (s, dir)
 }
@@ -239,8 +239,8 @@ fn an_angle_a_file_holds_as_the_formula_the_cell_had_is_written_back_as_a_number
 #[test]
 fn several_shapes_turn_by_an_angle_as_one_about_the_middle_of_their_joint_box() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     let before = doc(&s).clone();
     // The joint box is 1.25 to 6.75 by 1.5 to 4.5, its middle (4, 3).
     run(&mut s, "shape.rotate", json!({"ids": [a, b], "by": 90}));
@@ -267,8 +267,8 @@ fn several_shapes_turn_by_an_angle_as_one_about_the_middle_of_their_joint_box() 
 #[test]
 fn an_absolute_angle_turns_each_shape_about_its_own_pin() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "hexagon", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.hexagon", 6.0, 4.0);
     run(&mut s, "shape.rotate", json!({"ids": [a, b], "angle": 90}));
     let d = doc(&s);
     assert_eq!((pin(d, a), pin(d, b)), ((2.0, 2.0), (6.0, 4.0)));
@@ -292,7 +292,7 @@ fn a_connector_turns_its_free_ends_about_its_pin_and_a_glued_end_stays() {
     let e = ends(doc(&s));
     assert!(near(e.0, 2.0) && near(e.1, 3.0) && near(e.2, 6.0) && near(e.3, 3.0), "{e:?}");
     // Glued at the begin, free at the end: the begin stays at its shape, the end swings about the glued end (ROTATE-1D-1).
-    let a = drop_shape(&mut s, "rectangle", 2.0, 8.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 8.0);
     let half = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": 6.0, "y": 8.0}})));
     let begin = (num(doc(&s), half, "BeginX"), num(doc(&s), half, "BeginY"));
     run(&mut s, "shape.rotate", json!({"ids": [half], "by": 90}));
@@ -326,7 +326,7 @@ fn an_angle_is_reached_exactly_by_a_connector_glued_at_its_begin_and_a_repeat_ch
     // however long the line: the angle was 61 degrees and then 75.5 when the end swung about the pin.
     for (end, length) in [((6.0, 5.0), 4.717), ((60.0, 45.0), 71.904)] {
         let mut s = blank_session();
-        let a = drop_shape(&mut s, "rectangle", 1.25, 2.5);
+        let a = drop_shape(&mut s, "legacy.rectangle", 1.25, 2.5);
         let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": end.0, "y": end.1}})));
         let (begin, was) = ((num(doc(&s), c, "BeginX"), num(doc(&s), c, "BeginY")), length_of(doc(&s), c));
         assert!(near_p(begin, (2.0, 2.5)), "{begin:?}");
@@ -354,7 +354,7 @@ fn an_angle_is_reached_exactly_by_a_connector_glued_at_its_begin_and_a_repeat_ch
 #[test]
 fn an_angle_is_reached_exactly_by_a_connector_glued_at_its_end_and_a_turn_by_turns_the_line_by_it() {
     let mut s = blank_session();
-    let b = drop_shape(&mut s, "rectangle", 8.0, 5.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 8.0, 5.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 3.0, "y": 1.0}, "to": {"id": b, "point": 1}})));
     let (end, was) = ((num(doc(&s), c, "EndX"), num(doc(&s), c, "EndY")), length_of(doc(&s), c));
     assert!(near_p(end, (7.25, 5.0)), "{end:?}");
@@ -387,7 +387,7 @@ fn an_angle_is_reached_exactly_by_a_connector_glued_at_its_end_and_a_turn_by_tur
 fn a_connector_in_a_set_turned_by_an_angle_still_turns_about_the_joint_box() {
     // Turned with the shape it is glued to, as the page turns: the glued end follows its shape, the free end is carried about the same middle.
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": 6.0, "y": 2.0}})));
     let (box_a, end) = (bounds(&corners(doc(&s), a)), (num(doc(&s), c, "EndX"), num(doc(&s), c, "EndY")));
     // The joint box is the shape's box and the connector's ends: 1.25 to 6 across, 1.5 to 2.5 up.
@@ -402,8 +402,8 @@ fn a_connector_in_a_set_turned_by_an_angle_still_turns_about_the_joint_box() {
 #[test]
 fn a_connector_with_both_ends_glued_has_nothing_to_turn_and_is_no_undo_step() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     for (command, params) in [
         ("shape.rotate", json!({"ids": [c], "by": 90})),
@@ -420,8 +420,8 @@ fn a_connector_with_both_ends_glued_has_nothing_to_turn_and_is_no_undo_step() {
 #[test]
 fn a_turn_of_nothing_changes_nothing_and_is_no_undo_step() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "circle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.circle", 6.0, 4.0);
     let before = snapshot(&s);
     for params in [json!({"ids": [a, b], "by": 0}), json!({"ids": [a, b], "by": 360}), json!({"ids": [a], "angle": 0})] {
         let r = run(&mut s, "shape.rotate", params.clone());
@@ -435,8 +435,8 @@ fn whole_turns_are_left_out_of_the_arithmetic_so_a_huge_angle_is_as_exact_as_a_s
     // 1,000,000 degrees is 2,777 whole turns and 280 degrees.
     let make = || {
         let mut s = blank_session();
-        let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-        let b = drop_shape(&mut s, "hexagon", 6.0, 4.0);
+        let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+        let b = drop_shape(&mut s, "legacy.hexagon", 6.0, 4.0);
         (s, a, b)
     };
     let (mut huge, a, b) = make();
@@ -477,8 +477,8 @@ fn assert_ends_at_their_points(d: &Document, what: &str) {
 #[test]
 fn a_glued_connector_follows_a_target_that_is_turned_or_flipped() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     assert_ends_at_their_points(doc(&s), "before");
     for (command, params) in [
@@ -626,8 +626,8 @@ fn a_flip_is_a_mirror_of_the_page_so_a_turned_shape_turns_the_other_way() {
 #[test]
 fn several_shapes_flip_as_one_about_their_joint_box() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "hexagon", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.hexagon", 6.0, 4.0);
     let (ca, cb) = (corners(doc(&s), a), corners(doc(&s), b));
     // The joint box is 1.25 to 6.7 by 1.5 to 4.6: the middle of it is (3.975, 3.05).
     let (x0, x1) = (1.25_f64, 6.7_f64);
@@ -691,7 +691,7 @@ fn ink_columns(r: &Rendered, left: f64, bottom: f64, right: f64, top: f64) -> Ve
 #[test]
 fn the_text_of_a_flipped_shape_is_where_it_was_and_not_mirrored() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     run(&mut s, "shape.set_text", json!({"id": a, "text": "Hello"}));
     let plain = render(&s);
     let columns = |r: &Rendered| ink_columns(r, 2.4, 3.65, 3.6, 4.35);
@@ -776,8 +776,8 @@ fn a_flipped_and_a_turned_and_flipped_shape_are_resized_the_same_way() {
 #[test]
 fn a_stencil_shape_that_is_turned_is_resized_and_its_connector_goes_with_it() {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}}));
     run(&mut s, "shape.rotate", json!({"ids": [b], "by": 90}));
     let o = corners(doc(&s), b)[0];
@@ -823,7 +823,7 @@ fn a_member_of_a_turned_group_is_still_not_resized_turned_or_flipped() {
 /// Five stencil shapes, 1 to 5, bottom first.
 fn five() -> Session {
     let mut s = blank_session();
-    for (i, master) in ["rectangle", "circle", "hexagon", "triangle", "ellipse"].into_iter().enumerate() {
+    for (i, master) in ["legacy.rectangle", "legacy.circle", "legacy.hexagon", "legacy.triangle", "legacy.ellipse"].into_iter().enumerate() {
         drop_shape(&mut s, master, 1.5 + 2.0 * i as f64, 2.0);
     }
     assert_eq!(order(doc(&s)), [1, 2, 3, 4, 5]);
@@ -892,13 +892,13 @@ fn an_order_is_one_undo_step_and_a_save_keeps_it() {
     let dir = Dir::new();
     let path = dir.path("order.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(order(doc(&t)), [3, 4, 5, 6, 1, 2]);
     // Reorder the file as read and save it over: the order is the new one.
     put(&mut t, &[6], "back");
     run(&mut t, "file.save", json!({}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": path}));
     assert_eq!(order(doc(&u)), [6, 3, 4, 5, 1, 2]);
     // The shapes themselves are where they were.
@@ -965,10 +965,10 @@ fn the_members_of_a_group_are_ordered_among_themselves() {
 /// A rectangle (1.5 by 1) at (2, 2), a hexagon (1.4 by 1.2) at (6, 5), a circle (1 by 1) at (9, 3) and a rectangle made 3 by 0.6 at (5, 7.5).
 fn mixed() -> Session {
     let mut s = blank_session();
-    drop_shape(&mut s, "rectangle", 2.0, 2.0);
-    drop_shape(&mut s, "hexagon", 6.0, 5.0);
-    drop_shape(&mut s, "circle", 9.0, 3.0);
-    let wide = drop_shape(&mut s, "rectangle", 5.0, 7.5);
+    drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
+    drop_shape(&mut s, "legacy.hexagon", 6.0, 5.0);
+    drop_shape(&mut s, "legacy.circle", 9.0, 3.0);
+    let wide = drop_shape(&mut s, "legacy.rectangle", 5.0, 7.5);
     run(&mut s, "shape.resize", json!({"id": wide, "x": 3.5, "y": 7.2, "width": 3.0, "height": 0.6}));
     s
 }
@@ -1134,7 +1134,7 @@ fn a_drawing_with_turned_and_flipped_shapes_and_their_connectors_saves_and_reads
     let dir = Dir::new();
     let path = dir.path("turned.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(order(doc(&t)), order(doc(&s)));
     for id in 1..=6 {
@@ -1319,9 +1319,8 @@ fn what_each_arrange_command_costs_on_a_page_of_500_shapes_and_300_connectors() 
 #[test]
 fn the_most_ids_one_arrange_command_takes_on_a_page_of_that_many_shapes_is_bounded() {
     use diacraft_engine::draw::drop_shape;
-    use diacraft_engine::stencil::find_master;
     let mut s = blank_session();
-    let rectangle = find_master("rectangle").unwrap();
+    let rectangle = diacraft_engine::stencil::synthetic::legacy::master("legacy.rectangle").unwrap();
     s.edit("build", |d| {
         for i in 0..4_100_u32 {
             drop_shape(d, 1, rectangle, 1.0 + f64::from(i % 80) * 2.0, 1.0 + f64::from(i / 80) * 2.0)

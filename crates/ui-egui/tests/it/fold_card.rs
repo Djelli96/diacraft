@@ -298,12 +298,19 @@ fn a_click_outside_closes_the_menu_and_the_card_together() {
     w.rest();
     assert!(!drawn(&w, "ribbon.Developer.OperationsMenu"), "a click outside closed the card");
 
-    // A click on the card itself, just above its controls, leaves it open (a control that runs a command closes it).
+    // A click on the card itself, on the group's name under its controls, leaves it open (a control that runs a command closes it). Just above
+    // Operations is no longer the card: it is the own part of the Drawing Tools split button, which runs a tool.
     hit(&mut w, FOLD_SHAPE_DESIGN);
-    let card = w.state().element("ribbon.Developer.OperationsMenu").unwrap().rect;
-    click(&mut w, egui::pos2(card.center().x, card.top() - 2.0));
+    let name = w.state().element("ribbon.Developer.caption.GroupShapeDesign").unwrap().rect;
+    click(&mut w, name.center());
     w.rest();
     assert!(drawn(&w, "ribbon.Developer.OperationsMenu"), "a click inside the card keeps it");
+    // The own part of Drawing Tools runs its tool, Rectangle in a new window, and closes the card as any command does.
+    let own = w.state().element("ribbon.Developer.DeveloperDrawingTools.main").unwrap().rect;
+    click(&mut w, own.center());
+    w.rest();
+    assert_eq!(w.state().tool().name(), "rectangle");
+    assert!(!drawn(&w, "ribbon.Developer.OperationsMenu"), "the tool's command closed the card");
 }
 
 /// A click on another folded group's button closes the card that is open and opens that group's.

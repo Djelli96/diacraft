@@ -38,14 +38,15 @@ fn group_with_label(w: &mut Window, master: &str, at: (f64, f64)) -> (u32, u32, 
 
 #[test]
 fn the_label_of_a_notation_group_is_clicked_to_select_the_group_and_a_second_click_selects_the_member_that_holds_it() {
+    let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut w = edit_window([1280.0, 900.0]);
     let masters = [
         "bpmn.task",
         "bpmn.sub-process",
         "bpmn.call-activity",
-        "uml-class.class",
-        "uml-class.interface",
-        "uml-class.enumeration",
+        "legacy.uml-class.class",
+        "legacy.uml-class.interface",
+        "legacy.uml-class.enumeration",
         "c4.person",
         "c4.key",
     ];

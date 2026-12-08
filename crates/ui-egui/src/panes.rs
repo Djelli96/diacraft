@@ -49,7 +49,7 @@ pub enum Pane {
     ShapeData,
     /// The Comments pane (`comments_ui.rs`).
     Comments,
-    /// The Accessibility pane that Review, Accessibility, Check Accessibility opens (`panes/accessibility.rs`).
+    /// The Accessibility Assistant pane that Review, Accessibility, Check Accessibility opens (`panes/accessibility.rs`).
     Accessibility,
 }
 
@@ -80,7 +80,7 @@ impl Pane {
             Pane::DrawingExplorer => "Drawing Explorer",
             Pane::ShapeData => "Shape Data",
             Pane::Comments => "Comments",
-            Pane::Accessibility => "Accessibility",
+            Pane::Accessibility => "Accessibility Assistant",
         }
     }
 
@@ -220,6 +220,14 @@ impl DiacraftApp {
     /// The panes open, a list of the panes of each space from the top down: what the window state says.
     pub fn pane_layout(&self) -> Vec<Vec<&'static str>> {
         self.ui.panes.layout()
+    }
+
+    /// Whether a control that runs `window.pane` with `args` (the text of a JSON object) can run now, and if not why: the Shape
+    /// Styles launcher opens Format Shape for the shapes selected and waits for one.
+    pub(crate) fn pane_verdict(&self, args: &str) -> std::result::Result<(), String> {
+        self.session.document().ok_or_else(|| "no document open".to_owned())?;
+        let format_shape = serde_json::from_str::<Value>(args).ok().is_some_and(|v| v.get("pane").and_then(Value::as_str) == Some("format_shape"));
+        if format_shape && self.ui.edit.selection().is_empty() { Err("nothing is selected".to_owned()) } else { Ok(()) }
     }
 
     /// `window.pane`: opens, closes or toggles a pane.
@@ -488,6 +496,10 @@ impl DiacraftApp {
     /// closed too (`forget_save_questions`).
     pub(crate) fn drawing_replaced(&mut self) {
         self.ui.generation = self.ui.generation.wrapping_add(1);
+        self.close_wizard();
+        // A new or an opened drawing closes stencils: the sessions that draw their tiles must not keep their models alive.
+        self.ui.stencils.forget_scratch();
+        self.ui.new_page.initial_blank = None;
         self.forget_save_questions();
         // The card of an import was about the drawing that is gone.
         self.forget_import_note();
@@ -501,6 +513,8 @@ impl DiacraftApp {
         self.ui.format.forget_looks();
         // The sheets open were the old drawing's (`sheet/mod.rs`).
         self.forget_sheets();
+        // A copy's name was the old drawing's (`recent_menu.rs`).
+        self.recent_menu.named_copy(None);
     }
 
     /// The window state's word for the panes.

@@ -9,7 +9,7 @@ use diacraft_testkit::fixtures::blank_document;
 
 use super::membership::{Graph, underlying};
 use super::page::{EditWork, PROBES, Page};
-use super::{Add, Document, add, arrive, page_mut, select_contents, with_contents};
+use super::{Add, Document, Heading, add, arrive, page_mut, select_contents, set_heading, with_contents};
 
 /// A document with a container (the shape 1, the box 0 to 10 by 0 to 10) and a loose shape (the shape 2, the box 4 to 5 by 4 to 5) inside it that is not a member.
 fn container_and_a_shape() -> Document {
@@ -136,4 +136,149 @@ fn a_loop_of_a_thousand_containers_put_in_by_hand_is_not_fitted_and_its_plan_is_
     assert_eq!(doc, before);
     let spent = super::MAX_WORK - super::page::Work::new().left();
     assert!(spent <= 64 * N as usize, "{spent} steps for a loop of {N}: each container is looked at once");
+}
+
+#[test]
+fn a_margin_is_the_reference_cell_then_the_own_row_then_the_default_and_never_negative_or_not_finite() {
+    use super::settings::chosen_margin;
+    // The reference's cell wins, DiaCraft's own row is read where it is none, and the default where neither is.
+    assert_eq!(chosen_margin(Some(0.5), Some(0.25), 0.1), 0.5);
+    assert_eq!(chosen_margin(None, Some(0.25), 0.1), 0.25);
+    assert_eq!(chosen_margin(None, None, 0.1), 0.1);
+    // A reference cell that holds no finite number gives way to the own row; a number below 0 is 0, and one that is no finite number is 0.
+    assert_eq!(chosen_margin(Some(f64::NAN), Some(0.25), 0.1), 0.25);
+    assert_eq!(chosen_margin(Some(-1.0), Some(0.25), 0.1), 0.0);
+    assert_eq!(chosen_margin(None, Some(f64::INFINITY), 0.1), 0.0);
+    assert_eq!(chosen_margin(None, None, f64::NAN), 0.0);
+}
+
+#[test]
+fn the_categories_a_dragged_shape_names_are_read_from_its_cells_and_a_member_of_a_group_names_none() {
+    let mut doc = blank_document();
+    let drop =
+        |doc: &mut Document, master: &str, x: f64| crate::draw::drop_shape(doc, 1, crate::stencil::find_master(master).unwrap(), x, 4.0).unwrap().id;
+    let member = drop(&mut doc, "uml-class.member", 2.0);
+    let separator = drop(&mut doc, "uml-class.separator", 4.0);
+    let rectangle = drop(&mut doc, "rectangle", 6.0);
+    assert_eq!(super::shape_categories(&doc, 1, member).unwrap(), ["Member"]);
+    assert_eq!(super::shape_categories(&doc, 1, separator).unwrap(), ["Separator"]);
+    assert!(super::shape_categories(&doc, 1, rectangle).unwrap().is_empty());
+    let class = drop(&mut doc, "uml-class.class", 8.0);
+    let part = doc.page(1).unwrap().shapes.iter().find(|s| s.id == class).unwrap().children.iter().next().unwrap().id;
+    assert!(super::shape_categories(&doc, 1, part).unwrap().is_empty(), "a member of a group is not in the page's own list");
+    assert!(super::shape_categories(&doc, 1, 9_999).unwrap().is_empty());
+    assert!(super::shape_categories(&doc, 77, member).unwrap().is_empty(), "no such page");
+}
+
+/// `count` classes dropped on a blank page with the items the drop makes, and their `ID`s.
+fn classes(count: u32) -> (Document, Vec<u32>) {
+    let mut doc = blank_document();
+    let spec = crate::stencil::find_master("uml-class.class").unwrap();
+    let ids = (0..count)
+        .map(|n| {
+            let id = crate::draw::drop_shape(&mut doc, 1, spec, f64::from(n % 10) * 3.0, f64::from(n / 10) * 3.0).unwrap().id;
+            crate::stencil::uml_class::lists::on_drop(&mut doc, 1, id, spec.id, id).unwrap();
+            id
+        })
+        .collect();
+    (doc, ids)
+}
+
+/// The containers among `ids` of page `page` that bring no Container Format tab, in the order asked.
+fn without_tab(doc: &Document, page: u32, ids: &[u32]) -> Vec<u32> {
+    super::describe(doc, page, ids).map(|(all, _)| all.into_iter().filter(|c| !c.format_tab).map(|c| c.id).collect()).unwrap_or_default()
+}
+
+#[test]
+fn classifiers_among_the_shapes_asked_about_bring_no_format_tab_and_a_container_does() {
+    let (mut doc, ids) = classes(2);
+    let container =
+        add(&mut doc, 1, Add { style: "frame", heading: "", around: &[], centre: (40.0, 40.0), size: (5.0, 5.0), above: 100 }).unwrap().id;
+    let rectangle = crate::draw::drop_shape(&mut doc, 1, crate::stencil::find_master("rectangle").unwrap(), 50.0, 50.0).unwrap().id;
+    let asked = [ids[1], container, rectangle, ids[0], 9_999];
+    assert_eq!(without_tab(&doc, 1, &asked), [ids[1], ids[0]]);
+    assert!(super::describe(&doc, 1, &[container]).unwrap().0.first().is_some_and(|c| c.format_tab));
+    assert!(without_tab(&doc, 7, &asked).is_empty(), "no such page");
+}
+
+#[test]
+fn asking_about_many_classes_reads_the_page_once() {
+    let (mut doc, ids) = classes(60);
+    // Shapes that are no classifier, so that the page is large: a read of it for each class asked about would show.
+    for id in 10_000..12_000 {
+        let mut shape = diacraft_doc::Shape::new(id);
+        shape.kind = ShapeType::Shape;
+        page_mut(&mut doc, 1).unwrap().shapes.push(Arc::new(shape));
+    }
+    let reads = |ids: &[u32], found: usize| {
+        diacraft_doc::work::reset();
+        assert_eq!(without_tab(&doc, 1, ids).len(), found);
+        diacraft_doc::work::list_reads()
+    };
+    let (one, all) = (reads(&ids[..1], 1), reads(&ids, 60));
+    assert!(
+        all < one + 59 * 200,
+        "{all} list reads for 60 classes against {one} for one on a page of {}: one read of the page",
+        doc.page(1).unwrap().shapes.len()
+    );
+}
+
+// ---- the first CodeRabbit pass of 0.2.6 ----------------------------------------------------------------------------------------------------------
+
+#[test]
+fn reading_a_long_category_row_is_charged_by_its_length() {
+    // s1-00 #6: the words are split and parsed by their bytes, so the budget pays by their bytes.
+    const LEN: usize = 64 * 1024;
+    let mut doc = container_and_a_shape();
+    let row = "12345;".repeat(LEN / 6);
+    {
+        let page = page_mut(&mut doc, 1).unwrap();
+        let shape = Arc::make_mut(page.shapes.get_mut(1).unwrap());
+        let addr = diacraft_doc::CellAddr::in_row("User", None, diacraft_doc::RowKey::name("msvShapeCategories"), "Value");
+        Arc::make_mut(&mut shape.sheet).set_cell(&addr, Cell::constant(Value::from_text(&row))).unwrap();
+    }
+    let p = Page::read(&doc, 1).unwrap();
+    let before = p.work.left();
+    assert_eq!(p.categories(2, "msvShapeCategories").unwrap(), Vec::<String>::new());
+    let spent = before - p.work.left();
+    assert!(spent >= row.len() / 16, "{spent} steps for {} bytes", row.len());
+}
+
+#[test]
+fn asking_a_shape_for_its_categories_is_charged_by_the_rows_bytes() {
+    // p2-02 #13: `shape_categories` parses the row through the same charged read as the page's own categories.
+    const LEN: usize = 64 * 1024;
+    let mut doc = container_and_a_shape();
+    let row = "12345;".repeat(LEN / 6);
+    {
+        let page = page_mut(&mut doc, 1).unwrap();
+        let shape = Arc::make_mut(page.shapes.get_mut(1).unwrap());
+        let addr = diacraft_doc::CellAddr::in_row("User", None, diacraft_doc::RowKey::name("msvShapeCategories"), "Value");
+        Arc::make_mut(&mut shape.sheet).set_cell(&addr, Cell::constant(Value::from_text(&row))).unwrap();
+    }
+    let _edit = super::page::EditWork::enter_with(8);
+    let outcome = super::shape_categories(&doc, 1, 2);
+    assert!(outcome.is_err(), "the row's {} bytes are charged: {outcome:?}", row.len());
+}
+
+/// [`container_and_a_shape`] with a container of the design `marsh-header` (its `ID`) and enough shapes of one group that the page holds as many as a page may.
+fn a_full_page_with_a_designed_container() -> (Document, u32) {
+    let mut doc = container_and_a_shape();
+    let added = add(&mut doc, 1, Add { style: "marsh-header", heading: "", around: &[], centre: (40.0, 40.0), size: (3.0, 2.0), above: 10 }).unwrap();
+    let (_, count) = crate::draw::shapes::page_stats(&doc, 1).unwrap();
+    let filler = Arc::new(diacraft_doc::Shape::new(900_000_000));
+    let more = diacraft_doc::MAX_SHAPES_PER_PAGE - count - 1;
+    let mut group = diacraft_doc::Shape::new(900_000_001);
+    group.kind = ShapeType::Group;
+    group.children = diacraft_doc::ShapeList::from_vec(vec![filler; more]);
+    page_mut(&mut doc, 1).unwrap().shapes.push(Arc::new(group));
+    assert_eq!(crate::draw::shapes::page_stats(&doc, 1).unwrap().1, diacraft_doc::MAX_SHAPES_PER_PAGE);
+    (doc, added.id)
+}
+
+#[test]
+fn turning_a_designed_heading_on_a_full_page_needs_no_more_shapes() {
+    // s1-00 #1: a design drawn again takes the places of the parts it had.
+    let (mut doc, id) = a_full_page_with_a_designed_container();
+    set_heading(&mut doc, 1, &[id], Some(Heading::Left)).unwrap();
 }

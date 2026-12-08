@@ -8,7 +8,7 @@
 //!
 //! **Room for the other designs' keys.** [`WindowPrefs`] holds the engine's sections (`[proofing]`, `[autocorrect]`, `[language]`: the command line and the MCP server read the
 //! same ones) and the window's own, which are fields of [`InterfacePrefs`] (`[interface]`) and of sections beside it: CPDOUBLE's minimum distance is one
-//! (`connection_min_gap`), and the Shapes window's tips another (`shapes_window_tips`). The display language and region and the other tip and search settings (`screentip_style`, `other_tips`,
+//! (`connection_min_gap`), the Shapes window's tips another (`shapes_window_tips`), the number of recent drawings a third (`recent_count`), whether the start shows Home a fourth (`new_screen_on_launch`), and the parts the status bar shows a table of them (`[interface.status_bar]`, `status_menu.rs`). The display language and region and the other tip and search settings (`screentip_style`, `other_tips`,
 //! `tip_keys`, `collapse_search`, `recent_search`, `last_seen_version`) each add their fields there, with `#[serde(default)]` and a default, and change nothing in the
 //! store. A key a build does not know stays in the file.
 
@@ -44,27 +44,51 @@ pub struct InterfacePrefs {
     /// Show Shapes window ScreenTips (File, Options, Advanced; `window.shapesTips`): a master's tile shows its name in a tooltip. A file that has none
     /// reads the default, on.
     pub shapes_window_tips: bool,
+    /// Show this number of Recent Documents (File, Options, Advanced; `window.recentNumber`): how many recent drawings the list keeps, 0 to
+    /// [`crate::recent_menu::MOST_RECENT_COUNT`]; 0 keeps none, and the favourites stay. A file that has none reads the default, 50.
+    pub recent_count: u32,
+    /// Show New screen on launch (File, Options, Advanced; `window.newScreenOnLaunch`): the next start shows the File view on Home, with the new blank drawing behind it.
+    /// A file that has none reads the default, off.
+    pub new_screen_on_launch: bool,
+    /// `[interface.status_bar]`: which parts of the status bar are shown (Customize Status Bar, a right click on the bar; `window.statusBar`). A file that has none
+    /// of a key reads that part shown.
+    pub status_bar: crate::status_menu::StatusBarPrefs,
 }
 
 impl Default for InterfacePrefs {
     fn default() -> InterfacePrefs {
-        InterfacePrefs { connection_min_gap: DEFAULT_MIN_GAP, shapes_window_tips: true }
+        InterfacePrefs {
+            connection_min_gap: DEFAULT_MIN_GAP,
+            shapes_window_tips: true,
+            recent_count: crate::recent_menu::DEFAULT_RECENT_COUNT,
+            new_screen_on_launch: false,
+            status_bar: crate::status_menu::StatusBarPrefs::default(),
+        }
     }
 }
 
 impl InterfacePrefs {
     /// Brings every value into range, and says, in words for the person, what it changed: nothing for values in range.
     fn bring_into_range(&mut self) -> Vec<String> {
+        let mut notes = Vec::new();
         let min_gap = bounded_min_gap(self.connection_min_gap);
-        if min_gap == self.connection_min_gap {
-            return Vec::new();
+        if min_gap != self.connection_min_gap {
+            self.connection_min_gap = min_gap;
+            notes.push(format!(
+                "the minimum distance between doubled connection points (interface.connection_min_gap) was not a distance {}; it is {} now",
+                crate::edit::min_gap_range(),
+                length_text(min_gap, Unit::Millimetre)
+            ));
         }
-        self.connection_min_gap = min_gap;
-        vec![format!(
-            "the minimum distance between doubled connection points (interface.connection_min_gap) was not a distance {}; it is {} now",
-            crate::edit::min_gap_range(),
-            length_text(min_gap, Unit::Millimetre)
-        )]
+        let most = crate::recent_menu::MOST_RECENT_COUNT;
+        if self.recent_count > most {
+            notes.push(format!(
+                "the number of recent drawings (interface.recent_count) was {}, more than the {most} the list keeps; it is {most} now",
+                self.recent_count
+            ));
+            self.recent_count = most;
+        }
+        notes
     }
 }
 
@@ -117,14 +141,24 @@ impl DiacraftApp {
     /// Saves what has waited out its quiet period, asks for the frame that saves what is still waiting, and tells the person what the profile has to say: a file that was
     /// broken while the window ran and moved aside, a save that failed (once).
     pub(crate) fn advance_prefs(&mut self, ctx: &egui::Context) {
-        let Some(profile) = self.prefs.as_mut() else { return };
-        let tick = profile.tick();
-        if let Some(wait) = tick.next_in {
+        // The list of recent drawings: written at most once a second, and at once after Remove from list. Its words name no path of the list.
+        let recent = self.recent.tick();
+        if let Some(wait) = recent.next_in {
             ctx.request_repaint_after(wait);
         }
-        let mut notes = profile.take_notes();
-        if let Some(failed) = tick.failed {
-            notes.push(format!("DiaCraft could not save its settings: {failed}"));
+        let mut notes = self.recent.take_notes();
+        if let Some(failed) = recent.failed {
+            notes.push(format!("DiaCraft could not save its list of recent drawings: {failed}"));
+        }
+        if let Some(profile) = self.prefs.as_mut() {
+            let tick = profile.tick();
+            if let Some(wait) = tick.next_in {
+                ctx.request_repaint_after(wait);
+            }
+            notes.extend(profile.take_notes());
+            if let Some(failed) = tick.failed {
+                notes.push(format!("DiaCraft could not save its settings: {failed}"));
+            }
         }
         if !notes.is_empty() {
             self.set_notice(&notes.join("; "));
@@ -133,6 +167,9 @@ impl DiacraftApp {
 
     /// Saves the settings now, as the window closes. A profile that is read-only was told of when it opened and is not told of again.
     pub(crate) fn flush_prefs(&mut self) {
+        if let Err(e) = self.recent.flush() {
+            log::warn!("the list of recent drawings was not saved when the window closed: {e}");
+        }
         if let Some(profile) = self.prefs.as_mut()
             && let Err(e) = profile.flush()
         {

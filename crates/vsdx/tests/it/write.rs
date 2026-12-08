@@ -183,6 +183,7 @@ fn a_new_drawing_with_masters_shapes_text_and_connects_reads_back_as_the_model()
         to_part: Some(3),
         raw: RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     });
     doc.pages.set(0, Arc::new(page)).unwrap();
     let written = write_new(&doc);
@@ -416,6 +417,7 @@ fn shapes_added_taken_out_retexted_and_connected_in_a_page_that_was_read() {
         to_part: Some(3),
         raw: RawAttrs::new(),
         ext: Default::default(),
+        derived: false,
     });
     doc.pages.set(0, Arc::new(page)).unwrap();
     {

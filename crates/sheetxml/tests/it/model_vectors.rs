@@ -1191,10 +1191,14 @@ fn content_stamp_of_the_blank_drawing_is_pinned() {
     // that cell out of its root, is the freeze's, which the format's Vector 1 states (`docs/diacraft-format.md`, "The content stamp of Vector 1's model"): the algorithm is as it was.
     // **Moved it again** (`2a5bda518f5b4efb` before): the root style of a new drawing states the text cells the renderer assumes (a `Paragraph` row, the rest of the text block and
     // the cells of the first run). With those out of its root too the stamp is the one gave it, which pins that the algorithm is as it was.
+    // **Moved it** (`c43fd9d9d0153d90` before): a new drawing's page holds `PageScale` and `DrawingScale` in fractional inches (`IN_F`). With those
+    // units back in decimal inches (`with_decimal_inch_scale`) each earlier stamp is the one it was.
     let stamp = |doc: &Document| content_stamp(doc, &mut Budget::for_open(&Limits::default())).unwrap().text();
-    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_factor(Document::new_blank())), "00ebc460d282d097");
-    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_text_cells(Document::new_blank())), "2a5bda518f5b4efb");
-    assert_eq!(stamp(&Document::new_blank()), "c43fd9d9d0153d90");
+    let decimal = || diacraft_testkit::fixtures::with_decimal_inch_scale(Document::new_blank());
+    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_factor(decimal())), "00ebc460d282d097");
+    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_text_cells(decimal())), "2a5bda518f5b4efb");
+    assert_eq!(stamp(&decimal()), "c43fd9d9d0153d90");
+    assert_eq!(stamp(&Document::new_blank()), "787f36edc4c3f666");
 }
 
 fn stamp(d: &Document) -> String {

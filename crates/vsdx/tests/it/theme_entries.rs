@@ -7,7 +7,7 @@
 use std::time::{Duration, Instant};
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
-use diacraft_doc::{FillEntry, GradientKind, MAX_THEME_ENTRIES, MAX_THEME_MODIFIERS, MAX_THEME_STOPS, ThemeBase};
+use diacraft_doc::{FillEntry, FillToRect, GradientKind, MAX_THEME_ENTRIES, MAX_THEME_MODIFIERS, MAX_THEME_STOPS, ThemeBase};
 use diacraft_testkit::package::VsdxBuilder;
 use diacraft_testkit::theme::{ThemeXml, colour_variant, solid, srgb_clr};
 use diacraft_vsdx::Limits;
@@ -65,6 +65,55 @@ fn the_fill_line_and_effect_lists_of_both_schemes_are_read_in_order() {
     assert_eq!((sh.blur_emu, sh.dist_emu, sh.dir, sh.scale_x), (50800, 12700, 5_400_000, 1.0));
     assert_eq!(sh.colour.base, ThemeBase::Rgb(rgb("000000")));
     assert_eq!(sh.colour.modifiers, vec![ColorTransform::Alpha(38000)]);
+}
+
+#[test]
+fn a_shadow_s_skews_and_a_path_gradient_s_focus_rectangle_are_read() {
+    // Reads `kx` and `sy`, and keeps `ky`; reads `a:fillToRect`, an inset it does not state being 0.
+    let mut x = ThemeXml::default();
+    x.effects[0] = format!(
+        "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"0\" dir=\"0\" sx=\"90000\" sy=\"50000\" kx=\"1200000\" ky=\"-60000\" algn=\"bl\" rotWithShape=\"0\">{}</a:outerShdw></a:effectLst></a:effectStyle>",
+        srgb_clr("000000", &[("alpha", 30000)])
+    );
+    let path = |path: &str, rect: &str| {
+        format!(
+            "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"000000\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"ffffff\"/></a:gs></a:gsLst><a:path path=\"{path}\">{rect}</a:path></a:gradFill>"
+        )
+    };
+    x.fills[0] = path("rect", "<a:fillToRect l=\"100000\" t=\"100000\"/>");
+    x.fills[1] = path("circle", "<a:fillToRect l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"/>");
+    x.fills[2] = path("shape", "");
+    let theme = x.part();
+    let e = &theme.entries;
+    let sh = e.effect.effects[0].as_ref().unwrap().outer_shadow.as_ref().unwrap();
+    assert_eq!((sh.scale_x, sh.scale_y, sh.skew_x, sh.skew_y), (0.9, 0.5, 1_200_000, -60_000));
+    // A shadow that states no skew has none.
+    let plain = e.effect.effects[1].as_ref().unwrap().outer_shadow.as_ref().unwrap();
+    assert_eq!((plain.skew_x, plain.skew_y), (0, 0));
+    let kind = |i: usize| match &e.effect.fills[i] {
+        Some(FillEntry::Gradient(g)) => g.kind,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(kind(0), GradientKind::Rect { focus: Some(FillToRect { l: 100_000, t: 100_000, r: 0, b: 0 }) });
+    assert_eq!(kind(1), GradientKind::Circle { focus: Some(FillToRect { l: 50_000, t: -80_000, r: 50_000, b: 180_000 }) });
+    assert_eq!(kind(2), GradientKind::Shape { focus: None });
+}
+
+#[test]
+fn a_skew_or_an_inset_that_is_no_number_leaves_its_entry_unread() {
+    // As an `a:lin` angle that is no number does: the entry keeps its place and is warned of, and what it would be is not guessed.
+    let mut x = ThemeXml::default();
+    x.effects[1] = format!(
+        "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"0\" dist=\"0\" dir=\"0\" kx=\"twenty\">{}</a:outerShdw></a:effectLst></a:effectStyle>",
+        srgb_clr("000000", &[])
+    );
+    x.fills[2] = "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"000000\"/></a:gs></a:gsLst><a:path path=\"rect\"><a:fillToRect l=\"1e5\"/></a:path></a:gradFill>".to_owned();
+    let theme = x.part();
+    assert_eq!(theme.entries.effect.effects.len(), 6);
+    assert!(theme.entries.effect.effects[1].is_none(), "{:?}", theme.entries.effect.effects[1]);
+    assert_eq!(theme.entries.effect.fills.len(), 6);
+    assert!(theme.entries.effect.fills[2].is_none(), "{:?}", theme.entries.effect.fills[2]);
+    assert!(theme.entries.effect.fills[3].is_some(), "the next entry is read");
 }
 
 #[test]

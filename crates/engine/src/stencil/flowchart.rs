@@ -1,19 +1,190 @@
-//! The masters of Basic Flowchart: eighteen symbols, DiaCraft's own drawings.
+//! The masters of Basic Flowchart: twenty-three symbols, DiaCraft's own drawings.
 //!
-//! **Names** are the generic ones of the public notation. Thirteen of the eighteen are in the "Common symbols" and "Other symbols" tables
-//! of <https://en.wikipedia.org/wiki/Flowchart> (read 2026-11-01), which names ISO 5807: terminal (our Terminator), process, decision,
-//! input/output (our Data), predefined process, on-page connector, off-page connector, data file or database, document, multiple
-//! documents, manual operation, manual input, and preparation. (The article's annotation symbol, an open bracket with a single place to
-//! join, is left out: a master here has at least four connection points.) Delay, display, internal storage, summing junction and "or" are
-//! the other symbols that general descriptions of ISO 5807 flowcharts list; the article does not name them, and no source read gives any
-//! drawing, which none needs, for each is a plain figure.
+//! **Names** are the generic ones of the public notation, and the fourteen masters of show the reference's names where a ruling says so:
+//! Start/End (our Terminator) and Subprocess (our Predefined Process), whose former names still find them. Delay, display, internal storage, summing junction and "or", multiple documents, manual input,
+//! manual operation and preparation are DiaCraft's own extra masters (inventory R13), of the "Common symbols" and "Other symbols" tables of <https://en.wikipedia.org/wiki/Flowchart> (read
+//! 2026-11-01), which names ISO 5807, and of general descriptions of it; no source gives any drawing, which none needs, for each is a plain figure.
 //!
-//! **Drawings** are ours: lines, circular arcs through three points and half-ellipses (`EllipticalArcTo`, which three points fix with no sign
-//! convention to get wrong), written as formulas of `Width` and `Height`. A slant or a rounded end is a share of the *height*, so that
-//! widening a symbol keeps its angles and its round ends. The sizes (1.5 inches by 0.8 for a rectangle-like symbol) are our choice, and so
-//! are the connection points: the middles of the four sides, moved onto the outline where a side is slanted or curved.
+//! **The fourteen masters of the spec** hold what it records of them: the seven Shape Data rows and the three menu rows of the twelve main ones, the `User` rows of the default size, the layers a
+//! drop puts them on, 8 pt text with 2 pt margins, a 0.24 pt line and `ObjType` 1; their sizes are the metric file's, with the US sizes observed for Process and Decision, their
+//! connection points the spec's M7 and their text blocks its M6, which the family of this stencil registers (`family_flowchart.rs`). The Dynamic connector of the reference, hidden there, is DiaCraft's
+//! connector. The nine extras hold no data.
+//!
+//! **Drawings** are ours: lines, circular arcs through three points and half-ellipses (`EllipticalArcTo`, which three points fix with no sign convention to get wrong), written as formulas of `Width` and
+//! `Height`. A slant or a rounded end is a share of the *height*, so that widening a symbol keeps its angles and its round ends; a bow or an inset a connection point sits on is a share of the width.
 
+#[cfg(test)]
+pub(crate) mod b01_tests;
+pub(super) mod figures;
+
+use super::dress::{CharRow, Dress, FieldDef, FieldKind};
+use super::meta::{ActionRow, Catalog, Points, Size, Sizes, UserRow, UserValue, field, mm};
 use super::{Co, Flag, MasterSpec, More, Outline, PathSpec, SIDES, Seg, TextBox, Xy, fh, fw, mix, pc};
+use crate::draw::actions::{Behaviour, Literal, Local};
+
+/// The seven Shape Data rows of in order (the catalogue's first, M10). The items of `Status` start with an empty one.
+pub(crate) const FLOW_DATA: [FieldDef; 7] = [
+    field("Cost", "Cost", FieldKind::Currency),
+    field("ProcessNumber", "Process Number", FieldKind::Number),
+    field("Owner", "Owner", FieldKind::String),
+    field("Function", "Function", FieldKind::String),
+    field("StartDate", "Start Date", FieldKind::Date),
+    field("EndDate", "End Date", FieldKind::Date),
+    field("Status", "Status", FieldKind::VariableList(";Not Started;In Progress;Completed;Deferred;Waiting on Input")),
+];
+
+/// The three menu rows of the twelve main masters: Properties goes to the bottom and opens the Shape Data window; the two resize rows are hidden on a fresh drop, as the
+/// reference's are (when they show is not known). `shape.restore_default_size` puts a shape back to its `User.DefaultWidth` and `User.DefaultHeight`.
+pub(super) const FLOW_ACTIONS: [ActionRow; 3] = [
+    ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)"),
+    ActionRow::new("SetDefaultSize", "Set to Default Size").hidden().does(Behaviour::RestoreDefaultSize),
+    ActionRow::new("ResizeWithText", "Resize with Text").hidden(),
+];
+
+/// The one menu row of the On-Page Reference (M11).
+const PROPERTIES: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
+
+/// One of the Off-Page Reference's forms: the row chooses `User.ShapeAppearance` `value`, which the geometry reads (the numbers are DiaCraft's).
+const fn form_choice(row: &'static str, menu: &'static str, value: f64) -> ActionRow {
+    ActionRow::new(row, menu).does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(value) })
+}
+
+/// The five menu rows of the Off-Page Reference (M11): the four forms, one of them ticked, and Properties.
+const OFF_PAGE_ACTIONS: [ActionRow; 5] = [
+    form_choice("Row_1", "Outgoing", 1.0).checked(),
+    form_choice("Row_2", "Incoming", 2.0),
+    form_choice("Row_3", "Circle", 3.0),
+    form_choice("Row_4", "Arrow", 4.0),
+    ActionRow::new("Row_5", "%Properties").runs("DOCMD(1312)"),
+];
+
+/// The `User` rows of the default size: the size the master is built at.
+const DEFAULT_SIZE: [UserRow; 3] = [
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+    UserRow { name: "ResizeTxtHeight", value: UserValue::Height },
+];
+
+/// [`DEFAULT_SIZE`] with the `AntiScale` row Subprocess, Custom 1, Custom 2 and Custom 4 hold.
+const DEFAULT_SIZE_ANTI: [UserRow; 4] = [
+    UserRow { name: "AntiScale", value: UserValue::Formula("1") },
+    UserRow { name: "DefaultWidth", value: UserValue::Width },
+    UserRow { name: "DefaultHeight", value: UserValue::Height },
+    UserRow { name: "ResizeTxtHeight", value: UserValue::Height },
+];
+
+/// The Off-Page Reference's `User.ShapeAppearance`: 1 outgoing (a pentagon pointing down), 2 incoming (pointing up), 3 a circle and 4 an arrow.
+const OFF_PAGE_USER: [UserRow; 1] = [UserRow { name: "ShapeAppearance", value: UserValue::Formula("1") }];
+
+const FLOW_LAYERS: [&str; 1] = ["Flowchart"];
+const REFERENCE_LAYERS: [&str; 2] = ["Connector", "Flowchart"];
+
+/// What no source says of the twelve main masters.
+const MAIN_UNKNOWN: [&str; 6] = [
+    "default values of the shape data rows",
+    "prompts of the shape data rows",
+    "when the two resize rows show, and what Resize with Text does",
+    "the US file's size",
+    "what each control handle's drag does",
+    "the theme's colours",
+];
+const OTHER_UNKNOWN: [&str; 3] = ["the US file's size", "double-click and link behaviour", "the theme's colours"];
+
+/// The size observed in the metric file, of a master whose US size is not known.
+const fn metric_only(width_mm: f64, height_mm: f64) -> Sizes {
+    Sizes::Observed { us: None, metric: Some(mm(width_mm, height_mm)) }
+}
+
+/// The two sizes of Process and Decision: 1 by 0.75 inch in the US file and 25 by 15 mm in the metric one.
+const US_AND_METRIC: Sizes = Sizes::Variants { us: Size { width: 1.0, height: 0.75 }, metric: mm(25.0, 15.0) };
+
+/// What the catalogue holds of one of the twelve main masters.
+const fn main_catalog(sizes: Sizes, user: &'static [UserRow], points: u16) -> Catalog {
+    Catalog {
+        sizes,
+        data: &FLOW_DATA,
+        actions: &FLOW_ACTIONS,
+        user,
+        layers: &FLOW_LAYERS,
+        points: Points::Observed(points),
+        unknown: &MAIN_UNKNOWN,
+        ..Catalog::NONE
+    }
+}
+
+/// What the catalogue holds of the two references.
+const fn reference_catalog(sizes: Sizes, actions: &'static [ActionRow], user: &'static [UserRow]) -> Catalog {
+    Catalog { sizes, data: &[], actions, user, layers: &REFERENCE_LAYERS, points: Points::Observed(4), unknown: &OTHER_UNKNOWN, ..Catalog::NONE }
+}
+
+/// The catalogue of the masters of this stencil, by identity.
+pub(super) static CATALOGS: [((u16, u16), &Catalog); 14] = [
+    ((2, 1), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 2), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 3), &main_catalog(metric_only(25.0, 10.0), &DEFAULT_SIZE, 4)),
+    ((2, 4), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
+    ((2, 5), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
+    ((2, 7), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 11), &reference_catalog(metric_only(9.0, 9.0), &PROPERTIES, &[])),
+    ((2, 12), &reference_catalog(metric_only(12.0, 12.0), &OFF_PAGE_ACTIONS, &OFF_PAGE_USER)),
+    ((2, 13), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 5)),
+    ((2, 19), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
+    ((2, 20), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 21), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 22), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
+    ((2, 23), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
+];
+
+/// 8 pt text (M6).
+const EIGHT_POINT: [CharRow; 1] = [CharRow { size_pt: 8.0, style: 0, color: None }];
+
+/// The cells the dresses of the spec's masters set besides their rows: `LockCalcWH` 1 and the theme's quick style (M13: the style variant `$v`, from 100), with a lock of the aspect where the master
+/// holds one.
+macro_rules! style_cells {
+    ($v:literal $(, $lock:literal)?) => {
+        &[
+            $(($lock, 1.0),)?
+            ("LockCalcWH", 1.0),
+            ("QuickStyleType", 0.0),
+            ("QuickStyleVariation", 0.0),
+            ("QuickStyleFillColor", $v),
+            ("QuickStyleLineColor", $v),
+            ("QuickStyleFontColor", $v),
+            ("QuickStyleLineMatrix", $v),
+            ("QuickStyleFillMatrix", $v),
+            ("QuickStyleEffectsMatrix", $v),
+            ("QuickStyleFontMatrix", $v),
+        ]
+    };
+}
+
+/// The dress of one of the spec's masters: a shape people join, with a thin line, 8 pt text and the quick style of its variant.
+macro_rules! dress {
+    ($name:ident, $more:ident, $data:expr, $cells:expr) => {
+        static $name: Dress = Dress { obj_type: Some(1), line_weight_pt: Some(0.24), chars: &EIGHT_POINT, data: $data, locks: $cells, ..Dress::NONE };
+        static $more: More = More { dress: Some(&$name), hidden: false, brings: &[] };
+    };
+}
+
+dress!(PROCESS_DRESS, PROCESS, &FLOW_DATA, style_cells!(100.0));
+dress!(DECISION_DRESS, DECISION, &FLOW_DATA, style_cells!(102.0));
+dress!(TERMINATOR_DRESS, TERMINATOR, &FLOW_DATA, style_cells!(102.0));
+dress!(DATA_DRESS, DATA, &FLOW_DATA, style_cells!(103.0));
+dress!(DOCUMENT_DRESS, DOCUMENT, &FLOW_DATA, style_cells!(101.0));
+dress!(SUBPROCESS_DRESS, SUBPROCESS, &FLOW_DATA, style_cells!(101.0));
+dress!(ON_PAGE_DRESS, ON_PAGE, &[], style_cells!(103.0, "LockAspect"));
+dress!(OFF_PAGE_DRESS, OFF_PAGE, &[], style_cells!(103.0, "LockAspect"));
+dress!(DATABASE_DRESS, DATABASE, &FLOW_DATA, style_cells!(103.0));
+dress!(EXTERNAL_DRESS, EXTERNAL_DATA, &FLOW_DATA, style_cells!(103.0));
+dress!(CUSTOM_DRESS, CUSTOM, &FLOW_DATA, style_cells!(100.0));
+
+/// The metric size of a master whose US size is not known, in inches: what a drop gives on any page.
+const fn inches(width_mm: f64, height_mm: f64) -> (f64, f64) {
+    let size = mm(width_mm, height_mm);
+    (size.width, size.height)
+}
+
+const SMALL: (f64, f64) = inches(25.0, 15.0);
 
 /// The right and the top of the box.
 const W: Co = fw(1.0);
@@ -74,90 +245,73 @@ const CAP: Co = y(0.5);
 /// `Width` less half the height: where a round end on the right begins.
 const CAP_AT_RIGHT: Co = mix(1.0, -0.5);
 
-/// The wave of a document: its bottom edge, from the right corner, dips to the bottom of the box and comes back up to a crest a fifth up.
-/// The corners are at a tenth of the height, so the dip and the crest are each a tenth from the corners' level.
-const BASE: Co = y(0.1);
-
 /// The step of a stack of three documents: each sheet 0.07 of the width to the right of the one before it, and 0.08 of the height above it.
 const SHEET_X: f64 = 0.07;
-
-/// The rim of a database: half-ellipses 0.12 of the height tall.
-const RIM: Co = y(0.12);
 
 /// The slant of a data symbol, as an x that grows with the height.
 const SLANT: Co = y(0.25);
 
-pub(super) static FLOWCHART: [MasterSpec; 18] = [
+pub(super) static FLOWCHART: [MasterSpec; 23] = [
     MasterSpec {
         identity: (2, 1),
-        more: &More::PLACEABLE,
+        more: &PROCESS,
         id: "process",
         name: super::names::master("process"),
-        width: 1.5,
-        height: 0.8,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[BOX], text: TextBox::FULL },
-        points: &SIDES,
+        points: &figures::SIDE_POINTS,
     },
     MasterSpec {
         identity: (2, 2),
-        more: &More::PLACEABLE,
+        more: &DECISION,
         id: "decision",
         name: super::names::master("decision"),
-        width: 1.5,
-        height: 1.0,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths {
             paths: &[solid(&[mv(x(0.5), Z), ln(W, y(0.5)), ln(x(0.5), H), ln(Z, y(0.5)), ln(x(0.5), Z)])],
-            // The inside of a diamond: the text of a decision is a short question.
-            text: text(0.25, 0.25, 0.5, 0.5),
+            text: figures::DECISION_TEXT,
         },
-        points: &SIDES,
+        points: &figures::DECISION_POINTS,
     },
     MasterSpec {
         identity: (2, 3),
-        more: &More::PLACEABLE,
+        more: &TERMINATOR,
         id: "terminator",
         name: super::names::master("terminator"),
-        width: 1.5,
-        height: 0.6,
+        width: inches(25.0, 10.0).0,
+        height: inches(25.0, 10.0).1,
         outline: Outline::Paths {
             // A stadium: straight top and bottom, and a half circle of radius half the height at each end.
             paths: &[solid(&[mv(CAP, Z), ln(CAP_AT_RIGHT, Z), arc((CAP_AT_RIGHT, H), (W, y(0.5))), ln(CAP, H), arc((CAP, Z), (Z, y(0.5)))])],
-            text: text(0.1, 0.0, 0.8, 1.0),
+            text: TextBox::FULL,
         },
-        points: &SIDES,
+        points: &figures::END_POINTS,
     },
     MasterSpec {
         identity: (2, 4),
-        more: &More::PLACEABLE,
+        more: &DATA,
         id: "data",
         name: super::names::master("data"),
-        width: 1.5,
-        height: 0.8,
+        width: SMALL.0,
+        height: SMALL.1,
         outline: Outline::Paths {
             // A parallelogram leaning right, the slant a quarter of the height.
             paths: &[solid(&[mv(Z, Z), ln(mix(1.0, -0.25), Z), ln(W, H), ln(SLANT, H), ln(Z, Z)])],
-            text: text(0.1, 0.0, 0.8, 1.0),
+            text: figures::DATA_TEXT,
         },
-        points: &[
-            pc(mix(0.5, 0.125), H, 0.0, 1.0),
-            pc(y(0.125), y(0.5), -1.0, 0.0),
-            pc(mix(0.5, -0.125), Z, 0.0, -1.0),
-            pc(mix(1.0, -0.125), y(0.5), 1.0, 0.0),
-        ],
+        points: &figures::SIDE_POINTS,
     },
     MasterSpec {
         identity: (2, 5),
-        more: &More::PLACEABLE,
+        more: &DOCUMENT,
         id: "document",
         name: super::names::master("document"),
-        width: 1.5,
-        height: 0.8,
-        outline: Outline::Paths {
-            // A rectangle with a wavy bottom: two circular arcs, the right one dipping and the left one bulging, meeting with one tangent.
-            paths: &[solid(&[mv(Z, BASE), ln(Z, H), ln(W, H), ln(W, BASE), arc((x(0.5), BASE), (x(0.75), Z)), arc((Z, BASE), (x(0.25), y(0.2)))])],
-            text: text(0.0, 0.2, 1.0, 0.8),
-        },
-        points: &[pc(x(0.5), H, 0.0, 1.0), pc(Z, y(0.55), -1.0, 0.0), pc(x(0.5), BASE, 0.0, -1.0), pc(W, y(0.55), 1.0, 0.0)],
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::DOCUMENT], text: figures::UPPER_TEXT },
+        points: &figures::DOCUMENT_POINTS,
     },
     MasterSpec {
         identity: (2, 6),
@@ -203,17 +357,17 @@ pub(super) static FLOWCHART: [MasterSpec; 18] = [
     },
     MasterSpec {
         identity: (2, 7),
-        more: &More::PLACEABLE,
+        more: &SUBPROCESS,
         id: "predefined_process",
         name: super::names::master("predefined_process"),
-        width: 1.5,
-        height: 0.8,
+        width: SMALL.0,
+        height: SMALL.1,
         outline: Outline::Paths {
-            // A rectangle with a vertical line near each end, a fifth of the height in.
-            paths: &[BOX, open(&[mv(y(0.2), Z), ln(y(0.2), H), mv(mix(1.0, -0.2), Z), ln(mix(1.0, -0.2), H)])],
-            text: text(0.12, 0.0, 0.76, 1.0),
+            // A rectangle with a line near each end, which the control handle moves (the family's finisher writes the lines' places).
+            paths: &[BOX, open(&[mv(x(0.12), Z), ln(x(0.12), H), mv(x(0.88), Z), ln(x(0.88), H)])],
+            text: figures::BANDS_TEXT,
         },
-        points: &SIDES,
+        points: &figures::SIDE_POINTS,
     },
     MasterSpec {
         identity: (2, 8),
@@ -267,51 +421,33 @@ pub(super) static FLOWCHART: [MasterSpec; 18] = [
     },
     MasterSpec {
         identity: (2, 11),
-        more: &More::PLACEABLE,
+        more: &ON_PAGE,
         id: "on_page_reference",
         name: super::names::master("on_page_reference"),
-        width: 0.5,
-        height: 0.5,
-        outline: Outline::Paths { paths: &[OVAL], text: text(0.15, 0.15, 0.7, 0.7) },
-        points: &SIDES,
+        width: inches(9.0, 9.0).0,
+        height: inches(9.0, 9.0).1,
+        outline: Outline::Paths { paths: &[OVAL], text: TextBox::FULL },
+        points: &figures::ON_PAGE_POINTS,
     },
     MasterSpec {
         identity: (2, 12),
-        more: &More::PLACEABLE,
+        more: &OFF_PAGE,
         id: "off_page_reference",
         name: super::names::master("off_page_reference"),
-        width: 0.6,
-        height: 0.8,
-        outline: Outline::Paths {
-            // A box that ends in a point at the bottom, the shoulders at 0.4 of the height.
-            paths: &[solid(&[mv(Z, H), ln(W, H), ln(W, y(0.4)), ln(x(0.5), Z), ln(Z, y(0.4)), ln(Z, H)])],
-            text: text(0.0, 0.4, 1.0, 0.6),
-        },
-        points: &[pc(x(0.5), H, 0.0, 1.0), pc(Z, y(0.7), -1.0, 0.0), pc(x(0.5), Z, 0.0, -1.0), pc(W, y(0.7), 1.0, 0.0)],
+        width: inches(12.0, 12.0).0,
+        height: inches(12.0, 12.0).1,
+        outline: Outline::Paths { paths: &figures::OFF_PAGE_PATHS, text: figures::UPPER_TEXT },
+        points: &figures::OFF_PAGE_POINTS,
     },
     MasterSpec {
         identity: (2, 13),
-        more: &More::PLACEABLE,
+        more: &DATABASE,
         id: "database",
         name: super::names::master("database"),
-        width: 1.0,
-        height: 1.2,
-        outline: Outline::Paths {
-            // A cylinder: the body outlined with a half-ellipse at the bottom and one on top, and the front half of the top ellipse as a
-            // stroke of its own (the fill is the body).
-            paths: &[
-                solid(&[
-                    mv(Z, y(0.88)),
-                    ln(Z, y(0.12)),
-                    half((W, y(0.12)), (x(0.5), Z), x(0.5), RIM),
-                    ln(W, y(0.88)),
-                    half((Z, y(0.88)), (x(0.5), H), x(0.5), RIM),
-                ]),
-                open(&[mv(Z, y(0.88)), half((W, y(0.88)), (x(0.5), y(0.76)), x(0.5), RIM)]),
-            ],
-            text: text(0.05, 0.1, 0.9, 0.62),
-        },
-        points: &SIDES,
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::DATABASE_BODY, figures::DATABASE_RIM], text: figures::BODY_TEXT },
+        points: &figures::DATABASE_POINTS,
     },
     MasterSpec {
         identity: (2, 14),
@@ -390,5 +526,55 @@ pub(super) static FLOWCHART: [MasterSpec; 18] = [
             text: text(0.2, 0.2, 0.6, 0.6),
         },
         points: &SIDES,
+    },
+    MasterSpec {
+        identity: (2, 19),
+        more: &EXTERNAL_DATA,
+        id: "external_data",
+        name: super::names::in_table(&super::family_flowchart::basic::NAMES, "external_data"),
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::EXTERNAL], text: figures::BODY_TEXT },
+        points: &figures::EXTERNAL_POINTS,
+    },
+    MasterSpec {
+        identity: (2, 20),
+        more: &CUSTOM,
+        id: "custom_1",
+        name: super::names::in_table(&super::family_flowchart::basic::NAMES, "custom_1"),
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::DIP], text: figures::LOW_TEXT },
+        points: &figures::DIP_POINTS,
+    },
+    MasterSpec {
+        identity: (2, 21),
+        more: &CUSTOM,
+        id: "custom_2",
+        name: super::names::in_table(&super::family_flowchart::basic::NAMES, "custom_2"),
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::WAIST], text: figures::NARROW_TEXT },
+        points: &figures::WAIST_POINTS,
+    },
+    MasterSpec {
+        identity: (2, 22),
+        more: &CUSTOM,
+        id: "custom_3",
+        name: super::names::in_table(&super::family_flowchart::basic::NAMES, "custom_3"),
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &[figures::CUT], text: figures::CUT_TEXT },
+        points: &figures::SIDE_POINTS,
+    },
+    MasterSpec {
+        identity: (2, 23),
+        more: &CUSTOM,
+        id: "custom_4",
+        name: super::names::in_table(&super::family_flowchart::basic::NAMES, "custom_4"),
+        width: SMALL.0,
+        height: SMALL.1,
+        outline: Outline::Paths { paths: &figures::BAND_PATHS, text: figures::NARROW_TEXT },
+        points: &figures::SIDE_POINTS,
     },
 ];

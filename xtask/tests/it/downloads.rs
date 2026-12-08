@@ -14,21 +14,39 @@ fn assets() -> Vec<(String, String)> {
 }
 
 /// The list the release workflow's last job checks the release against: the `"diacraft-$VERSION-...` words of its `expected=$(printf` command, with `{version}` for the version.
+/// These are the sixteen downloads for a system and a CPU; the web zip, which has neither, is [`listed_web_zip`]'s.
 fn listed_files() -> Vec<String> {
     let workflow = read(".github/workflows/release.yml");
     let start = workflow.find("expected=$(printf").expect("the checksums job has a list of the files");
     let list = &workflow[start..workflow[start..].find("| sort").map(|i| start + i).expect("the list is sorted")];
-    list.split('"').filter(|word| word.starts_with("diacraft-$VERSION-")).map(|word| word.replace("$VERSION", "{version}")).collect()
+    list.split('"')
+        .filter(|word| word.starts_with("diacraft-$VERSION-") && *word != WEB_ZIP)
+        .map(|word| word.replace("$VERSION", "{version}"))
+        .collect()
+}
+
+/// The web version for a server of one's own, as the workflow names it.
+const WEB_ZIP: &str = "diacraft-$VERSION-web.zip";
+
+/// The web zip's words of the checksums job's list: one, and only one.
+fn listed_web_zip() -> Vec<String> {
+    let workflow = read(".github/workflows/release.yml");
+    let start = workflow.find("expected=$(printf").expect("the checksums job has a list of the files");
+    let list = &workflow[start..workflow[start..].find("| sort").map(|i| start + i).expect("the list is sorted")];
+    list.split('"').filter(|word| word.ends_with("-web.zip")).map(str::to_owned).collect()
 }
 
 #[test]
 fn the_site_asks_for_the_files_the_release_workflow_lists_and_checks() {
     let assets = assets();
-    assert_eq!(assets.len(), 16, "eight Linux files, four Windows files and four macOS files: {assets:?}");
+    assert_eq!(assets.len(), 17, "eight Linux files, four Windows files, four macOS files and the web zip: {assets:?}");
     let workflow = read(".github/workflows/release.yml");
     let listed: BTreeSet<String> = listed_files().into_iter().collect();
-    let named: BTreeSet<String> = assets.iter().map(|(_, name)| name.clone()).collect();
-    assert_eq!(listed, named, "the files the checksums job expects and the files the site asks for are the same");
+    let named: BTreeSet<String> = assets.iter().filter(|(id, _)| id != "web-zip").map(|(_, name)| name.clone()).collect();
+    assert_eq!(listed, named, "the files the checksums job expects and the site asks for as desktop downloads are the same");
+    let web = assets.iter().find(|(id, _)| id == "web-zip").expect("site.json names the web zip").1.clone();
+    assert_eq!(web, "diacraft-{version}-web.zip");
+    assert_eq!(listed_web_zip(), [WEB_ZIP], "the checksums job lists the web zip the site asks for");
     // The notes of the draft name every file too.
     for (id, name) in &assets {
         let in_notes = name.replace("{version}", "$VERSION");
@@ -41,6 +59,11 @@ fn the_site_asks_for_the_files_the_release_workflow_lists_and_checks() {
 #[test]
 fn the_names_follow_one_pattern_system_cpu_and_kind() {
     for (id, name) in assets() {
+        // The web version is one file for every server: it has no system, CPU or kind of desktop download.
+        if id == "web-zip" {
+            assert_eq!(name, "diacraft-{version}-web.zip");
+            continue;
+        }
         let mut parts = id.split('-');
         let (system, cpu, kind) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
         assert!(parts.next().is_none(), "{id}");
@@ -85,7 +108,7 @@ fn the_sixteen_files_of_a_release_are_named_as_the_launchers_read_them() {
     ];
     let named = |names: Vec<String>| -> BTreeSet<String> { names.iter().map(|name| name.replace("{version}", "0.2.1")).collect() };
     let in_workflow = named(listed_files());
-    let in_site = named(assets().into_iter().map(|(_, name)| name).collect());
+    let in_site = named(assets().into_iter().filter(|(id, _)| id != "web-zip").map(|(_, name)| name).collect());
     let wanted: BTreeSet<String> = wanted.iter().map(|name| (*name).to_owned()).collect();
     assert_eq!(in_workflow, wanted, "the workflow's list");
     assert_eq!(in_site, wanted, "site.json's names");
@@ -187,7 +210,7 @@ fn ids_of(fragment: &str) -> Vec<String> {
     download_links(fragment).iter().map(|(tag, _)| attribute(tag, "data-download").to_owned()).collect()
 }
 
-/// The owner's ruling (2026-11-25): every CPU row lists all its formats, and the main button repeats one of them. So each of the sixteen files of the release is in the CPU rows exactly
+/// The owner's ruling (2026-11-25): every CPU row lists all its formats, and the main button repeats one of them. So each of the sixteen desktop files of the release is in the CPU rows exactly
 /// once, and the main button of each card links one of the files of its card's rows (the same link, with the same address).
 #[test]
 fn the_home_page_lists_each_download_once_in_the_cpu_rows_and_the_main_button_of_each_system_repeats_one_of_them() {
@@ -205,11 +228,11 @@ fn the_home_page_lists_each_download_once_in_the_cpu_rows_and_the_main_button_of
     assert_eq!(in_rows.len(), unique.len(), "a file is listed once in the CPU rows: {in_rows:?}");
     assert_eq!(
         unique,
-        assets.iter().map(|(id, _)| id.as_str()).collect::<BTreeSet<_>>(),
-        "every download is in a row, and every link of a row is a download"
+        assets.iter().filter(|(id, _)| id != "web-zip").map(|(id, _)| id.as_str()).collect::<BTreeSet<_>>(),
+        "every desktop download is in a row, and every link of a row is a download"
     );
-    // The page's links are those of the rows and the three main buttons, and no other.
-    assert_eq!(links.len(), 16 + 3, "the rows' sixteen and the three main buttons");
+    // The page's links are those of the rows, the three main buttons and the web zip, and no other.
+    assert_eq!(links.len(), 16 + 3 + 1, "the rows' sixteen, the three main buttons and the web zip");
     for card in &cards {
         let main = download_links(main_of(card));
         assert_eq!(main.len(), 1, "one main button in a card");
@@ -235,6 +258,15 @@ fn the_home_page_lists_each_download_once_in_the_cpu_rows_and_the_main_button_of
         };
         assert_eq!(attribute(tag, "href"), href, "{id}: {tag}");
         assert!(tag.contains("data-repo=\"/releases/download\""), "{id}");
+        // The web version is one file for every server, and no download of a card: it is in the workflow's list under its own name.
+        if id == "web-zip" {
+            let listed = listed_web_zip().iter().any(|name| name.replace("$VERSION", &version) == file);
+            assert!(listed, "{id}: {file} is not the web zip the release workflow lists");
+            let label = attribute(tag, "aria-label");
+            assert!(label.to_lowercase().contains("web app") && label.contains(".zip"), "{id}: {label}");
+            assert!(!text.is_empty(), "{id}");
+            continue;
+        }
         assert!(in_the_release.contains(&file), "{id}: {file} is not one of the files the release workflow lists");
         // A reader hears what it is, and which CPU; a link that says only `.zip` has the whole sentence in its label.
         let label = attribute(tag, "aria-label");
@@ -253,6 +285,36 @@ fn the_home_page_lists_each_download_once_in_the_cpu_rows_and_the_main_button_of
     // The main button of each system is its installer, for the CPU most people have; the other CPU and the archives are the smaller links.
     let main: Vec<&str> = links.iter().filter(|(tag, _)| tag.contains(" class=\"btn\"")).map(|(tag, _)| attribute(tag, "data-download")).collect();
     assert_eq!(main, ["linux-x86_64-appimage", "windows-x86_64-msi", "macos-arm64-dmg"]);
+}
+
+/// The owner's ruling (2026-12-06): the 0.2.6 release holds the web app for a server of one's own as `diacraft-<version>-web.zip`, and the home page's download
+/// section offers it after the desktop packages, under a label and one line that say what to do with it.
+#[test]
+fn the_download_section_offers_the_web_app_for_a_server_of_one_s_own_after_the_desktop_packages() {
+    let assets = assets();
+    let (id, name) = assets.iter().find(|(id, _)| id == "web-zip").cloned().expect("site.json names the web zip");
+    assert_eq!(id, "web-zip");
+    assert_eq!(name, "diacraft-{version}-web.zip");
+    let page = read("site/index.html");
+    let links: Vec<(String, String)> = download_links(&page).into_iter().filter(|(tag, _)| attribute(tag, "data-download") == "web-zip").collect();
+    assert_eq!(links.len(), 1, "the page links the web zip once");
+    let (tag, text) = &links[0];
+    assert!(!text.is_empty(), "the link says what it is");
+    assert_eq!(attribute(tag, "data-asset"), name);
+    let version = xtask::version::read(&read("Cargo.toml")).unwrap();
+    let repository = serde_json::from_str::<serde_json::Value>(&read("site/site.json")).unwrap()["repository"].as_str().unwrap().to_owned();
+    assert_eq!(attribute(tag, "href"), format!("https://github.com/{repository}/releases/download/v{version}/diacraft-{version}-web.zip"));
+    assert!(tag.contains("data-repo=\"/releases/download\""));
+    // The entry comes after the cards, with its label and its one line above the link.
+    let label = "<h3>Web app for your own server (.zip)</h3>";
+    let line = "<p>Unzip it into any folder of a web server; it runs in the browser and sends no drawing or usage data anywhere.</p>";
+    let at = page.find(label).expect("the web zip's label");
+    let link_at = page.find("data-download=\"web-zip\"").expect("the web zip's link");
+    assert!(at < link_at, "the label is above the link");
+    assert!(page[at..link_at].contains(line), "the line under the label says what to do with the zip");
+    assert!(!cards(&page).iter().any(|card| card.contains("data-download=\"web-zip\"")), "the web zip is no card of a desktop package");
+    let browser = page.find("<div class=\"platform-browser\">").expect("the browser band after the cards");
+    assert!(link_at > browser, "the web zip is after the desktop packages");
 }
 
 #[test]
@@ -532,24 +594,68 @@ fn listed_bundles() -> Vec<String> {
 }
 
 /// The owner's ruling (2026-11-25): the release also holds the MCP bundles, one for each system and CPU the downloads are built for (`xtask::mcp::BUNDLES`: the registry's entry
-/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, and counts all twenty-two; the site's buttons and the site's list of files stay the
-/// sixteen downloads (the bundles are no download of the site).
+/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, and the web zip (the owner, 2026-12-06), and counts all twenty-three;
+/// the site's desktop downloads are the sixteen (the bundles are no download of the site), beside its own entry for the web zip.
 #[test]
-fn the_checksums_job_lists_the_six_bundles_beside_the_sixteen_downloads_and_counts_twenty_two() {
+fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_downloads_and_counts_twenty_three() {
     let wanted: BTreeSet<String> = xtask::mcp::BUNDLES.iter().map(xtask::mcp::bundle_pattern).collect();
     let listed: BTreeSet<String> = listed_bundles().into_iter().collect();
     assert_eq!(listed.len(), 6);
     assert_eq!(listed, wanted, "the bundles the workflow lists and the bundles of xtask/src/mcp.rs");
-    assert_eq!(listed_files().len(), 16, "the downloads: the bundles are not among them");
+    assert_eq!(listed_files().len(), 16, "the downloads: the bundles and the web zip are not among them");
     assert!(listed_files().iter().all(|name| !name.contains("mcp")), "a bundle in the downloads' list is a button the site would have to show");
     assert!(assets().iter().all(|(_, name)| !name.contains("mcp")), "site.json names no bundle");
+    // The web zip is one file in the list, named as the others are and for no system or CPU.
+    assert_eq!(listed_web_zip(), [WEB_ZIP], "the checksums job lists the web zip once");
     let checksums = job("checksums");
-    assert!(checksums.contains("= 22 ]"), "the line count of SHA256SUMS.txt is twenty-two: the sixteen downloads and the six bundles");
-    assert!(checksums.contains("twenty-two files"), "{checksums}");
+    assert!(checksums.contains("= 23 ]"), "the line count of SHA256SUMS.txt is twenty-three: the sixteen downloads, the six bundles and the web zip");
+    assert!(checksums.contains("twenty-three files"), "{checksums}");
     assert!(
-        !checksums.contains("fourteen") && !checksums.contains("twenty files") && !checksums.contains("= 14 ]") && !checksums.contains("= 20 ]"),
-        "no count of fourteen or twenty is left in the checksums job"
+        !checksums.contains("twenty-two")
+            && !checksums.contains("= 22 ]")
+            && !checksums.contains("fourteen")
+            && !checksums.contains("twenty files")
+            && !checksums.contains("= 14 ]")
+            && !checksums.contains("= 20 ]"),
+        "no count of fourteen, twenty or twenty-two is left in the checksums job"
     );
+    // The sums are made after the web zip is uploaded: the job waits for the job that makes it.
+    let needs = checksums.lines().find(|l| l.trim_start().starts_with("needs:")).expect("the checksums job has needs");
+    assert!(needs.contains("webzip"), "the checksums job does not wait for the web zip: {needs}");
+}
+
+/// The web zip's job (the owner, 2026-12-06: the web version for a person who hosts web tools on a server of their own): it takes the folder the `site` job built (the artifact that job
+/// kept, the very files the website's web app is deployed from), makes the zip with the packaging script (`package.sh web`), tries it in a folder of a file server with `web-smoke.sh`, keeps it as an
+/// artifact and uploads it to the draft release with the other downloads, and only for a tag. It uploads nothing else and builds nothing: the build is the `site` job's.
+#[test]
+fn the_web_zip_job_makes_tries_and_uploads_the_zip_from_the_app_the_site_job_built() {
+    let web = job("webzip");
+    assert!(web.contains("needs: [plan, draft, site]"), "the zip waits for the plan, the draft release and the build of the site: {web}");
+    assert!(web.contains("contents: write"), "the job uploads to the draft");
+    assert!(
+        web.contains("name: diacraft-app-${{ needs.plan.outputs.name }}") && web.contains("path: app-dist"),
+        "it takes the app the site job kept"
+    );
+    assert!(web.contains("bash packaging/package.sh web \"$VERSION\" dist app-dist"), "{web}");
+    assert!(
+        web.contains("bash packaging/web-smoke.sh --no-browser \"dist/diacraft-$VERSION-web.zip\""),
+        "the zip is tried before anything is uploaded"
+    );
+    assert!(web.contains("gh release upload \"$NAME\" \"dist/diacraft-$VERSION-web.zip\" --repo \"$REPO\" --clobber"), "{web}");
+    assert!(web.contains("if: env.PUBLISH == 'true'"), "nothing is uploaded without a tag");
+    let at = |needle: &str| web.find(needle).unwrap_or_else(|| panic!("the web zip job has no `{needle}`"));
+    assert!(
+        at("packaging/package.sh web") < at("packaging/web-smoke.sh") && at("packaging/web-smoke.sh") < at("gh release upload"),
+        "the zip is made, then tried, then uploaded"
+    );
+    // It builds nothing and deploys nothing: no cargo, no trunk, no Cloudflare.
+    for banned in ["cargo ", "trunk", "wrangler", "CLOUDFLARE", "pages deploy"] {
+        assert!(!web.contains(banned), "the web zip job has `{banned}`");
+    }
+    // The draft's notes name the file, and the header of the workflow lists it.
+    let workflow = read(".github/workflows/release.yml");
+    assert!(workflow.contains("diacraft-$VERSION-web.zip (its README says how to serve it)"), "the draft's notes name the web zip");
+    assert!(workflow.contains("#   diacraft-<version>-web.zip"), "the header lists the web zip");
 }
 
 /// Every build job makes the bundles of its own CPUs after its downloads, runs what is in each (`packaging/mcp-bundle-check.sh`), and uploads them with the downloads of that job.

@@ -12,12 +12,12 @@
 //! * **The routes**: the file a model writer makes, the splice into a file read, `.diacraft` saved as `.vsdx`, and an `.odg` saved as `.vsdx`.
 //! * **Round trips**: the file read again holds the rows the drawing held, and a save of it with no edit is the same bytes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use diacraft_container::xml::{self, El};
 use diacraft_doc::{Document, Owner, Resolver, RowKey, SectionKey, SheetRef};
 use diacraft_engine::Session;
-use diacraft_engine::stencil::all_masters;
+use diacraft_engine::stencil::{find_stencil, stencils};
 use serde_json::json;
 
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder};
@@ -171,6 +171,8 @@ fn masters_type<'a>(rows: &'a [Saved], own: &Saved) -> Option<&'a str> {
 /// A blank drawing with the master `master` dropped on it: its `ID`.
 fn dropped(master: &str) -> (Session, u32) {
     let mut s = pinned();
+    // A US page: a blank drawing takes the system's measurement region, and the masters' US variants are the ones these vectors give.
+    run(&mut s, "file.new", json!({"units": "us"}));
     let id = id_of(&run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": 3.0, "y": 3.0})));
     (s, id)
 }
@@ -309,32 +311,96 @@ fn a_process_and_a_decision_made_taller_and_wider_hold_the_types_of_their_master
 
 // ------------------------------------------------------------------------------------------------------------------------- the sweep
 
-/// A drawing of every master of the built-in stencils dropped and **not** resized, and how big each is: `(ID, spec width, spec height)`.
-fn every_master_dropped() -> (Session, Vec<(&'static str, u32, f64, f64)>) {
+/// A drawing of every master of the stencil `stencil` dropped and **not** resized, and how big each is: `(ID, spec width, spec height)`.
+fn every_master_of(stencil: &str) -> (Session, Vec<(&'static str, u32, f64, f64)>) {
+    let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
     let mut s = pinned();
+    // Every master is dropped at one point, on the ones before it: the page splits no connector a shape lands on, so that each master's rows are its drop's.
+    run(&mut s, "page.set_routing", json!({ "page": 1, "split": false }));
     let mut dropped = Vec::new();
-    for spec in all_masters() {
-        // The Pool and the Swimlane are structures made by code, no instance of a master.
-        if spec.makes_structure() {
+    for master in spec.masters() {
+        // The Pool and the Swimlane are structures made by code, no instance of a master; a pattern-only master (a garden tile) is no shape to drop.
+        if master.makes_structure() || master.is_pattern_only() {
             continue;
         }
-        let answer = run(&mut s, "shape.drop", json!({"master": spec.id, "page": 1, "x": 3.0, "y": 3.0}));
+        let answer = run(&mut s, "shape.drop", json!({"master": master.id, "page": 1, "x": 3.0, "y": 3.0}));
         if !answer["master"].is_null() {
-            dropped.push((spec.id, id_of(&answer), spec.width, spec.height));
+            dropped.push((master.id, id_of(&answer), master.width, master.height));
         }
     }
     (s, dropped)
 }
 
-/// Makes each shape of `dropped` wider and taller: how many it made so.
-fn resize_all(s: &mut Session, dropped: &[(&str, u32, f64, f64)]) -> usize {
-    let mut resized = 0;
-    for (_, id, w, h) in dropped {
-        if s.execute("shape.size", &json!({"ids": [id], "width": w * 1.7, "height": h * 2.3})).is_ok() {
+/// Makes each shape of `dropped` wider and taller, on the axes its size locks leave free (owner ruling 2026-11-30): how many it made so, and how many its locks
+/// keep at their whole size, which are checked without a resize: the attempt leaves their size as it was.
+fn resize_all(s: &mut Session, dropped: &[(&str, u32, f64, f64)]) -> (usize, usize) {
+    let (mut resized, mut kept) = (0, 0);
+    for (master, id, w, h) in dropped {
+        let (width_free, height_free) = free_axes(s, *id);
+        let before = size_of(s, *id);
+        if !width_free && !height_free {
+            let _refused = s.execute("shape.size", &json!({"ids": [id], "width": w * 1.7, "height": h * 2.3}));
+            assert_eq!(size_of(s, *id), before, "{master}: its size locks keep its size");
+            kept += 1;
+            continue;
+        }
+        let mut ask = json!({"ids": [id]});
+        if width_free {
+            ask["width"] = json!(w * 1.7);
+        }
+        if height_free {
+            ask["height"] = json!(h * 2.3);
+        }
+        if s.execute("shape.size", &ask).is_ok() {
             resized += 1;
         }
     }
-    resized
+    (resized, kept)
+}
+
+/// Whether every shape dropped sizes itself from its Shape Data (the Raised Bed of Garden Planning): its width and its height are both guarded, so no resize changes them and the sweep
+/// has nothing of it to resize. **A list of nothing is not**: it exempts no stencil. A list with one free master is not either, so that master is still resized and checked.
+fn data_sized(s: &Session, dropped: &[(&str, u32, f64, f64)]) -> bool {
+    !dropped.is_empty() && dropped.iter().all(|(_, id, ..)| guarded_size(s, *id))
+}
+
+/// Whether the width and the height of the shape `id` on the first page are formulas a `GUARD` protects.
+fn guarded_size(s: &Session, id: u32) -> bool {
+    let Some(doc) = s.document() else { return false };
+    let Some(page) = doc.pages.get(0) else { return false };
+    let Some(at) = doc.find_shape(Owner::Page(page.id), id) else { return false };
+    ["Width", "Height"].iter().all(|name| {
+        Resolver::new(doc)
+            .resolve(&SheetRef::Shape(at.clone()), &diacraft_doc::CellAddr::direct(name))
+            .and_then(|found| found.formula.cell.map(diacraft_doc::Cell::is_guarded))
+            .unwrap_or(false)
+    })
+}
+
+/// The width and height of the shape `id` on the first page.
+fn size_of(s: &Session, id: u32) -> Option<(f64, f64)> {
+    let doc = s.document()?;
+    let page = doc.pages.get(0)?;
+    let at = doc.find_shape(Owner::Page(page.id), id)?;
+    let sheet = &doc.shape(&at)?.sheet;
+    let value = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number());
+    Some((value("Width")?, value("Height")?))
+}
+
+/// The axes the size locks of the shape `id` leave free: width and height, neither when its proportion is locked with one of them.
+fn free_axes(s: &Session, id: u32) -> (bool, bool) {
+    let Some(doc) = s.document() else { return (true, true) };
+    let Some(page) = doc.pages.get(0) else { return (true, true) };
+    let Some(at) = doc.find_shape(Owner::Page(page.id), id) else { return (true, true) };
+    // A lock the master sets and the instance inherits counts as the instance's own.
+    let locked = |name: &str| {
+        Resolver::new(doc)
+            .resolve(&SheetRef::Shape(at.clone()), &diacraft_doc::CellAddr::direct(name))
+            .and_then(|found| found.value.cell.and_then(|c| c.value.as_ref().and_then(|v| v.number())))
+            .is_some_and(|v| v != 0.0)
+    };
+    let (width, height, aspect) = (locked("LockWidth"), locked("LockHeight"), locked("LockAspect"));
+    if aspect && (width || height) { (false, false) } else { (!width, !height) }
 }
 
 /// The rows with no `T`, named, by master: what the sweep says when it fails.
@@ -347,24 +413,30 @@ fn report(rows: &[Saved], dropped: &[(&str, u32, f64, f64)]) -> String {
     format!("{} rows with no T, by master: {by_master:?}", untyped(rows).len())
 }
 
-/// **The sweep.** Every master of every built-in stencil, dropped, made wider and taller and saved: no row of a typed section is written without its `T`, in the file the model writer makes of the
-/// drawing and in the file the resize was spliced into.
-#[test]
-fn every_master_dropped_resized_and_saved_has_a_type_on_every_row_of_a_typed_section() {
+/// **The sweep of one stencil.** Every master of the stencil, dropped, made wider and taller and saved: no row of a typed section is written without its `T`, in the file the model writer makes
+/// of the drawing and in the file the resize was spliced into.
+fn sweep(stencil: &str) {
     let dir = Dir::new();
-    let (mut s, dropped) = every_master_dropped();
-    assert!(dropped.len() > 100, "the sweep covers the catalogue: {} masters", dropped.len());
+    let (mut s, dropped) = every_master_of(stencil);
+    assert!(!dropped.is_empty(), "{stencil}: the sweep covers the stencil: {} masters dropped", dropped.len());
     // The file the drawing is saved as first, then the resize spliced into it (a save into the file it came from).
     saved_as(&mut s, &dir, "a.vsdx");
-    let resized = resize_all(&mut s, &dropped);
-    assert!(resized > 100, "the sweep resizes the catalogue: {resized} masters");
+    let (resized, kept) = resize_all(&mut s, &dropped);
+    // A stencil of lines only (Pipelines) has no width and height to change: its rows are checked as dropped and saved. So are the masters whose size locks keep
+    // their whole size (owner ruling 2026-11-30): checked without a resize.
+    let lines_only = dropped.iter().all(|(m, ..)| diacraft_engine::stencil::find_master(m).is_some_and(|spec| spec.is_connector()));
+    assert!(
+        resized > 0 || lines_only || data_sized(&s, &dropped) || kept > 0,
+        "{stencil}: the sweep resizes the stencil: {resized} of {} masters ({kept} kept at their size by their locks)",
+        dropped.len()
+    );
     run(&mut s, "file.save", json!({}));
     let spliced = saved_rows(&dir.read("a.vsdx"));
-    assert!(spliced.len() > 1_000, "the file holds the rows of the catalogue: {}", spliced.len());
-    assert!(untyped(&spliced).is_empty(), "spliced: {}", report(&spliced, &dropped));
+    assert!(!spliced.is_empty(), "{stencil}: the file holds the rows of the stencil: {}", spliced.len());
+    assert!(untyped(&spliced).is_empty(), "{stencil} spliced: {}", report(&spliced, &dropped));
     // The model writer, from the same drawing.
     let made = saved_rows(&saved_as(&mut s, &dir, "b.vsdx"));
-    assert!(untyped(&made).is_empty(), "made: {}", report(&made, &dropped));
+    assert!(untyped(&made).is_empty(), "{stencil} made: {}", report(&made, &dropped));
     // And the rows of an instance have the type of the master's row they override (a member of a group master is another scope).
     let wrong: Vec<String> = made
         .iter()
@@ -375,7 +447,331 @@ fn every_master_dropped_resized_and_saved_has_a_type_on_every_row_of_a_typed_sec
             format!("{} ({who}) holds {:?}, the master's is {:?}", r.at(), r.t, masters_type(&made, r))
         })
         .collect();
-    assert!(wrong.is_empty(), "rows that differ from their master's type: {:?}", &wrong[..wrong.len().min(8)]);
+    assert!(wrong.is_empty(), "{stencil}: rows that differ from their master's type: {:?}", &wrong[..wrong.len().min(8)]);
+}
+
+/// A data-sized master beside a free one is no exemption: the list is not data-sized, the free one is resized, and the guarded one is left as it is.
+#[test]
+fn a_data_sized_master_beside_a_free_one_is_still_resized() {
+    let mut s = pinned();
+    run(&mut s, "page.set_routing", json!({ "page": 1, "split": false }));
+    let dropped: Vec<(&str, u32, f64, f64)> = ["garden-planning.raised-bed", "rectangle"]
+        .into_iter()
+        .map(|master| {
+            let spec = diacraft_engine::stencil::find_master(master).unwrap();
+            let answer = run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": 3.0, "y": 3.0}));
+            (master, id_of(&answer), spec.width, spec.height)
+        })
+        .collect();
+    let (bed, free) = (&dropped[..1], &dropped[1..]);
+    assert!(data_sized(&s, bed), "the bed is sized by its data");
+    assert!(!data_sized(&s, free) && !data_sized(&s, &dropped), "one free master takes the exemption away");
+    assert!(!data_sized(&s, &[]), "a list of nothing is exempt from nothing");
+    let (bed_before, free_before) = (size_of(&s, bed[0].1), size_of(&s, free[0].1));
+    assert_eq!(resize_all(&mut s, &dropped), (1, 0), "the free one is resized");
+    assert_eq!(size_of(&s, bed[0].1), bed_before, "the guarded size does not change");
+    assert_ne!(size_of(&s, free[0].1), free_before, "the free size does");
+}
+
+/// One test for each shipped stencil, so that nextest runs the sweep in parallel and each test stays well under the 120-second limit. The guard below holds the list to the catalogue: a stencil
+/// added to the catalogue without a line here fails, and so does an id here that the catalogue no longer ships.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                sweep($stencil);
+            }
+        )*
+
+        /// The stencils the sweep covers: today's shipped catalogue, one line (and one test) each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_row_types_sweep_covers_every_shipped_stencil() {
+            let listed: BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let shipped: BTreeSet<&str> = stencils().iter().map(|s| s.id).collect();
+            let missing: Vec<&str> = shipped.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with no row-types sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&shipped).copied().collect();
+            assert!(stale.is_empty(), "the row-types sweep names stencils the catalogue does not ship: {stale:?}");
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_basic => "basic",
+    sweep_flowchart => "flowchart",
+    sweep_decorative => "decorative",
+    sweep_arrows => "arrows",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_cross_functional => "cross-functional",
+    sweep_orgchart => "orgchart",
+    sweep_uml_class => "uml-class",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_bpmn => "bpmn",
+    sweep_c4 => "c4",
+    sweep_network => "network",
+    sweep_computers => "computers",
+    sweep_crows_foot => "crows-foot",
+    sweep_chen => "chen",
+    sweep_embellishments => "embellishments",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_idef0 => "idef0",
+    sweep_sdl => "sdl",
+    sweep_pin_marking => "pin-marking",
+    sweep_process_steps => "process-steps",
+    sweep_workflow_departments => "workflow-departments",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects => "workflow-objects",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps => "workflow-steps",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    sweep_workflow_actions => "workflow-actions",
+    sweep_workflow_actions_classic => "workflow-actions-classic",
+    sweep_workflow_conditions => "workflow-conditions",
+    sweep_workflow_conditions_classic => "workflow-conditions-classic",
+    sweep_workflow_stages_steps => "workflow-stages-steps",
+    sweep_workflow_terminators_classic => "workflow-terminators-classic",
+    sweep_connectors => "connectors",
+    sweep_callouts => "callouts",
+    sweep_blocks => "blocks",
+    sweep_blocks_raised => "blocks-raised",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_graph_math => "graph-math",
+    sweep_venn => "venn",
+    sweep_uml_activity => "uml-activity",
+    sweep_uml_state => "uml-state",
+    sweep_uml_component => "uml-component",
+    sweep_compliance => "compliance",
+    sweep_epc => "epc",
+    sweep_fault_tree => "fault-tree",
+    sweep_cause_effect => "cause-effect",
+    sweep_audit => "audit",
+    sweep_it_service => "it-service",
+    sweep_process_improvement => "process-improvement",
+    sweep_house_of_quality => "house-of-quality",
+    sweep_tqm => "tqm",
+    sweep_value_stream => "value-stream",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_drill_down => "drill-down",
+    sweep_com_ole => "com-ole",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_language_level => "language-level",
+    sweep_memory_objects => "memory-objects",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_web_site_map => "web-site-map",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_database => "uml-database",
+    sweep_idef1x => "idef1x",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_object_relational => "object-relational",
+    sweep_data_flow => "data-flow",
+    sweep_yourdon_coad => "yourdon-coad",
+    sweep_brainstorming => "brainstorming",
+    sweep_legend => "legend",
+    sweep_business_frameworks => "business-frameworks",
+    sweep_sticky_notes => "sticky-notes",
+    sweep_charting => "charting",
+    sweep_marketing => "marketing",
+    sweep_cycle => "cycle",
+    sweep_matrix => "matrix",
+    sweep_pyramid => "pyramid",
+    sweep_calendar => "calendar",
+    sweep_gantt => "gantt",
+    sweep_pert => "pert",
+    sweep_timeline => "timeline",
+    sweep_network_3d => "network-3d",
+    sweep_computers_3d => "computers-3d",
+    sweep_network_symbols => "network-symbols",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_network_locations => "network-locations",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_servers => "servers",
+    sweep_servers_3d => "servers-3d",
+    sweep_detailed_network => "detailed-network",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_rack_servers => "rack-servers",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_free_standing_equipment => "free-standing-equipment",
+    sweep_network_room => "network-room",
+    sweep_ldap => "ldap",
+    sweep_space_plan_resources => "space-plan-resources",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_building_core => "building-core",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_office_furniture => "office-furniture",
+    sweep_office_accessories => "office-accessories",
+    sweep_office_equipment => "office-equipment",
+    sweep_cubicles => "cubicles",
+    sweep_furniture => "furniture",
+    sweep_appliances => "appliances",
+    sweep_bath_kitchen => "bath-kitchen",
+    sweep_cabinets => "cabinets",
+    sweep_crime_scene_evidence => "crime-scene-evidence",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_building_core_classic => "building-core-classic",
+    sweep_office_furniture_classic => "office-furniture-classic",
+    sweep_office_accessories_classic => "office-accessories-classic",
+    sweep_office_equipment_classic => "office-equipment-classic",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_furniture_classic => "furniture-classic",
+    sweep_appliances_classic => "appliances-classic",
+    sweep_bath_kitchen_classic => "bath-kitchen-classic",
+    sweep_cabinets_classic => "cabinets-classic",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_fasteners_1 => "me-fasteners-1",
+    sweep_me_fasteners_2 => "me-fasteners-2",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_me_gdt => "me-gdt",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_heat_exchangers => "pe-heat-exchangers",
+    sweep_pe_pumps => "pe-pumps",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_valves_fittings => "pe-valves-fittings",
+    sweep_pe_annotations => "pe-annotations",
+    sweep_ee_fundamental_items => "ee-fundamental-items",
+    sweep_ee_fundamental_items_classic => "ee-fundamental-items-classic",
+    sweep_ee_semiconductors => "ee-semiconductors",
+    sweep_ee_semiconductors_classic => "ee-semiconductors-classic",
+    sweep_ee_switches_relays => "ee-switches-relays",
+    sweep_ee_switches_relays_classic => "ee-switches-relays-classic",
+    sweep_ee_transmission_paths => "ee-transmission-paths",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_ee_qualifying_symbols => "ee-qualifying-symbols",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_composite_assemblies => "ee-composite-assemblies",
+    sweep_ee_analog_digital_logic => "ee-analog-digital-logic",
+    sweep_ee_maintenance_symbols => "ee-maintenance-symbols",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_rotating_mechanical => "ee-rotating-mechanical",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transformers_windings => "ee-transformers-windings",
+    sweep_ee_vhf_uhf_shf => "ee-vhf-uhf-shf",
+    sweep_icons_accessibility => "icons-accessibility",
+    sweep_icons_body_parts => "icons-body-parts",
+    sweep_icons_bugs => "icons-bugs",
+    sweep_icons_holidays => "icons-holidays",
+    sweep_icons_landscape => "icons-landscape",
+    sweep_icons_process => "icons-process",
+    sweep_icons_games => "icons-games",
+    sweep_ui_dialogs => "ui-dialogs",
+    sweep_ui_toolbars => "ui-toolbars",
+    sweep_ui_controls => "ui-controls",
+    sweep_wireframe_web_containers => "wireframe-web-containers",
+    sweep_wireframe_web_controls => "wireframe-web-controls",
+    sweep_wireframe_web_media => "wireframe-web-media",
+    sweep_wireframe_web_navigation => "wireframe-web-navigation",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_wireframe_mobile_cards_and_containers => "wireframe-mobile-cards-and-containers",
+    sweep_wireframe_mobile_controls => "wireframe-mobile-controls",
+    sweep_wireframe_mobile_media => "wireframe-mobile-media",
+    sweep_wireframe_mobile_navigation => "wireframe-mobile-navigation",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_irrigation => "irrigation",
+    sweep_road_shapes => "road-shapes",
+    sweep_parking_roads => "parking-roads",
+    sweep_vehicles => "vehicles",
+    sweep_site_accessories => "site-accessories",
+    sweep_planting => "planting",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_sport_fields_recreation => "sport-fields-recreation",
+    sweep_points_of_interest => "points-of-interest",
+    sweep_landmark_shapes => "landmark-shapes",
+    sweep_recreation_shapes => "recreation-shapes",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_directional_map_3d => "directional-map-3d",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_vehicles_classic => "vehicles-classic",
+    sweep_site_accessories_classic => "site-accessories-classic",
+    sweep_planting_classic => "planting-classic",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_sport_fields_recreation_classic => "sport-fields-recreation-classic",
+    sweep_points_of_interest_classic => "points-of-interest-classic",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_registers_grills_diffusers => "registers-grills-diffusers",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_plumbing => "plumbing",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_valves_1 => "valves-1",
+    sweep_valves_2 => "valves-2",
+    sweep_shop_floor_machines => "shop-floor-machines",
+    sweep_warehouse_shipping => "warehouse-shipping",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_alarm_access_control => "alarm-access-control",
+    sweep_initiation_annunciation => "initiation-annunciation",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_data_legend => "data-legend",
+    sweep_ui_cursors => "ui-cursors",
+    sweep_ui_common_icons => "ui-common-icons",
+    sweep_ui_web_media_icons => "ui-web-media-icons",
+    sweep_wireframe_common_icons => "wireframe-common-icons",
+    sweep_wireframe_web_media_icons => "wireframe-web-media-icons",
+    sweep_wireframe_cursors_gestures => "wireframe-cursors-gestures",
+    sweep_cloud => "cloud",
+    sweep_cloud_ai => "cloud-ai",
+    sweep_cloud_analytics => "cloud-analytics",
+    sweep_cloud_apps_media => "cloud-apps-media",
+    sweep_cloud_compute => "cloud-compute",
+    sweep_cloud_containers => "cloud-containers",
+    sweep_cloud_databases => "cloud-databases",
+    sweep_cloud_devtools => "cloud-devtools",
+    sweep_cloud_groups => "cloud-groups",
+    sweep_cloud_integration => "cloud-integration",
+    sweep_cloud_iot => "cloud-iot",
+    sweep_cloud_management => "cloud-management",
+    sweep_cloud_migration => "cloud-migration",
+    sweep_cloud_networking => "cloud-networking",
+    sweep_cloud_security => "cloud-security",
+    sweep_cloud_specialised => "cloud-specialised",
+    sweep_cloud_status => "cloud-status",
+    sweep_cloud_storage => "cloud-storage",
+    // The Drawing Aids stencils.
+    sweep_annotations => "annotations",
+    sweep_banners => "banners",
+    sweep_line_patterns => "line-patterns",
+    sweep_fill_patterns_scaled => "fill-patterns-scaled",
+    sweep_fill_patterns_unscaled => "fill-patterns-unscaled",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_icon_sets => "icon-sets",
+    sweep_symbols => "symbols",
+    sweep_title_blocks => "title-blocks",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    sweep_pictogram => "pictogram",
+    sweep_statistical_infographic => "statistical-infographic",
+    sweep_step_infographic => "step-infographic",
+    sweep_todo_list => "todo-list",
+    sweep_kubernetes => "kubernetes",
+    sweep_residential_equipment => "residential-equipment",
+    // The org chart family stencils.
+    sweep_orgchart_compact => "orgchart-compact",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
+    sweep_garden_planning => "garden-planning",
 }
 
 // ------------------------------------------------------------------------------------------------------------------------- the routes
@@ -579,10 +975,11 @@ fn a_geometry_cell_a_change_of_master_carries_over_is_in_a_row_with_the_type_of_
     let mut s = pinned();
     run(&mut s, "file.open", json!({"path": dir.write("plan.vsdx", &drawing.build())}));
     open(&mut s, &dir.write("stencil.vssx", &stencil.build()));
-    run(&mut s, "shape.change", json!({"ids": [10], "master": "New", "stencil": "file-1"}));
+    let r = run(&mut s, "shape.change", json!({"ids": [10], "master": "New", "stencil": "file-1"}));
+    let id = u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap();
     run(&mut s, "file.save_as", json!({"path": dir.path("out.vsdx")}));
     let rows = saved_rows(&std::fs::read(dir.path("out.vsdx")).unwrap());
-    let own: Vec<(Option<String>, Option<String>)> = of_shape(&rows, 10, "Geometry").iter().map(|r| (r.ix.clone(), r.t.clone())).collect();
+    let own: Vec<(Option<String>, Option<String>)> = of_shape(&rows, id, "Geometry").iter().map(|r| (r.ix.clone(), r.t.clone())).collect();
     assert_eq!(
         own,
         [(Some("3".to_owned()), Some("LineTo".to_owned()))],

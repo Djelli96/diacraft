@@ -21,12 +21,17 @@
 //!   of the page are walked beside the shapes the graph was made for, **skipping every list and every shape that is the same allocation**. The walk costs
 //!   what the edit replaced, a chunk of 64 shapes and the shape;
 //! * a shape that is the same shape in the same place (its `ID`, names, kind and master links are as they were) whose sheet is another allocation is
-//!   **a replaced sheet**; anything else that differs (a shape added, taken out, moved, given another master or another name, a master, a style or a
-//!   page name changed, the `Connect` rows) is **a change the graph does not follow**, and it is made again whole, as every edit made it before;
+//!   **a replaced sheet**; anything else that differs (a shape added among the others or in a group, taken out, moved, given another master or another name,
+//!   a master, a style or a page name changed, the `Connect` rows) is **a change the graph does not follow**, and it is made again whole, as every edit made it
+//!   before;
+//! * **shapes added at the end of the page** (a drop, a paste, a copy) are classified, each with its members, after the others: a walk of the
+//!   page lists them last, so a reference that found a sheet finds the same one, and the sheets with a reference that found none are classified again, since
+//!   it may name one of them. A `Connect` row that named no shape of the page may name one of them too, and the graph is then made again whole. A drop used
+//!   to make the graph again whole, so that each drop on a page cost a walk of every formula of it, and the drops of a chart each more than the one before;
 //! * a replaced sheet whose formulas are as they were (an edit that writes values: a move, a fill, the results of a recalculation) changes nothing
 //!   in the graph. One whose formulas changed is classified again, and its old entries are taken out first;
 //! * a replaced sheet that gained, lost or retyped a row or a section changes what a reference to a row of it may be spelled as, so the sheets that read
-//!   it through another are classified again too.
+//!   it through another are classified again too. They are found by the keys of that sheet, which the graph lists by sheet.
 //!
 //! **The same graph a walk would have made.** Entries are kept in the order a walk of the whole page lists them (the sheets in the order of
 //! `walk_page`, the cells of a sheet in the order of its formulas, the inherited formulas after them, the `Connect` rows after all), so that the cells an
@@ -46,7 +51,7 @@ use diacraft_doc::{
     CellAddr, CellName, Document, FormulaSlot, MAX_SHAPE_DEPTH, Master, Owner, Page, Shape, ShapeList, ShapeRef, SharedVec, Sheet, SheetRef, Style,
 };
 
-use crate::affected::{Found, Key, MasterCross, Reader, classify_sheet, pose_keys};
+use crate::affected::{Found, Key, KeyCell, MasterCross, Reader, classify_sheet, pose_keys};
 use crate::changes::{KnownShapes, SectionFormulas, each_own_cell, each_section_cell, end_cells};
 use crate::eval::Evaluator;
 use crate::pages::PageLinks;
@@ -68,6 +73,8 @@ pub(crate) mod tally {
         pub static PUT_RIGHT: Cell<u64> = const { Cell::new(0) };
         /// Graphs given up for a change they do not follow, and made again.
         pub static GIVEN_UP: Cell<u64> = const { Cell::new(0) };
+        /// Graphs brought up to date with shapes added at the end of the page.
+        pub static APPENDED: Cell<u64> = const { Cell::new(0) };
         /// Sheets whose formulas changed, classified again.
         pub static RECLASSIFIED: Cell<u64> = const { Cell::new(0) };
         /// Sheets replaced whose formulas were the same.
@@ -116,11 +123,14 @@ pub(crate) struct Entry {
     pub(crate) reader: Reader,
     /// For a reader whose reference finds no sheet: the `ID` a plain `Sheet.<id>` names (`affected::Found::dangling`), else `None`.
     pub(crate) named: Option<u32>,
+    /// For a reader whose reference finds no sheet: whether it is a plain `Sheet.<id>` read for an instance, which looks among the instance's members only
+    /// (`affected::through_members`), so that a shape added to the page cannot be what it names.
+    members_only: bool,
 }
 
 impl Entry {
     pub(crate) fn new(ord: u64, reader: Reader) -> Entry {
-        Entry { ord, reader, named: None }
+        Entry { ord, reader, named: None, members_only: false }
     }
 
     pub(crate) fn phase(&self) -> u64 {
@@ -180,8 +190,15 @@ pub(crate) struct Graph {
     /// The readers with a qualified reference that finds no sheet.
     pub(crate) dangling: Vec<Entry>,
     contributions: HashMap<SheetRef, Contribution>,
+    /// The places of the keys of `cross`, by the sheet they are on: what [`Graph::readers_into`] looks up, so that it costs the keys of the one sheet and not every key of the page (
+    /// a drop wrote rows on the shapes of the drop before, and each sheet with rows gained made a pass over the whole graph). Within the charge of the entries, which is far more than an entry and
+    /// its key hold.
+    targets: HashMap<SheetRef, HashSet<KeyCell>>,
     /// What the graph is charged, as accounted.
     pub(crate) bytes: u64,
+    /// The `ID`s that `Connect` rows of the page name and that no shape of the page held when the graph was made: a shape added later with one of them may be that shape, and the
+    /// entries of its row are then the walk's to make. As many as the page's rows at most.
+    connects_unfound: HashSet<u32>,
 }
 
 impl Graph {
@@ -198,24 +215,39 @@ impl Graph {
             if placed.insert(key.clone()) {
                 contribution.keys.push(key.clone());
             }
-            insert_sorted(self.cross.entry(key).or_default(), Entry::new(ord, reader));
+            self.insert_cross(key, Entry::new(ord, reader));
         }
         for (reader, ord) in dynamic {
             insert_sorted(&mut self.dynamic, Entry::new(ord, reader));
         }
-        for (reader, ord, named) in dangling {
-            insert_sorted(&mut self.dangling, Entry { named, ..Entry::new(ord, reader) });
+        for (reader, ord, named, members_only) in dangling {
+            insert_sorted(&mut self.dangling, Entry { named, members_only, ..Entry::new(ord, reader) });
         }
         self.bytes = self.bytes.saturating_add(bytes);
         self.contributions.insert(sheet.clone(), contribution);
     }
 
-    /// Puts the `Connect` rows' entries in the graph, after the sheets' (they are not any sheet's to take out: a change to them makes the graph again).
-    fn install_connects(&mut self, found: Found) {
+    /// Puts the `Connect` rows' entries in the graph, after the sheets' (they are not any sheet's to take out: a change to them makes the graph again), with the `ID`s the rows named and
+    /// the page did not hold.
+    fn install_connects(&mut self, (found, unfound): (Found, HashSet<u32>)) {
         for (key, reader, ord) in found.cross {
-            insert_sorted(self.cross.entry(key).or_default(), Entry::new(ord, reader));
+            self.insert_cross(key, Entry::new(ord, reader));
         }
         self.bytes = self.bytes.saturating_add(found.bytes);
+        self.connects_unfound = unfound;
+    }
+
+    /// Puts an entry under `key`, where a walk would have listed it, and notes the key under its sheet.
+    fn insert_cross(&mut self, key: Key, entry: Entry) {
+        let list = match self.cross.entry(key) {
+            std::collections::hash_map::Entry::Occupied(found) => found.into_mut(),
+            std::collections::hash_map::Entry::Vacant(free) => {
+                let (sheet, place) = free.key();
+                self.targets.entry(sheet.clone()).or_default().insert(place.clone());
+                free.insert(Vec::new())
+            }
+        };
+        insert_sorted(list, entry);
     }
 
     /// Takes out what the sheet put in the graph. → what it was charged.
@@ -226,6 +258,13 @@ impl Graph {
             remove_sheet(list, sheet);
             if list.is_empty() {
                 self.cross.remove(key);
+                let (target, place) = key;
+                if let Some(places) = self.targets.get_mut(target) {
+                    places.remove(place);
+                    if places.is_empty() {
+                        self.targets.remove(target);
+                    }
+                }
             }
         }
         if contribution.dynamic {
@@ -238,11 +277,18 @@ impl Graph {
         contribution.bytes
     }
 
-    /// The sheets that read a cell of `target` through another sheet's formula (not by a `Connect` row, which names no row).
+    /// Whether [`Graph::readers_into`]'s places by sheet are the keys of `cross`, each once: what the tests hold a graph kept through edits to.
+    #[cfg(test)]
+    pub(crate) fn targets_agree(&self) -> bool {
+        let noted: usize = self.targets.values().map(HashSet::len).sum();
+        noted == self.cross.len() && self.cross.keys().all(|(sheet, place)| self.targets.get(sheet).is_some_and(|places| places.contains(place)))
+    }
+
+    /// The sheets that read a cell of `target` through another sheet's formula (not by a `Connect` row, which names no row): the keys on `target` are looked up, and no other.
     fn readers_into(&self, target: &SheetRef) -> Vec<SheetRef> {
         let mut out: Vec<SheetRef> = Vec::new();
-        for (key, entries) in &self.cross {
-            if key.0 == *target {
+        for place in self.targets.get(target).into_iter().flatten() {
+            if let Some(entries) = self.cross.get(&(target.clone(), place.clone())) {
                 out.extend(entries.iter().filter(|e| e.phase() == 0).map(|e| e.reader.0.clone()));
             }
         }
@@ -287,9 +333,43 @@ pub(crate) fn replaced_in(
     if old.len() != new.len() {
         return false;
     }
+    chunks_replaced(old, new, owner, path, out, ev, false)
+}
+
+/// [`replaced_in`] for the top level of a page that may also have **grown at its end** (a drop, a paste, a copy: shapes pushed after the others): the shapes `old` held are compared
+/// with the shapes in their places in `new` as `replaced_in` compares them, and → how many shapes `new` holds after them (`Some(0)` when none), or `None` where `replaced_in` gives `false` (a
+/// list shorter than before included). A list's layout is canonical (every chunk is full but the last, `diacraft_doc::SharedVec`), so the chunks of `old` are the chunks in their places in `new`
+/// but its last, which is the first part of the chunk in its place. The cost is the chunks' pointers and what the edit replaced, as `replaced_in`'s.
+pub(crate) fn replaced_or_appended(
+    old: &ShapeList,
+    new: &ShapeList,
+    owner: Owner,
+    out: &mut Vec<Replaced>,
+    ev: &mut Evaluator<'_, '_>,
+) -> Option<usize> {
+    if old.is_same_list_as(new) {
+        return Some(0);
+    }
+    let appended = new.len().checked_sub(old.len())?;
+    chunks_replaced(old, new, owner, &mut Vec::new(), out, ev, appended > 0).then_some(appended)
+}
+
+/// The walk of [`replaced_in`] over the chunks of two lists, place by place. With `grown`, the last chunk of `old` may be shorter than the chunk in its place in `new` (the shapes after it are
+/// another's to look at), and the lists may hold more chunks after it.
+fn chunks_replaced(
+    old: &ShapeList,
+    new: &ShapeList,
+    owner: Owner,
+    path: &mut Vec<u32>,
+    out: &mut Vec<Replaced>,
+    ev: &mut Evaluator<'_, '_>,
+    grown: bool,
+) -> bool {
+    let last = old.chunk_count().saturating_sub(1);
     let mut base = 0_usize;
-    for (a_chunk, b_chunk) in old.chunk_arcs().iter().zip(new.chunk_arcs()) {
-        if a_chunk.len() != b_chunk.len() {
+    for (n, (a_chunk, b_chunk)) in old.chunk_arcs().iter().zip(new.chunk_arcs()).enumerate() {
+        let longer = grown && n == last && a_chunk.len() < b_chunk.len();
+        if a_chunk.len() != b_chunk.len() && !longer {
             return false;
         }
         if !Arc::ptr_eq(a_chunk, b_chunk) {
@@ -487,6 +567,39 @@ impl Built {
         (!ev.ctx.stats.budget_exhausted).then_some(built)
     }
 
+    /// Classifies the sheets of the shape added at `place` of the top level of the part `owner` and of every member of it, down to the depth a walk of the page goes, a group before its members:
+    /// what [`Built::make`] does for them. Each shape is a step. `false` when the steps ran out.
+    fn classify_added(
+        &mut self,
+        ev: &mut Evaluator<'_, '_>,
+        owner: Owner,
+        place: u32,
+        shape: &Shape,
+        memo: &mut MasterCross,
+        formulas: &mut SectionFormulas,
+    ) -> bool {
+        let mut stack: Vec<(Vec<u32>, &Shape)> = vec![(vec![place], shape)];
+        while let Some((path, shape)) = stack.pop() {
+            if !ev.steps(1) {
+                return false;
+            }
+            if path.len() < MAX_SHAPE_DEPTH {
+                let members: Vec<&Arc<Shape>> = shape.children.iter().collect();
+                for (k, member) in members.into_iter().enumerate().rev() {
+                    let Ok(k) = u32::try_from(k) else { return false };
+                    let mut below = path.clone();
+                    below.push(k);
+                    stack.push((below, &**member));
+                }
+            }
+            let sheet = SheetRef::Shape(ShapeRef { owner, path });
+            let mut found = Found::default();
+            classify_sheet(ev, &sheet, &shape.sheet, memo, formulas, &mut found);
+            self.graph.install(&sheet, found);
+        }
+        true
+    }
+
     /// Brings the graph up to date with `page`. `false` when it is to be made again: a change it does not follow, or the budget ran out (what was done to
     /// the graph is then of no use, and it is let go of by the caller).
     fn bring_up_to_date(&mut self, ev: &mut Evaluator<'_, '_>, doc: &Document, page: &Arc<Page>) -> bool {
@@ -503,7 +616,18 @@ impl Built {
         if !Arc::ptr_eq(&self.page.sheet, &page.sheet) {
             replaced.push(Replaced { sheet: SheetRef::Page(page.id), was: Arc::clone(&self.page.sheet), now: Arc::clone(&page.sheet) });
         }
-        if !replaced_in(&self.page.shapes, &page.shapes, owner, &mut Vec::new(), &mut replaced, ev) {
+        let Some(appended) = replaced_or_appended(&self.page.shapes, &page.shapes, owner, &mut replaced, ev) else { return false };
+        // **Shapes added at the end of the page** (a drop, a paste) come after every shape the graph was made for in a walk of the page, so a reference that found a sheet finds the
+        // same one (`Sheet.<id>` and a name find the first in the walk's order); one that found none may find one of them, and so may a `Connect` row that named no shape of the page. The sheets
+        // with such a reference are classified again below, and for such a row the graph is made again whole.
+        let added = match appended {
+            0 => HashSet::new(),
+            _ => match added_ids(&page.shapes, page.shapes.len().saturating_sub(appended), ev) {
+                Some(added) => added,
+                None => return false,
+            },
+        };
+        if added.iter().any(|id| self.graph.connects_unfound.contains(id)) {
             return false;
         }
         // The sheets whose entries are made again, once each.
@@ -514,6 +638,22 @@ impl Built {
                 again.push(sheet);
             }
         };
+        if appended > 0 {
+            #[cfg(test)]
+            tally::bump(&tally::APPENDED);
+            // A plain `Sheet.<id>` of the page finds a shape added only if it has that `ID` (`affected::plain_sheet_id`), and one read for an instance looks among the instance's
+            // members alone; any other spelling may find one by its name or its place.
+            let unfound: Vec<SheetRef> = self
+                .graph
+                .dangling
+                .iter()
+                .filter(|e| !e.members_only && e.named.is_none_or(|id| added.contains(&id)))
+                .map(|e| e.reader.0.clone())
+                .collect();
+            for sheet in unfound {
+                note(sheet, &mut again);
+            }
+        }
         for r in &replaced {
             if !same_rows(&r.was, &r.now) {
                 #[cfg(test)]
@@ -543,6 +683,13 @@ impl Built {
             classify_sheet(ev, sheet, data, &mut memo, &mut formulas, &mut found);
             self.graph.install(sheet, found);
         }
+        // The shapes added, each with every member: their entries go after the others', where a walk of the page lists them.
+        for place in page.shapes.len().saturating_sub(appended)..page.shapes.len() {
+            let (Some(shape), Ok(place)) = (page.shapes.get(place), u32::try_from(place)) else { return false };
+            if !self.classify_added(ev, owner, place, shape, &mut memo, &mut formulas) {
+                return false;
+            }
+        }
         self.page = Arc::clone(page);
         self.masters = doc.masters.clone();
         self.styles = doc.styles.clone();
@@ -553,30 +700,57 @@ impl Built {
     }
 }
 
-/// The entries the `Connect` rows of `page` make: the end cells of each glued connector read the pose of the shape it is glued to.
-fn connect_entries(ev: &mut Evaluator<'_, '_>, page: &Page) -> Found {
+/// The `ID`s of the shapes of `list` from place `from` on and of every member of theirs, to the depth a walk of the page goes. Each shape is a step; `None` when the steps ran out.
+fn added_ids(list: &ShapeList, from: usize, ev: &mut Evaluator<'_, '_>) -> Option<HashSet<u32>> {
+    let mut ids: HashSet<u32> = HashSet::new();
+    let mut stack: Vec<(usize, &Shape)> = Vec::new();
+    for place in from..list.len() {
+        stack.push((1, &**list.get(place)?));
+        while let Some((depth, shape)) = stack.pop() {
+            if !ev.steps(1) {
+                return None;
+            }
+            ids.insert(shape.id);
+            if depth < MAX_SHAPE_DEPTH {
+                stack.extend(shape.children.iter().map(|member| (depth.saturating_add(1), &**member)));
+            }
+        }
+    }
+    Some(ids)
+}
+
+/// The entries the `Connect` rows of `page` make: the end cells of each glued connector read the pose of the shape it is glued to. With the `ID`s rows name that no shape of the page has
+/// (such a row makes no entry, and a shape added with that `ID` may give it some).
+fn connect_entries(ev: &mut Evaluator<'_, '_>, page: &Page) -> (Found, HashSet<u32>) {
     let mut found = Found::default();
+    let mut unfound: HashSet<u32> = HashSet::new();
     let owner = Owner::Page(page.id);
     let mut seq = 0_u32;
     for connect in page.connects.iter() {
         let Some(from_cell) = connect.from_cell.as_deref() else { continue };
         if !ev.steps(1) {
-            return found;
+            return (found, unfound);
         }
-        let (Some(from), Some(to)) = (ev.shape_by_id(owner, connect.from_sheet), ev.shape_by_id(owner, connect.to_sheet)) else { continue };
+        let (from, to) = (ev.shape_by_id(owner, connect.from_sheet), ev.shape_by_id(owner, connect.to_sheet));
+        for (end, id) in [(&from, connect.from_sheet), (&to, connect.to_sheet)] {
+            if end.is_none() {
+                unfound.insert(id);
+            }
+        }
+        let (Some(from), Some(to)) = (from, to) else { continue };
         let to_keys = pose_keys(&SheetRef::Shape(to));
         for name in end_cells(from_cell) {
             let reader: Reader = (SheetRef::Shape(from.clone()), CellAddr { section: None, row: None, cell: CellName::new(name) });
             for key in &to_keys {
                 if !found.charge(ev, 2 * KEY_BYTES) {
-                    return found;
+                    return (found, unfound);
                 }
                 found.cross.push((key.clone(), reader.clone(), connect_ord(seq)));
             }
             seq = seq.saturating_add(1);
         }
     }
-    found
+    (found, unfound)
 }
 
 /// The most pages whose graphs are kept at once beside the one an edit is on: the pages a change reached through a `Pages[..]` reference, which a later edit reaches again.

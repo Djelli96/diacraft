@@ -508,16 +508,11 @@ fn m_edge_r2_free_ends_hold_their_places_and_unresolved_ones_are_free_and_counte
     let read = read_cells(&format!("{}{}", vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0), edge("e", "", "ghost", "b", "")));
     let c = only_connector(&read);
     near(begin(&c), end(&c), "the other end's place");
-    // A connector's end that names a connector is free.
-    let cells = format!(
-        "{}{}{}",
-        vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0),
-        edge("e1", "", "", "b", &pt("sourcePoint", 0.0, 0.0)),
-        edge("e2", "", "e1", "b", &pt("sourcePoint", 20.0, 30.0))
-    );
+    // A connector's end that names its own connector is free (it has no place before it is placed).
+    let cells = format!("{}{}", vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0), edge("e2", "", "e2", "b", &pt("sourcePoint", 20.0, 30.0)));
     let read = read_cells(&cells);
     let cs = connectors(&read);
-    near(begin(&cs[1]), (20.0, 30.0), "edge to edge: free at its point");
+    near(begin(&cs[0]), (20.0, 30.0), "a connector on itself: free at its point");
     assert_eq!(warning(&read, "drawio_end_unresolved").0, 1);
 }
 
@@ -554,6 +549,24 @@ fn v12_a_right_angle_connector_passes_each_waypoint_and_arrives_the_way_its_fixe
     assert!(read.report.to_route.is_empty(), "a connector with waypoints is not routed again");
     let glue = glue_of(&read, c.id);
     assert_eq!((glue[1].3.as_str(), glue[1].4), ("Connections.X1", 100), "T's top middle is its row 0");
+}
+
+/// The writer tells a right-angle route from a straight one by `ShapeRouteStyle` alone, because `ConLineRouteExt` is 1 on both.
+#[test]
+fn m_edge_r3_the_route_cells_are_one_and_one_for_right_angle_two_and_one_for_straight_and_one_and_two_for_curved() {
+    let curved_over_right_angle = format!("{RIGHT_ANGLE}curved=1;");
+    let routes = [
+        (RIGHT_ANGLE, (1.0, 1.0), "right angle"),
+        ("", (2.0, 1.0), "straight, no style"),
+        ("edgeStyle=none;", (2.0, 1.0), "straight, none"),
+        ("curved=1;", (1.0, 2.0), "curved"),
+        (curved_over_right_angle.as_str(), (1.0, 2.0), "curved over right angle"),
+    ];
+    for (style, (route_style, line_route), what) in routes {
+        let read = read_cells(&format!("{}{}", s_and_t(), edge("e", style, "a", "b", "")));
+        let c = only_connector(&read);
+        assert_eq!((num(&c, "ShapeRouteStyle"), num(&c, "ConLineRouteExt")), (Some(route_style), Some(line_route)), "{what}");
+    }
 }
 
 #[test]
@@ -1576,6 +1589,34 @@ fn an_edge_child_vertex_uses_its_upright_box_for_placement_and_page_tiles() {
 }
 
 #[test]
+fn plain_edge_children_keep_their_own_rotation() {
+    let cells = [
+        vtx("a", "1", "", 80.0, 100.0, 60.0, 40.0),
+        vtx("b", "1", "", 440.0, 360.0, 60.0, 40.0),
+        edge("e", "", "a", "b", ""),
+        label_cell("first", "e", "First", -0.5, 0.0).replace("text;", "text;rotation=75;inheritText=1;"),
+        label_cell("second", "e", "Second", 0.0, 0.0).replace("text;", "text;rotation=-32.5;"),
+        label_cell("third", "e", "Third", 0.5, 0.0),
+    ]
+    .concat();
+    let drawing = read_cells(&cells);
+    let shapes = top(&drawing);
+    assert_eq!(shapes.len(), 5);
+    let (edge, second, third) = (S(&shapes[2]), S(&shapes[3]), S(&shapes[4]));
+    assert_eq!(crate::text_vectors::text(edge.0), "First");
+    assert_eq!(crate::text_vectors::text(second.0), "Second");
+    assert_eq!(crate::text_vectors::text(third.0), "Third");
+    assert!(!third.has("Angle"), "an additional plain label without rotation needs no Angle cell");
+    let extra_angle = if second.has("Angle") { second.n("Angle") } else { 0.0 };
+    near(
+        ((edge.n("Angle") + edge.n("TxtAngle")).to_degrees(), extra_angle.to_degrees()),
+        (-75.0, 32.5),
+        "page angles of the two explicitly rotated labels",
+    );
+    assert_eq!(edge.f("TxtHeight").as_deref(), Some("Height*1"), "plain connector text still has no sized vertex box");
+}
+
+#[test]
 fn another_shaped_edge_child_keeps_the_box_and_the_tied_or_loose_edit_behavior() {
     use crate::mapping_vectors::shapes_model::model;
     use diacraft_mxfile::{Limits, read};
@@ -1590,7 +1631,7 @@ fn another_shaped_edge_child_keeps_the_box_and_the_tied_or_loose_edit_behavior()
         let (sin, cos) = edge.n("Angle").sin_cos();
         let (tx, ty) = (edge.n("TxtPinX"), edge.n("TxtPinY"));
         near((edge.n("BeginX") + tx * cos - ty * sin, edge.n("BeginY") + tx * sin + ty * cos), (0.86, 0.942), "ordinary connector text");
-        assert!(!edge.has("TxtAngle"));
+        close(edge.n("Angle") + edge.n("TxtAngle"), 0.0, "ordinary connector text is upright");
         assert_eq!(crate::text_vectors::text(child.0), "Bay");
         near((child.n("PinX"), child.n("PinY")), (0.86, 0.99), "centre in the four-inch page");
         assert_eq!(child.f("PinX").is_some(), cap == 1);
@@ -1598,4 +1639,204 @@ fn another_shaped_edge_child_keeps_the_box_and_the_tied_or_loose_edit_behavior()
         let (differed, unsupported) = oracle(&drawing.doc);
         assert!(differed.is_empty() && unsupported.is_empty(), "{differed:?} {unsupported:?}");
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------: an end on another connector
+
+/// The middle of its own path, as the added row of a floating end holds it.
+const MIDDLE_X: &str = "PNTX(POINTALONGPATH(Geometry1.Path,0.5))";
+const MIDDLE_Y: &str = "PNTY(POINTALONGPATH(Geometry1.Path,0.5))";
+
+/// The shapes S (0, 0) and T (300, 0), each 100 by 50 px, and the connector E1 between their facing sides: ids 1, 2 and 3.
+fn s_t_e1() -> String {
+    format!(
+        "{}{}{}",
+        vtx("s", "1", "", 0.0, 0.0, 100.0, 50.0),
+        vtx("t", "1", "", 300.0, 0.0, 100.0, 50.0),
+        edge("e1", "exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;edgeStyle=none;", "s", "t", "")
+    )
+}
+
+/// A connector from the point `from` to the connector `target`, with the style `style`.
+fn onto(id: &str, style: &str, target: &str, from: (f64, f64)) -> String {
+    edge(id, style, "", target, &pt("sourcePoint", from.0, from.1))
+}
+
+/// The `Connect` rows of the connector `id` and the formulas of the end `which` ("Begin" or "End"), which must be those `connector.add` writes for point glue to row `row` of shape `to`.
+fn assert_point_glue(read: &Read, connector: &Shape, which: &str, to: u32, row: u32) {
+    let part = if which == "Begin" { 9 } else { 12 };
+    let name = format!("{which}X");
+    let n = row + 1;
+    let want = (name.clone(), part, to, format!("Connections.X{n}"), 100 + row);
+    assert!(glue_of(read, connector.id).contains(&want), "{want:?} is not among {:?}", glue_of(read, connector.id));
+    let formula = format!("PAR(PNT(Sheet.{to}!Connections.X{n},Sheet.{to}!Connections.Y{n}))");
+    for cell in [name, format!("{which}Y")] {
+        assert_eq!(S(connector).f(&cell).as_deref(), Some(formula.as_str()), "{cell}");
+    }
+}
+
+fn assert_oracle(read: &Read) {
+    let (differed, unsupported) = oracle(&read.doc);
+    assert!(differed.is_empty() && unsupported.is_empty(), "a full evaluation changes no cell: {differed:?} {unsupported:?}");
+}
+
+#[test]
+fn v46_a_fixed_end_on_a_connector_is_glued_to_a_point_the_reader_adds_and_a_second_end_there_takes_it() {
+    const FIXED: &str = "entryX=0.25;entryY=0.5;entryDx=0;entryDy=0;";
+    let cells = format!("{}{}{}", s_t_e1(), onto("e2", FIXED, "e1", (200.0, 200.0)), onto("e3", FIXED, "e1", (250.0, 200.0)));
+    let read = read_cells(&cells);
+    let cs = connectors(&read);
+    let (e1, e2, e3) = (&cs[0], &cs[1], &cs[2]);
+    near(begin(e1), (100.0, 25.0), "E1 leaves S");
+    near(end(e1), (300.0, 25.0), "E1 arrives at T");
+    let rows = connection(e1);
+    assert_eq!(rows.len(), 1, "one added row, shared by the second end: {rows:?}");
+    let row = &rows[0];
+    assert_eq!((row.ix, row.x_formula.as_deref(), row.y_formula.as_deref()), (0, Some("Width*0.25"), Some("Height*0.5")));
+    close(row.x, 0.5, "a quarter of the two inches");
+    close(row.y, 0.0, "on the connector");
+    assert_eq!((row.dir, row.kind), ((0.0, 0.0), 0.0), "no direction and Type 0");
+    for e in [e2, e3] {
+        near(end(e), (150.0, 25.0), "a quarter along E1, the model point (1.5, 10.75) in");
+        assert_point_glue(&read, e, "End", e1.id, 0);
+    }
+    close(S(e2).n("EndX"), 1.5, "EndX");
+    close(S(e2).n("EndY"), 10.75, "EndY");
+    assert_eq!(glue_of(&read, e2.id).len(), 1, "the free end has no Connect row");
+    assert!(!read.report.warnings.contains_key("drawio_end_unresolved"), "{:?}", read.report.warnings);
+    // The drawn path of a straight connector on a connector ends on its end, however the ends move.
+    near(*route(e2).last().unwrap(), end(e2), "The path ends at its end");
+    assert_oracle(&read);
+}
+
+/// The S and U and the connector E1 between them through two waypoints: S 1, U 2, E1 3.
+fn s_u_e1() -> String {
+    format!(
+        "{}{}{}",
+        vtx("s", "1", "", 0.0, 0.0, 100.0, 50.0),
+        vtx("u", "1", "", 300.0, 100.0, 100.0, 50.0),
+        edge("e1", "exitX=1;exitY=0.5;entryX=0;entryY=0.5;edgeStyle=none;", "s", "u", &way(&[(200.0, 25.0), (200.0, 125.0)]))
+    )
+}
+
+#[test]
+fn v47_a_floating_end_on_a_connector_is_at_the_middle_of_its_path() {
+    let read = read_cells(&format!("{}{}", s_u_e1(), onto("e2", "", "e1", (50.0, 300.0))));
+    let cs = connectors(&read);
+    let (e1, e2) = (&cs[0], &cs[1]);
+    near(end(e2), (200.0, 75.0), "half of the 300 px");
+    let rows = connection(e1);
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].x_formula.as_deref(), rows[0].y_formula.as_deref()), (Some(MIDDLE_X), Some(MIDDLE_Y)));
+    assert_eq!((rows[0].dir, rows[0].kind), ((0.0, 0.0), 0.0));
+    assert_point_glue(&read, e2, "End", e1.id, 0);
+    near(*route(e2).last().unwrap(), end(e2), "The path ends at its end");
+    assert!(!read.report.warnings.contains_key("drawio_end_unresolved"));
+    assert_oracle(&read);
+}
+
+#[test]
+fn v47_a_fixed_end_on_a_bent_connector_is_at_its_shares_of_the_box_of_its_points() {
+    let read = read_cells(&format!("{}{}", s_u_e1(), onto("e2", "entryX=0.25;entryY=0;", "e1", (50.0, 300.0))));
+    let cs = connectors(&read);
+    let (e1, e2) = (&cs[0], &cs[1]);
+    near(end(e2), (150.0, 25.0), "a quarter of the box from x 100 to 300, at its top");
+    // E1 runs from (1, 10.75) to (3, 9.75) in; the place (1.5, 10.75) is a fifth along that line and 0.2236 in to the left of it.
+    let rows = connection(e1);
+    assert_eq!(rows.len(), 1);
+    close(rows[0].x, 0.2 * 5.0f64.sqrt(), "a fifth of the length");
+    close(rows[0].y, 0.1 * 5.0f64.sqrt(), "to the left of the way from begin to end");
+    assert_eq!(rows[0].x_formula.as_deref(), Some("Width*0.2"));
+    assert!(rows[0].y_formula.as_deref().is_some_and(|f| f.starts_with("Height*0.5+0.2236")), "{rows:?}");
+    assert_point_glue(&read, e2, "End", e1.id, 0);
+    assert_oracle(&read);
+}
+
+#[test]
+fn v47_a_fixed_end_takes_its_offsets_in_px_and_no_flip_or_perimeter() {
+    let style = "entryX=0.25;entryY=0.5;entryDx=10;entryDy=-5;entryPerimeter=1;flipH=1;";
+    let read = read_cells(&format!("{}{}", s_t_e1(), onto("e2", style, "e1", (200.0, 200.0))));
+    let cs = connectors(&read);
+    near(end(&cs[1]), (160.0, 20.0), "a quarter of the box and the offset");
+    assert_oracle(&read);
+}
+
+#[test]
+fn v48_a_chain_is_placed_from_its_far_end_in_rounds_and_a_loop_is_left_free() {
+    // The target is the is is glued to two shapes: written in this order.
+    let cells = format!(
+        "{}{}{}{}{}",
+        vtx("s", "1", "", 0.0, 0.0, 100.0, 50.0),
+        vtx("t", "1", "", 300.0, 0.0, 100.0, 50.0),
+        onto("e4", "", "e2", (200.0, 400.0)),
+        onto("e2", "", "e1", (200.0, 200.0)),
+        edge("e1", "exitX=1;exitY=0.5;entryX=0;entryY=0.5;", "s", "t", "")
+    );
+    let read = read_cells(&cells);
+    let cs = connectors(&read);
+    let (e4, e2, e1) = (&cs[0], &cs[1], &cs[2]);
+    near(end(e2), (200.0, 25.0), "E2 floats on the middle of E1");
+    near(end(e4), (200.0, 112.5), "E4 floats on the middle of E2");
+    assert_point_glue(&read, e2, "End", e1.id, 0);
+    assert_point_glue(&read, e4, "End", e2.id, 0);
+    assert!(!read.report.warnings.contains_key("drawio_end_unresolved"), "{:?}", read.report.warnings);
+    let from: Vec<u32> = page_connects(&read).iter().map(|c| c.from_sheet).collect();
+    assert!(from.windows(2).all(|w| w[0] <= w[1]), "the rows stay in the order of the connectors: {from:?}");
+    assert_oracle(&read);
+    // Are each other's target: neither is ever placed, so both ends are free at their points.
+    let cells =
+        format!("{}{}", edge("e5", "", "", "e6", &free((500.0, 500.0), (10.0, 10.0))), edge("e6", "", "", "e5", &free((600.0, 600.0), (20.0, 20.0))));
+    let read = read_cells(&cells);
+    let cs = connectors(&read);
+    near(end(&cs[0]), (10.0, 10.0), "E5 free at its targetPoint");
+    near(end(&cs[1]), (20.0, 20.0), "E6 free at its targetPoint");
+    assert!(page_connects(&read).is_empty(), "neither is glued");
+    assert_eq!(warning(&read, "drawio_end_unresolved").0, 2);
+    assert!(cs.iter().all(|c| connection(c).is_empty()), "no row is added for an end that is free");
+}
+
+#[test]
+fn m_edge_r8_a_connector_whose_one_end_is_in_a_loop_places_its_other_end_and_ends_on_it_are_free() {
+    // The source is on E1, which is placed; its target is on E6, which is on E5: the loop. E7 on E5 waits for E5, which is never whole.
+    let cells = format!(
+        "{}{}{}{}",
+        s_t_e1(),
+        edge("e5", "", "e1", "e6", &free((500.0, 500.0), (10.0, 10.0))),
+        edge("e6", "", "", "e5", &free((600.0, 600.0), (20.0, 20.0))),
+        onto("e7", "", "e5", (700.0, 700.0))
+    );
+    let read = read_cells(&cells);
+    let cs = connectors(&read);
+    let (e1, e5, e6, e7) = (&cs[0], &cs[1], &cs[2], &cs[3]);
+    near(begin(e5), (200.0, 25.0), "The source on the middle of E1");
+    assert_point_glue(&read, e5, "Begin", e1.id, 0);
+    near(end(e5), (10.0, 10.0), "free at its targetPoint");
+    near(end(e6), (20.0, 20.0), "free");
+    assert!(glue_of(&read, e7.id).is_empty(), "an end on a connector that is never whole is free");
+    assert_eq!(warning(&read, "drawio_end_unresolved").0, 3, "The target");
+    assert_oracle(&read);
+}
+
+#[test]
+fn m_edge_r8_an_end_on_a_connector_inside_a_group_follows_the_group_frame() {
+    let group = vtx("g", "1", "group", 500.0, 500.0, 400.0, 200.0);
+    let inner = edge_in("e1", "g", "edgeStyle=none;", "", "", "", &free((0.0, 0.0), (400.0, 200.0)));
+    let read = read_cells(&format!("{group}{inner}{}", onto("e2", "entryX=0.25;entryY=0.25;", "e1", (100.0, 900.0))));
+    let cs = connectors(&read);
+    let (e1, e2) = (&cs[0], &cs[1]);
+    near(end(e2), (600.0, 550.0), "a quarter of the box of the points, on the page");
+    assert_point_glue(&read, e2, "End", e1.id, 0);
+    assert_oracle(&read);
+}
+
+#[test]
+fn m_edge_r8_the_end_of_a_connector_with_a_floating_shape_end_aims_at_the_place_on_the_connector() {
+    // E2 leaves U floating and arrives on the middle of E1: U's end aims at that place.
+    let u = vtx("u", "1", "", 150.0, 300.0, 100.0, 50.0);
+    let read = read_cells(&format!("{}{u}{}", s_t_e1(), edge("e2", "", "u", "e1", "")));
+    let cs = connectors(&read);
+    near(end(&cs[1]), (200.0, 25.0), "the middle of E1");
+    near(begin(&cs[1]), (200.0, 300.0), "U's top, toward the middle");
+    assert!(!read.report.warnings.contains_key("drawio_end_unresolved"));
+    assert_oracle(&read);
 }

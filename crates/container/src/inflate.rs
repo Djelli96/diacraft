@@ -1,5 +1,5 @@
-//! A bounded inflate of a slice: raw DEFLATE ([RFC 1951]) and zlib ([RFC 1950]) streams made into bytes, within a cap on what comes out and a ratio of what comes
-//! out to what went in. It is the one door for bytes of a hostile stream that are not an entry of a
+//! A bounded inflate of a slice: raw DEFLATE ([RFC 1951]), zlib ([RFC 1950]) and gzip ([RFC 1952]) streams made into bytes, within a cap on what comes out and a ratio of what comes
+//! out to what went in (the SVGZ). It is the one door for bytes of a hostile stream that are not an entry of a
 //! ZIP archive: the archive reader inflates its own entries through its own limits (`zipread.rs`), and every other stream a reader meets (a page of a draw.io
 //! file, a text chunk of a PNG) comes here, so that the way a bomb is stopped is written once.
 //!
@@ -13,11 +13,12 @@
 //!   1,032 to 1, so a stream far past the ratio is a bomb and not a page). The check is after each chunk, so at most a chunk past the floor is made. When one chunk
 //!   passes both the cap and the ratio, the cap is the refusal.
 //! * **Memory that runs out is [`InflateError::OutOfMemory`]**, not an abort: the buffer grows with `try_reserve_exact`, doubling and never past the cap.
-//! * A stream that ends early, a block that is not one, a checksum that is not the stream's (zlib) and any other fault is [`InflateError::Damaged`]. Bytes after the
-//!   end of the stream are not looked at.
+//! * A stream that ends early, a block that is not one, a checksum that is not the stream's (zlib, gzip) and any other fault is [`InflateError::Damaged`]. Bytes after
+//!   the end of the stream are not looked at (of a gzip file of several members, only the first is read).
 //!
 //! [RFC 1951]: https://www.rfc-editor.org/rfc/rfc1951
 //! [RFC 1950]: https://www.rfc-editor.org/rfc/rfc1950
+//! [RFC 1952]: https://www.rfc-editor.org/rfc/rfc1952
 
 use std::fmt;
 use std::io::{ErrorKind, Read};
@@ -102,7 +103,33 @@ pub fn zlib(input: &[u8], limits: &Limits, work: &mut Work) -> Result<Vec<u8>, I
     inflate(flate2::read::ZlibDecoder::new(input), input.len(), limits, work)
 }
 
-/// The body of [`raw`] and [`zlib`]: the decoder read a chunk at a time, each chunk charged to the cap and the ratio before it is kept.
+/// `input` inflated as a gzip stream (a header, DEFLATE, and the CRC-32 and length of the output, which are checked) within `limits`, with the bytes made added to `work.inflated`.
+pub fn gzip(input: &[u8], limits: &Limits, work: &mut Work) -> Result<Vec<u8>, InflateError> {
+    inflate(flate2::read::GzDecoder::new(input), input.len(), limits, work)
+}
+
+/// The first `want` bytes (or fewer, when the stream holds fewer) a gzip stream inflates to, whether or not the rest of it can be read: what tells a compressed file's kind. The checksum is
+/// not looked at, and a stream damaged or cut short after its first bytes gives them. [`InflateError::Damaged`] when not a byte of it can be read, and a stream of nothing is no bytes.
+pub fn gzip_head(input: &[u8], want: usize) -> Result<Vec<u8>, InflateError> {
+    let mut out: Vec<u8> = Vec::new();
+    out.try_reserve_exact(want).map_err(|_| InflateError::OutOfMemory)?;
+    out.resize(want, 0);
+    let mut source = flate2::read::GzDecoder::new(input);
+    let mut length = 0;
+    while let Some(rest) = out.get_mut(length..).filter(|rest| !rest.is_empty()) {
+        match source.read(rest) {
+            Ok(0) => break,
+            Ok(made) => length += made,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(_) if length > 0 => break,
+            Err(_) => return Err(InflateError::Damaged),
+        }
+    }
+    out.truncate(length);
+    Ok(out)
+}
+
+/// The body of [`raw`], [`zlib`] and [`gzip`]: the decoder read a chunk at a time, each chunk charged to the cap and the ratio before it is kept.
 fn inflate(mut source: impl Read, input_len: usize, limits: &Limits, work: &mut Work) -> Result<Vec<u8>, InflateError> {
     let compressed = u64::try_from(input_len).unwrap_or(u64::MAX);
     let mut chunk: Vec<u8> = Vec::new();
@@ -159,6 +186,38 @@ fn grown(capacity: usize, need: usize, ceiling: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn gz(bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = flate2::read::GzEncoder::new(bytes, flate2::Compression::default());
+        encoder.read_to_end(&mut out).unwrap_or_default();
+        out
+    }
+
+    /// RFC 1952: a gzip stream inflates within the cap, and one past it, cut short or with a wrong checksum is refused; its head is read whatever follows it.
+    #[test]
+    fn a_gzip_stream_inflates_within_the_cap_and_its_head_is_read_from_a_part_of_it() {
+        let text = b"0123456789".repeat(1000);
+        let packed = gz(&text);
+        let limits = Limits { max_out: 10_000, ratio: None };
+        let mut work = Work::default();
+        assert_eq!(gzip(&packed, &limits, &mut work), Ok(text.clone()));
+        assert_eq!(work.inflated, 10_000);
+        assert_eq!(gzip(&packed, &Limits { max_out: 9_999, ratio: None }, &mut work), Err(InflateError::TooLarge { max: 9_999 }));
+        let cut = packed.get(..packed.len() / 2).unwrap_or_default();
+        assert_eq!(gzip(cut, &limits, &mut work), Err(InflateError::Damaged));
+        let mut wrong = packed.clone();
+        let at = wrong.len().saturating_sub(8);
+        wrong.iter_mut().skip(at).take(1).for_each(|b| *b ^= 1);
+        assert_eq!(gzip(&wrong, &limits, &mut work), Err(InflateError::Damaged), "a CRC-32 that is not the bytes'");
+        assert_eq!(gzip(&[0x1F, 0x8B, 1, 2, 3], &limits, &mut work), Err(InflateError::Damaged));
+        assert_eq!(gzip_head(&packed, 5), Ok(b"01234".to_vec()));
+        assert_eq!(gzip_head(&packed, 20_000), Ok(text));
+        let short = packed.get(..packed.len().saturating_sub(4)).unwrap_or_default();
+        assert!(gzip_head(short, 20_000).is_ok_and(|head| head.starts_with(b"0123")), "cut before its end");
+        assert_eq!(gzip_head(&[0x1F, 0x8B, 1, 2, 3], 5), Err(InflateError::Damaged));
+        assert_eq!(gzip_head(&gz(b""), 5), Ok(Vec::new()));
+    }
 
     #[test]
     fn a_buffer_grows_by_doubling_and_never_past_the_cap_or_below_what_must_fit() {

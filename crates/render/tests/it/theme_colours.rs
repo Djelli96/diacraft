@@ -179,6 +179,59 @@ fn a_themed_shadow_is_drawn_offset_by_the_entrys_distance_and_bearing() {
 }
 
 #[test]
+fn a_skewed_theme_shadow_is_drawn_oblique_below_and_to_the_left_of_its_shape() {
+    // An outer shadow of no distance with `kx` 20 degrees and `sy` 50%, black at 30% alpha, blur 38100 EMU. Calc answers it as an
+    // oblique shadow (type 2, scale 0.609793, angle −34.92 degrees), which stands on the shape's base line at half its height and leans left:
+    // on the 2-inch square at (1, 1), its top runs from x 0.30 to 2.30 at y 2. A simple shadow of no offset (DiaCraft at 7a8988b53) lies under
+    // the shape and shows only its blurred rim.
+    let shadow = format!(
+        "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"0\" dir=\"0\" kx=\"1200000\" sy=\"50000\" algn=\"bl\" rotWithShape=\"0\">{}</a:outerShdw></a:effectLst></a:effectStyle>",
+        srgb_clr("000000", &[("alpha", 30000)])
+    );
+    let mut x = ThemeXml::default();
+    x.effects[0] = shadow;
+    let quick = [("QuickStyleEffectsMatrix", "1"), ("QuickStyleFillMatrix", "1"), ("QuickStyleFillColor", "2")];
+    let sb = themed(
+        on_scheme(rect(1, 1.0, 1.0, 2.0, 2.0), 40, &quick).cell("LinePattern", "0").cell("ShapeShdwShow", "2"),
+        &[
+            "FillForegnd",
+            "ShdwPattern",
+            "ShdwForegnd",
+            "ShdwForegndTrans",
+            "ShapeShdwType",
+            "ShapeShdwOffsetX",
+            "ShapeShdwOffsetY",
+            "ShapeShdwBlur",
+            "ShapeShdwScaleFactor",
+            "ShapeShdwObliqueAngle",
+        ],
+    );
+    let pic = draw(&doc_with(vec![sb], vec![x.part()]));
+    assert_nothing_lost(&pic);
+    assert_eq!(pic.r.count(SkipKind::ThemeUnanswered), 0, "{:?}", pic.r.skipped);
+    assert!(pic.is(2.0, 2.0, (0x20, 0x40, 0x60), 2), "the shape in front: {:?}", pic.at(2.0, 2.0));
+    // Black at 30%: a grey of about 179 on the white paper, where the shadow is not under the shape.
+    let grey = |x: f64, y: f64| {
+        let p = pic.at(x, y);
+        p[3] > 250 && (150..=200).contains(&p[0]) && p[0] == p[1] && p[1] == p[2]
+    };
+    for (x, y) in [(0.85, 1.8), (0.75, 1.95), (0.95, 1.5)] {
+        assert!(grey(x, y), "the shadow to the left of the shape, in its lower half, at ({x}, {y}): {:?}", pic.at(x, y));
+    }
+    // Nothing to the left of the upper half (the shadow is half as tall), to the right, above or below.
+    for (x, y) in [(0.85, 2.5), (0.5, 2.2), (3.2, 1.5), (3.2, 2.5), (2.0, 3.2), (2.0, 0.8), (1.5, 0.8)] {
+        assert!(pic.is_white(x, y), "no shadow at ({x}, {y}): {:?}", pic.at(x, y));
+    }
+    // Its ink, the shape's included, reaches left past the shape's edge by the lean at the top, and no higher and no lower than the shape (but
+    // for the blur's reach, three deviations of 0.028 inch).
+    let (x0, y0, x1, y1) = pic.ink_box().unwrap();
+    // The blurred top-left corner is an acute one, so the ink that is darker than the test's cut starts a little right of 0.30; a shadow under
+    // the shape would start at about 0.95.
+    assert!(x0 < 0.55 && x0 > 0.2, "the lean: {x0}");
+    assert!(x1 < 3.0 + 0.1 && y1 < 3.0 + 0.1 && y0 > 1.0 - 0.1, "{:?}", (x0, y0, x1, y1));
+}
+
+#[test]
 fn a_file_with_no_theme_part_reads_the_root_style_for_a_marker_and_not_the_table() {
     // Scheme cells above 0 and no part to answer, so `calc` leaves the marker
     // unanswered. A marker stands for a call that names no property, and that gives the root style's cell: the root's white fill (1) and black

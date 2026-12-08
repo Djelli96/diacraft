@@ -3008,6 +3008,7 @@ checklist = [
   "Org chart pictures from a folder",
   "Fields shown on org chart shapes",
   "Team frame and dotted-line reports",
+  "Org chart families of position shapes",
   "Org chart across several pages",
   "Hyperlink a person across pages",
   "Synchronized copies of a person",
@@ -4173,7 +4174,7 @@ area = "files"
 id = "format-drawio"
 feature = "draw.io diagrams (.drawio)"
 checklist = []
-diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the Common diagram formats row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; it routes the connectors that have no waypoints itself, and draw.io's own library shapes become rectangles; pictures, page colours, inline stencils and the drawings inside .drawio.svg and .drawio.png images are not read yet; an opened diagram is saved as a .diacraft, VSDX or OpenDocument drawing, and DiaCraft never writes a draw.io file" }
+diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the Common diagram formats row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; it routes the connectors that have no waypoints itself, and draw.io's own library shapes become rectangles; pictures and page colours open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep" }
 reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists draw.io files among the formats it opens or saves" }
 [row.libreoffice]
 value = "Not yet"
@@ -5261,7 +5262,7 @@ note = "its own format is documented; VSDX import lists differences and OpenDocu
 
 [[only]]
 id = "only-offline-browser"
-feature = "A browser version that works with no connection once it has loaded (it asks for two files of its own the first time they are shown), PDF and picture export included, and keeps files on the device"
+feature = "A browser version that works with no connection once it has loaded (it asks for a few files of its own the first time they are shown), PDF and picture export included, and keeps files on the device"
 ships = true
 diacraft_sources = ["docs/hardware-parity.md", "docs/website.md"]
 [only.reference]

@@ -472,6 +472,7 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
             to: ConvertTo::Drawing(extension),
             drop_macros: false,
             drop_objects: false,
+            compressed: false,
         })
     };
     assert_eq!(parse(&["convert", "d.vsdx", "--out", "a.diacraft"]), Ok(drawing("a.diacraft", "diacraft")));
@@ -497,6 +498,7 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
             to: ConvertTo::Picture(picture("p.svg", Format::Svg)),
             drop_macros: false,
             drop_objects: false,
+            compressed: false,
         }))
     );
     assert_eq!(
@@ -507,6 +509,7 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
             to: ConvertTo::Picture(ExportArgs { page: Some(3), dpi: Some(150.5), transparent: true, ..picture("p.PNG", Format::Png) }),
             drop_macros: false,
             drop_objects: false,
+            compressed: false,
         }))
     );
     let fonts = parse_fonts(&["convert", "d.vsdx", "--out", "p.pdf", "--text", "outlines", "--bundled-fonts"]).unwrap();
@@ -520,7 +523,8 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
             out: "a.odg".to_owned(),
             to: ConvertTo::Drawing("odg"),
             drop_macros: true,
-            drop_objects: true
+            drop_objects: true,
+            compressed: false,
         }))
     );
     assert_eq!(
@@ -530,7 +534,8 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
             out: "a.vsdm".to_owned(),
             to: ConvertTo::Drawing("vsdm"),
             drop_macros: false,
-            drop_objects: true
+            drop_objects: true,
+            compressed: false,
         }))
     );
     for bad in [
@@ -569,6 +574,21 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
     ] {
         assert!(parse(bad).is_err(), "{bad:?} should be refused");
     }
+    // `--compressed` is a draw.io file's: `.drawio` and `.dio`, in any case, once, and a mistake for any other type.
+    for (out, extension) in [("a.drawio", "drawio"), ("A.DIO", "dio")] {
+        let Ok(Action::Convert(asked)) = parse(&["convert", "d.vsdx", "--out", out, "--compressed"]) else { panic!("{out}") };
+        assert_eq!((asked.compressed, &asked.to), (true, &ConvertTo::Drawing(extension)), "{out}");
+        assert!(matches!(parse(&["convert", "d.vsdx", "--out", out]), Ok(Action::Convert(ConvertArgs { compressed: false, .. }))), "{out}");
+    }
+    for bad in [
+        &["convert", "d.vsdx", "--out", "a.drawio", "--compressed", "--compressed"][..],
+        &["convert", "d.vsdx", "--out", "a.vsdx", "--compressed"],
+        &["convert", "d.vsdx", "--out", "a.diacraft", "--compressed"],
+        &["convert", "d.vsdx", "--out", "a.png", "--compressed"],
+        &["convert", "d.vsdx", "--out", "a.drawio", "--page", "1"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?} should be refused");
+    }
     // A drawing type reads no faces: the machine's are the default, and the option is refused above.
     assert_eq!(parse_fonts(&["convert", "d.vsdx", "--out", "a.vsdx"]).unwrap().fonts, args::FontChoice::System);
 }
@@ -579,13 +599,21 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
 fn the_drawing_types_are_the_engines_own_names_in_the_order_the_help_lists_them() {
     assert_eq!(
         crate::convert::drawing_types(),
-        ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg"]
+        ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"]
     );
+    // The draw.io type is the engine's own list, and `.dio` is its other name: taken where typed, listed nowhere.
+    assert!(diacraft_engine::file::DRAWIO_SAVE_TYPES.iter().all(|name| crate::convert::drawing_types().contains(name)));
     // A type is found by its extension in any case, and an extension that is a prefix of one, or holds one, is none.
     for (path, found) in [
         ("a.VSDX", Some("vsdx")),
         ("dir.d/a.Diacraft-Stencil", Some("diacraft-stencil")),
         ("a.OTG", Some("otg")),
+        ("a.DrawIO", Some("drawio")),
+        ("a.dio", Some("dio")),
+        // A diagram inside a picture is a drawing type of its own (W-R14), in any case.
+        ("a.drawio.png", Some("drawio.png")),
+        ("dir.d/a.DRAWIO.Svg", Some("drawio.svg")),
+        ("drawio.png", None),
         ("a.png", None),
         ("a.vsdxx", None),
         (".vsdx", None),

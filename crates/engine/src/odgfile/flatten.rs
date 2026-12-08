@@ -11,14 +11,14 @@
 //!
 //! * **Its links to its master kept**, no style-sheet link (the three links are the root style's, 0), and no ids of the file's (`xml:id` and `draw:id`
 //!   of a shape's `raw` are never copied: an id names one element). A group's members are copied in the same way.
-//! * The frame cells (`PinX` to `Height`, `Angle`, the flips when they are not 0, and the ends of a 1-D shape), and the style cells the writer has an
+//! * The frame cells (`PinX` to `Height`, `Angle`, the flips when they are not 0 or hold a formula of the shape's own, and the ends of a 1-D shape), and the style cells the writer has an
 //!   attribute for (the fill, the line, the vertical alignment and the margins), **each as a constant of the value the shape resolves to**: found by
 //!   inheritance through the master and the styles, a themed colour worked out, a palette index turned into its RGB (`formatting::look`, as the
 //!   renderer reads them). **A style cell keeps its formula beside the constant** when the shape holds one itself in a drawing of any kind, or has one from its master or a style
 //!   sheet that names nothing the copy lacks (a pattern that follows the shape's data), and the cap of a shape that follows the `Theme` style is held as a constant
 //!   when the shape holds a dash of its own, for the dash's form follows the cap (`cap_of_dash`). **The line look a connector takes from its master or the root style stays inherited**
 //!   (`inherited_look`): the cell holds the value as an inherited cell (`F="Inh"`), and the writer says in DiaCraft's data that the shape holds none, or its cached value.
-//! * The `Geometry` sections, and for a 2-D shape the `Connection` section, **merged with the master's**, each cell with the
+//! * The `Geometry` and `Connection` sections (a 1-D shape's too), **merged with the master's**, each cell with the
 //!   formula it resolves to and the value this shape holds: the writer recognises a basic shape by the forms `Width*0.5` and `Height`.
 //! * A connector (a 1-D shape that is glued, that holds the route marker `connector.add` writes, or that holds a route cell already) has
 //!   `ShapeRouteStyle` and `ConLineRouteExt` as the route style the engine draws it in (`draw::path_style`), which is what the writer reads to write
@@ -41,7 +41,8 @@
 //! a shape an earlier save flattened that **has not changed since** (the very shape of the model it was made from, in a drawing whose styles, themes and
 //! colours are the very ones, whose master is the very master and whose connector is glued and drawn as it was) is given the copy that save made, at a step, and
 //! is not flattened again (the review: a drawing of 45,000 new shapes saved, then 10,000 more, was refused, since every save flattened every
-//! shape it had ever flattened). A shape of the file as it was read is never touched but for the colours a person chose (`constants`). **With no file** (`Basis::Model`), a member of a
+//! shape it had ever flattened). A shape of the file as it was read is never touched but for the colours a person chose (`constants`), **but a group of it whose members were all made again**,
+//! which the writer writes anew (`written_anew`): it is flattened and named as a new group is. **With no file** (`Basis::Model`), a member of a
 //! new group that holds a file's data is such a shape too: a `draw:g` with no attribute holds no data of its own and is new to the save, and its members, flattened with it,
 //! lost their links to their style sheets and their styles' parents.
 //!
@@ -66,6 +67,8 @@ use diacraft_doc::{
 use diacraft_odg::{ShapeIndex, TEXT_OBJECT_ROW};
 
 use super::hold::Sizer;
+
+mod walk;
 use crate::draw::{PathStyle, Reader as DrawReader, page_mut, path_style, rewrite_refs, sheet_refs};
 use crate::formatting::{LookReader, LookVal, look_eval_ctx};
 use crate::stencil::number_text;
@@ -86,7 +89,7 @@ const OBJECT_ELEMENTS: [&str; 6] = ["object", "object-ole", "applet", "plugin", 
 /// so a save could only write a plain shape that has lost them: a box that draws nothing when the file is opened again, or a picture that is no longer the object (
 /// for the first, B1 for the second). **A text box that holds the frame of an object** is the same case, since the model keeps nothing of the
 /// frame. Said before any copy of the drawing is made; no name from the file is in it.
-pub(crate) const OBJECT_NOT_IN_FILE: &str = "saving does not yet write this change: an object (an embedded object, a table, a 3-D scene or the like, which DiaCraft shows as its picture or as a labelled box), or a text box that holds one, that is not in the file, a copy of one or one an undo brought back: its element and the files that go with it are not copied yet. Delete it to save";
+pub(crate) const OBJECT_NOT_IN_FILE: &str = "saving does not yet write this change: an object (an embedded object, a table or the like, which DiaCraft shows as its picture or as a labelled box), or a text box that holds one, that is not in the file, a copy of one or one an undo brought back: its element and the files that go with it are not copied yet. Delete it to save";
 
 /// Whether the element called `name` (as the file wrote it, prefix and all) is one that makes a frame an object. **The local name decides, and no namespace**: the model
 /// keeps an element's name as written and has lost the declarations of the ancestors that bound its prefix, so a frame that binds `draw` to another prefix is told by what
@@ -104,6 +107,11 @@ fn is_object_element(name: &str) -> bool {
 /// walked one by one without a limit. **A shape that is not a picture frame is charged its sections** and the rows of its `User` section, since any shape's `User` section can
 /// hold the row of a text.
 pub(crate) fn is_object(shape: &Shape, work: &mut Work) -> Result<bool, String> {
+    // **A callout, a dimension line and a 3-D scene are no object here** (the owner's ruling Q-ODGCOPY (a), 2026-12-06): they have no entry of the package, and a copy of one is written
+    // as its own element again from the element the shape holds ([`diacraft_odg::write::holds_object_element`]). A form control, an embedded object and a table stay refused.
+    if diacraft_odg::write::holds_object_element(shape) {
+        return Ok(false);
+    }
     let foreign = shape.kind == diacraft_doc::ShapeType::Foreign;
     for section in shape.sheet.sections.iter() {
         work.tick(1)?;
@@ -215,6 +223,9 @@ pub(crate) const MOST_STYLE_STEPS: usize = 64;
 /// The cells that qualify the text, which the writer has no attribute for.
 const TEXT_FORMAT_CELLS: [&str; 3] = ["TextBkgnd", "TextBkgndTrans", "TextDirection"];
 
+/// The sections of a text's rows, which a group's face holds with the group's words (ORG.GROUPS.ODG).
+const TEXT_ROW_SECTIONS: [&str; 4] = ["Character", "Paragraph", "Tabs", "Field"];
+
 /// The cells that place the text block and qualify the text, which a shape that shows a text takes from its master when it holds none of its own.
 const TEXT_BLOCK_CELLS: [&str; 10] =
     ["TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtAngle", "TxtWidth", "TxtHeight", "TextBkgnd", "TextBkgndTrans", "TextDirection"];
@@ -302,6 +313,12 @@ pub(crate) struct Flat {
     pub steps: u64,
     /// The bytes of the shapes of the model that the copy replaced: still in the model, so beside what the writer counts.
     pub replaced: u64,
+    /// The figure each group of the drawing draws itself ([`group_figures`]), for the writer to write as one more member of the group.
+    pub figures: diacraft_odg::GroupFigures,
+    /// The shapes whose text is hidden (`HideText` works out to a number that is not 0), for the writer to write as no characters ([`walk::walk`]).
+    pub hidden_text: diacraft_odg::HiddenText,
+    /// The glue ids of the groups whose connection rows are the four side middles in an order of their own ([`walk::walk`]).
+    pub group_sides: diacraft_odg::GroupSides,
 }
 
 /// What a shape shows that it may not hold itself: its text and its picture (the master's, when the shape holds none).
@@ -397,6 +414,14 @@ enum PageBasis<'a> {
 }
 
 impl PageBasis<'_> {
+    /// Whether the file's own markup for `name` of the shape `id` is the value the constant `cell` holds. With no file there is no markup to ask.
+    fn native_cell_is(&self, id: u32, name: &str, cell: &Cell) -> bool {
+        match self {
+            PageBasis::Index(page) => page.native_cell_is(id, name, cell),
+            PageBasis::Model => false,
+        }
+    }
+
     /// Whether the shape is the file's: the index holds it, or (with no file) it holds the data of one.
     fn holds(&self, shape: &Shape) -> bool {
         match self {
@@ -410,6 +435,47 @@ impl PageBasis<'_> {
 /// the copies may take, and `flat_file` says the file is a flat one (`.fodg`).
 pub(crate) fn flatten(doc: &Document, held: &ShapeIndex, before: &Flattened, room: u64, flat_file: bool) -> Result<Flat, String> {
     flatten_on(doc, Basis::File(held, flat_file), before, &mut Work::new(MAX_STEPS, room))
+}
+
+/// Whether the shape of the page's top level is flattened as a new one: the file does not hold it, or it is a group of the file that the writer writes anew ([`written_anew`])
+/// and that no save flattened (`flattened_before`; one a save did is judged by that copy). **An object the file does not hold** (a copy, or one an undo brought back) is refused, with a
+/// picture or without: what the file has of an object is not copied. Only a foreign shape is looked into, so a drawing of plain shapes costs no step more.
+fn written_as_new(shape: &Shape, held: PageBasis<'_>, flattened_before: bool, work: &mut Work) -> Result<bool, String> {
+    if held.holds(shape) {
+        return Ok(!flattened_before && written_anew(shape, held, work)?);
+    }
+    if is_object(shape, work)? {
+        return Err(OBJECT_NOT_IN_FILE.to_owned());
+    }
+    Ok(true)
+}
+
+/// Whether the writer writes `shape`, a group of the file, anew (`diacraft_odg::write`'s replaced groups): it has members, and the file holds none of them at any depth, as when a
+/// command made every one again (the Planting Key showing other parts, `orgchart.change_family`, Change Shape). Its element goes and another is made, so the engine flattens it as a new shape and
+/// names it as a new group (`new_group_names`): a `draw:g` with no name has no key to find its data by. **A group of the file as it was read costs no step**: its first member is the file's, and the
+/// visit of the group pays for the look. Past it, a step for each member looked at, and a group deeper than the model allows (`MAX_SHAPE_DEPTH`) is no group a command made, so it is left as it is.
+/// With no file (`PageBasis::Model`) there is no group of the file to write anew.
+fn written_anew(shape: &Shape, held: PageBasis<'_>, work: &mut Work) -> Result<bool, String> {
+    if !matches!(held, PageBasis::Index(_)) || shape.children.get(0).is_none_or(|first| held.holds(first)) {
+        return Ok(false);
+    }
+    let mut groups: Vec<(&Shape, usize)> = vec![(shape, 1)];
+    while let Some((group, depth)) = groups.pop() {
+        if depth > MAX_SHAPE_DEPTH {
+            return Ok(false);
+        }
+        for member in group.children.iter() {
+            work.tick(1)?;
+            if held.holds(member) {
+                return Ok(false);
+            }
+            if !member.children.is_empty() {
+                groups.try_reserve(1).map_err(|_| "there is not enough memory to save the new shapes".to_owned())?;
+                groups.push((member, depth.saturating_add(1)));
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// [`flatten`] into a package with a [`Work`] of the caller's: the steps are counted in it whether the flattening ends or is refused, and a cap of its own holds. The
@@ -442,6 +508,12 @@ pub(crate) fn flatten_on(doc: &Document, held: Basis<'_>, before: &Flattened, wo
     let mut eval = look_eval_ctx();
     let look = LookReader::new(doc, &mut eval);
     let draw = DrawReader::new(doc);
+    flat.figures = Arc::new(group_figures(doc, (&look, &draw, &masters), work)?);
+    // The walk for the hidden texts and the groups' side ids has an allowance of its own (the flattening's cap, from none): its steps are no part of the flattening's count, which a drawing with nothing
+    // new is held to (two steps for each shape).
+    let walked = walk::walk(doc, (&look, &draw, &masters), &mut Work::new(work.cap, work.room))?;
+    flat.hidden_text = Arc::new(walked.hidden);
+    flat.group_sides = Arc::new(walked.sides);
     // The `Theme` style, which a shape that follows it keeps the links to: the root is no style a shape follows.
     let theme = crate::theme::theme_style_id(doc).filter(|id| *id != 0);
     let from_vsdx = doc.vsdx.as_ref().is_some_and(|held| !held.rels.is_empty());
@@ -465,12 +537,7 @@ pub(crate) fn flatten_on(doc: &Document, held: Basis<'_>, before: &Flattened, wo
             flat.visited = flat.visited.saturating_add(1);
             work.tick(1)?;
             let flattened_before = before.entries.get(&(page.id, shape.id));
-            if !page_held.holds(shape) {
-                // An object the file does not hold (a copy, or one an undo brought back) is refused, with a picture or without: what the file has of an object is not
-                // copied. Only a foreign shape is looked into, so a drawing of plain shapes costs no step more.
-                if is_object(shape, work)? {
-                    return Err(OBJECT_NOT_IN_FILE.to_owned());
-                }
+            if written_as_new(shape, page_held, flattened_before.is_some(), work)? {
                 here.try_reserve(1).map_err(|_| starved())?;
                 here.push(pos);
             } else if let Some(made) = flattened_before {
@@ -504,7 +571,7 @@ pub(crate) fn flatten_on(doc: &Document, held: Basis<'_>, before: &Flattened, wo
                     here.push(pos);
                 }
             } else {
-                let mut new = constants(shape, 1, work)?;
+                let mut new = constants(shape, page_held, 1, work)?;
                 // A save from the model alone states again what a connector of an `.odg` takes from its master.
                 if matches!(page_held, PageBasis::Model) {
                     let one = Flattener {
@@ -637,13 +704,70 @@ pub(crate) fn flatten_on(doc: &Document, held: Basis<'_>, before: &Flattened, wo
     Ok(flat)
 }
 
+/// **The figure each group of `doc` draws itself, as the writer writes it** (`diacraft_odg::WriteOptions::group_figures`): by the `ID` of the page and of the
+/// group, a sheet of the group's frame, turn, `DisplayMode` and style cells (the fill and the line it shows) and of its `Geometry` sections once its master's are merged in, each cell with the
+/// value it works out to for the group ([`Flattener::figure`]). A group's own `Geometry` is most often its master's (a face's disc, a cylinder's body), which the model holds on the master and the
+/// writer, which reads the model's cells as they are, does not reach: the engine works it out for it. Groups at every depth of every page are looked at, a step each; one with no `Geometry` gives
+/// none. A group's figure that cannot be worked out within a shape's caps (more sections or rows than a save writes) gives none: the group is written as before, its figure riding in its entry.
+/// Each sheet made is charged to the copy's memory ([`Work::charge`]) as a flattened shape is.
+fn group_figures<'d, 'c>(
+    doc: &'d Document,
+    (look, draw, masters): (&LookReader<'d, 'c>, &DrawReader<'d>, &HashMap<u32, &'d Arc<Master>>),
+    work: &mut Work,
+) -> Result<HashMap<(u32, u32), Arc<Shape>>, String> {
+    let mut out = HashMap::new();
+    let (glued, styles, names) = (HashSet::new(), HashMap::new(), HashMap::new());
+    for page in &doc.pages {
+        if page.shapes.iter().all(|s| s.children.is_empty()) {
+            continue;
+        }
+        let one = Flattener {
+            look,
+            draw,
+            page: page.id,
+            pos: 0,
+            glued: &glued,
+            masters,
+            styles: &styles,
+            theme: None,
+            themed_page: crate::theme::selection_of(doc, page.id).unwrap_or_default().is_themed(),
+            group_names: &names,
+            page_held: PageBasis::Model,
+            from_vsdx: false,
+        };
+        let mut stack: Vec<(ShapeRef, &Arc<Shape>)> = Vec::new();
+        for (pos, shape) in page.shapes.iter().enumerate().rev() {
+            stack.push((ShapeRef::top(Owner::Page(page.id), u32::try_from(pos).map_err(|_| "a page has too many shapes".to_owned())?), shape));
+        }
+        while let Some((at, shape)) = stack.pop() {
+            work.tick(1)?;
+            if shape.children.is_empty() || at.path.len() > MAX_SHAPE_DEPTH {
+                continue;
+            }
+            if let Some(figure) = one.figure(shape, &at, work)? {
+                // The shape is held beside the drawing for the save: charged as a copy is, by the measure of `hold.rs`, before it is kept.
+                let bytes = work.price(&figure);
+                work.charge(0, bytes)?;
+                let figure = Arc::new(figure);
+                out.try_reserve(1).map_err(|_| "there is not enough memory to save the groups' own figures".to_owned())?;
+                out.insert((page.id, shape.id), figure);
+            }
+            for (place, member) in shape.children.iter().enumerate().rev() {
+                stack.push((at.child(u32::try_from(place).map_err(|_| "a group has too many members".to_owned())?), member));
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The names the new groups of a page are given (review): a group's data, `ID` and link to a master are found in DiaCraft's
 /// document file by the group's `draw:name`, which must be unique among the page's groups, so each new group (those under a shape of `positions`, the top-level shapes
 /// the copy makes) that has no name, or has one another group of the page has, **and that DiaCraft's document file carries data for** (a cell or a section of its own that
 /// the file's markup does not give a group, a link to a master, or an `ID` another shape names, `diacraft_odg::groups_needing_a_key`) is named `Group_<ID>` (`Group_<ID>_2` and so on when
 /// a group of the page has that name already). **A group that holds no data stays as it is**: a `draw:g` the file had with no name, which only its members fill, is written with none, as the
-/// file had it, and a group a person makes with nothing on it needs no key either. A group with a name of its own that is unique keeps it. Nothing is done for a page with no new group; each
-/// shape of the page is a step, and so is each of the walk that finds the groups that need a name.
+/// file had it, and a group a person makes with nothing on it needs no key either. A group with a name of its own that is unique keeps it. **A group of the file written anew**
+/// (`written_anew`) is among the new shapes and is named by the same rule: its name is of its `ID`, which it keeps, so a later save writes the same one. Nothing is done
+/// for a page with no new group; each shape of the page is a step, and so is each of the walk that finds the groups that need a name.
 fn new_group_names(page: &diacraft_doc::Page, positions: &[usize], work: &mut Work) -> Result<HashMap<u32, Arc<str>>, String> {
     let starved = || "there is not enough memory to save the new shapes".to_owned();
     let mut names: HashMap<u32, Arc<str>> = HashMap::new();
@@ -790,6 +914,16 @@ struct Flattener<'a, 'd, 'c> {
     from_vsdx: bool,
 }
 
+/// Which of the frame formulas a shape has from its master the copy keeps ([`Flattener::inherited_frame_formulas`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameFormulas {
+    /// Every one: a member of a group.
+    All,
+    /// A `Height` that measures the shape's words alone (`TEXTHEIGHT`): a shape at the top of a page, whose other frame cells are its own places. A classifier's Member is as tall as its words need,
+    /// and written as the value it holds it would no longer shrink when words are taken away after a reopen.
+    MeasuredHeight,
+}
+
 /// The longest formula of a master or a style sheet that a copy is given beside the value of a style cell: the cost of looking at one is a step for each 64 bytes, and a formula longer than a
 /// pattern or a line end ever needs stays the constant it was.
 const MOST_INHERITED_FORMULA: usize = 1024;
@@ -812,6 +946,12 @@ fn keeps_style_formula(cell: &Cell) -> bool {
     !text.is_empty() && text.parse::<f64>().is_err() && constant_colour(cell).is_none()
 }
 
+/// Whether `formula` measures a shape's words (`TEXTHEIGHT`). A formula longer than the copy would carry ([`MOST_INHERITED_FORMULA`]) is not read at all: a file may hold one of any length, on a
+/// master that many shapes stand for.
+pub(super) fn measures_words(formula: &str) -> bool {
+    formula.len() <= MOST_INHERITED_FORMULA && mentions(formula, "textheight(")
+}
+
 /// Whether a formula a shape has from its master or a style sheet asks for what the copy no longer has: the theme (`THEMEVAL`, `THEMEGUARD` and the rest, which ask the quick-style cells of a style
 /// the copy has no link to). **Another shape of the master (`Sheet.N`, which the instance reads as its own shape's number) is no longer one of them**: the copy names the
 /// shape of the instance that stands for it ([`Flattener::rebound`]).
@@ -821,6 +961,11 @@ fn names_what_the_copy_lacks(text: &str) -> bool {
 
 /// The bits (`KINDS`) of what a shape holds that the writer has no attribute for.
 pub(crate) type Lost = u16;
+
+/// Whether `shape` holds the cell `name` itself, with a formula of its own.
+fn holds_own_formula(shape: &Shape, name: &str) -> bool {
+    shape.sheet.cells.get(name).is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_)))
+}
 
 /// Whether the copy is given the cell `name` by what the shape **resolves** to, and not as the shape holds it (the frame, the ends of a segment, the fill, the line, the margins,
 /// the line ends and the route's kind): the first pass of [`Flattener::shape_at`] decided whether the copy holds it, and what the shape holds of its own is not put over that.
@@ -1045,13 +1190,13 @@ impl Flattener<'_, '_, '_> {
     /// The shape, flattened, and what it had that is not carried.
     fn shape(&self, shape: &Arc<Shape>, work: &mut Work) -> Result<Entry, String> {
         let top = ShapeRef::top(Owner::Page(self.page), u32::try_from(self.pos).map_err(|_| "a page has too many shapes".to_owned())?);
-        self.shape_at(shape, top, work)
+        self.shape_at(shape, top, true, work)
     }
 
     /// A group: its own frame as the shape holds it and its members, each flattened where it is in the group (the copy of a member has its cells in the group's frame,
     /// as the model has them, with the constants and the formulas of a shape of the file). What a member lost is the group's (a group of new shapes is written
     /// as a `draw:g` holding them).
-    fn group_at(&self, shape: &Arc<Shape>, at: &ShapeRef, work: &mut Work) -> Result<Entry, String> {
+    fn group_at(&self, shape: &Arc<Shape>, at: &ShapeRef, up: bool, work: &mut Work) -> Result<Entry, String> {
         if at.path.len() > MAX_SHAPE_DEPTH {
             return Err("shapes are nested deeper than the model allows".to_owned());
         }
@@ -1068,8 +1213,10 @@ impl Flattener<'_, '_, '_> {
                 sheet.cells.insert(CellName::new(name), cell);
             }
         }
+        // The frame's and the pose's formulas come back: their entry of DiaCraft's document file carries them, checked against the frame the reader rebuilds.
+        let formulas = up && self.frame_reads_back(at, work)?;
         for name in FRAME_IF_SET {
-            if (self.num(&own, name, work)? != 0.0 || self.zero_over_master(at, shape, name, work)?)
+            if (self.num(&own, name, work)? != 0.0 || self.zero_over_master(at, shape, name, work)? || (formulas && holds_own_formula(shape, name)))
                 && let Some(cell) = self.number(&own, name, work)?
             {
                 sheet.cells.insert(CellName::new(name), cell);
@@ -1087,8 +1234,13 @@ impl Flattener<'_, '_, '_> {
             sheet.sections.push(Arc::clone(section));
         }
         sheet.raw = without_ids(&shape.sheet.raw);
-        // The nodes of the group's sheet and of the group count the cells and the sections the group had; the copy holds the frame as constants and the rest as it was, so the nodes are
-        // moved to stand after the cell or the section they followed.
+        if formulas {
+            // The group's own formulas of its frame, then the ones its master gives it, naming the shapes of the instance (as a member's, below).
+            Self::own_formulas(shape, true, false, false, &mut sheet, work)?;
+            self.inherited_frame_formulas(&own, &mut sheet, FrameFormulas::All, work)?;
+        }
+        // The nodes of the group's sheet and of the group count the cells and the sections the group had; the copy holds the frame as constants (and their formulas) and the rest as it was, so the
+        // nodes are moved to stand after the cell or the section they followed.
         sheet.take_places_of(&shape.sheet);
         let owner_nodes = owner_places_after(&shape.passthrough, &shape.sheet, &sheet);
         let (mut members, mut lost): (Vec<Arc<Shape>>, Lost) = (Vec::new(), 0);
@@ -1105,11 +1257,11 @@ impl Flattener<'_, '_, '_> {
             // it is: a group that holds no data of a file's of its own (a `draw:g` with no attribute) is new to the save, and its members were flattened with it, which took each
             // off its style sheet, and a member's style off the parent its file gave it (the fill, the line and the shadow `standard` gives went with it).
             let entry = if matches!(self.page_held, PageBasis::Model) && self.page_held.holds(member) {
-                let kept = constants(member, at.path.len().saturating_add(1), work)?.unwrap_or_else(|| Arc::clone(member));
+                let kept = constants(member, self.page_held, at.path.len().saturating_add(1), work)?.unwrap_or_else(|| Arc::clone(member));
                 let kept = self.restated(&kept, &member_at, work)?.unwrap_or(kept);
                 Entry { flat: kept, lost: 0, style: None }
             } else {
-                self.shape_at(member, member_at, work)?
+                self.shape_at(member, member_at, formulas, work)?
             };
             lost |= entry.lost;
             members.push(entry.flat);
@@ -1125,8 +1277,8 @@ impl Flattener<'_, '_, '_> {
             master_shape: shape.master_shape,
             del: false,
             sheet: Arc::new(sheet),
-            // A group's own text is carried as it is, for the writer to refuse in words (R45 writes it as one more member of the group: not written yet): it is never
-            // dropped without a word (review).
+            // A group's own text is carried as it is: the writer writes it in the group's face, one more member of the group (ORG.GROUPS.ODG), from the words
+            // [`Flattener::figure`] resolves; it is never dropped without a word (review).
             text: shape.text.clone(),
             data1: shape.data1.clone(),
             data2: shape.data2.clone(),
@@ -1142,9 +1294,9 @@ impl Flattener<'_, '_, '_> {
     }
 
     /// The copy of `shape`, which is at `at` in the document (a shape of the page's top level, or a member of a group).
-    fn shape_at(&self, shape: &Arc<Shape>, at: ShapeRef, work: &mut Work) -> Result<Entry, String> {
+    fn shape_at(&self, shape: &Arc<Shape>, at: ShapeRef, up: bool, work: &mut Work) -> Result<Entry, String> {
         if !shape.children.is_empty() {
-            return self.group_at(shape, &at, work);
+            return self.group_at(shape, &at, up, work);
         }
         if shape.kind == diacraft_doc::ShapeType::Guide {
             return Ok(guide_copy(shape));
@@ -1177,8 +1329,17 @@ impl Flattener<'_, '_, '_> {
             };
             put(name, cell);
         }
+        // The frame's own formulas come back for a 2-D shape: at the top of the page, and as a member of groups that are each read back on the frame the session has (the
+        // owner's Q36 (a): every group is, but one whose frame is not numbers or past what the reader reads). A line has its frame from its ends, so theirs are said lost.
+        let frame_too = !one_d && up;
+        // A turn or a flip is in the copy when it is not 0, when it turns a master's back to 0, and **when the shape holds a formula of its own for it that comes to 0** where its frame's
+        // formulas come back: the copy left that cell out, so its formula was lost (`ANGLETOPAR(0 deg, ...)`, the angle of a pin glued to a shape, came back as no `Angle`, and the
+        // connection the open works out of it with it). A constant 0, the default, stays out, and the file grows by nothing for it.
         for name in FRAME_IF_SET {
-            if self.num(&at, name, work)? != 0.0 || self.zero_over_master(&shape_ref, shape, name, work)? {
+            if self.num(&at, name, work)? != 0.0
+                || self.zero_over_master(&shape_ref, shape, name, work)?
+                || (frame_too && holds_own_formula(shape, name))
+            {
                 put(name, self.number(&at, name, work)?);
             }
         }
@@ -1205,9 +1366,6 @@ impl Flattener<'_, '_, '_> {
                 }
             }
         }
-        // The frame's own formulas come back for a 2-D shape at the top of the page; a member of a group has its place worked out from the group's frame by the reader, and a line its frame
-        // from its ends, so theirs are said lost.
-        let frame_too = !one_d && matches!(&at, SheetRef::Shape(r) if r.path.len() == 1);
         let mut none_chosen = [false; 2];
         if one_d {
             for ((arrow, _), chosen) in ARROW_CELLS.into_iter().zip(&mut none_chosen) {
@@ -1221,9 +1379,12 @@ impl Flattener<'_, '_, '_> {
         // (a pattern, a line end) stays too.
         Self::own_formulas(shape, frame_too, self.glued.contains(&shape.id), self.from_vsdx, &mut sheet, work)?;
         self.inherited_formulas(&at, &mut sheet, work)?;
-        // The frame a member has from its master stays the master's formulas.
-        if !one_d && !frame_too {
-            self.inherited_frame_formulas(&at, &mut sheet, work)?;
+        // The frame a member has from its master stays the master's formulas, a member of groups that keep their frame by a face too: a classifier's parts follow their group by
+        // formulas of the master, which the file would otherwise hold as values.
+        if !one_d && (!frame_too || matches!(&at, SheetRef::Shape(r) if r.path.len() > 1)) {
+            self.inherited_frame_formulas(&at, &mut sheet, FrameFormulas::All, work)?;
+        } else if !one_d && self.master_height_measures_words(&shape_ref, work)? {
+            self.inherited_frame_formulas(&at, &mut sheet, FrameFormulas::MeasuredHeight, work)?;
         }
         if one_d && shape.text.is_some() {
             Self::label_cells(shape, &mut sheet, work)?;
@@ -1253,11 +1414,11 @@ impl Flattener<'_, '_, '_> {
             sheet.cells.insert(CellName::new("ShapeRouteStyle"), kind);
             sheet.cells.insert(CellName::new("ConLineRouteExt"), appearance);
         }
-        // The sections: the geometry, and for a 2-D shape the connection points, merged with the master's.
+        // The sections: the geometry and the connection points, merged with the master's (a line's master may hold points too, which its drop has worked out for the line).
+        // **A 1-D shape's connection points are in the copy too**: the writer carries them in DiaCraft's data on the shape's style, and a copy that left them out lost them,
+        // so a shape glued by formula to a point of a line had nothing to be glued to after a reopen.
         self.sections(&at, "Geometry", &mut sheet, work)?;
-        if !one_d {
-            self.sections(&at, "Connection", &mut sheet, work)?;
-        }
+        self.sections(&at, "Connection", &mut sheet, work)?;
         own_markup(shape, &mut sheet, work)?;
         // **What the shape holds of its own that is carried as it is** (the marker of a route that is the engine's to make again, `User` rows, the layer, rounded corners, a moved text
         // block, any other cell or section) and what a style gives it that has no attribute of a file (rounded corners and a shadow).
@@ -1317,7 +1478,8 @@ impl Flattener<'_, '_, '_> {
         let Ok(Some(step)) = self.look.res.master_step(at) else { return Ok(own) };
         let Some(master) = self.look.res.shape(&step.shape) else { return Ok(own) };
         work.tick(1)?;
-        let text = shape.text.clone().or_else(|| master.text.clone());
+        // The master's text with the shape's own field values in its fields: the copy holds what the shape shows.
+        let text = shape.text.clone().or_else(|| master.text.as_ref().map(|m| diacraft_calc::inherited_text(&self.look.res, at, m)));
         let foreign =
             if shape.foreign.is_none() && shape.kind == diacraft_doc::ShapeType::Foreign { master.foreign.clone() } else { shape.foreign.clone() };
         if text.is_none() {
@@ -1458,8 +1620,8 @@ impl Flattener<'_, '_, '_> {
     /// run found 1,808 of 13,267 formulas of VSDX drawings lost on a trip through an `.odg` (`RGB()`, `GUARD`, `Sheet.N!` and the shape's own cells), where the copy held constants; a
     /// sweep of the commands found the same in a new drawing: a fixed colour's `RGB(r,g,b)`, a formula a person typed, the pin `Width*0`.
     ///
-    /// **What the reader works out stays a value**: a member of a group has its place worked out from the group's frame and a line its frame from its ends, so a formula of the frame there is written as
-    /// its value. The check after the save names it for a drawing of any origin; for a drawing from a VSDX file (`says_lost`) it is counted too ([`Work::formulas_lost`]), for the save to say how many
+    /// **What the reader works out stays a value** (`frame_too` false): a line has its frame from its ends, and a member of a group whose frame the file does not give back has its place worked out
+    /// from the box of the members, so a formula of the frame there is written as its value. The check after the save names it for a drawing of any origin; for a drawing from a VSDX file (`says_lost`) it is counted too ([`Work::formulas_lost`]), for the save to say how many
     /// (the saves of a new group and of a new line are pinned as saying nothing). The frame a member has from its master, and holds no cell of, is another matter: it keeps the master's formulas
     /// ([`Flattener::inherited_frame_formulas`]).
     fn own_formulas(shape: &Shape, frame_too: bool, glued: bool, says_lost: bool, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
@@ -1543,18 +1705,18 @@ impl Flattener<'_, '_, '_> {
         Ok(())
     }
 
-    /// **The frame a member of a group has from its master stays the master's formulas**. A member of a group master's instance
+    /// **The frame a member of a group, or a group, has from its master stays the master's formulas**. A member of a group master's instance
     /// holds no frame cell of its own: its place and size are formulas of the master (a BPMN task's marker 0.2 inch square, `GUARD(0.2*IF(Sheet.5!DropOnPageScale>0,...))`, and its name's block 0.1 inch
     /// narrower than the task, `GUARD(Sheet.5!Width-0.1*...)`), and the copy held each as the constant it resolves to. Read again, the member held those numbers as cells of its own, so a resize of the
     /// group stretched the marker as it stretches a plain shape, where the drawing never saved kept it 0.2 inch. Each such cell keeps the constant as its value (the file's attribute says where the
-    /// member is) and takes the master's formula, naming the shapes of the instance ([`Flattener::rebound`]), which the writer carries in DiaCraft's data on the member's style. **A member's own
-    /// formulas stay values** (the shares of the group `shape.group` writes: [`Flattener::own_formulas`]), as does a formula that is a number, one that asks the theme, one that names a master shape
-    /// nothing of the instance stands for and one longer than [`MOST_INHERITED_FORMULA`].
-    fn inherited_frame_formulas(&self, at: &SheetRef, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
-        if self.held_by_a_group_that_follows_its_members(at, work)? {
-            return Ok(());
-        }
-        for name in FRAME {
+    /// member is) and takes the master's formula, naming the shapes of the instance ([`Flattener::rebound`]), which the writer carries in DiaCraft's data on the member's style (a group's, in its
+    /// entry of DiaCraft's document file). A formula that is a number stays its value, as does one that asks the theme, one that names a master shape nothing of the instance stands for and one longer
+    /// than [`MOST_INHERITED_FORMULA`].
+    fn inherited_frame_formulas(&self, at: &SheetRef, sheet: &mut Sheet, which: FrameFormulas, work: &mut Work) -> Result<(), String> {
+        for name in FRAME.into_iter().chain(FRAME_IF_SET) {
+            if which == FrameFormulas::MeasuredHeight && name != "Height" {
+                continue;
+            }
             let Some(cell) = sheet.cells.get_mut(name) else { continue };
             // A pin at the centre may already have a formula generated by `centred`. Its source in the model decides what to carry.
             work.tick(1)?;
@@ -1568,6 +1730,9 @@ impl Flattener<'_, '_, '_> {
             }
             work.tick(1 + u64::try_from(formula.source.len() / 64).unwrap_or(0))?;
             if names_what_the_copy_lacks(&formula.source) || formula.source.trim().parse::<f64>().is_ok() {
+                continue;
+            }
+            if which == FrameFormulas::MeasuredHeight && !mentions(&formula.source, "textheight(") {
                 continue;
             }
             let formula = if mentions(&formula.source, "sheet.") {
@@ -1585,27 +1750,27 @@ impl Flattener<'_, '_, '_> {
         Ok(())
     }
 
-    /// Whether a group round the member at `at` has its size by a formula of its master (a class as tall as its compartments). The file reads such a group
-    /// back as the box of its members, with no formula of its own, so the members' formulas, which name its size, would stand where the group no longer is, below its box when a
-    /// text grows: the members of such a group keep the values they are, and a group of compartments read from an `.odg` holds its size. Each group on the way up and
-    /// each of its two size cells is a step.
-    fn held_by_a_group_that_follows_its_members(&self, at: &SheetRef, work: &mut Work) -> Result<bool, String> {
-        let SheetRef::Shape(member) = at else { return Ok(false) };
-        let mut up = member.parent();
-        while let Some(group) = up {
-            let sheet = SheetRef::Shape(group.clone());
-            for name in ["Width", "Height"] {
-                work.tick(1)?;
-                let Some(found) = self.look.res.resolve(&sheet, &CellAddr::direct(name)) else { continue };
-                let by_formula =
-                    matches!(found.formula.cell.map(|c| &c.formula), Some(FormulaSlot::Local(f)) if f.source.trim().parse::<f64>().is_err());
-                if by_formula && matches!(found.formula.source, Source::Master(_)) {
-                    return Ok(true);
-                }
-            }
-            up = group.parent();
+    /// Whether the `Height` of the master shape that `at` stands for measures the shape's words ([`measures_words`]): one look at the master, and a step for each 64 bytes of the formula it holds,
+    /// charged before the formula is read. A shape whose master holds no formula there costs no step.
+    fn master_height_measures_words(&self, at: &ShapeRef, work: &mut Work) -> Result<bool, String> {
+        let Ok(Some(step)) = self.look.res.master_step(at) else { return Ok(false) };
+        let Some(master) = self.look.res.shape(&step.shape) else { return Ok(false) };
+        let Some(formula) = master.sheet.cell("Height").and_then(|cell| cell.formula.text()) else { return Ok(false) };
+        work.tick(1 + u64::try_from(formula.len().min(MOST_INHERITED_FORMULA) / 64).unwrap_or(0))?;
+        Ok(measures_words(formula))
+    }
+
+    /// **Whether the group at `at` is read back on the frame the session has** (the owner's Q36 (a), 2026-12-05): by the box of its members, its face, its turn or the frame its
+    /// entry keeps. Every group is but one whose frame is not numbers or past what the reader reads ([`diacraft_odg::group_frame_reads_back`], which the writer judges by too). The formulas of a
+    /// member, which name its group's frame or reckon from it, are the session's again when each group round it is ([`Flattener::group_at`] passes that down, so a deep chain of groups costs a
+    /// step for each cell of each group and no more). A step for each cell.
+    fn frame_reads_back(&self, at: &ShapeRef, work: &mut Work) -> Result<bool, String> {
+        let sheet = SheetRef::Shape(at.clone());
+        let mut numbers = [0.0; 6];
+        for (slot, name) in numbers.iter_mut().zip(["Width", "Height", "LocPinX", "LocPinY", "PinX", "PinY"]) {
+            *slot = self.num(&sheet, name, work)?;
         }
-        Ok(false)
+        Ok(diacraft_odg::group_frame_reads_back(numbers))
     }
 
     /// **A dash's form follows the cap** (a flat cap draws each mark a weight longer and each gap a weight shorter), so the dash a style names is the form of the cap the style has. A shape that
@@ -1894,6 +2059,59 @@ impl Flattener<'_, '_, '_> {
         }
     }
 
+    /// **The figure and the words the group `shape` at `at` draws itself** ([`group_figures`]; ORG.GROUPS.ODG): a shape of the group's `ID` whose sheet holds its frame and turn, its
+    /// `DisplayMode`, its style cells as a shape's are made ([`Self::style_cells`], a 2-D shape's) and its `Geometry` sections merged with its master's ([`Self::sections`]), each cell the value it works
+    /// out to; and, **for a group that shows words**, whose text is those words (its own, or its master's: [`Self::through_master`]) and whose sheet holds the rows that format them (its own `Character`,
+    /// `Paragraph`, `Tabs` and `Field` rows with the master's that the text names laid under them, with their formulas) and the cells of its text block, margins and alignment as the values they work out
+    /// to. `None` for a group with neither a `Geometry` that a save can write (one whose sections pass what a save writes of a shape is written as before) nor words.
+    fn figure(&self, shape: &Shape, at: &ShapeRef, work: &mut Work) -> Result<Option<Shape>, String> {
+        let own = SheetRef::Shape(at.clone());
+        let mut sheet = Sheet { links: Links { line: Some(0), fill: Some(0), text: Some(0) }, ..Sheet::default() };
+        let has_geometry = self.look.res.effective_sections(&own, "Geometry").is_some_and(|keys| !keys.is_empty());
+        if has_geometry && (self.sections(&own, "Geometry", &mut sheet, work).is_err() || sheet.sections.is_empty()) {
+            sheet.sections.clear();
+        }
+        let drawn = !sheet.sections.is_empty();
+        let words = self.words(shape, at, &mut sheet, work)?;
+        if !drawn && words.is_none() {
+            return Ok(None);
+        }
+        let block: &[&str] = if words.is_some() { &TEXT_BLOCK_CELLS[..7] } else { &[] };
+        let margins: &[&str] = if words.is_some() { &MARGINS } else { &[] };
+        for name in FRAME.iter().chain(&FRAME_IF_SET).chain(&["DisplayMode"]).chain(block).chain(margins) {
+            if let Some(cell) = self.number(&own, name, work)? {
+                sheet.cells.insert(CellName::new(name), cell);
+            }
+        }
+        // A group's figure is no line: no line end is chosen over its master's.
+        self.style_cells(&own, None, false, [false; 2], &mut sheet, work)?;
+        let mut figure = Shape::new(shape.id);
+        figure.kind = shape.kind.clone();
+        figure.sheet = Arc::new(sheet);
+        figure.text = words;
+        Ok(Some(figure))
+    }
+
+    /// The words the group `shape` at `at` shows, when they hold anything, with the rows that format them put into `sheet` ([`Self::figure`]): its own text rows, and the master's that the text names
+    /// laid under them ([`Self::through_master`], which also gives the text: the group's own, or its master shape's). A group that shows none has no rows put.
+    fn words(&self, shape: &Shape, at: &ShapeRef, sheet: &mut Sheet, work: &mut Work) -> Result<Option<Arc<diacraft_doc::Text>>, String> {
+        // A group with no text of its own and no master shows none, and costs no step.
+        if shape.text.is_none() && shape.master.is_none() && shape.master_shape.is_none() {
+            return Ok(None);
+        }
+        let mut rows = Sheet::default();
+        work.tick(shape.sheet.sections.len() as u64)?;
+        rows.sections = shape.sheet.sections.iter().filter(|s| TEXT_ROW_SECTIONS.contains(&s.name.as_str())).cloned().collect();
+        let (text, _) = self.through_master(at, shape, &mut rows, work)?;
+        let holds = |t: &diacraft_doc::Text| t.parts.iter().any(|p| !matches!(p, diacraft_doc::TextPart::Chars(c) if c.is_empty()));
+        let Some(text) = text.filter(|t| holds(t)) else { return Ok(None) };
+        sheet.sections.extend(rows.sections);
+        for (name, cell) in rows.cells.iter() {
+            sheet.cells.insert(name.clone(), cell.clone());
+        }
+        Ok(Some(text))
+    }
+
     /// The sections called `name` that the shape has once its master's are merged in, each with the cells and rows it resolves to, put into `sheet`.
     fn sections(&self, at: &SheetRef, name: &str, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
         let res = &self.look.res;
@@ -2105,29 +2323,37 @@ pub(crate) fn constant_colour(cell: &Cell) -> Option<Cell> {
     cell.value.as_ref()?.text().eq_ignore_ascii_case(&shown).then(|| Cell { formula: FormulaSlot::Absent, ..cell.clone() })
 }
 
-/// The shape with its `RGB(r,g,b)` colours made constants (see [`constant_colour`]), and its members the same way; `None` when nothing changed, so that
-/// a shape the save does not touch is the very shape it was. `depth` counts the levels so far, held to the model's own bound.
-fn constants(shape: &Arc<Shape>, depth: usize, work: &mut Work) -> Result<Option<Arc<Shape>>, String> {
+/// The shape with the `RGB(r,g,b)` colours a person chose made constants (see [`constant_colour`]), and its members the same way; `None` when nothing changed, so
+/// that a shape the save does not touch is the very shape it was. **A colour cell the file's own markup already says the value of is left as it is**, and so is one
+/// that still holds the expression the file gave it or the last save carried: its formula is the file's, beside the attribute, and the writer
+/// carries it with its fingerprint. `depth` counts the levels so far, held to the model's own bound.
+fn constants(shape: &Arc<Shape>, held: PageBasis<'_>, depth: usize, work: &mut Work) -> Result<Option<Arc<Shape>>, String> {
     work.tick(1)?;
-    let swapped: Vec<(CellName, Cell)> =
-        COLOUR_CELLS.iter().filter_map(|name| shape.sheet.cell(name).and_then(constant_colour).map(|cell| (CellName::new(name), cell))).collect();
-    // The colours of the runs: a `Character` row holds the colour a person chose as `RGB(r,g,b)` too, and the writer takes a constant.
-    let mut run_colours: Vec<(usize, usize, Cell)> = Vec::new();
-    for (at, section) in shape.sheet.sections.iter().enumerate().filter(|(_, s)| s.name.as_str() == "Character") {
-        for (row_at, row) in section.rows.iter().enumerate() {
-            work.tick(1)?;
-            if let Some(cell) = row.cells.get("Color").and_then(constant_colour) {
-                run_colours.try_reserve(1).map_err(|_| "there is not enough memory to save the shapes".to_owned())?;
-                run_colours.push((at, row_at, cell));
+    // A colour cell the file already says the value of holds the file's own formula (a colour DiaCraft wrote with its `RGB(r,g,b)` beside the attribute):
+    // it is left as it is, so the formula and its fingerprint stay. A value the file does not say is the person's, and the writer takes a constant for it.
+    // **A group's own colours stay as they are** (ORG.GROUPS.ODG): its cells are written whole in its entry in DiaCraft's document file, the formula beside the
+    // value, and its face takes the value; a group read from a file and saved into it lost the `RGB(r,g,b)` an org chart family gives it, and the save was an edit of nothing.
+    let own_colours: &[&str] = if shape.children.is_empty() { &COLOUR_CELLS } else { &[] };
+    let swapped: Vec<(CellName, Cell)> = own_colours
+        .iter()
+        .filter_map(|name| {
+            let cell = shape.sheet.cell(name)?;
+            if matches!(held, PageBasis::Index(page) if page.matches_shape_colour_formula(shape.id, name, cell)) {
+                return None;
             }
-        }
-    }
+            let constant = constant_colour(cell)?;
+            (!held.native_cell_is(shape.id, name, &constant)).then(|| (CellName::new(name), constant))
+        })
+        .collect();
+    // **The colours of the runs stay as they are** (ORG.GROUPS.ODG): a `Character` row's `RGB(r,g,b)` was made a constant, since the writer refused a run's cell that holds a formula; it writes
+    // the value now and carries the formula in DiaCraft's data, so the formula a person or a master gave a run comes back (an org chart name's colour, read from a file and saved into it, lost its
+    // formula and made the save an edit of nothing).
     // The label cells of a connector with no text.
     let unlabelled = labelless(shape) && shape.sheet.cell("BeginX").is_some() && LABEL_CELLS.iter().any(|name| shape.sheet.cell(name).is_some());
     let mut members: Option<Vec<Arc<Shape>>> = None;
     if depth < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
         for (at, member) in shape.children.iter().enumerate() {
-            let Some(new) = constants(member, depth + 1, work)? else { continue };
+            let Some(new) = constants(member, held, depth + 1, work)? else { continue };
             if members.is_none() {
                 let list = (shape.children.len() as u64).saturating_mul(8);
                 work.charge(0, list.saturating_add(shape.children.len() as u64 / diacraft_doc::CHUNK as u64 * 8))?;
@@ -2141,26 +2367,19 @@ fn constants(shape: &Arc<Shape>, depth: usize, work: &mut Work) -> Result<Option
             }
         }
     }
-    if swapped.is_empty() && run_colours.is_empty() && !unlabelled && members.is_none() {
+    if swapped.is_empty() && !unlabelled && members.is_none() {
         return Ok(None);
     }
     // The copy is charged before it is made: a shape whose sheet changes is a second sheet beside the model's, and a group that holds changed members is a
     // second list of them (the first version of this charged neither, and a drawing of 175,000 members whose colours a person had chosen aborted the save).
-    let own = if !swapped.is_empty() || !run_colours.is_empty() || unlabelled { work.price(shape) } else { 0 };
+    let own = if !swapped.is_empty() || unlabelled { work.price(shape) } else { 0 };
     work.charge(own, own.saturating_add(std::mem::size_of::<Shape>() as u64))?;
     let mut copy = Shape::clone(shape);
-    if !swapped.is_empty() || !run_colours.is_empty() || unlabelled {
+    if !swapped.is_empty() || unlabelled {
         let mut counted = copy.counted_sheet();
         // (A colour cell the shape holds is put over by its own name: no cell is made, so no node moves.)
         for (name, cell) in swapped {
             counted.sheet.cells.insert(name, cell);
-        }
-        for (at, row_at, cell) in run_colours {
-            let row = counted.sheet.sections.get_mut(at).map(Arc::make_mut).and_then(|section| section.rows.get_mut(row_at)).map(Arc::make_mut);
-            if let Some(row) = row {
-                // (The `Color` cell the row holds is put over by its own name: no cell is made.)
-                row.cells.insert(CellName::new("Color"), cell);
-            }
         }
         if unlabelled {
             for name in LABEL_CELLS {

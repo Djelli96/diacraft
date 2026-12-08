@@ -221,6 +221,70 @@ fn the_world_transform_matrices_apply_first_unless_bit_2000_asks_for_last() {
     }
 }
 
+/// An open path from (0, 0) to (0, 40), as object `id`.
+fn line_path_object(id: u16) -> Vec<u8> {
+    let mut d = u32s(&[0xDBC0_1002, 2, 0]);
+    d.extend(f32s(&[0.0, 0.0, 0.0, 40.0]));
+    d.extend([0, 1]);
+    p(0x4008, 0x0300 | id, &d)
+}
+
+/// A pen object of `id`, World unit and 1 px wide, with a MiterClipped join, miter 2, `DashOffset` 0 and dash lengths 8 and 4, and a solid
+/// black brush. `flags` says which fields the pen carries, in MS-EMFPLUS's order.
+fn pen_object(id: u16, flags: u32, style: Option<u32>) -> Vec<u8> {
+    let mut d = u32s(&[0xDBC0_1002, 0, flags, 0]);
+    d.extend(f32s(&[1.0]));
+    if flags & 0x2 != 0 {
+        d.extend(u32s(&[0]));
+    }
+    if flags & 0x4 != 0 {
+        d.extend(u32s(&[0]));
+    }
+    if flags & 0x8 != 0 {
+        d.extend(u32s(&[3]));
+    }
+    if flags & 0x10 != 0 {
+        d.extend(f32s(&[2.0]));
+    }
+    if flags & 0x20 != 0 {
+        d.extend(u32s(&[style.unwrap_or(0)]));
+    }
+    if flags & 0x40 != 0 {
+        d.extend(u32s(&[0]));
+    }
+    if flags & 0x80 != 0 {
+        d.extend(f32s(&[0.0]));
+    }
+    if flags & 0x100 != 0 {
+        d.extend(u32s(&[2]));
+        d.extend(f32s(&[8.0, 4.0]));
+    }
+    d.extend(u32s(&[0xDBC0_1002, 0, argb(0, 0, 0, 255)]));
+    p(0x4008, 0x0200 | id, &d)
+}
+
+#[test]
+fn a_dashed_pen_reads_its_dash_lengths_with_or_without_a_line_style() {
+    // The reference app's dashed pen (flags 0x198) carries the lengths and no LineStyle; before the fix it read as solid.
+    for (flags, style) in [(0x198u32, None), (0x1B8, Some(5))] {
+        let draw = p(0x4015, 0x0001, &u32s(&[0]));
+        let recs = vec![hp(), c(&[line_path_object(1), pen_object(0, flags, style)]), c(&[draw])];
+        let pic = parse(&emf(&recs)).unwrap();
+        let stroke = pic
+            .items
+            .iter()
+            .find_map(|i| match &i.drawn {
+                diacraft_metafile::Drawn::Path(p) => p.stroke.clone(),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("flags {flags:#x}: the path is stroked"));
+        assert_eq!(stroke.dashes, vec![8.0, 4.0], "flags {flags:#x}: the lengths are read as widths of the pen");
+        assert_eq!(stroke.join, diacraft_metafile::Join::Miter, "flags {flags:#x}: MiterClipped reads as a mitre");
+        assert!(near(stroke.miter_limit, 2.0), "flags {flags:#x}: miter limit {}", stroke.miter_limit);
+        assert!(near(stroke.dash_offset, 0.0), "flags {flags:#x}: offset {}", stroke.dash_offset);
+    }
+}
+
 /// An EMF+ image object of a metafile (`kind` 5 for a Dual one) holding `data`.
 fn metafile_image(id: u16, kind: u32, data: &[u8]) -> Vec<u8> {
     let mut d = u32s(&[0xDBC0_1002, 2, kind, data.len() as u32]);
@@ -443,4 +507,22 @@ fn the_gradient_of_the_emf_plus_half_is_drawn_and_the_masks_of_the_gdi_half_are_
         "no bitmap: the EMF+ half is played, not the GDI half"
     );
     assert!(pic.report.is_empty(), "{:?}", pic.report);
+}
+
+/// MS-EMFPLUS's `RegionNodeCount` (§2.2.1.8) counts the child nodes, so a region of one node, an infinite leaf, has
+/// count 0: the 24-byte region the reference app's copies end with, and DiaCraft's Dual files. It is read, and `SetClipRegion` of it keeps
+/// the EMF+ half: no fallback to the GDI half. A count of 1 for the same node is read as before.
+#[test]
+fn a_region_of_one_node_has_count_0_and_keeps_the_emf_plus_half() {
+    for count in [0u32, 1] {
+        let region = p(0x4008, 0x0402, &u32s(&[0xDBC0_1002, count, 0x1000_0003]));
+        let reset = p(0x4034, 0x0002, &[]);
+        let mut recs = records_3(None);
+        recs.insert(recs.len() - 1, c(&[region, reset]));
+        let pic = parse(&emf(&recs)).unwrap();
+        assert_eq!(pic.kind, diacraft_metafile::Kind::EmfPlus, "count {count}: {:?}", pic.report);
+        assert!(pic.report.is_empty(), "count {count}: {:?}", pic.report);
+        let f = fills(&pic);
+        assert!(f.len() == 1 && f[0].1 == BLUE, "count {count}: the EMF+ half's blue square: {f:?}");
+    }
 }

@@ -36,11 +36,11 @@ struct Tied {
 
 fn tied() -> Tied {
     let mut s = crate::blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let mut pinned = |row: u32| {
-        let tag = drop_shape(&mut s, "rectangle", 1.0, 1.0);
+        let tag = drop_shape(&mut s, "legacy.rectangle", 1.0, 1.0);
         for (cell, axis) in [("PinX", "X"), ("PinY", "Y")] {
             run(&mut s, "sheet.set_cell", json!({"id": tag, "page": 1, "cell": cell, "formula": format!("Sheet.{c}!Geometry1.{axis}{row}")}));
         }
@@ -112,7 +112,7 @@ fn rows_the_route_gains_and_loses_are_read_as_a_full_evaluation_reads_them() {
 #[test]
 fn every_edit_that_writes_a_route_works_out_the_readers_of_one_cell() {
     let mut t = tied();
-    let other = drop_shape(&mut t.s, "rectangle", 2.0, 9.0);
+    let other = drop_shape(&mut t.s, "legacy.rectangle", 2.0, 9.0);
     let edits = [
         ("a resize", "shape.resize", json!({"id": t.b, "x": 9.0, "y": 6.0, "width": 3.0, "height": 2.0})),
         ("a move of both", "shape.move", json!({"ids": [t.a, t.b], "dx": 0.5, "dy": -0.5})),
@@ -138,7 +138,7 @@ fn the_hops_a_move_gives_a_connector_it_crosses_are_read_by_the_cells_that_read_
     let line = id_of(&run(&mut t.s, "connector.add", json!({"from": {"x": 4.0, "y": 1.0}, "to": {"x": 4.0, "y": 8.0}})));
     run(&mut t.s, "connector.line_jumps", json!({"code": 4}));
     let rows = geometry(doc(&t.s), line).len();
-    let tag = drop_shape(&mut t.s, "rectangle", 1.0, 1.0);
+    let tag = drop_shape(&mut t.s, "legacy.rectangle", 1.0, 1.0);
     for (cell, axis) in [("PinX", "X"), ("PinY", "Y")] {
         run(&mut t.s, "sheet.set_cell", json!({"id": tag, "page": 1, "cell": cell, "formula": format!("Sheet.{line}!Geometry1.{axis}3")}));
     }
@@ -164,14 +164,14 @@ fn counted(s: &mut Session, command: &str, params: Value) -> (u64, u64) {
 fn a_cell_that_reads_a_route_the_edit_did_not_write_makes_no_commit() {
     // Two connectors on one page, and a pin that reads a cell of the first: a move of a shape only the second is glued to routes the second again, which nothing reads.
     let mut t = tied();
-    let c = drop_shape(&mut t.s, "rectangle", 2.0, 12.0);
-    let d = drop_shape(&mut t.s, "rectangle", 9.0, 12.0);
+    let c = drop_shape(&mut t.s, "legacy.rectangle", 2.0, 12.0);
+    let d = drop_shape(&mut t.s, "legacy.rectangle", 9.0, 12.0);
     run(&mut t.s, "connector.add", json!({"from": {"id": c, "point": 3}, "to": {"id": d, "point": 1}}));
     let (commits, _) = counted(&mut t.s, "shape.move", json!({"ids": [d], "dx": 0.0, "dy": 2.0}));
     let (plain, _) = {
         let mut p = crate::blank_session();
-        let c = drop_shape(&mut p, "rectangle", 2.0, 12.0);
-        let d = drop_shape(&mut p, "rectangle", 9.0, 12.0);
+        let c = drop_shape(&mut p, "legacy.rectangle", 2.0, 12.0);
+        let d = drop_shape(&mut p, "legacy.rectangle", 9.0, 12.0);
         run(&mut p, "connector.add", json!({"from": {"id": c, "point": 3}, "to": {"id": d, "point": 1}}));
         counted(&mut p, "shape.move", json!({"ids": [d], "dx": 0.0, "dy": 2.0}))
     };

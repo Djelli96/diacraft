@@ -91,7 +91,7 @@ impl Drop for Dir {
 fn opened(dir: &Dir, bytes: &[u8]) -> Session {
     let path = dir.0.join("in.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path.to_str().unwrap()}));
     s
 }

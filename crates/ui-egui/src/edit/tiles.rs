@@ -7,7 +7,16 @@
 //! each place of the pointer ([`TileLanding`]), with the master's own connection points pulled with it as `shape.drop` pulls the new shape's. Alt held
 //! drops it where it is.
 //!
-//! **The ghost is the shape's outline, dashed, at the size the drop makes**.
+//! **The ghost is the shape's outline, dashed, at the size the drop makes**, except a page-sized master's, below.
+//!
+//! **A Member or a Separator over a classifier shows where it would join** (`list_place.rs`): the engine is asked with the ghost's middle and the categories the drop
+//! preview names, once for each place of the pointer, and the insertion bar is drawn over the shapes. The release sends the same `shape.drop` as always. Over an AutoConnect arrow
+//! the release places the shape beside the arrow's shape, so no bar shows there.
+//!
+//! **A title block's frame is as large as the page**: the drop stands it on the page's middle whatever the place. While it is held its ghost is a square of
+//! [`PAGE_SIZED_GHOST`] inches on paper, centred on the pointer and not snapped, with the master's own figure at that size inside it: the master dropped on a copy of
+//! the drawing whose page is that square, so that the margins the master holds stand in from the square. **No AutoConnect arrow takes it**: let go on one, it is
+//! dropped as on the page and joined to nothing.
 //!
 //! **The ghost is the shape the drop makes** (U49). A master is not dropped at the size it is listed at: beyond the range of eight of the page's drawing scale it keeps its size
 //! on paper, and a group whose height follows its text has the height of its text. So the engine drops the master on a copy of the document
@@ -16,22 +25,27 @@
 
 use std::sync::Arc;
 
+use diacraft_engine::doc::Document;
+use diacraft_engine::draw::container::ListPlace;
 use diacraft_engine::draw::units_per_inch;
-use diacraft_engine::snap::{DropMaster, DropPreview, Extras, Rect as SnapRect, drop_preview, size_on_paper};
+use diacraft_engine::snap::{DropMaster, DropPreview, Extras, Rect as SnapRect, drop_copy, drop_preview, size_on_paper};
 use egui::{CursorIcon, Id, LayerId, Order, Pos2, Rect, Response, Shape, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use super::geom::{self, P};
 use super::inch;
+use super::list_place::paint_places;
 use super::snapping::{Mark, sent, view_of};
 use crate::app::DiacraftApp;
-use crate::stencils::MasterInfo;
+use crate::stencils::{Figure, MasterInfo};
 use crate::theme::Tokens;
 
 /// How many steps down and to the right an insert looks for a free place before it settles for the middle.
 const FREE_PLACE_TRIES: u32 = 24;
 /// How near, in inches, another shape's middle may be for a place to count as taken.
 const TAKEN: f64 = 0.2;
+/// The side, in inches on paper, of the square a page-sized master is previewed as while it is held: 4 in, 101.6 mm.
+const PAGE_SIZED_GHOST: f64 = 4.0;
 /// The dash and the gap of the preview's outline, in points.
 const DASH: f32 = 4.0;
 const GAP: f32 = 3.0;
@@ -39,6 +53,26 @@ const GAP: f32 = 3.0;
 /// The shape a `shape.drop` answered with.
 fn new_shape(answer: &Value) -> Option<u32> {
     answer.get("id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok())
+}
+
+/// What a drop of a report master said when it placed nothing: its message, or for a table that was placed none.
+fn report_words(answer: &Value) -> Option<String> {
+    (answer.get("id").is_none()).then(|| answer.get("message").and_then(Value::as_str).map(str::to_owned)).flatten()
+}
+
+/// Whether an AutoConnect arrow takes `master` let go on it: not a part of a structure, which is no shape to join, nor a page-sized master, whose drop stands on the page
+/// wherever it is let go. Either is dropped as a drop of it is.
+fn joins_on_arrow(master: &MasterInfo, page_sized: bool) -> bool {
+    !master.part && !page_sized
+}
+
+/// Where a point of `figure` (its longer side 1, y up) stands in `rect`, the figure's box stretched over it.
+fn placed_in(figure: &Figure, rect: Rect) -> impl Fn(&P) -> Pos2 + use<> {
+    let (across, up) = figure.aspect;
+    move |p: &P| {
+        let along = |value: f64, side: f64| if side > 1.0e-9 { (value / side) as f32 } else { 0.5 };
+        pos2(rect.left() + along(p.0, across) * rect.width(), rect.bottom() - along(p.1, up) * rect.height())
+    }
 }
 
 /// A tile being dragged from the Shapes window.
@@ -66,6 +100,10 @@ struct DropView {
 #[derive(Clone)]
 pub struct TileShape {
     preview: Option<Arc<DropPreview>>,
+    /// The drop gives the shape the page's size and no snap pulls it, so none pulls the ghost, which is a small square instead.
+    page_sized: bool,
+    /// The figure a page-sized master draws at the size of that square, drawn inside it. `None` for any other master, and where it cannot be had.
+    figure: Option<Arc<Figure>>,
     /// The size of the new shape's box, in paper inches.
     width: f64,
     height: f64,
@@ -94,6 +132,17 @@ pub struct TileLanding {
     /// Whether the landing is the engine's snap, and not the drop as the pointer made it (Alt held, or the page not ready yet): **the release is sent with `snap` only when
     /// the ghost it shows was snapped**, since a release that snapped what the ghost did not would land somewhere the ghost never was.
     snapped: bool,
+    /// Where the shape would join a classifier list if it were dropped at the landing (`list_place.rs`).
+    place: Option<ListPlace>,
+    /// The pointer is on an AutoConnect arrow, whose release places the shape beside the arrow's shape: no bar.
+    on_arrow: bool,
+}
+
+impl TileLanding {
+    /// The place whose insertion bar shows.
+    pub(super) fn place(&self) -> Option<ListPlace> {
+        self.place.filter(|_| !self.on_arrow)
+    }
 }
 
 impl DiacraftApp {
@@ -122,9 +171,17 @@ impl DiacraftApp {
             if landing.is_none() {
                 self.ui.edit.tile_landing = None;
             }
+            let pointer = ctx.input(|i| i.pointer.latest_pos());
+            let joins = joins_on_arrow(master, shape.as_ref().is_some_and(|s| s.page_sized));
+            let on_arrow = joins && over.zip(pointer).is_some_and(|((cx, _), at)| self.auto_arrow_at(&cx, at).is_some());
+            if let Some(kept) = self.ui.edit.tile_landing.as_mut() {
+                kept.on_arrow = on_arrow;
+            }
             self.ui.edit.tile_ghost = self.paint_tile_ghost(&ctx, master, landing.as_ref(), shape.as_ref());
         }
         if response.drag_stopped() && self.ui.edit.tile.take().is_some() {
+            // Whether the drop of this master takes the page, as the drag's ghost was drawn by: read before what was kept for the drag goes.
+            let page_sized = self.tile_shape(master, None).is_some_and(|s| s.page_sized);
             self.ui.edit.tile_ghost = None;
             self.ui.edit.tile_shape = None;
             let shown = self.ui.edit.tile_landing.take();
@@ -133,7 +190,7 @@ impl DiacraftApp {
                 return;
             }
             // A master let go on a shape's AutoConnect arrow is placed beside the shape and joined to it.
-            if self.auto_drop_master(&ctx, master) {
+            if joins_on_arrow(master, page_sized) && self.auto_drop_master(&ctx, master) {
                 return;
             }
             if let Some((cx, at)) = self.canvas_page_point(&ctx) {
@@ -180,20 +237,36 @@ impl DiacraftApp {
         }
         let doc = self.session.document()?;
         let centre = centre.or_else(|| self.page_settings_now(page).map(|s| (sent(s.size.0 / 2.0), sent(s.size.1 / 2.0))))?;
-        let preview = match &master.stencil {
-            None => diacraft_engine::stencil::find_master(&master.id).and_then(|spec| drop_preview(doc, page, DropMaster::Stock(spec), centre)),
-            Some(file) => {
-                self.session.stencils().get(file).and_then(|stencil| drop_preview(doc, page, DropMaster::File { stencil, key: &master.id }, centre))
-            }
-        };
+        let preview = self.ask_of_master(master, |doc, made| drop_preview(doc, page, made, centre));
         // A drop that cannot be made on the copy (a page that is full, a master with no shape) is drawn at the size the range of eight gives the master.
         let (width, height) = match &preview {
             Some(p) => (p.width(), p.height()),
             None => size_on_paper(master.width.max(0.0), master.height.max(0.0), units_per_inch(doc, page)),
         };
-        let shape = TileShape { preview: preview.map(Arc::new), width, height };
+        let page_sized = preview.as_ref().is_some_and(DropPreview::page_sized);
+        let figure = if page_sized { self.square_figure(page, master) } else { None };
+        let shape = TileShape { preview: preview.map(Arc::new), page_sized, figure, width, height };
         self.ui.edit.tile_shape = Some(TileShapeKept { key, shape: shape.clone() });
         Some(shape)
+    }
+
+    /// Asks the engine something of `master` as `shape.drop` takes it, with the drawing: the built-in master, or the master of the stencil file the session has open. `None` with no drawing, and
+    /// for a master that is not there.
+    pub(super) fn ask_of_master<T>(&self, master: &MasterInfo, ask: impl FnOnce(&Document, DropMaster<'_>) -> Option<T>) -> Option<T> {
+        let doc = self.session.document()?;
+        match &master.stencil {
+            None => ask(doc, DropMaster::Stock(diacraft_engine::stencil::find_master(&master.id)?)),
+            Some(file) => ask(doc, DropMaster::File { stencil: self.session.stencils().get(file)?, key: &master.id }),
+        }
+    }
+
+    /// The figure of `master`, a page-sized one, at the size of the square its ghost is held as: the master dropped on a copy of the drawing whose page is that square.
+    fn square_figure(&self, page: u32, master: &MasterInfo) -> Option<Arc<Figure>> {
+        let middle = (PAGE_SIZED_GHOST / 2.0, PAGE_SIZED_GHOST / 2.0);
+        self.ask_of_master(master, |doc, made| {
+            let (copy, id) = drop_copy(doc, page, made, middle, Some(PAGE_SIZED_GHOST))?;
+            crate::stencils::figure_of_shape(&copy, page, id).map(Arc::new)
+        })
     }
 
     /// Where a master dropped centred at `at` lands: its box (`shape`'s size, which is the size of the shape the drop makes) snapped by the engine's snap on the kept page, as `shape.drop`
@@ -208,7 +281,8 @@ impl DiacraftApp {
         if let Some(kept) = self.ui.edit.tile_landing.as_ref().filter(|t| t.key == key) {
             return kept.landing.clone();
         }
-        let (landing, snapped) = match (alt, shape) {
+        // A page-sized frame is not snapped by its drop, so its ghost is not pulled either.
+        let (landing, snapped) = match (alt || shape.is_some_and(|s| s.page_sized), shape) {
             (false, Some(shape)) => {
                 // The box of the shape the drop makes, on paper, where it will be, and the places it will have there: what the drop on a copy of the document made of the master (beyond
                 // the range of eight of the page's scale its size on paper, and for a group of compartments that follow their text the height their text makes it).
@@ -232,7 +306,9 @@ impl DiacraftApp {
             // Alt held leaves it where it is, and a drag with nothing to drop on a copy of (no drawing) has nothing to snap.
             _ => ((page, at, Vec::new()), false),
         };
-        self.ui.edit.tile_landing = Some(TileLanding { key, landing: landing.clone(), snapped });
+        // Where the new shape, with its middle where the ghost is, would join a classifier list: asked once for each landing, with the categories the drop preview names.
+        let place = shape.and_then(|s| s.preview.as_ref()).and_then(|p| self.tile_place(page, landing.1, p.categories()));
+        self.ui.edit.tile_landing = Some(TileLanding { key, landing: landing.clone(), snapped, place, on_arrow: false });
         landing
     }
 
@@ -242,19 +318,24 @@ impl DiacraftApp {
         let params = Self::drop_params(page, master, centre, snap);
         let Some(answer) = self.run_edit("shape.drop", &params) else { return false };
         self.ui.edit.last_snap = answer.get("snap").cloned();
+        // A report master that found nothing to report places nothing and says so: its words are the notice, set after the command that
+        // took the last one away.
+        if let Some(words) = report_words(&answer) {
+            self.set_notice(&words);
+        }
         let Some(id) = new_shape(&answer) else { return false };
         self.keep_preview(page, &[id]);
         self.select(&[id]);
-        // A master that holds a field with Ask on drop has the values asked for (`shape_data.rs`).
-        self.ask_for_data(page, id);
+        // The dialog the master declares, or the values it asks for on drop (`drop_dialogs.rs`).
+        self.after_user_drop(page, &[id]);
         true
     }
 
     /// What `shape.drop` takes to drop `master` centred at `centre` on `page`.
     fn drop_params(page: u32, master: &MasterInfo, centre: P, snap: Option<DropView>) -> Value {
         let mut params = json!({"master": master.id, "page": page, "x": inch(centre.0), "y": inch(centre.1)});
-        // A master of a stencil file is dropped from that stencil.
-        if let (Some(stencil), Some(map)) = (&master.stencil, params.as_object_mut()) {
+        // A master of a stencil file is dropped from that stencil, and a built-in one whose membership differs from the stencil that lists it.
+        if let (Some(stencil), Some(map)) = (master.stencil.as_ref().or(master.member_of.as_ref()), params.as_object_mut()) {
             map.insert("stencil".to_owned(), json!(stencil));
         }
         // `snap` carries the zoom, the display's scaling and the visible part of the page (`view`: a drop has no use for it, and the window sends it with every snapping
@@ -285,10 +366,13 @@ impl DiacraftApp {
         let Some(answer) = self.run_edit("command.batch", &json!({"commands": steps, "label": "Insert Shapes"})) else { return };
         let ids: Vec<u32> =
             answer.get("results").and_then(Value::as_array).map(|results| results.iter().filter_map(new_shape).collect()).unwrap_or_default();
+        if let Some(words) = answer.get("results").and_then(Value::as_array).and_then(|results| results.iter().find_map(report_words)) {
+            self.set_notice(&words);
+        }
         if !ids.is_empty() {
             self.keep_preview(page, &ids);
             self.select(&ids);
-            self.ask_for_inserted_data(page, ids.into_iter());
+            self.after_user_drop(page, &ids);
         }
     }
 
@@ -330,27 +414,31 @@ impl DiacraftApp {
         shape: Option<&TileShape>,
     ) -> Option<Rect> {
         let (Some(pointer), Some(scale)) = (ctx.input(|i| i.pointer.latest_pos()), self.current_scale()) else { return None };
-        let outline = if master.directed_preview() { None } else { self.outline_of(master) };
+        // A page-sized master is drawn as the square itself, and inside it the figure it draws at that size.
+        let page_sized = shape.is_some_and(|s| s.page_sized);
+        let outline = if master.directed_preview() || page_sized { None } else { self.outline_of(master) };
         let t = Tokens::get(ctx);
-        // The size of the shape the drop makes, in paper inches (`tile_shape`): the master's own only when there is no drawing to drop it on.
-        let (width, height) = shape.map_or((master.width, master.height), |s| (s.width, s.height));
+        // The size of the shape the drop makes, in paper inches (`tile_shape`): the master's own only when there is no drawing to drop it on. A page-sized master's drop
+        // fills the page, and its ghost is a small square.
+        let (width, height) =
+            if page_sized { (PAGE_SIZED_GHOST, PAGE_SIZED_GHOST) } else { shape.map_or((master.width, master.height), |s| (s.width, s.height)) };
         let size = vec2(width as f32 * scale as f32, height as f32 * scale as f32);
         let over = landing.and_then(|(page, at, marks)| self.cx_of(*page).map(|cx| (cx, *at, marks)));
         let centre = over.as_ref().map_or(pointer, |(cx, at, _)| cx.screen_at(*at));
         let rect = Rect::from_center_size(centre, size);
         let painter = ctx.layer_painter(LayerId::new(Order::Tooltip, Id::unique("tile_ghost")));
+        // A page-sized master's ghost: over the page, it stays inside the drawing area.
+        let painter = match (&over, page_sized) {
+            (Some((cx, ..)), true) => painter.with_clip_rect(cx.area),
+            _ => painter,
+        };
         let colour = if over.is_some() { t.edit_line } else { t.text_disabled };
         let pen = Stroke::new(1.0, colour);
         let dashed = |path: &[Pos2]| painter.extend(Shape::dashed_line(path, pen, DASH, GAP));
         if master.directed_preview() {
             dashed(&[rect.left_center(), rect.right_center()]);
         } else if let Some(figure) = outline {
-            // The figure's box (its longer side 1, y up) stretched over the shape's.
-            let (across, up) = figure.aspect;
-            let place = |p: &P| {
-                let along = |value: f64, side: f64| if side > 1.0e-9 { (value / side) as f32 } else { 0.5 };
-                pos2(rect.left() + along(p.0, across) * rect.width(), rect.bottom() - along(p.1, up) * rect.height())
-            };
+            let place = placed_in(&figure, rect);
             for (points, triangles) in &figure.areas {
                 let mut mesh = egui::Mesh::default();
                 for p in points {
@@ -373,8 +461,19 @@ impl DiacraftApp {
             painter.rect_filled(rect, 2.0, t.edit_fill);
             dashed(&[rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()]);
         }
+        // The figure a page-sized master draws, inside its square: its outline alone, since the square is tinted already.
+        if let Some(figure) = shape.and_then(|s| s.figure.as_deref()) {
+            let place = placed_in(figure, rect);
+            for path in figure.areas.iter().map(|(points, _)| points).chain(&figure.lines) {
+                dashed(&path.iter().map(&place).collect::<Vec<_>>());
+            }
+        }
         if let Some((cx, _, marks)) = &over {
-            super::paint::paint_marks(&painter.with_clip_rect(cx.area), &t, cx, marks);
+            let painter = painter.with_clip_rect(cx.area);
+            super::paint::paint_marks(&painter, &t, cx, marks);
+            // The insertion bar of a classifier, over the ghost and the shapes.
+            let place: Option<ListPlace> = self.ui.edit.tile_landing.as_ref().and_then(TileLanding::place);
+            paint_places(&painter, &t, cx, place.as_slice());
         }
         Some(rect)
     }

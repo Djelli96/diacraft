@@ -327,7 +327,13 @@ fn write_flat(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOpt
     work.set_tree_room(&cost, limits);
     work.take_markup_layers(&report.native);
     work.baseline_read = report.work;
-    let diff = compare::compare_with(doc, &baseline, original.index, &report.index, true, limits, work)?;
+    let mut diff = compare::compare_with(doc, &baseline, original.index, &report.index, true, limits, work)?;
+    diff.pages_plan = pages::plan(&mut Source::Flat(bytes), &diff, doc, (original.index, &report.masters.0), limits, work)?;
+    // A flat drawing takes a layout of a background page edited where it is, and no other change of the master pages.
+    let back = &diff.pages_plan.back;
+    if !(back.masters.is_empty() && back.removed.is_empty() && back.relayout.is_empty() && back.pages.is_empty() && back.layouts.is_empty()) {
+        return Err(WriteError::Unsupported(WORDS_FLAT_BACKGROUND));
+    }
     // **A group's own data has no place in a flat file**: a package keeps it in the document file's `group` entries, which a flat drawing has none of, and the comparison above
     // leaves a group's data to them (`compare::classify`), so a change of it was no edit and was dropped without a word. Refused in words, edited or not, with nothing written.
     let elements = crate::ext::docfile::Elements { st: &diff.structure, held: original.index, fresh: &report.index };
@@ -366,6 +372,9 @@ fn write_flat(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOpt
     edited(bytes, original, saving, media, head.as_ref(), extension_changed, work)
 }
 
+/// The words of a refusal of a change of the master pages of a flat drawing's background pages.
+const WORDS_FLAT_BACKGROUND: &str = "a change of a background page, or of a page that names one, that changes the master pages of a flat drawing (a package is saved with such a change)";
+
 /// An edited save of a flat document: see the module documentation.
 fn edited(
     original_bytes: &[u8],
@@ -387,7 +396,7 @@ fn edited(
             })
             .collect()
     };
-    let pages_plan = pages::plan(&mut Source::Flat(original_bytes), diff, doc, limits, work)?;
+    let pages_plan = &diff.pages_plan;
     let plans = &pages_plan.plans;
     let mut outs: Vec<(PartKind, PartOut)> = Vec::new();
     let mut taken: Vec<(super::scan::Fam, String)> = Vec::new();
@@ -399,7 +408,8 @@ fn edited(
     let mut current: Cow<'_, [u8]> = Cow::Borrowed(original_bytes);
     for kind in [PartKind::Content, PartKind::Styles] {
         let pages = by_part(kind);
-        if pages.is_empty() && !(kind == PartKind::Styles && (!plans.is_empty() || !needs.is_empty() || !orphans.is_empty())) {
+        let background = !pages_plan.back.layout_ops.is_empty();
+        if pages.is_empty() && !(kind == PartKind::Styles && (!plans.is_empty() || background || !needs.is_empty() || !orphans.is_empty())) {
             continue;
         }
         // The markers of the line ends the first pass named go into `office:styles`, which a document that has none is given first, at its place.
@@ -407,7 +417,7 @@ fn edited(
             current = ensure_styles(current, limits, work)?;
         }
         let ctx = PartCtx {
-            plans: &pages_plan,
+            plans: pages_plan,
             structure: &diff.structure,
             added: &[],
             doc,
@@ -438,14 +448,14 @@ fn edited(
         check_media(&bytes, variant)?;
     }
     let fingerprint = flat_fingerprint(&bytes);
-    let mut index = new_index(original.index, &outs, cost, doc, diff, fingerprint);
+    let mut index = new_index(original.index, &outs, cost, (doc, diff), (fingerprint, &super::GroupSides::default()));
     let bytes = if let Some(stamped) = super::member_places::stamp(&bytes, true, doc, &index, &outs, limits, work)? {
         index = index.with_fingerprint(flat_fingerprint(&stamped));
         stamped
     } else {
         bytes
     };
-    super::check_pages(&bytes, true, &pages_plan, limits, work)?;
+    super::check_pages(&bytes, true, pages_plan, limits, work)?;
     let mut tags: Vec<super::EditedTag> = Vec::new();
     let held: usize = outs.iter().map(|(_, out)| out.edited.len()).sum();
     tags.try_reserve_exact(held).map_err(|_| WriteError::Limit { what: "memory for the attributes written", max: held as u64 })?;
@@ -466,6 +476,10 @@ fn edited(
     }
     // Last, so that a refusal of the checks above says what is wrong with the document first: no start tag of the document made names an attribute twice.
     super::unique::check_part(THE_DOCUMENT, &bytes, limits, work)?;
+    // First among the writer's notes: a caller shows the first of them, and there is one note for each rectangle.
+    if work.outline_rectangles > 0 {
+        notes.insert(0, crate::SaveNote::OutlinesOverBudget { shapes: work.outline_rectangles });
+    }
     Ok(Written { bytes, index, notes, edited: true, work: work.clone() })
 }
 

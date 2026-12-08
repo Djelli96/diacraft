@@ -10,7 +10,7 @@ use diacraft_engine::{EngineError, Session};
 use diacraft_render::{Rendered, Renderer, View};
 use serde_json::{Value as Json, json};
 
-use crate::edit::{doc, drop_shape, id_of, num};
+use crate::edit::{doc, drop_shape, id_of, num, paste_step};
 use crate::edit_foreign::{Dir, opened};
 use crate::{Snapshot, bad_params_msg, blank_session, check_session, run, snapshot};
 
@@ -128,14 +128,17 @@ fn a_copy_puts_the_shapes_on_the_clipboard_and_changes_nothing_else() {
 }
 
 #[test]
-fn a_copy_of_shapes_that_are_not_there_or_of_nothing_is_refused_and_leaves_the_clipboard() {
+fn a_copy_of_shapes_that_are_not_there_is_refused_and_leaves_the_clipboard() {
     let mut s = joined();
     run(&mut s, "edit.copy", json!({"ids": [1]}));
     let before = snapshot(&s);
     let e = error_of(&mut s, "edit.copy", &json!({"ids": [1, 99]}));
     assert!(bad_params_msg(&e).contains("no shape 99"), "{e}");
-    assert!(matches!(error_of(&mut s, "edit.copy", &json!({"ids": []})), EngineError::BadParams { .. }));
-    assert!(matches!(error_of(&mut s, "edit.copy", &json!({"ids": [1], "page": 5})), EngineError::BadParams { .. }));
+    // An empty list is nothing selected, which copies the page (`clip_picture.rs`); what is no list is refused.
+    let e = error_of(&mut s, "edit.copy", &json!({"ids": "1"}));
+    assert!(bad_params_msg(&e).contains("`ids` must be an array of shape ids"), "{e}");
+    let e = error_of(&mut s, "edit.copy", &json!({"ids": [1], "page": 5}));
+    assert!(bad_params_msg(&e).contains("there is no page 5"), "{e}");
     assert_unchanged(&s, &before, "refused copies");
     assert_eq!(s.clipboard().unwrap().len(), 1, "the clipboard holds the first copy still");
 }
@@ -147,6 +150,7 @@ fn a_paste_puts_copies_a_step_right_and_down_with_new_ids_on_top_and_leaves_the_
     let mut s = joined();
     let (c1, c3) = (corners(doc(&s), 1), corners(doc(&s), 3));
     let masters = doc(&s).masters.len();
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [1, 3]}));
     let steps = s.history().unwrap().undo_len();
     let r = run(&mut s, "edit.paste", json!({}));
@@ -156,8 +160,8 @@ fn a_paste_puts_copies_a_step_right_and_down_with_new_ids_on_top_and_leaves_the_
     assert_eq!(ids, [5, 6], "new ids above the highest of the page, in the order of the drawing");
     let d = doc(&s);
     assert_eq!(top(d), [1, 2, 3, 4, 5, 6], "on top, in order");
-    assert_corners("copy of 1", d, 5, shifted(c1, (0.25, -0.25)));
-    assert_corners("copy of 3", d, 6, shifted(c3, (0.25, -0.25)));
+    assert_corners("copy of 1", d, 5, shifted(c1, (step, -step)));
+    assert_corners("copy of 3", d, 6, shifted(c3, (step, -step)));
     assert_corners("original 1", d, 1, c1);
     assert_corners("original 3", d, 3, c3);
     assert_eq!(d.masters.len(), masters, "the masters the copies use are the document's, not a second copy of them");
@@ -169,7 +173,7 @@ fn a_paste_puts_copies_a_step_right_and_down_with_new_ids_on_top_and_leaves_the_
     // A second paste of the same copy is another step on.
     let again = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(again, [7, 8]);
-    assert_corners("second paste", doc(&s), 7, shifted(c1, (0.5, -0.5)));
+    assert_corners("second paste", doc(&s), 7, shifted(c1, (2.0 * step, -2.0 * step)));
     // One undo takes the second paste back, and the very document returns.
     let before_second = doc(&s).clone();
     run(&mut s, "edit.undo", json!({}));
@@ -177,6 +181,213 @@ fn a_paste_puts_copies_a_step_right_and_down_with_new_ids_on_top_and_leaves_the_
     run(&mut s, "edit.redo", json!({}));
     assert_eq!(doc(&s), &before_second);
     assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A blank drawing whose page is the paper `size` in landscape, at the drawing scale `scale` when one is given, with one rectangle at (100, 100) mm on paper.
+fn one_rectangle_on(size: &str, scale: Option<&str>) -> (Session, u32) {
+    let mut s = blank_session();
+    run(&mut s, "page.size", json!({"preset": size}));
+    run(&mut s, "page.orientation", json!({"orientation": "landscape"}));
+    if let Some(preset) = scale {
+        run(&mut s, "page.scale", json!({"preset": preset}));
+    }
+    let id = drop_shape(&mut s, "rectangle", 100.0 / 25.4, 100.0 / 25.4);
+    (s, id)
+}
+
+/// The corners of `id` are `was` moved `mm` right and `mm` down, in millimetres of drawing.
+fn assert_stepped(what: &str, s: &Session, id: u32, was: [P; 4], mm: f64) {
+    let got = corners(doc(s), id);
+    let by = mm / 25.4;
+    let want = shifted(was, (by, -by));
+    assert!(
+        got.iter().zip(&want).all(|(g, w)| (g.0 - w.0).abs() < 1.0e-6 && (g.1 - w.1).abs() < 1.0e-6),
+        "{what}: shape {id} has corners {got:?}, want {want:?}, {mm} mm right and down"
+    );
+}
+
+#[test]
+fn v12_a_paste_and_a_duplicate_with_no_place_step_by_three_percent_of_the_pages_width() {
+    // Census: 8.91 mm on A4 landscape, 12.6 mm on A3 landscape, and 89.1 mm of drawing on A4 landscape at 1 mm : 10 mm.
+    for (size, scale, mm) in [("a4", None, 8.91), ("a3", None, 12.6), ("a4", Some("metric_1_10"), 89.1)] {
+        let (mut s, r) = one_rectangle_on(size, scale);
+        let was = corners(doc(&s), r);
+        run(&mut s, "edit.copy", json!({"ids": [r]}));
+        let first = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+        assert_stepped(&format!("{size} {scale:?}: Ctrl+V"), &s, first, was, mm);
+        let second = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+        assert_stepped(&format!("{size} {scale:?}: the second Ctrl+V"), &s, second, was, 2.0 * mm);
+        let duplicate = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [r]})))[0];
+        assert_stepped(&format!("{size} {scale:?}: Ctrl+D"), &s, duplicate, was, mm);
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+#[test]
+fn the_step_is_read_from_the_pages_width_when_the_command_runs() {
+    // A page that Auto Size or Page Setup widened between the copy and the paste steps wider.
+    let (mut s, r) = one_rectangle_on("a4", None);
+    let was = corners(doc(&s), r);
+    run(&mut s, "edit.copy", json!({"ids": [r]}));
+    run(&mut s, "page.size", json!({"width": 20.0, "height": 8.0}));
+    let pasted = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    assert_stepped("after the page widened", &s, pasted, was, 0.6 * 25.4);
+    // A tall page steps by its width, not its height, down as well as right.
+    run(&mut s, "page.size", json!({"width": 4.0, "height": 30.0}));
+    let duplicate = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [r]})))[0];
+    assert_stepped("a tall page", &s, duplicate, was, 0.12 * 25.4);
+}
+
+/// The pin of `id`, in millimetres.
+fn pin_mm(s: &Session, id: u32) -> P {
+    (num(doc(s), id, "PinX") * 25.4, num(doc(s), id, "PinY") * 25.4)
+}
+
+fn assert_pins_mm(s: &Session, ids: &[u32], want: &[P], what: &str) {
+    for (id, want) in ids.iter().zip(want) {
+        let got = pin_mm(s, *id);
+        assert!((got.0 - want.0).abs() < 0.001 && (got.1 - want.1).abs() < 0.001, "{what}: shape {id} at {got:?} mm, want {want:?}");
+    }
+}
+
+#[test]
+fn v13_each_later_paste_with_no_place_steps_from_the_copy_before_it() {
+    // Census: a rectangle with its pin at (90, 140) mm on A4 landscape, copied, pasted at (240, 60) mm (what a click on empty paper there sends), then twice
+    // with no place: the copies stand at the click and a step of 8.91 mm right and down of the one before.
+    let mut s = blank_session();
+    run(&mut s, "page.size", json!({"preset": "a4"}));
+    run(&mut s, "page.orientation", json!({"orientation": "landscape"}));
+    let r = drop_shape(&mut s, "rectangle", 90.0 / 25.4, 140.0 / 25.4);
+    run(&mut s, "edit.copy", json!({"ids": [r]}));
+    let steps = s.history().unwrap().undo_len();
+    let first = ids_of(&run(&mut s, "edit.paste", json!({"x": 240.0 / 25.4, "y": 60.0 / 25.4})))[0];
+    let second = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    let third = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    assert_pins_mm(&s, &[first, second, third], &[(240.0, 60.0), (248.91, 51.09), (257.82, 42.18)], "after a paste at a place");
+    assert_eq!(s.history().unwrap().undo_len(), steps + 3, "three undo steps");
+    for left in [[r, first, second].as_slice(), &[r, first], &[r]] {
+        assert_eq!(s.history().unwrap().next_undo_label(), Some("Paste"));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(top(doc(&s)), left, "the copies go in order");
+    }
+    // A paste at a place later moves what follows: the next steps from it.
+    let at = ids_of(&run(&mut s, "edit.paste", json!({"x": 100.0 / 25.4, "y": 100.0 / 25.4})))[0];
+    let after = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    assert_pins_mm(&s, &[at, after], &[(100.0, 100.0), (108.91, 91.09)], "after another place");
+    // A new copy starts from the originals again, and with no place at all the nth paste is n steps from them.
+    run(&mut s, "edit.copy", json!({"ids": [r]}));
+    let made: Vec<u32> = (0..3).map(|_| ids_of(&run(&mut s, "edit.paste", json!({})))[0]).collect();
+    assert_pins_mm(&s, &made, &[(98.91, 131.09), (107.82, 122.18), (116.73, 113.27)], "with no place");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A4 landscape with one rectangle at (90, 140) mm, copied.
+fn copied_rectangle() -> (Session, u32) {
+    let mut s = blank_session();
+    run(&mut s, "page.size", json!({"preset": "a4"}));
+    run(&mut s, "page.orientation", json!({"orientation": "landscape"}));
+    let r = drop_shape(&mut s, "rectangle", 90.0 / 25.4, 140.0 / 25.4);
+    run(&mut s, "edit.copy", json!({"ids": [r]}));
+    (s, r)
+}
+
+#[test]
+fn v14_a_paste_with_the_original_selected_steps_one_from_the_original_not_two() {
+    // Census (c): copy, paste; select the original again and paste: the second copy is one step from the original too.
+    let (mut s, r) = copied_rectangle();
+    let steps = s.history().unwrap().undo_len();
+    let first = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r]})))[0];
+    let second = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r]})))[0];
+    assert_pins_mm(&s, &[first, second], &[(98.91, 131.09), (98.91, 131.09)], "the original selected");
+    assert_eq!(s.history().unwrap().undo_len(), steps + 2, "two undo steps");
+    for _ in 0..2 {
+        assert_eq!(s.history().unwrap().next_undo_label(), Some("Paste"));
+        run(&mut s, "edit.undo", json!({}));
+    }
+    assert_eq!(top(doc(&s)), [r]);
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn v14_a_paste_with_the_copy_before_it_selected_goes_one_step_on_from_that_copy() {
+    // Each paste selects its copy, so the next with that selection steps from it, as V13 does.
+    let (mut s, r) = copied_rectangle();
+    let first = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r]})))[0];
+    let second = ids_of(&run(&mut s, "edit.paste", json!({"selected": [first]})))[0];
+    let third = ids_of(&run(&mut s, "edit.paste", json!({"selected": [second]})))[0];
+    assert_pins_mm(&s, &[first, second, third], &[(98.91, 131.09), (107.82, 122.18), (116.73, 113.27)], "the copy before it selected");
+}
+
+#[test]
+fn v14_any_other_selection_or_none_keeps_the_step_from_the_copy_before() {
+    // Not the originals exactly: an unrelated shape, the original with another, an empty list, null, nothing given.
+    let (mut s, r) = copied_rectangle();
+    let other = drop_shape(&mut s, "rectangle", 200.0 / 25.4, 50.0 / 25.4);
+    let first = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    let unrelated = ids_of(&run(&mut s, "edit.paste", json!({"selected": [other]})))[0];
+    let more = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r, other]})))[0];
+    let empty = ids_of(&run(&mut s, "edit.paste", json!({"selected": []})))[0];
+    let null = ids_of(&run(&mut s, "edit.paste", json!({"selected": null})))[0];
+    assert_pins_mm(
+        &s,
+        &[first, unrelated, more, empty, null],
+        &[(98.91, 131.09), (107.82, 122.18), (116.73, 113.27), (125.64, 104.36), (134.55, 95.45)],
+        "each a step from the copy before",
+    );
+    // The original again, with nothing else: one step from the original, and the next goes on from it.
+    let back = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r]})))[0];
+    let after = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    assert_pins_mm(&s, &[back, after], &[(98.91, 131.09), (107.82, 122.18)], "the original selected, then none");
+}
+
+#[test]
+fn v14_the_originals_in_any_order_or_named_twice_are_the_originals_and_a_place_given_wins() {
+    let (mut s, r) = copied_rectangle();
+    let two = drop_shape(&mut s, "rectangle", 150.0 / 25.4, 60.0 / 25.4);
+    run(&mut s, "edit.copy", json!({"ids": [two, r]}));
+    let first = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r, two, r]})))[0];
+    let second = ids_of(&run(&mut s, "edit.paste", json!({"selected": [two, r]})))[0];
+    assert_pins_mm(&s, &[first, second], &[(98.91, 131.09), (98.91, 131.09)], "both originals, in either order");
+    // A paste at a place is unchanged by what is selected.
+    let at = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r, two], "x": 100.0 / 25.4, "y": 100.0 / 25.4})))[0];
+    assert!(at > second);
+    let (cx, cy) = ((90.0 + 150.0) / 2.0, (140.0 + 60.0) / 2.0);
+    let (gx, gy) = pin_mm(&s, at);
+    assert!((gx - (90.0 + 100.0 - cx)).abs() < 0.001 && (gy - (140.0 + 100.0 - cy)).abs() < 0.001, "the middle of the pair at (100, 100): {gx} {gy}");
+}
+
+#[test]
+fn v14_a_selection_of_the_originals_counts_after_a_paste_at_a_place_and_only_on_their_page() {
+    let (mut s, r) = copied_rectangle();
+    let click = ids_of(&run(&mut s, "edit.paste", json!({"x": 240.0 / 25.4, "y": 60.0 / 25.4})))[0];
+    // With the original selected: one step from the original, not from the click's copy.
+    let from_original = ids_of(&run(&mut s, "edit.paste", json!({"selected": [r]})))[0];
+    // With nothing selected: a step from the copy the paste before put.
+    let after = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    assert_pins_mm(&s, &[click, from_original, after], &[(240.0, 60.0), (98.91, 131.09), (107.82, 122.18)], "after a click paste");
+    // Another page: the originals are not on it, so the first paste of a fresh copy is where they were whatever is selected.
+    let second_page = u32::try_from(run(&mut s, "page.add", json!({"name": "Second"}))["id"].as_u64().unwrap()).unwrap();
+    run(&mut s, "edit.copy", json!({"ids": [r]}));
+    let elsewhere = ids_of(&run(&mut s, "edit.paste", json!({"page": second_page, "selected": [r]})))[0];
+    assert_eq!(pin_on_mm(&s, second_page, elsewhere), (90.0, 140.0), "on another page the first paste is at the originals' place");
+}
+
+/// The pin of `id` on `page`, in millimetres, to the hundredth.
+fn pin_on_mm(s: &Session, page: u32, id: u32) -> P {
+    let round = |v: f64| (v * 25.4 * 100.0).round() / 100.0;
+    (round(crate::stencil_open::num(doc(s), page, id, "PinX")), round(crate::stencil_open::num(doc(s), page, id, "PinY")))
+}
+
+#[test]
+fn v14_selected_that_is_not_a_list_of_whole_numbers_is_refused() {
+    let (mut s, r) = copied_rectangle();
+    for bad in [json!("1"), json!({"id": r}), json!([r, "x"]), json!([-1]), json!([1.5])] {
+        let e = error_of(&mut s, "edit.paste", &json!({"selected": bad}));
+        assert!(matches!(e, EngineError::BadParams { .. }), "{bad}: {e}");
+    }
+    let huge: Vec<u32> = (0..5_000).collect();
+    let first = ids_of(&run(&mut s, "edit.paste", json!({"selected": huge})))[0];
+    assert_pins_mm(&s, &[first], &[(98.91, 131.09)], "more ids than a copy can hold are no selection of the originals, and no error");
 }
 
 #[test]
@@ -230,8 +441,9 @@ fn a_paste_into_another_page_works_and_the_first_one_is_where_the_shapes_were() 
     // The next paste on that page is a step on.
     let again = ids_of(&run(&mut s, "edit.paste", json!({"page": second})));
     assert_eq!(again, [4, 5, 6]);
-    let step = shape_corners(doc(&s), second, 4).unwrap();
-    assert!(step.iter().zip(&c1).all(|(a, b)| near_p(*a, (b.0 + 0.25, b.1 - 0.25))));
+    let on = paste_step(doc(&s), second);
+    let stepped = shape_corners(doc(&s), second, 4).unwrap();
+    assert!(stepped.iter().zip(&c1).all(|(a, b)| near_p(*a, (b.0 + on, b.1 - on))));
     let e = error_of(&mut s, "edit.paste", &json!({"page": 77}));
     assert!(bad_params_msg(&e).contains("no page 77"), "{e}");
 }
@@ -269,6 +481,7 @@ fn a_connector_copied_with_both_its_shapes_is_glued_to_the_copies_and_follows_th
     let mut s = joined();
     let (b0, e0) = (end(doc(&s), 4, "Begin"), end(doc(&s), 4, "End"));
     let f0 = connects(doc(&s));
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [4, 1, 2]}));
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(ids, [5, 6, 7], "in the order of the drawing: the shapes, then the connector");
@@ -284,12 +497,12 @@ fn a_connector_copied_with_both_its_shapes_is_glued_to_the_copies_and_follows_th
     assert!(new.iter().any(|(from, cell, to, _)| (*from, cell.as_str(), *to) == (7, "BeginX", 5)));
     assert!(new.iter().any(|(from, cell, to, _)| (*from, cell.as_str(), *to) == (7, "EndX", 6)));
     // The ends are the originals' moved by the offset, and the originals did not move.
-    assert!(near_p(end(d, 7, "Begin"), (b0.0 + 0.25, b0.1 - 0.25)) && near_p(end(d, 7, "End"), (e0.0 + 0.25, e0.1 - 0.25)));
+    assert!(near_p(end(d, 7, "Begin"), (b0.0 + step, b0.1 - step)) && near_p(end(d, 7, "End"), (e0.0 + step, e0.1 - step)));
     assert!(near_p(end(d, 4, "Begin"), b0) && near_p(end(d, 4, "End"), e0));
     // The copy follows its shape; the original does not.
     run(&mut s, "shape.move", json!({"ids": [6], "dx": 1.0, "dy": 0.0}));
     let d = doc(&s);
-    assert!(end(d, 7, "End").0 > e0.0 + 0.25 + 0.5, "the copy's end moved with its shape");
+    assert!(end(d, 7, "End").0 > e0.0 + step + 0.5, "the copy's end moved with its shape");
     assert!(near_p(end(d, 4, "End"), e0), "the original connector stayed with the original shape");
     assert_eq!(check_session(&s), Ok(()));
 }
@@ -298,6 +511,7 @@ fn a_connector_copied_with_both_its_shapes_is_glued_to_the_copies_and_follows_th
 fn a_connector_copied_without_a_shape_it_is_glued_to_has_a_plain_end_there() {
     let mut s = joined();
     let (b0, e0) = (end(doc(&s), 4, "Begin"), end(doc(&s), 4, "End"));
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [4, 1]}));
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(ids, [5, 6]);
@@ -309,7 +523,7 @@ fn a_connector_copied_without_a_shape_it_is_glued_to_has_a_plain_end_there() {
     let rows = connects(d);
     assert_eq!(rows.iter().filter(|(from, ..)| *from == 6).count(), 1);
     assert!(rows.contains(&(6, "BeginX".to_owned(), 5, 100 + (rows.iter().find(|r| r.0 == 6).unwrap().3 - 100))));
-    assert!(near_p(end(d, 6, "Begin"), (b0.0 + 0.25, b0.1 - 0.25)) && near_p(end(d, 6, "End"), (e0.0 + 0.25, e0.1 - 0.25)));
+    assert!(near_p(end(d, 6, "Begin"), (b0.0 + step, b0.1 - step)) && near_p(end(d, 6, "End"), (e0.0 + step, e0.1 - step)));
     // The originals are as they were: the connector is still glued to 1 and 2.
     assert!(near_p(end(d, 4, "Begin"), b0) && near_p(end(d, 4, "End"), e0));
     assert_eq!(rows.iter().filter(|(from, ..)| *from == 4).count(), 2);
@@ -321,7 +535,8 @@ fn a_connector_copied_without_a_shape_it_is_glued_to_has_a_plain_end_there() {
     run(&mut s, "edit.copy", json!({"ids": [4]}));
     let alone = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
     assert_eq!(connects(doc(&s)).iter().filter(|(from, ..)| *from == alone).count(), 0);
-    assert!(near_p(end(doc(&s), alone, "Begin"), (b0.0 + 0.25, b0.1 - 0.25)));
+    let step = paste_step(doc(&s), 1);
+    assert!(near_p(end(doc(&s), alone, "Begin"), (b0.0 + step, b0.1 - step)));
 }
 
 #[test]
@@ -382,6 +597,7 @@ fn text_fields_and_formatting_copy_with_the_shape() {
 fn a_cut_copies_and_deletes_in_one_step_and_a_paste_after_it_brings_the_shapes_back_with_new_ids() {
     let mut s = joined();
     let (c1, c2) = (corners(doc(&s), 1), corners(doc(&s), 2));
+    let step = paste_step(doc(&s), 1);
     let steps = s.history().unwrap().undo_len();
     let r = run(&mut s, "edit.cut", json!({"ids": [1, 2]}));
     assert_eq!(r, json!({"page": 1, "cut": 2}));
@@ -394,8 +610,8 @@ fn a_cut_copies_and_deletes_in_one_step_and_a_paste_after_it_brings_the_shapes_b
     // The shapes come back at the same place on the page they were cut from?: a step on, since they were on this page.
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(ids, [5, 6], "4 is the highest on the page, and 1 and 2 were given");
-    assert_corners("pasted after a cut", doc(&s), 5, shifted(c1, (0.25, -0.25)));
-    assert_corners("pasted after a cut", doc(&s), 6, shifted(c2, (0.25, -0.25)));
+    assert_corners("pasted after a cut", doc(&s), 5, shifted(c1, (step, -step)));
+    assert_corners("pasted after a cut", doc(&s), 6, shifted(c2, (step, -step)));
     // One undo takes the paste back and one more the cut: the very document.
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "edit.undo", json!({}));
@@ -424,8 +640,9 @@ fn a_duplicate_copies_and_pastes_on_the_page_at_once_and_leaves_the_clipboard_al
     assert_eq!(ids_of(&r), [5, 6, 7]);
     assert_eq!(r["created"], 3);
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Duplicate shapes"));
-    assert_corners("duplicate", doc(&s), 5, shifted(c1, (0.25, -0.25)));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Duplicate"));
+    let step = paste_step(doc(&s), 1);
+    assert_corners("duplicate", doc(&s), 5, shifted(c1, (step, -step)));
     assert_eq!(s.clipboard().unwrap().len(), held.len());
     assert_eq!(s.clipboard().unwrap().source_page(), 1);
     assert_eq!(s.clipboard().unwrap().pastes(), 0, "the clipboard is as it was");
@@ -434,6 +651,11 @@ fn a_duplicate_copies_and_pastes_on_the_page_at_once_and_leaves_the_clipboard_al
     // An offset of its own.
     let again = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [1], "dx": 2.0, "dy": 1.0})))[0];
     assert_corners("duplicate by an offset", doc(&s), again, shifted(c1, (2.0, 1.0)));
+    // A distance given on one axis wins on that axis; the other axis takes the page's step.
+    let right = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [1], "dx": 2.0})))[0];
+    assert_corners("duplicate by dx alone", doc(&s), right, shifted(c1, (2.0, -step)));
+    let up = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [1], "dy": 1.0})))[0];
+    assert_corners("duplicate by dy alone", doc(&s), up, shifted(c1, (step, 1.0)));
     let e = error_of(&mut s, "shape.duplicate", &json!({"ids": [99]}));
     assert!(bad_params_msg(&e).contains("no shape 99"), "{e}");
 }
@@ -513,6 +735,7 @@ fn a_group_is_copied_with_its_members_and_each_gets_an_id() {
     let members: Vec<u32> = shape_of(doc(&s), g).children.iter().map(|m| m.id).collect();
     assert_eq!(members, [1, 2, 4]);
     let (c1, c2) = (corners(doc(&s), 1), corners(doc(&s), 2));
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [g, 1]}));
     assert_eq!(s.clipboard().unwrap().len(), 1, "a member named with its group goes with the group");
     assert_eq!(s.clipboard().unwrap().shape_count(), 4);
@@ -524,8 +747,8 @@ fn a_group_is_copied_with_its_members_and_each_gets_an_id() {
     let copy: Vec<u32> = shape_of(d, g + 1).children.iter().map(|m| m.id).collect();
     assert_eq!(copy, [g + 2, g + 3, g + 4], "the members have ids of their own");
     // The copies draw where the originals did, a step on; the glue inside the copy is to the copy's members.
-    assert_corners("a copy of a member", d, g + 2, shifted(c1, (0.25, -0.25)));
-    assert_corners("a copy of a member", d, g + 3, shifted(c2, (0.25, -0.25)));
+    assert_corners("a copy of a member", d, g + 2, shifted(c1, (step, -step)));
+    assert_corners("a copy of a member", d, g + 3, shifted(c2, (step, -step)));
     assert!(local(d, g + 4, "BeginX").unwrap().0.unwrap().starts_with(&format!("PAR(PNT(Sheet.{}!", g + 2)));
     assert_corners("the original", d, 1, c1);
     assert_eq!(d.page(1).unwrap().connects.len(), 4);
@@ -549,12 +772,13 @@ fn a_member_of_a_group_is_copied_alone_as_a_shape_of_the_page_that_draws_as_it_d
             }
         }
         let c2 = corners(doc(&s), 2);
+        let step = paste_step(doc(&s), 1);
         run(&mut s, "edit.copy", json!({"ids": [2]}));
         let r = run(&mut s, "edit.paste", json!({"page": 1}));
         let copy = ids_of(&r)[0];
         let d = doc(&s);
         assert!(top(d).contains(&copy), "{turn:?}: the copy is on the page and not in the group");
-        assert_corners(&format!("{turn:?}"), d, copy, shifted(c2, (0.25, -0.25)));
+        assert_corners(&format!("{turn:?}"), d, copy, shifted(c2, (step, -step)));
         // It is a shape of the page: it turns like one.
         run(&mut s, "shape.rotate", json!({"ids": [copy], "by": 10}));
         assert_eq!(check_session(&s), Ok(()), "{turn:?}");
@@ -590,6 +814,7 @@ fn every_shape_and_connector_of_a_file_is_copied_glued_to_the_copies_by_both_kin
     let originals: Vec<Shape> = [10, 11, 12, 13, 20, 21, 22, 23].iter().map(|id| shape_of(doc(&s), *id).clone()).collect();
     let before_rows = connects(doc(&s));
     let ends: Vec<(P, P)> = [20, 21, 22, 23].iter().map(|id| (end(doc(&s), *id, "Begin"), end(doc(&s), *id, "End"))).collect();
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [10, 11, 12, 13, 20, 21, 22, 23]}));
     let r = run(&mut s, "edit.paste", json!({}));
     assert_eq!(ids_of(&r), [24, 25, 26, 27, 28, 29, 30, 31], "above the highest id of the file, in order");
@@ -625,7 +850,7 @@ fn every_shape_and_connector_of_a_file_is_copied_glued_to_the_copies_by_both_kin
     // The copies are the originals a step on: the ends, the walked ones too, and the rows of the routes.
     for (k, (b, e)) in ends.iter().enumerate() {
         let id = 28 + u32::try_from(k).unwrap();
-        assert!(near_p(end(d, id, "Begin"), (b.0 + 0.25, b.1 - 0.25)) && near_p(end(d, id, "End"), (e.0 + 0.25, e.1 - 0.25)), "connector {id}");
+        assert!(near_p(end(d, id, "Begin"), (b.0 + step, b.1 - step)) && near_p(end(d, id, "End"), (e.0 + step, e.1 - step)), "connector {id}");
     }
     for (original, copy) in [(20, 28), (21, 29), (22, 30), (23, 31)] {
         let (a, b) = (shape_of(d, original), shape_of(d, copy));
@@ -635,13 +860,13 @@ fn every_shape_and_connector_of_a_file_is_copied_glued_to_the_copies_by_both_kin
     // The copies follow their own shapes: moving 24 moves the ends glued to it, in the copies only.
     run(&mut s, "shape.move", json!({"ids": [24, 26], "dx": 0.5, "dy": 0.5}));
     let d = doc(&s);
-    assert!(near_p(end(d, 28, "Begin"), (ends[0].0.0 + 0.75, ends[0].0.1 + 0.25)), "{:?}", end(d, 28, "Begin"));
+    assert!(near_p(end(d, 28, "Begin"), (ends[0].0.0 + step + 0.5, ends[0].0.1 - step + 0.5)), "{:?}", end(d, 28, "Begin"));
     assert!(near_p(end(d, 20, "Begin"), ends[0].0), "the original connector did not move");
     assert_eq!(check_session(&s), Ok(()));
     // And the drawing is saved and read back.
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     assert_eq!(top(doc(&t)).len(), 16);
     assert_eq!(connects(doc(&t)).len(), 16);
@@ -664,7 +889,7 @@ fn a_picture_is_copied_on_its_page_and_saves_and_is_not_pasted_on_another_page()
     let dir = Dir::new();
     let path = dir.path("pic.vsdx");
     std::fs::write(&path, drawing_with_a_picture()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     run(&mut s, "page.add", json!({"name": "Second"}));
     let second = doc(&s).pages.iter().nth(1).unwrap().id;
@@ -684,7 +909,7 @@ fn a_picture_is_copied_on_its_page_and_saves_and_is_not_pasted_on_another_page()
     assert!(b.foreign.as_ref().unwrap().picture.is_some());
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     let d = doc(&t);
     assert_eq!(top(d), [6, 7, 8, 9]);
@@ -740,11 +965,12 @@ fn a_connector_in_a_turned_group_is_copied_alone_with_its_ends_on_the_page_and_o
         pose.up(end(d, id, which))
     };
     let (b, e) = (on_page(doc(&s), 4, "Begin"), on_page(doc(&s), 4, "End"));
+    let step = paste_step(doc(&s), 1);
     run(&mut s, "edit.copy", json!({"ids": [4]}));
     let copy = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
     let d = doc(&s);
     assert!(
-        near_p(end(d, copy, "Begin"), (b.0 + 0.25, b.1 - 0.25)) && near_p(end(d, copy, "End"), (e.0 + 0.25, e.1 - 0.25)),
+        near_p(end(d, copy, "Begin"), (b.0 + step, b.1 - step)) && near_p(end(d, copy, "End"), (e.0 + step, e.1 - step)),
         "on the page, a step on"
     );
     assert_eq!(top(d).last(), Some(&copy), "a shape of the page");
@@ -765,9 +991,10 @@ fn a_member_of_a_group_made_from_a_master_is_copied_with_its_group_and_not_alone
     let dir = Dir::new();
     let path = dir.path("pair.vsdx");
     std::fs::write(&path, drawing_with_a_group_master()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let c11 = corners(doc(&s), 11);
+    let step = paste_step(doc(&s), 1);
     assert!((c11[0].0 - 3.5).abs() < TOL && (c11[2].0 - 4.5).abs() < TOL, "the member is drawn from the master: {c11:?}");
     let before = snapshot(&s);
     let e = error_of(&mut s, "edit.copy", &json!({"ids": [11]}));
@@ -781,7 +1008,7 @@ fn a_member_of_a_group_made_from_a_master_is_copied_with_its_group_and_not_alone
     assert_eq!(shape_of(d, 12).master, shape_of(d, 10).master);
     let member = shape_of(d, 12).children.iter().next().unwrap();
     assert_eq!((member.id, member.master_shape), (13, Some(5)));
-    assert_corners("the member of the copy", d, 13, shifted(c11, (0.25, -0.25)));
+    assert_corners("the member of the copy", d, 13, shifted(c11, (step, -step)));
     // Ungrouping an instance would cut its members off from the master they take their cells from: refused.
     let before = snapshot(&s);
     let e = error_of(&mut s, "shape.ungroup", &json!({"ids": [10]}));
@@ -838,7 +1065,7 @@ fn what_a_real_file_holds_on_a_shape_is_copied_with_it_and_the_copy_saves() {
     let dir = Dir::new();
     let path = dir.path("rich.vsdx");
     std::fs::write(&path, drawing_with_what_a_file_holds()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let masters = doc(&s).masters.len();
     run(&mut s, "edit.copy", json!({"ids": [5, 6]}));
@@ -865,13 +1092,14 @@ fn what_a_real_file_holds_on_a_shape_is_copied_with_it_and_the_copy_saves() {
     assert_eq!(local(d, 8, "Width").unwrap().0.as_deref(), Some("Sheet.7!Width"));
     assert_eq!(local(d, 8, "Height").unwrap().0.as_deref(), Some("Sheet.7!Height*1"));
     assert_eq!(local(d, 8, "PinX").unwrap().0, None);
-    assert!((num(d, 8, "PinX") - 5.25).abs() < TOL && (num(d, 8, "PinY") - 1.75).abs() < TOL);
+    let step = paste_step(d, 1);
+    assert!((num(d, 8, "PinX") - (5.0 + step)).abs() < TOL && (num(d, 8, "PinY") - (2.0 - step)).abs() < TOL);
     // The original still names the original.
     assert_eq!(local(d, 6, "Width").unwrap().0.as_deref(), Some("Sheet.5!Width"));
     // The drawing saves, and is read back with the copy's text, data and links.
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     let (a, b) = (shape_of(doc(&t), 5), shape_of(doc(&t), 7));
     assert_eq!(a.text, b.text);
@@ -929,7 +1157,7 @@ fn a_cell_that_names_a_shape_not_copied_is_its_cached_value_on_another_page_and_
     let dir = Dir::new();
     let path = dir.path("names.vsdx");
     std::fs::write(&path, drawing_whose_cells_name_each_other()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // 6, 7 and 8 without 5: on page 2 `Sheet.5!` would be the box there, nine wide.
     run(&mut s, "edit.copy", json!({"ids": [6, 7, 8]}));
@@ -961,7 +1189,7 @@ fn a_cell_that_names_a_shape_not_copied_is_its_cached_value_on_another_page_and_
     // Saved and read again, nothing on page 2 names a shape that is not the copy's.
     let saved = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": saved}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     assert_eq!(formula_on(doc(&t), 2, 6, "Width"), None);
     assert_eq!(value_on(doc(&t), 2, 6, "Width").as_deref(), Some("2"));
@@ -1017,7 +1245,7 @@ fn a_cell_made_its_value_on_another_page_has_no_error_keeps_its_formula_with_no_
     let dir = Dir::new();
     let path = dir.path("freeze.vsdx");
     std::fs::write(&path, drawing_whose_cells_freeze_badly()).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // As the file has them.
     assert_eq!(cell_on(doc(&s), 1, 6, "Width"), (Some("Sheet.5!Width*0.5".into()), Some("2".into()), Some("#REF!".into()), false));

@@ -1,5 +1,5 @@
 //! The status bar: the page number and count, the Snap mark, the language, three buttons, a zoom-out button, the zoom slider, a zoom-in button,
-//! the zoom percentage and the fit-to-window button.
+//! the zoom percentage and the Zoom to Fit button.
 //!
 //! Width, Height and Angle of the one selected shape follow the page count, and show the size a handle's drag is making. The
 //! language and the other buttons do nothing yet, so they are drawn quiet. The slider, the two zoom buttons and the fit button work (`view.zoom`, from 10% to 400% as
@@ -8,6 +8,9 @@
 //!
 //! **The Snap mark is DiaCraft's own** (the reference application's status bar has none, the list): the magnet and "Snap on" or "Snap
 //! off", read from the document's own Snap switch each frame, and a click is `snap.set` with the switch the other way, as the View tab's Snap box sends it.
+//!
+//! **A right click anywhere on the bar opens Customize Status Bar** (`status_menu.rs`), whose items show and hide the bar's parts: each part
+//! below is drawn only while its item is ticked. The Snap mark, the findings mark and the notice are DiaCraft's own and in no item, so they are always drawn.
 
 use std::sync::Arc;
 
@@ -36,7 +39,7 @@ const MEDIUM_BAR: f32 = 540.0;
 const BUTTON: f32 = 22.0;
 
 /// `text` on one line cut to `room` points: whole when it fits, else its start and an ellipsis, laid out once (egui keeps the layout of a text it has seen).
-fn elided(ui: &Ui, text: &str, font: &FontId, colour: Color32, room: f32) -> Arc<Galley> {
+pub(crate) fn elided(ui: &Ui, text: &str, font: &FontId, colour: Color32, room: f32) -> Arc<Galley> {
     let mut job = LayoutJob::simple_singleline(text.to_owned(), font.clone(), colour);
     job.wrap = TextWrapping::truncate_at_width(room.max(1.0));
     ui.fonts_mut(|f| f.layout_job(job))
@@ -53,6 +56,7 @@ impl DiacraftApp {
         });
         let rect = panel.response.rect;
         ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, t.separator));
+        self.status_menu(ui, &t, rect);
     }
 
     /// The page number and count, a notice if there is one, and the language: in the room left of `limit`.
@@ -61,7 +65,10 @@ impl DiacraftApp {
         let area = Rect::from_min_max(bar.min, pos2(limit - 8.0, bar.max.y));
         let painter = ui.painter().with_clip_rect(area);
         let mut x = bar.left() + 2.0;
-        if let Some((n, of)) = self.page_position() {
+        let shown = self.status_bar_prefs();
+        if shown.page_number
+            && let Some((n, of)) = self.page_position()
+        {
             let text = format!("Page {n} of {of}");
             let w = text_width(ui, &text, &font);
             painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, &text, font.clone(), t.status_bar_text);
@@ -72,7 +79,8 @@ impl DiacraftApp {
         }
         x = self.snap_mark(ui, t, x, bar, area.right());
         x = self.findings_mark(ui, t, x, bar, area.right());
-        if let Some(text) = self.selection_summary() {
+        // Width, Height and Angle are three items of the menu: the fields of the ones that are ticked.
+        if let Some(text) = self.selection_summary().and_then(|s| shown.size_fields(&s)) {
             let w = text_width(ui, &text, &font);
             if x + w + 8.0 < area.right() {
                 painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, &text, font.clone(), t.status_bar_text);
@@ -89,26 +97,43 @@ impl DiacraftApp {
             let galley = elided(ui, &notice, &font, t.notice_text, area.right() - x);
             painter.galley(pos2(x, bar.center().y - galley.size().y * 0.5), Arc::clone(&galley), t.notice_text);
             let r = Rect::from_min_size(pos2(x, bar.top()), vec2(galley.size().x, bar.height()));
-            let resp = ui.interact(r, ui.scope_id().with("notice"), Sense::hover());
+            // The words that say a browser could not be started are pressed to copy the address, by a person only: a program puts nothing on the person's clipboard.
+            let address = self.address_to_copy(&notice).map(str::to_owned);
+            let sense = if address.is_some() { Sense::click() } else { Sense::hover() };
+            let mut resp = ui.interact(r, ui.scope_id().with("notice"), sense);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &notice));
             self.note("status.notice", r, true);
             if galley.elided {
-                resp.on_hover_text(&notice);
+                resp = resp.on_hover_text(&notice);
+            }
+            if let Some(address) = address
+                && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                && !self.automated()
+            {
+                ui.ctx().copy_text(address);
+                self.set_notice("The address was copied.");
             }
             // Its time runs from here, and it then gives the language its room back (`notice.rs`).
             self.notice_shown();
         } else {
+            // The language and the macro recorder's mark, each while its item is ticked, and both or neither where the room is short.
             let w = text_width(ui, LANGUAGE, &font);
-            if x + w + BUTTON + 12.0 < area.right() {
-                painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, LANGUAGE, font.clone(), t.text_disabled);
-                let r = Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height()));
-                let resp = ui.interact(r, ui.scope_id().with("language"), Sense::hover());
-                widgets::name_button(&resp, false, LANGUAGE);
-                self.note("status.language", r, false);
-                resp.on_hover_text(tip("Language", false));
-                x += w + 12.0;
-                let r = Rect::from_center_size(pos2(x + BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-                self.quiet_button(ui, t, r, Icon::of(Base::Play), "Macro Recording", "status.macro");
+            let language_w = if shown.language { w + 12.0 } else { 0.0 };
+            let macro_w = if shown.macro_recording { BUTTON } else { 0.0 };
+            if (shown.language || shown.macro_recording) && x + language_w + macro_w < area.right() {
+                if shown.language {
+                    painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, LANGUAGE, font.clone(), t.text_disabled);
+                    let r = Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height()));
+                    let resp = ui.interact(r, ui.scope_id().with("language"), Sense::hover());
+                    widgets::name_button(&resp, false, LANGUAGE);
+                    self.note("status.language", r, false);
+                    resp.on_hover_text(tip("Language", false));
+                    x += language_w;
+                }
+                if shown.macro_recording {
+                    let r = Rect::from_center_size(pos2(x + BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+                    self.quiet_button(ui, t, r, Icon::of(Base::Play), "Macro Recording", "status.macro");
+                }
             }
         }
     }
@@ -232,21 +257,62 @@ impl DiacraftApp {
     fn status_right(&mut self, ui: &mut Ui, t: &Tokens, bar: Rect) -> f32 {
         // A narrow bar gives up the three buttons, then the slider and its buttons, before it gives up room for the page count.
         let (buttons, slider) = (bar.width() >= WIDE_BAR, bar.width() >= MEDIUM_BAR);
+        let shown = self.status_bar_prefs();
         let font = theme::font(size::BAR);
         let percent = format!("{:.0}%", self.zoom() * 100.0);
         let pct_w = text_width(ui, "400%", &font).max(text_width(ui, &percent, &font));
         let mut right = bar.right() - 2.0;
-        // Fit to window.
-        let fit = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-        self.status_command_button(ui, t, fit, Icon::of(Base::Fit), ("Fit Page to Window", "view.fitPage", "status.fit"));
-        right = fit.left() - 6.0;
+        // Zoom to Fit.
+        if shown.zoom_to_fit {
+            let fit = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+            self.status_command_button(ui, t, fit, Icon::of(Base::Fit), ("Zoom to Fit", "view.fitPage", "status.fit"));
+            right = fit.left() - 6.0;
+        }
         // The percentage.
-        let pct = Rect::from_min_size(pos2(right - pct_w, bar.top()), vec2(pct_w, bar.height()));
+        if shown.zoom {
+            right = self.zoom_percent(ui, t, bar, right, (&percent, pct_w));
+        }
+        if !slider {
+            return right - 6.0;
+        }
+        // The slider between its minus and plus buttons: the menu's Zoom Slider.
+        if shown.zoom_slider {
+            let plus = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+            self.zoom_button(ui, t, plus, true);
+            right = plus.left() - 2.0;
+            let slider = Rect::from_min_size(pos2(right - SLIDER_W, bar.top()), vec2(SLIDER_W, bar.height()));
+            self.zoom_slider(ui, t, slider);
+            right = slider.left() - 2.0;
+            let minus = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+            self.zoom_button(ui, t, minus, false);
+            right = minus.left() - 10.0;
+        }
+        // The three view buttons are the menu's View Shortcuts.
+        if !buttons || !shown.view_shortcuts {
+            return right - 6.0;
+        }
+        // Three buttons before them, the last Presentation Mode (`window.presentation`); the other two are unnamed in the sources.
+        let present = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+        self.status_command_button(ui, t, present, Icon::of(Base::Play), ("Presentation Mode", "window.presentation", "status.presentation"));
+        right = present.left() - 1.0;
+        for (label, icon, name) in
+            [("View button 2", Icon::of(Base::Window), "status.view2"), ("View button 1", Icon::of(Base::Table), "status.view1")]
+        {
+            let r = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
+            self.quiet_button(ui, t, r, icon, label, name);
+            right = r.left() - 1.0;
+        }
+        right - 6.0
+    }
+
+    /// The zoom percentage, a button that opens the Zoom dialog, ending at `right`: `text` is the percentage and `w` its room. → the x left of it.
+    fn zoom_percent(&mut self, ui: &mut Ui, t: &Tokens, bar: Rect, right: f32, (text, w): (&str, f32)) -> f32 {
+        let pct = Rect::from_min_size(pos2(right - w, bar.top()), vec2(w, bar.height()));
         let zoom_enabled = self.command_enabled("window.zoomDialog").is_ok();
         let resp = ui.interact(pct, ui.scope_id().with("zoom_percent"), if zoom_enabled { Sense::click() } else { Sense::hover() });
         paint_button_bg(ui, pct.expand2(vec2(2.0, -2.0)), &resp, zoom_enabled, false, t, 4);
-        ui.painter().text(pct.right_center(), Align2::RIGHT_CENTER, &percent, font.clone(), t.status_bar_text);
-        widgets::name_button(&resp, zoom_enabled, &percent);
+        ui.painter().text(pct.right_center(), Align2::RIGHT_CENTER, text, theme::font(size::BAR), t.status_bar_text);
+        widgets::name_button(&resp, zoom_enabled, text);
         self.note("status.zoom_percent", pct, zoom_enabled);
         if resp.on_hover_text(tip("Zoom", zoom_enabled)).clicked()
             && zoom_enabled
@@ -254,33 +320,7 @@ impl DiacraftApp {
         {
             self.set_notice(&e.to_string());
         }
-        right = pct.left() - 6.0;
-        if !slider {
-            return right - 6.0;
-        }
-        let plus = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-        self.zoom_button(ui, t, plus, true);
-        right = plus.left() - 2.0;
-        let slider = Rect::from_min_size(pos2(right - SLIDER_W, bar.top()), vec2(SLIDER_W, bar.height()));
-        self.zoom_slider(ui, t, slider);
-        right = slider.left() - 2.0;
-        let minus = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-        self.zoom_button(ui, t, minus, false);
-        right = minus.left() - 10.0;
-        if !buttons {
-            return right - 6.0;
-        }
-        // Three buttons before them, the last Presentation Mode; the other two are unnamed in the sources.
-        for (label, icon, name) in [
-            ("Presentation Mode", Icon::of(Base::Play), "status.presentation"),
-            ("View button 2", Icon::of(Base::Window), "status.view2"),
-            ("View button 1", Icon::of(Base::Table), "status.view1"),
-        ] {
-            let r = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-            self.quiet_button(ui, t, r, icon, label, name);
-            right = r.left() - 1.0;
-        }
-        right - 6.0
+        pct.left() - 6.0
     }
 
     fn status_command_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, icon: Icon, what: (&str, &str, &str)) {

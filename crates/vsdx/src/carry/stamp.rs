@@ -242,8 +242,10 @@ fn text(d: &mut Digest, t: &Text) {
 }
 
 fn connects(d: &mut Digest, list: &Connects) {
-    count(d, list.len());
-    for c in list {
+    // As VSDX says it: a derived record is in no file, and the reader stamps the model before it works one out.
+    let written = list.written();
+    count(d, written.len());
+    for c in &written {
         bump(1);
         connect(d, c);
     }

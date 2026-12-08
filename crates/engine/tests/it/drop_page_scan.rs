@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{CHUNK, Cell, CellAddr, Owner, RowKey, Shape, ShapeList, ShapeRef, SheetRef, Value};
+use diacraft_doc::{CHUNK, Cell, CellAddr, Owner, RowKey, Shape, ShapeList, ShapeRef, ShapeType, SheetRef, Value};
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
@@ -62,17 +62,19 @@ fn fill(s: &mut Session, n: u32) {
     .unwrap();
 }
 
-/// The most that one of [`REPEATS`] drops of `params` read out of the drawing's lists, after one drop that is not counted.
-fn most_read(s: &mut Session, params: &Json) -> u64 {
-    run(s, "shape.drop", params.clone());
-    (0..REPEATS)
+/// The most that one of [`REPEATS`] drops of `params` read out of the drawing's lists, after one drop that is not counted, and the `ID` of each shape the
+/// drops made, the warm-up's first.
+fn most_read(s: &mut Session, params: &Json) -> (u64, Vec<u32>) {
+    let mut made = vec![id_of(&run(s, "shape.drop", params.clone()))];
+    let read = (0..REPEATS)
         .map(|_| {
             diacraft_doc::work::reset();
-            run(s, "shape.drop", params.clone());
+            made.push(id_of(&run(s, "shape.drop", params.clone())));
             diacraft_doc::work::list_reads()
         })
         .max()
-        .unwrap()
+        .unwrap();
+    (read, made)
 }
 
 /// A drop of a rectangle in the middle of page 1.
@@ -91,11 +93,16 @@ fn page_of(n: u32, set_up: impl Fn(&mut Session)) -> Session {
 
 /// Counts a repeated drop on a page of [`SMALL`] shapes and on one of [`BIG`] and holds both to [`MOST`] and the big page to the small page's figure plus [`CHUNKS_OVER`].
 fn the_drop_reads_the_same_of_both(what: &str, set_up: impl Fn(&mut Session)) {
+    the_repeated_drop_of(what, &plain(), set_up);
+}
+
+/// [`the_drop_reads_the_same_of_both`] for a repeated drop of `params`.
+fn the_repeated_drop_of(what: &str, params: &Json, set_up: impl Fn(&mut Session)) {
     let measured: Vec<u64> = [SMALL, BIG]
         .into_iter()
         .map(|n| {
             let mut s = page_of(n, &set_up);
-            let read = most_read(&mut s, &plain());
+            let (read, _) = most_read(&mut s, params);
             check_session(&s).unwrap();
             read
         })
@@ -110,6 +117,15 @@ fn the_drop_reads_the_same_of_both(what: &str, set_up: impl Fn(&mut Session)) {
 #[test]
 fn a_repeated_drop_on_a_page_with_no_container_reads_the_same_of_2000_and_of_20000_shapes() {
     the_drop_reads_the_same_of_both("plain page", |_| {});
+}
+
+/// A master with a US and a metric size is chosen by the units of the page's own cells, which reads no shape of the page.
+#[test]
+fn a_repeated_drop_of_a_master_with_two_sizes_on_a_metric_page_reads_the_same_of_2000_and_of_20000_shapes() {
+    let decision = json!({"master": "decision", "page": 1, "x": 3.0, "y": 4.0});
+    the_repeated_drop_of("a metric Decision", &decision, |s| {
+        run(s, "page.scale", json!({"page": 1, "paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
+    });
 }
 
 #[test]
@@ -139,7 +155,7 @@ fn a_repeated_drop_on_a_drawing_that_was_saved_and_opened_reads_the_same_of_2000
             let path = dir.join("big.diacraft");
             run(&mut s, "file.save_as", json!({"path": path}));
             run(&mut s, "file.open", json!({"path": path}));
-            let read = most_read(&mut s, &plain());
+            let (read, _) = most_read(&mut s, &plain());
             std::fs::remove_dir_all(&dir).unwrap();
             read
         })
@@ -148,6 +164,53 @@ fn a_repeated_drop_on_a_drawing_that_was_saved_and_opened_reads_the_same_of_2000
     eprintln!("saved and opened: a repeated drop reads {small} list elements on a page of {SMALL} shapes, {big} on a page of {BIG}");
     assert!(small <= MOST && big <= MOST, "{small} at {SMALL} shapes and {big} at {BIG}: more than {MOST}");
     assert!(big <= small + CHUNKS_OVER, "{small} at {SMALL} shapes and {big} at {BIG}");
+}
+
+/// The name check reads the chunks that may hold the master's name and no others, wherever on the page the shape that holds it stands: in the middle of the
+/// list here, and inside a group there.
+#[test]
+fn a_repeated_drop_on_a_page_that_holds_the_masters_name_reads_the_same_of_2000_and_of_20000_shapes() {
+    for in_group in [false, true] {
+        let measured: Vec<u64> = [SMALL, BIG]
+            .into_iter()
+            .map(|n| {
+                let mut s = page_of(n, |_| {});
+                s.edit("rename", |doc| {
+                    let page = doc.pages.get_mut(0).map(Arc::make_mut).unwrap();
+                    name_it(Arc::make_mut(page.shapes.get_mut(0).unwrap()), "Copy.1");
+                    let middle = (n / 2) as usize;
+                    let held = Arc::make_mut(page.shapes.get_mut(middle).unwrap());
+                    if in_group {
+                        let mut member = Shape::new(held.id + 1_000_000);
+                        name_it(&mut member, "Rectangle");
+                        held.kind = ShapeType::Group;
+                        held.children.push(Arc::new(member));
+                    } else {
+                        name_it(held, "Rectangle");
+                    }
+                    Ok(())
+                })
+                .unwrap();
+                let (read, made) = most_read(&mut s, &plain());
+                for id in made {
+                    let shape = doc(&s).page(1).unwrap().shapes.iter().find(|shape| shape.id == id).unwrap();
+                    assert_eq!(shape.name.as_deref(), Some(format!("Rectangle.{id}").as_str()), "the held name numbers each new one");
+                }
+                read
+            })
+            .collect();
+        let (small, big) = (measured[0], measured[1]);
+        eprintln!("name held in the middle (in a group: {in_group}): {small} at {SMALL} shapes, {big} at {BIG}");
+        assert!(small <= MOST && big <= MOST, "{small} at {SMALL} shapes and {big} at {BIG}: more than {MOST}");
+        assert!(big <= small + CHUNKS_OVER, "{small} at {SMALL} shapes and {big} at {BIG}");
+    }
+}
+
+/// Gives `shape` the name `name`.
+fn name_it(shape: &mut Shape, name: &str) {
+    let name: Arc<str> = Arc::from(name);
+    shape.name = Some(Arc::clone(&name));
+    shape.name_u = Some(name);
 }
 
 /// The `ID`s of the shapes of page 1, back to front.

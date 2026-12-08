@@ -2,7 +2,7 @@
 id: shapes-window
 title: Use the Shapes window
 summary: Choose stencils, select and place shapes, keep Quick Shapes, and minimise or float the Shapes window.
-keywords: shapes, stencil, stencils, master, masters, quick shapes, drag, insert, float, dock, minimise, more shapes, search
+keywords: shapes, stencil, stencils, master, masters, quick shapes, drag, insert, float, dock, minimise, more shapes, categories, folders, search, embellishments, ornament, divider, workflow, department, work flow, 3-D
 site: no
 ---
 The Shapes window at the left of the drawing area holds your stencils. It has the heading **Shapes**, a search box, **More Shapes**, a title for each open stencil, and the shapes of one stencil as tiles. A tile shows only its shape; rest the pointer on it to see its name.
@@ -11,9 +11,22 @@ The Shapes window at the left of the drawing area holds your stencils. It has th
 
 - Click a title to show its shapes. The title on view is bold in a rounded border.
 - Drag a title up or down to reorder the stencils, or use **Order** on the title's right-click menu.
-- Right-click a title and choose **Close** to close its stencil. **More Shapes** opens a built-in stencil again. When the last stencil closes, **Quick Shapes** can still appear in the title list. Choose **More Shapes** to reopen a stencil.
-- **More Shapes** lists the categories of stencils, and [Open Stencil](cmd:shapes.openStencil) for a stencil file.
+- In **More Shapes**, point to a category and choose a built-in stencil to open it and show its shapes. A check mark means the stencil is open. Choose the checked stencil to close it. Choose it again to reopen it. Shapes you placed stay on the drawing.
+- Right-click a title and choose **Close** to close its stencil. When the last stencil closes, **Quick Shapes** can still appear in the title list. Choose **More Shapes** to reopen a built-in stencil.
+- For a stencil file, choose [Open Stencil](cmd:shapes.openStencil) in **More Shapes**. See the next section.
 - Drag the line under the titles down to see more titles.
+
+## Find a stencil in More Shapes {#more}
+
+**More Shapes** lists the categories of stencils in alphabetical order, such as **General** and **Flowchart**.
+
+1. Choose **More Shapes**. In the minimised window, choose its icon.
+2. Point at a category to see its stencils. A folder inside a category opens the same way.
+3. Choose a stencil. It opens if it is not open, and its shapes show.
+
+A check mark is on each stencil that is open. Choosing one of those shows it, and opens nothing twice. A stencil can be in more than one folder: **Arrow Shapes** is under **Flowchart** and under **Business**, **Business Process**, and either one shows the same stencil. Only categories and folders that hold a stencil are listed. Stencil files you opened are in the title list, not in **More Shapes**.
+
+With the keys, [F6](key:F6) goes into the Shapes window and [Tab](key:Tab) moves to **More Shapes**. [Enter](key:Enter) opens the menu. [Down](key:Down) and [Up](key:Up) move between its rows, [Right](key:Right) opens a category or a folder, [Left](key:Left) goes back, [Enter](key:Enter) chooses, and [Esc](key:Escape) closes the menu. The row you are on has a ring.
 
 ## Select and place shapes {#place}
 
@@ -37,6 +50,48 @@ The shapes above the thin line in a stencil are its Quick Shapes. The **Quick Sh
 - [Reset Stencil](cmd:stencil.reset) on the title's menu gives the stencil its first Quick Shapes again.
 
 Your choice is kept in the drawing, not in the stencil file. A stencil file is known by its name and its folder.
+
+## Basic Shapes and the General stencils {#general}
+
+**Basic Shapes** holds 58 figures, and **Decorative Shapes** holds faces, ribbons, scrolls, waves, stars and other decorations. **Blocks**, **Blocks Raised**, **Blocks With Perspective**, **Graph and Math Shapes** and **Venn Diagram Shapes** are under **General** in **More Shapes**. A new drawing keeps those five closed. On a page measured in millimetres, a shape that has a metric size drops at that size.
+
+- Each region of a Venn set diagram is a shape of its own. Click it a second time to select it, and type its text.
+- A shape in **Blocks With Perspective** has the Shape Data field **Depth**. Its sides run toward one point, and the depth sets how far they go.
+- Some shapes keep a corner size, a bar width or that point in the ShapeSheet. Change the cell there. The window does not drag these control handles yet.
+- Some right-click items of these shapes are grey: they do not run yet.
+
+The 5-Point Star, the 6-Point Star and the Cross are in **Basic Shapes** now. The Ribbon is the **Up Ribbon**.
+
+## Embellishments {#embellishments}
+
+**Embellishments**, under General in **More Shapes**, holds 41 ornaments, including dividers, corner marks and small figures. Search for Quill Comma to find a curved mark, or Harbor Spool for a horizontal divider. A new drawing keeps it closed. Its default Quick Shapes are Copper Wake and Tide Spandrel.
+
+1. Choose **More Shapes**, then **General**, then **Embellishments**. Or type `divider`, `ornament` or a name in the search box and press [Enter](key:Enter).
+2. Drag an ornament onto the page.
+3. Drag its handles to make it wider or taller. Its lines keep their thickness.
+
+An ornament keeps its own colours. Change them as you change the fill and line of any shape. Some ornaments, such as Folio Seal, are groups: the colour of the group changes all its parts, and a second click picks one part.
+
+Nine designs drop as page-sized frames with space in the centre for the drawing. Dune Keystone, Vellum Turn, Frost Panes and Ink Comb have a Thickness row in the ShapeSheet. Its X cell changes the depth of the border.
+
+Paper Burr and Nacre Clasp drop at an angle. Save as a DiaCraft drawing or VSDX to keep these groups at that angle. To save them in ODG, turn each group upright first.
+
+## Workflow stencils {#workflow}
+
+**Flowchart** in **More Shapes** also holds twelve stencils for workflows, closed in a new drawing:
+
+- **Department**, **Work Flow Objects** and **Work Flow Steps** hold pictures of departments, things and steps. Each also has a **3-D** stencil of its own.
+- **Workflow Actions**, **Workflow Conditions** and **Workflow Stages and Steps** hold the boxes of an automated workflow. The first two also come as **(Classic)** stencils.
+- **Workflow Terminators (Classic)** holds a start and an end.
+
+To use them:
+
+1. Choose **More Shapes**, then **Flowchart**, then a stencil. Or type a shape's name in the search box and press [Enter](key:Enter).
+2. Drag a shape onto the page.
+3. Type to name it. A picture shows its name below itself, and the name stays level when you turn the shape. A box shows its name inside.
+4. To move a picture's name, choose Home › Tools › [Text Block](ctl:TextBlockTool), then drag the name.
+
+A stage, a step and a loop are containers: drop shapes inside them. A 3-D picture has no connection points; its stencil holds a connector.
 
 ## Search {#search}
 

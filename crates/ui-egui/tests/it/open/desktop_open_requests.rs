@@ -2,12 +2,15 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use diacraft_engine::Session;
+use diacraft_engine::prefs::RecentStore;
+use diacraft_testkit::mxfile::{mxfile, plain_page};
 use diacraft_ui_egui::clock::Clock;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::snap_reader::SnapReader;
-use diacraft_ui_egui::{DiacraftApp, DocumentOpens};
+use diacraft_ui_egui::{DiacraftApp, DocumentOpens, start_session};
 use serde_json::json;
 
 use super::{page_names, step_until};
@@ -156,7 +159,8 @@ fn desktop_open_asks_to_save_a_focused_size_field_on_a_clean_drawing() {
 
 #[test]
 fn keyboard_open_asks_to_save_a_focused_size_field_on_a_clean_drawing() {
-    check_focused_width(DocumentOpens::default(), |w, _| key(w, egui::Key::O, ctrl()));
+    // The system's Open dialog from the keyboard is Ctrl+F12: Ctrl+O opens the File view's Open page.
+    check_focused_width(DocumentOpens::default(), |w, _| key(w, egui::Key::F12, ctrl()));
 }
 
 fn check_focused_width(opens: DocumentOpens, choose: impl Fn(&mut Window, &Path)) {
@@ -244,4 +248,78 @@ fn desktop_open_can_load_behind_the_timed_startup_splash() {
     step_until(&mut w, 10, "file behind the splash", |w| w.state().session().path() == Some(file.as_path()));
     assert_eq!(w.state().splash_kind(), Some(diacraft_ui_egui::splash::SplashKind::Start));
     assert_eq!(page_names(&w), ["Cold file"]);
+}
+
+/// A request that is refused before it is read closes the File view, so that its message is seen and does not hold back the requests after it. Both refusals:
+/// one that is not a local file, and more files waiting than the queue takes.
+#[test]
+fn a_refused_request_closes_the_file_view_so_its_message_is_seen() {
+    let opens = DocumentOpens::default();
+    let mut w = desktop_window(opens.clone(), DiacraftApp::new(start_session(), None));
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    assert_eq!(w.state().window_state()["backstage"], "Home");
+    opens.push(Path::new("https://example.org/a.diacraft"));
+    step_until(&mut w, 10, "the refusal", |w| w.state().open_error().is_some());
+    assert!(w.state().window_state()["backstage"].is_null(), "in the frame that takes the request");
+    assert!(w.state().open_error().unwrap().contains("cannot open"), "{:?}", w.state().open_error());
+
+    // The overflow notice: 65 refusals fill the queue's 64 places and its one slot for the notice.
+    w.state_mut().dismiss_open_error();
+    w.rest();
+    for _ in 0..65 {
+        opens.push(Path::new("relative.diacraft"));
+    }
+    for _ in 0..64 {
+        step_until(&mut w, 10, "a queued refusal", |w| w.state().open_error().is_some());
+        w.state_mut().dismiss_open_error();
+    }
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    step_until(&mut w, 10, "the overflow notice", |w| w.state().open_error().is_some_and(|e| e.starts_with("Too many files")));
+    assert!(w.state().window_state()["backstage"].is_null());
+}
+
+/// Two files handed to a start are opened in the one window, the second replacing the first with no question, and both are on the recent list, the second first.
+#[test]
+fn two_files_handed_to_a_start_leave_the_second_on_view_and_both_recent() {
+    let dir = TempDir::new("two-files");
+    let a = desktop_drawing(&dir, "a.diacraft", "First");
+    let b = desktop_drawing(&dir, "b.diacraft", "Second");
+    let opens = DocumentOpens::default();
+    opens.push(&a);
+    opens.push(&b);
+    let app = DiacraftApp::new(start_session(), None).with_recent(RecentStore::in_memory());
+    let mut w = desktop_window(opens, app);
+    let started = Instant::now();
+    while w.state().session().path() != Some(b.as_path()) || w.state().opening_now().is_some() {
+        assert!(started.elapsed() < Duration::from_secs(30), "the two files were not opened in 30 s");
+        assert!(!w.state().prompt_open(), "no question");
+        w.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.rest();
+    assert!(!w.state().prompt_open());
+    assert_eq!(page_names(&w), ["Second"]);
+    let recent: Vec<String> = w.state().recent().recent().map(|e| Path::new(&e.path).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(recent, ["b.diacraft", "a.diacraft"]);
+}
+
+/// A diagram inside a picture, dropped on the window while a drawing is open, opens as that new drawing.
+#[test]
+fn a_dropped_picture_that_holds_a_diagram_opens_as_that_new_drawing() {
+    let dir = TempDir::new("drop-diagram-picture");
+    let before = desktop_drawing(&dir, "before.diacraft", "Open before");
+    let source = fixture::write(dir.path(), "source.drawio", mxfile(&[plain_page("Inside", "")]).as_bytes());
+    for name in ["flow.drawio.png", "flow.drawio.svg"] {
+        let picture = dir.file(name);
+        let mut session = Session::new();
+        session.execute("file.open", &json!({"path": source})).unwrap();
+        session.execute("file.save_as", &json!({"path": picture})).unwrap();
+        let mut w = desktop_window(DocumentOpens::default(), DiacraftApp::new(Session::new(), None));
+        drop_path(&mut w, &before);
+        step_until(&mut w, 10, "the drawing that is open", |w| w.state().session().path() == Some(before.as_path()));
+        drop_path(&mut w, &picture);
+        step_until(&mut w, 10, "the diagram inside the picture", |w| page_names(w) == ["Inside"]);
+        assert!(w.state().open_error().is_none(), "{name}: {:?}", w.state().open_error());
+        assert!(w.state().session().path().is_none(), "{name}: a new drawing, with no file of its own");
+    }
 }

@@ -8,9 +8,18 @@ use serde_json::{Value, json};
 use super::params::{optional_number, optional_whole, page_for, required_ids, required_number, units_per_inch};
 use super::{CommandSpec, has_document, optional_text, required_u32};
 use crate::Session;
-use crate::draw::container::{self, Add, GALLERY, Heading, MARGIN_PRESETS, Resize};
+use crate::draw::container::{self, Add, DESIGNS, GALLERY, Heading, MARGIN_PRESETS, Resize};
 use crate::draw::{self, Problem};
 use crate::error::{Result, bad, failed};
+use crate::stencil::Units;
+use crate::stencil::container::designs::{self, NOMINAL, UNIT_INCHES};
+use crate::stencil::container::reference;
+use crate::undo_label;
+
+/// The shape a text command writes for the shape `id` on page `page`: a design container holds its heading on its title member, so the words of one go there.
+pub(super) fn text_shape(s: &Session, page: u32, id: u32) -> u32 {
+    s.document().and_then(|doc| container::title_member(doc, page, id)).unwrap_or(id)
+}
 
 /// Puts in the answer `out` the notes of the containers on a locked layer that the command passed over, after the notes it has: only when
 /// there are some.
@@ -26,6 +35,17 @@ pub(super) fn note_locked(doc: &diacraft_doc::Document, page: u32, locked: &[u32
         }
     }
     Ok(())
+}
+
+/// [`note_locked`]: a container command that changed nothing and passed a container on a locked layer over fails in the notes' words.
+fn noted_or_refused(doc: &diacraft_doc::Document, page: u32, locked: &[u32], changed: bool, out: &mut Value, cmd: &str) -> Result<()> {
+    if !changed {
+        let notes = container::locked_notes(doc, page, locked).map_err(|e| e.into_engine(cmd))?;
+        if !notes.is_empty() {
+            return Err(failed(cmd, notes.join("; ")));
+        }
+    }
+    note_locked(doc, page, locked, out).map_err(|e| e.into_engine(cmd))
 }
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -53,11 +73,11 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Add Container",
             ["Insert", "Diagram Parts", "Container"],
             None,
-            "style: text, optional, one of the ids in container.styles (default strip); heading: text, optional, the heading (default none); \
-             ids: array of whole numbers, optional, the shapes the container goes round and holds: it is the box that holds them with a margin and the heading's strip, at the back of the page \
+            "style: text, optional, an id of a style or of a design in container.styles (default strip); heading: text, optional, the heading (default none); \
+             ids: array of whole numbers, optional, the shapes the container goes round and holds: it is the box that holds them with a margin and the heading, at the back of the page \
              (shapes of the page's own list, none in a locked container, a shape of another container leaves it). Left out, an empty container is dropped at x, y and holds nothing, even over shapes; \
              x: number, optional, the middle of an empty container in inches from the page's left edge (default the page's middle); y: number, optional, in inches from the page's bottom edge; \
-             width: number, optional, an empty container's width in inches (default 3); height: number, optional, its height in inches (default 2); \
+             width: number, optional, an empty container's width in inches (default 75 mm, a design's 240/72); height: number, optional, its height in inches (default 50 mm, a design's 130/72); \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes, else the first page that is not a background)",
             has_document,
             add
@@ -67,8 +87,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Container Style",
             ["Container Format", "Container Styles"],
             None,
-            "ids: array of whole numbers, the containers; style: text, one of the ids in container.styles: its frame, tint, heading strip and the heading's alignment replace what the container had, \
-             and its size, heading text, members and settings stay (an instance of a master with no style of the gallery keeps its master's look and is refused in words); page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            "ids: array of whole numbers, the containers; style: text, an id of a style or of a design in container.styles: its frame and the heading's place and alignment replace what the container had, \
+             and its size, heading text, members and settings stay (an instance of a master with no style of the gallery keeps its master's look and is refused in words, and so is a design for a swimlane part); \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             style
         ),
@@ -88,7 +109,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Margins",
             ["Container Format", "Size"],
             None,
-            "ids: array of whole numbers, the containers; margin: a number (inches, 0 or more) or text, one of none, narrow, medium or wide (the room kept round the members, 0, 0.1, 0.25 and 0.5 inches); \
+            "ids: array of whole numbers, the containers (a cross-functional frame gives the length to every lane of its structure, in the frame's User.visMargins and each lane's \
+             User.msvSDContainerMargin besides DiaCraft's own row); margin: a number (inches, 0 or more) or text, one of none, narrow, medium or wide (the room kept round the members, 0, 0.1, \
+             0.25 and 0.5 inches, a container that has it already is not written); \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             margin
@@ -118,8 +141,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Lock Container",
             ["Container Format", "Membership"],
             None,
-            "ids: array of whole numbers, the containers; locked: true or false, optional, left out it toggles from the first container's setting: a locked container takes and loses no member \
-             (a member moves inside it, cannot be moved out of it or deleted, and a shape dropped over it does not join); page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            "ids: array of whole numbers, the containers, a cross-functional flowchart's frame among them refuses the call whole since its Lock Container is fixed; \
+             locked: true or false, optional, left out it toggles from the first container's setting: a locked container takes and loses no member \
+             (a member moves inside it, cannot be moved out of it, deleted or cut, also with another container that holds it, and a shape dropped over it does not join); \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             lock
         ),
@@ -181,7 +206,7 @@ fn flag(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
     }
 }
 
-/// → `{styles, margins, resize, headings, strip_inches}`: what the gallery and the Container Format tab offer.
+/// → `{styles, designs, margins, resize, headings, strip_inches}`: what the gallery and the Container Format tab offer.
 fn styles(_: &mut Session, _: &Value) -> Result<Value> {
     let styles: Vec<Value> = GALLERY
         .iter()
@@ -189,8 +214,13 @@ fn styles(_: &mut Session, _: &Value) -> Result<Value> {
         .collect();
     let margins: Vec<Value> = MARGIN_PRESETS.iter().map(|(name, inches)| json!({ "name": name, "inches": inches })).collect();
     let headings: Vec<&str> = Heading::AROUND.iter().map(|h| h.word()).collect();
+    let designs: Vec<Value> = DESIGNS
+        .iter()
+        .map(|d| json!({ "id": d.id, "name": d.name, "board": d.board, "row": d.row, "column": d.column, "heading": d.side.word() }))
+        .collect();
     Ok(json!({
         "styles": styles,
+        "designs": designs,
         "margins": margins,
         "resize": [Resize::None.word(), Resize::Expand.word(), Resize::Fit.word()],
         "headings": headings,
@@ -198,8 +228,10 @@ fn styles(_: &mut Session, _: &Value) -> Result<Value> {
     }))
 }
 
-/// → `{page, containers: [{id, style, heading, resize, margin, locked, members, inside}], held_by: [{id, containers}]}` (a query): `held_by` is for the shapes among `ids` that are no
-/// container and are in some.
+/// → `{page, containers: [{id, style, heading, resize, margin, locked, members, inside, title, text_shape, takes_designs, nearest_style, format_tab, window_acts}], held_by: [{id, containers}]}` (a query):
+/// `held_by` is for the shapes among `ids` that are no container and are in some; `title` is the heading's words and `text_shape` the shape that holds them (a design's title member, else the
+/// container); `format_tab` is false for a container whose selection brings no Container Format tab, one that holds `User.msvSDContainerNoRibbon` TRUE and a UML classifier;
+/// `window_acts` is false for a list that holds the row and for a classifier, which the window's container commands leave out.
 fn info(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "container.info";
     let ids = required_ids(p, "ids", ID)?;
@@ -218,6 +250,13 @@ fn info(s: &mut Session, p: &Value) -> Result<Value> {
                 "locked": c.locked,
                 "members": c.members,
                 "inside": c.inside,
+                "title": c.title,
+                "text_shape": c.text_shape,
+                "takes_designs": c.takes_designs,
+                "nearest_style": c.nearest,
+                "format_tab": c.format_tab,
+                "window_acts": c.window_acts,
+                "lock_fixed": c.lock_fixed,
             })
         })
         .collect();
@@ -243,28 +282,44 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
             (None, true) => doc.first_foreground_page().map(|pg| pg.id).ok_or_else(|| bad(ID, "the document has no pages"))?,
         }
     };
-    let (setup, k) = {
+    let (setup, k, units) = {
         let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
-        (draw::read_setup(doc, page).map_err(|e| e.into_engine(ID))?, units_per_inch(doc, page))
+        (draw::read_setup(doc, page).map_err(|e| e.into_engine(ID))?, units_per_inch(doc, page), Units::of_page(doc, page))
     };
     let x = optional_number(p, "x", ID)?.unwrap_or(setup.width / 2.0);
     let y = optional_number(p, "y", ID)?.unwrap_or(setup.height / 2.0);
-    let (width, height) = (optional_number(p, "width", ID)?.unwrap_or(3.0), optional_number(p, "height", ID)?.unwrap_or(2.0));
+    // A design is made at its own size, and a gallery style at the size of the reference style it is nearest to.
+    let default = if designs::find(style).is_some() {
+        (NOMINAL.0 * UNIT_INCHES, NOMINAL.1 * UNIT_INCHES)
+    } else if style.is_empty() || reference::of(style).is_some() {
+        reference::size(units)
+    } else {
+        (3.0, 2.0)
+    };
+    let (width, height) = (optional_number(p, "width", ID)?.unwrap_or(default.0), optional_number(p, "height", ID)?.unwrap_or(default.1));
     let above = s.id_floor(page);
-    let added = s.edit("Add container", |doc| {
+    let added = s.edit(undo_label::ADD_CONTAINER, |doc| {
         let added = container::add(doc, page, Add { style, heading, around: &around, centre: (x * k, y * k), size: (width * k, height * k), above })
             .map_err(|e| e.into_engine(ID))?;
-        let tidy = |doc: &mut diacraft_doc::Document| -> std::result::Result<(), Problem> {
-            // A page that has a theme gives it to the new shape, and the active layers take it, in the same undo step; a page with Auto Size on grows to take it in.
+        let mut passed = Vec::new();
+        let mut tidy = |doc: &mut diacraft_doc::Document| -> std::result::Result<(), Problem> {
+            // A page that has a theme gives it to the new shape, and the layers take it, in the same undo step; a page with Auto Size on grows to take it in.
             crate::theme::follow_page_theme(doc, page, added.id)?;
+            // A gallery style's container goes on the layer Container, as the reference's does, before the active layers.
+            if reference::of(added.style).is_some() {
+                passed = draw::layers::join_named(doc, page, added.id, &[reference::LAYER])?;
+            }
             draw::layers::join_active(doc, page, added.id)?;
             draw::fit_page(doc, page, &[added.id]).map(|_| ())
         };
         tidy(doc).map_err(|e| e.into_engine(ID))?;
         let mut out =
             json!({ "page": page, "id": added.id, "members": added.members, "style": added.style, "inside": added.inside, "fitted": added.fitted });
+        if !passed.is_empty() {
+            out["notes"] = json!(passed);
+        }
         note_locked(doc, page, &added.locked, &mut out).map_err(|e| e.into_engine(ID))?;
-        Ok((added.id, out))
+        Ok((added.highest, out))
     })?;
     s.note_id(page, added.0);
     Ok(added.1)
@@ -276,10 +331,17 @@ fn style(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
     let style = optional_text(p, "style", ID)?.ok_or_else(|| bad(ID, "missing `style`"))?;
-    s.edit_if("Container style", |doc| {
-        let styled = container::set_style(doc, page, &ids, style).map_err(|e| e.into_engine(ID))?;
-        Ok((json!({ "page": page, "styled": styled }), styled > 0))
-    })
+    let above = s.id_floor(page);
+    let mut highest = 0;
+    let out = s.edit_if("Container style", |doc| {
+        let done = container::set_style(doc, page, &ids, style, above).map_err(|e| e.into_engine(ID))?;
+        highest = done.highest;
+        Ok((json!({ "page": page, "styled": done.styled }), done.styled > 0))
+    })?;
+    if highest > 0 {
+        s.note_id(page, highest);
+    }
+    Ok(out)
 }
 
 /// Moves the heading → `{page, heading, resized}`.
@@ -297,12 +359,20 @@ fn heading(s: &mut Session, p: &Value) -> Result<Value> {
         (None, true) => None,
         (None, false) => return Err(bad(ID, "give `side` (top, right, bottom or left) or `rotate`: true")),
     };
-    s.edit("Container heading", |doc| {
-        let fitted = container::set_heading(doc, page, &ids, side).map_err(|e| e.into_engine(ID))?;
+    let above = s.id_floor(page);
+    let mut highest = 0;
+    let out = s.edit("Container heading", |doc| {
+        let before = doc.clone();
+        let (fitted, given) = container::set_heading_above(doc, page, &ids, side, above).map_err(|e| e.into_engine(ID))?;
+        highest = given;
         let mut out = json!({ "page": page, "resized": fitted.resized, "skipped": fitted.skipped, "moved": fitted.moved });
-        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        noted_or_refused(doc, page, &fitted.locked, *doc != before, &mut out, ID)?;
         Ok(out)
-    })
+    })?;
+    if highest > 0 {
+        s.note_id(page, highest);
+    }
+    Ok(out)
 }
 
 /// Sets the margin → `{page, resized}`.
@@ -318,10 +388,12 @@ fn margin(s: &mut Session, p: &Value) -> Result<Value> {
         None => return Err(bad(ID, "missing `margin`")),
     };
     let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
-    s.edit("Container margins", |doc| {
+    // Each change is one step, "Change Margin"; the length a container has already changes nothing and makes none (`Session::edit` records no step for no change).
+    s.edit("Change Margin", |doc| {
+        let before = doc.clone();
         let fitted = container::set_margin(doc, page, &ids, inches * k).map_err(|e| e.into_engine(ID))?;
         let mut out = json!({ "page": page, "margin": inches, "resized": fitted.resized, "skipped": fitted.skipped, "moved": fitted.moved });
-        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        noted_or_refused(doc, page, &fitted.locked, *doc != before, &mut out, ID)?;
         Ok(out)
     })
 }
@@ -335,7 +407,7 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
         let fitted = container::fit(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
         let changed = !fitted.resized.is_empty() || !fitted.moved.is_empty();
         let mut out = json!({ "page": page, "resized": fitted.resized, "skipped": fitted.skipped, "moved": fitted.moved });
-        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        noted_or_refused(doc, page, &fitted.locked, changed, &mut out, ID)?;
         Ok((out, changed))
     })
 }
@@ -348,9 +420,10 @@ fn auto_resize(s: &mut Session, p: &Value) -> Result<Value> {
     let word = optional_text(p, "mode", ID)?.ok_or_else(|| bad(ID, "missing `mode`"))?;
     let mode = Resize::from_word(word).ok_or_else(|| bad(ID, format!("`mode` is none, expand or fit, not `{}`", crate::error::shown(word))))?;
     s.edit("Container automatic resize", |doc| {
+        let before = doc.clone();
         let fitted = container::set_resize(doc, page, &ids, mode).map_err(|e| e.into_engine(ID))?;
         let mut out = json!({ "page": page, "mode": mode.word(), "resized": fitted.resized, "skipped": fitted.skipped, "moved": fitted.moved });
-        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        noted_or_refused(doc, page, &fitted.locked, *doc != before, &mut out, ID)?;
         Ok(out)
     })
 }
@@ -401,7 +474,7 @@ fn add_member(s: &mut Session, p: &Value) -> Result<Value> {
         let changed = !joined.is_empty();
         let list: Vec<Value> = joined.iter().map(|j| json!({ "shape": j.shape, "container": j.container })).collect();
         let mut out = json!({ "page": page, "joined": list, "resized": fitted.resized });
-        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        noted_or_refused(doc, page, &fitted.locked, changed, &mut out, ID)?;
         Ok((out, changed))
     })
 }

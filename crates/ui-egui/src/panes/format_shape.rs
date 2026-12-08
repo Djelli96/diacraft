@@ -25,8 +25,14 @@ use crate::panes::fields::{Field, LABEL_W, Target, Typed, label_column};
 use crate::panes::size_position::MAX_SHAPES;
 use crate::ribbon::controls::{Cx, menu_row, menu_width};
 use crate::ribbon::spec::{self, BEGIN_ARROW_ITEMS, Ctl, DASH_ITEMS, END_ARROW_ITEMS};
+use crate::stencils::{MasterInfo, PatternUse};
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, label_colour};
+use diacraft_engine::formatting::GradientTarget;
+use diacraft_engine::line_styles::{dash_style, end_design};
+
+/// The width of the sample of a line pattern's row in the dash list: about what the dashes' own samples take, so the names line up.
+const PATTERN_SAMPLE_W: f32 = 84.0;
 
 /// The tabs of the pane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -214,10 +220,16 @@ impl DiacraftApp {
         self.line_details(ui, t, drawn);
         self.weight_row(ui, t, drawn);
         self.line_styles(ui, t, drawn);
-        let (dash, begin, end) = (self.pattern_label(), self.arrow_label(true), self.arrow_label(false));
-        self.list_button(ui, t, "Dash type", "pane.format.line.dash", DASH_ITEMS, drawn, dash);
-        self.list_button(ui, t, "Begin arrow", "pane.format.line.begin_arrow", BEGIN_ARROW_ITEMS, drawn, begin);
-        self.list_button(ui, t, "End arrow", "pane.format.line.end_arrow", END_ARROW_ITEMS, drawn, end);
+        // The line patterns of the open stencils join the end of the dash list, and the one the shapes have is what the box shows.
+        let patterns = self.open_patterns(PatternUse::Line);
+        let dash = match self.pattern_master_mix(GradientTarget::Line) {
+            Mix::One(Some(name)) => Some(name),
+            _ => self.pattern_label().map(str::to_owned),
+        };
+        let (begin, end) = (self.arrow_label(true), self.arrow_label(false));
+        self.list_button(ui, t, "Dash type", "pane.format.line.dash", (DASH_ITEMS, &patterns), drawn, dash.as_deref());
+        self.list_button(ui, t, "Begin arrow", "pane.format.line.begin_arrow", (BEGIN_ARROW_ITEMS, &[]), drawn, begin);
+        self.list_button(ui, t, "End arrow", "pane.format.line.end_arrow", (END_ARROW_ITEMS, &[]), drawn, end);
         self.arrow_sizes(ui, t, drawn);
         self.rounding_row(ui, t, enabled);
     }
@@ -421,6 +433,10 @@ impl DiacraftApp {
 
     /// The dash type's name for the selection, or nothing when the shapes differ.
     fn pattern_label(&self) -> Option<&'static str> {
+        // One of DiaCraft's styles is named, and not the built-in pattern that stands in for it.
+        if let Mix::One(Some(id)) = self.dash_style_mix() {
+            return dash_style(id).map(|s| s.name);
+        }
         match self.pattern_mix() {
             Mix::One(n) => DASH_ITEMS.iter().find(|i| i.sample == spec::Sample::Dash(u8::try_from(n).unwrap_or(0))).map(|i| i.label),
             _ => None,
@@ -428,6 +444,9 @@ impl DiacraftApp {
     }
 
     fn arrow_label(&self, begin: bool) -> Option<&'static str> {
+        if let Mix::One(Some(id)) = if begin { self.begin_marker_mix() } else { self.end_marker_mix() } {
+            return end_design(id).map(|d| d.name);
+        }
         let (mix, items) = if begin { (self.begin_arrow_mix(), BEGIN_ARROW_ITEMS) } else { (self.end_arrow_mix(), END_ARROW_ITEMS) };
         match mix {
             Mix::One(n) => items.iter().find(|i| i.sample == spec::Sample::Arrow { number: u8::try_from(n).unwrap_or(0), begin }).map(|i| i.label),
@@ -436,9 +455,19 @@ impl DiacraftApp {
     }
 
     /// A labelled box with a drop-down arrow that opens a list of the Home tab's rows (a dash or a line end): the row of what the selection has is marked, and
-    /// a press sends the row's command.
+    /// a press sends the row's command. `items` are the Home tab's rows and the line patterns of the open stencils after them, each drawn from its master.
     #[allow(clippy::too_many_arguments)]
-    fn list_button(&mut self, ui: &mut Ui, t: &Tokens, label: &str, name: &str, items: &'static [Ctl], enabled: bool, current: Option<&'static str>) {
+    fn list_button(
+        &mut self,
+        ui: &mut Ui,
+        t: &Tokens,
+        label: &str,
+        name: &str,
+        items: (&'static [Ctl], &[MasterInfo]),
+        enabled: bool,
+        current: Option<&str>,
+    ) {
+        let (items, patterns) = items;
         ui.horizontal(|ui| {
             label_column(ui, t, label, enabled);
             let width = (ui.available_width() - 6.0).clamp(60.0, 170.0);
@@ -463,9 +492,36 @@ impl DiacraftApp {
                         for item in items {
                             menu_row(self, ui, cx, item);
                         }
+                        for master in patterns {
+                            self.pattern_row(ui, t, name, master, current == Some(master.name.as_str()));
+                        }
                     });
                 });
             }
         });
+    }
+
+    /// A row of the dash list for a line pattern of an open stencil: a sample drawn from the master and its name; a press puts it on the shapes with `format.shape`.
+    fn pattern_row(&mut self, ui: &mut Ui, t: &Tokens, list: &str, master: &MasterInfo, marked: bool) {
+        let width = ui.available_width().max(160.0);
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+        widgets::name_toggle(&resp, true, marked, &master.name);
+        let art = self.art_of(ui.ctx(), master);
+        let painter = ui.painter();
+        if resp.hovered() || marked {
+            painter.rect_filled(rect, CornerRadius::same(2), if marked { t.accent_soft } else { t.hover });
+        }
+        // The sample is the master's figure laid four times along the width the dashes' samples take, as the pattern runs along a line.
+        let sample = Rect::from_min_size(pos2(rect.left() + 6.0, rect.top() + 3.0), vec2(PATTERN_SAMPLE_W, 18.0));
+        let step = PATTERN_SAMPLE_W / 4.0;
+        for k in 0..4 {
+            let copy = Rect::from_min_size(pos2(sample.left() + step * k as f32, sample.top()), vec2(step, sample.height()));
+            crate::shapes_window::paint_art(painter, copy, &art, t, true);
+        }
+        painter.text(pos2(sample.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, &master.name, theme::font(size::LABEL), t.text);
+        self.note(format!("{list}.master.{}", master.id), rect, true);
+        if resp.on_hover_text(&master.name).clicked() {
+            self.pane_send("format.shape", json!({"line_pattern_master": master.id}));
+        }
     }
 }

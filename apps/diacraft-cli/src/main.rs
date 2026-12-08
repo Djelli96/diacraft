@@ -221,10 +221,17 @@ fn commands() -> Result<(), Failure> {
 /// the default mode looks for the app (once): a parameter so that the tests never look at a real app.
 fn open_backend(mode: Mode, default_addr: &str) -> Result<(Backend, Option<ConnectError>), String> {
     match mode {
-        Mode::Headless => Ok((Backend::headless(), None)),
+        Mode::Headless => Ok((Backend::Headless(Box::new(new_session())), None)),
         // An address given is never second-guessed: if DiaCraft is not there, that is the error.
         Mode::Connect(addr) => ControlClient::connect(&addr).map(|client| (Backend::Remote(client), None)).map_err(|e| e.to_string()),
-        Mode::Auto => Ok(connect_or_headless(default_addr)),
+        Mode::Auto => {
+            let (backend, why) = connect_or_headless(default_addr);
+            match backend {
+                // The default mode's fallback is a session of this process too, and its clock reads `SOURCE_DATE_EPOCH` as `run`'s does.
+                Backend::Headless(_) => Ok((Backend::Headless(Box::new(new_session())), why)),
+                remote => Ok((remote, why)),
+            }
+        }
     }
 }
 
@@ -287,7 +294,7 @@ fn mcp_with_roots(
 /// `run`: every step, in a session of its own.
 fn run(sources: Vec<Source>) -> Result<(), Failure> {
     let steps = steps::collect(sources).map_err(Failure::Message)?;
-    let mut session = Session::new();
+    let mut session = new_session();
     for (n, step) in steps.iter().enumerate() {
         let result =
             session.execute(&step.command, &step.params).map_err(|e| Failure::Message(format!("step {n} ({}): {e}", shown(&step.command, 64))))?;
@@ -296,6 +303,22 @@ fn run(sources: Vec<Source>) -> Result<(), Failure> {
         write_line(&line)?;
     }
     Ok(())
+}
+
+/// A session of this process. When `SOURCE_DATE_EPOCH` is set to a whole number of seconds (the reproducible-builds convention), its clock is pinned to that time, so every
+/// time a command writes into a drawing is the same on every run; unset or not such a number, the system's clock is read as before.
+pub(crate) fn new_session() -> Session {
+    let mut session = Session::new();
+    if let Some(now) = source_date_epoch() {
+        session.pin_clock(Some(now));
+    }
+    session
+}
+
+/// The time `SOURCE_DATE_EPOCH` names, in seconds since 1970, when it is a whole number of them; `None` when it is unset or not one (a bad value is ignored, as the variable's
+/// convention says, and the system's clock is read).
+fn source_date_epoch() -> Option<i64> {
+    std::env::var_os("SOURCE_DATE_EPOCH")?.to_str()?.parse().ok()
 }
 
 /// Writes `text` and a newline to standard output.

@@ -210,7 +210,7 @@ pub(super) fn added_row(forms: &mut Forms<'_>, ix: u32, a: &Added, w: f64, h: f6
 }
 
 /// The cell `of * share` (a share of `Width` or `Height`, which is `size` inches) plus `offset` inches: the constant for a share of 0, `of` bare for 1, and a sum when there is an offset.
-fn shifted(forms: &mut Forms<'_>, of: &str, share: f64, size: f64, offset: f64) -> Result<diacraft_doc::Cell, DrawioError> {
+pub(super) fn shifted(forms: &mut Forms<'_>, of: &str, share: f64, size: f64, offset: f64) -> Result<diacraft_doc::Cell, DrawioError> {
     let share = if share.is_finite() { share } else { 0.0 };
     let base = if share == 0.0 {
         None

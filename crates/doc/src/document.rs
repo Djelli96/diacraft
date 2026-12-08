@@ -14,6 +14,7 @@ use crate::shape::{MAX_SHAPE_DEPTH, ShapeList};
 use crate::shared::SharedVec;
 use crate::sheet::Sheet;
 use crate::sheet_ref::{Visit, walk};
+use crate::standin::StandIns;
 use crate::{
     Cell, CellName, DocError, MAX_COLOR_ENTRIES, MAX_MASTERS, MAX_PAGES, MAX_SHAPES_PER_PAGE, MAX_STYLES, Value, check_given_page_name,
     check_page_name, page_name_key,
@@ -113,6 +114,9 @@ pub struct Document {
     /// names its page and its shape by id, so no move of a shape parts them; the commands that take a shape or a page out take its comments. Empty for a
     /// drawing that holds none, and a document that holds none writes no comments part.
     pub comments: Comments,
+    /// The PNGs shown for pictures that are not drawn from their own bytes, SVG and WebP ([`crate::standin`]). A cache and no content:
+    /// two documents are equal whatever it holds, and `.diacraft` stores none (the engine draws them again).
+    pub stand_ins: StandIns,
 }
 
 impl Document {
@@ -138,6 +142,7 @@ impl Document {
             parts: SharedVec::new(),
             vsdx: None,
             comments: Comments::new(),
+            stand_ins: StandIns::default(),
         }
     }
 
@@ -247,7 +252,29 @@ impl Document {
     /// with no page). A file lists its background pages first and a drawing a session makes keeps them so, so the first page of the list is a
     /// background page in any drawing that has one, where the page a person works on is the first the tabs show: the pages that are not backgrounds come before the backgrounds.
     pub fn first_foreground_page(&self) -> Option<&Arc<Page>> {
-        self.pages.iter().find(|page| !page.background).or_else(|| self.pages.iter().next())
+        // Page 1: the first page that is not a background, else the first background.
+        self.numbered_pages().next()
+    }
+
+    /// The pages **in the order they are numbered** (public issue #19): **the foreground pages first, in the order the file lists them, then the background
+    /// pages, in theirs**, as the page tabs show them and "Page N of M" counts them (the ruling "Tab order"). Every route that numbers the pages, or walks
+    /// them in a person's order, asks this one function. A file lists its background pages first, so this is not the order of [`Document::pages`], which keeps
+    /// the file's: **numbering moves no page**, and a save writes the file's order. Page N is the N-th of these, from 1 ([`Document::page_numbered`]).
+    pub fn numbered_pages(&self) -> impl Iterator<Item = &Arc<Page>> + '_ {
+        let foreground = self.pages.iter().filter(|page| !page.background);
+        let background = self.pages.iter().filter(|page| page.background);
+        foreground.chain(background)
+    }
+
+    /// The page whose number is `number`, counting from 1 in the order of [`Document::numbered_pages`]. `None` for 0 and for a number past the last page.
+    pub fn page_numbered(&self, number: usize) -> Option<&Arc<Page>> {
+        self.numbered_pages().nth(number.checked_sub(1)?)
+    }
+
+    /// The number of the page with the `ID` `id`, from 1, in the order of [`Document::numbered_pages`]; `None` for an `ID` no page has. Of two pages that share an `ID` (a hostile
+    /// file), the one numbered first.
+    pub fn page_number(&self, id: u32) -> Option<usize> {
+        self.numbered_pages().position(|page| page.id == id).and_then(|at| at.checked_add(1))
     }
 
     /// The drawing with its pages put in the order a file lists them: **every background page before every foreground page**, each kind in the order it has here (a stable partition),
@@ -429,6 +456,9 @@ fn new_page(id: u32, name: &str) -> Page {
 /// **Our rule.** The four print margins are 0, where a file's root style holds a quarter of an inch: a margin is a blank
 /// strip of the sheet, so a page of 11 by 8.5 inches inside quarter-inch margins would not fit the
 /// 11 by 8.5 inch sheet it is held on and would print on four, and the page a new drawing starts with must print on one.
+///
+/// **Owner ruling, 2026-11-30.** The two scale cells are in fractional inches (`IN_F`), as the reference's US drawings hold them
+/// So the page measures in Inches; the other lengths are in inches.
 fn default_page_sheet() -> &'static Arc<Sheet> {
     static SHEET: OnceLock<Arc<Sheet>> = OnceLock::new();
     SHEET.get_or_init(|| {
@@ -443,7 +473,8 @@ fn default_page_sheet() -> &'static Arc<Sheet> {
             ("PageTopMargin", "0"),
             ("PageBottomMargin", "0"),
         ] {
-            sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)).with_unit("IN"));
+            let unit = if matches!(name, "PageScale" | "DrawingScale") { "IN_F" } else { "IN" };
+            sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)).with_unit(unit));
         }
         Arc::new(sheet)
     })

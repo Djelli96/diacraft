@@ -116,7 +116,7 @@ fn open_bytes(bytes: &[u8]) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.path("zigzags.vsdx");
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     (s, dir)
 }

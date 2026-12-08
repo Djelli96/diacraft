@@ -31,12 +31,13 @@
 //! Save As; a save with no edit leaves the part's bytes as they are); what else stands before the root, a byte order mark or a comment, stays. The reader takes the part with the declaration
 //! or without it. Another program's solution part is never written here.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::{El, Node};
 
-use crate::carry::{BLOB_REL_TYPE, Built};
+use crate::carry::{BLOB_REL_TYPE, Built, PicturePlace};
 use crate::report::Variant;
 
 use super::build::element;
@@ -62,6 +63,26 @@ enum Held {
 /// with the model's, which is written in the current one, and never adds a second beside one that is there).
 pub(super) fn is_data(sc: &Scope, node: &Node) -> bool {
     matches!(node, Node::El(e) if e.name.rsplit(':').next() == Some("Data") && sc.enter(e).uri_of_element(e).as_deref().is_some_and(diacraft_doc::is_diacraft_urn))
+}
+
+/// The part each shape of a page or master of `doc` shows a picture of, by the shape's place: the file's own parts, for the model it was read as.
+fn picture_parts(doc: &diacraft_doc::Document) -> HashMap<PicturePlace, String> {
+    let mut out = HashMap::new();
+    let pages = doc.pages.iter().map(|p| (false, p.id, &p.shapes));
+    for (master, of, list) in pages.chain(doc.masters.iter().map(|m| (true, m.id, &m.shapes))) {
+        let mut stack: Vec<(&diacraft_doc::ShapeList, usize)> = vec![(list, 1)];
+        while let Some((shapes, depth)) = stack.pop() {
+            for shape in shapes.iter() {
+                if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) {
+                    out.insert((master, of, shape.id), media.part.to_string());
+                }
+                if !shape.children.is_empty() && depth < diacraft_doc::MAX_SHAPE_DEPTH {
+                    stack.push((&shape.children, depth.saturating_add(1)));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether a `SolutionXML` holds nothing: no element, comment or instruction, and no text but blanks.
@@ -92,6 +113,14 @@ impl Plan<'_> {
         }
         self.carried_report = super::Carried { items: now.items.len(), parts: now.blobs.len(), macros: now.macros, objects: now.objects };
         let before = crate::carry::build(base, true, false, &crate::carry::Natively::default()).unwrap_or_default();
+        // A picture new to this save has its PNG in the part made for it, and every other shows the part the file's shape of that place shows, whatever name the drawing's
+        // picture was read with (a picture new to an earlier save keeps the name it came with): the items are named so before they are compared.
+        let mut before = before;
+        if now.has_pictures() || before.has_pictures() {
+            let held = picture_parts(base);
+            now.name_pictures(|place, media| self.new_picture_part(media).or_else(|| held.get(&place).cloned()));
+            before.name_pictures(|place, _| held.get(&place).cloned());
+        }
         if base.diacraft == doc.diacraft && crate::carry::same(&now, &before) {
             return Ok(());
         }

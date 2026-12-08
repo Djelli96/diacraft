@@ -24,30 +24,43 @@ pub mod check;
 pub mod cmd;
 pub mod draw;
 pub mod drawiofile;
+mod drop_kind;
 pub mod error;
+pub mod external;
+pub mod svgfile;
+pub use diacraft_data as data;
 pub mod file;
 pub mod file_access;
 pub mod formatting;
 pub mod guard;
 pub mod history;
+pub mod iconset;
 pub mod import;
 pub mod journal;
+pub mod lengths;
+pub mod line_styles;
 pub mod measure;
 pub mod memfs;
 pub mod memory;
 pub mod nativefile;
 pub mod odgfile;
 mod open_threads;
+pub mod org_import;
+mod picture_standin;
 pub mod print;
+pub mod report;
+pub mod schedule;
 mod session;
 mod setf_note;
 pub mod sheetview;
 pub mod snap;
+pub mod startup_wizard;
 pub mod stencil;
 pub mod template;
 mod text;
 pub mod theme;
 pub mod threads;
+pub mod undo_label;
 pub mod view;
 
 #[cfg(kani)]
@@ -55,12 +68,16 @@ mod kani_proofs;
 
 pub use cmd::{CommandInfo, CommandSpec, Enabled, MAX_BATCH_STEPS, Run, command_specs, find_command, param_keys};
 pub use diacraft_doc as doc;
+/// The shapes format of the clipboard and its names on each system, for a window's host to offer it by.
+pub use diacraft_native::fragment as native_fragment;
 /// The person's settings: `config.toml`, the dictionaries and the AutoCorrect lists, one [`Profile`](diacraft_prefs::Profile) for the window, the command line and
 /// the MCP server (the crate `diacraft-prefs`, below the engine, so that its hostile-input parts are fuzzed on their own).
 pub use diacraft_prefs as prefs;
+pub use drop_kind::{DropKind, drop_kind};
 pub use error::{EngineError, OpenProblem, Result};
 pub use history::History;
 pub use journal::{JOURNAL_LIMIT, JOURNAL_MAX_BYTES, JOURNAL_SLACK, Journal};
-pub use session::{HeldMemory, Session};
+pub use picture_standin::draw_stand_ins;
+pub use session::{ClipboardOffer, CopiedShapes, HeldMemory, Received, Session};
 pub use setf_note::dropped_words as setf_dropped_words;
 pub use text::shown;

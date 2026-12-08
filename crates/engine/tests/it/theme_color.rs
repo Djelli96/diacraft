@@ -414,7 +414,7 @@ fn a_variant_preview_names_the_variant_and_needs_a_themed_page() {
 
 #[test]
 fn the_palette_and_the_preview_are_listed_with_the_engines_commands() {
-    let s = Session::new();
+    let s = Session::isolated();
     let ids: Vec<String> = s.commands().iter().map(|c| c.id.clone()).collect();
     for id in ["theme.colors", "theme.preview"] {
         assert!(ids.iter().any(|c| c == id), "{id}");

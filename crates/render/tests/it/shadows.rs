@@ -92,6 +92,70 @@ fn a_blurred_shadow_fades_across_its_edge() {
     assert!((130..=215).contains(&edge), "about half way at the edge: {edge}");
 }
 
+/// A group with no geometry of its own, its `ShapeShdwShow` at `group_show`, holding a clear 2 by 1 inch rectangle at (1, 1) on the
+/// page with a black shadow at 50% transparency 0.1 inch right and down, the member's own `ShapeShdwShow` at `member_show` and its
+/// `ShdwPattern` at `member_pattern`.
+fn shadowed_member(group_show: &str, member_show: &str, member_pattern: &str) -> diacraft_testkit::build::ShapeBuilder {
+    let member = rect(2, 0.0, 0.0, 2.0, 1.0)
+        .cell("FillForegndTrans", "1")
+        .cell("LinePattern", "0")
+        .cell("ShdwPattern", member_pattern)
+        .cell("ShdwForegnd", "#000000")
+        .cell("ShdwForegndTrans", "0.5")
+        .cell("ShapeShdwType", "1")
+        .cell("ShapeShdwOffsetX", "0.1")
+        .cell("ShapeShdwOffsetY", "-0.1")
+        .cell("ShapeShdwShow", member_show);
+    shape_at(1, 1.0, 1.0, 2.0, 1.0).group().cell("ShapeShdwShow", group_show).child(member)
+}
+
+/// How many pixels of the paper-inch box `(x0, y0)` to `(x1, y1)` are not white paper.
+fn ink_in(pic: &Pic, x0: f64, y0: f64, x1: f64, y1: f64) -> usize {
+    let step = 1.0 / PPI;
+    let mut n = 0;
+    let mut y = y0 + step / 2.0;
+    while y < y1 {
+        let mut x = x0 + step / 2.0;
+        while x < x1 {
+            let p = pic.at(x, y);
+            if p[3] > 0 && (p[0] < 200 || p[1] < 200 || p[2] < 200) {
+                n += 1;
+            }
+            x += step;
+        }
+        y += step;
+    }
+    n
+}
+
+#[test]
+fn a_group_members_shadow_is_drawn_when_its_own_and_its_groups_values_are_zero() {
+    // The member's own value 0 and its group's 0. The member is clear at [1, 3] x [1, 2]; its shadow is
+    // [1.1, 3.1] x [0.9, 1.9], so the strip from 1.2 to 2.9 just below the member is 50% grey.
+    let pic = draw(&one_page(vec![shadowed_member("0", "0", "1")]));
+    assert!(pic.is(2.0, 0.95, (128, 128, 128), 6), "the shadow below the member: {:?}", pic.at(2.0, 0.95));
+    let below = ink_in(&pic, 1.2, 0.9, 2.9, 1.0);
+    assert!((1600..=1800).contains(&below), "0.17 square inches of shadow below the member at 100 pixels to the inch: {below}");
+}
+
+#[test]
+fn a_group_members_shadow_is_drawn_when_the_groups_value_is_one_or_two() {
+    // The member's own value 1, with the group's 1 and with the group's 2. The parent's value carries it.
+    for group_show in ["1", "2"] {
+        let pic = draw(&one_page(vec![shadowed_member(group_show, "1", "1")]));
+        assert!(pic.is(2.0, 0.95, (128, 128, 128), 6), "the shadow below the member under a group's {group_show}: {:?}", pic.at(2.0, 0.95));
+        let below = ink_in(&pic, 1.2, 0.9, 2.9, 1.0);
+        assert!((1600..=1800).contains(&below), "the group's {group_show} draws the member's shadow: {below}");
+    }
+}
+
+#[test]
+fn a_member_with_no_shadow_pattern_draws_no_shadow_under_a_showing_group() {
+    // Control: the group's value 2 would let the member's shadow draw, but the member's pattern is 0.
+    let pic = draw(&one_page(vec![shadowed_member("2", "0", "0")]));
+    assert_eq!(pic.ink_pixels(), 0, "no shadow and nothing else: {:?}", pic.at(2.0, 0.95));
+}
+
 /// Page 1 of `doc` at `ppi` pixels to the inch, the whole page.
 fn draw_at(doc: &diacraft_doc::Document, ppi: f64) -> Pic {
     let view = diacraft_render::View::fit_page(doc, 1, ppi).expect("the page has a size");

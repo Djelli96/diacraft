@@ -272,3 +272,110 @@ fn a_group_with_lock_height_and_a_height_formula_keeps_the_formula_after_a_width
     }
     assert_eq!(check_session(&s), Ok(()));
 }
+
+// ----: what the window draws of a resize is what these commands leave -----------------------------------------------------------------------------
+
+use diacraft_engine::draw::protect::SizeLocks;
+use diacraft_engine::draw::{left_alone, set_factors};
+
+const EACH: [(&str, bool); 2] = [("not turned", false), ("turned a quarter", true)];
+
+/// Every combination of the three size locks.
+fn combinations() -> Vec<SizeLocks> {
+    (0..8).map(|n| SizeLocks { width: n & 1 != 0, height: n & 2 != 0, aspect: n & 4 != 0 }).collect()
+}
+
+fn lock_cells(s: &mut Session, id: u32, locks: SizeLocks) {
+    for (cell, on) in [("LockWidth", locks.width), ("LockHeight", locks.height), ("LockAspect", locks.aspect)] {
+        if on {
+            set_cell(s, id, cell, "1");
+        }
+    }
+}
+
+/// `SizeLocks::frame_of`, which the window draws, is the box `shape.resize` with `id` leaves, for every combination of the locks and every box asked for (a corner, a side,
+/// both axes moved), on a shape not turned and on one turned a quarter: where the corner at (0, 0) of the shape's own frame goes and the lengths along its own axes.
+#[test]
+fn the_frame_a_size_lock_leaves_is_the_box_shape_resize_with_an_id_leaves() {
+    // Boxes asked for in the shape's own frame (the old box is (0, 0) to (2, 1)): lower left, upper right.
+    let asks: [((f64, f64), (f64, f64)); 6] = [
+        ((0.0, 0.0), (3.0, 1.5)),
+        ((0.0, 0.0), (3.0, 1.0)),
+        ((0.0, -0.5), (2.0, 1.0)),
+        ((-1.0, 0.0), (2.0, 2.0)),
+        ((0.0, 0.0), (1.0, 1.0)),
+        ((0.5, 0.5), (1.5, 1.5)),
+    ];
+    for (turn, turned) in EACH {
+        for locks in combinations() {
+            for asked in asks {
+                let what = format!("{turn}, {locks:?}, asked {asked:?}");
+                let mut s = blank_session();
+                let a = two_by_one(&mut s, 1.0, 1.0);
+                if turned {
+                    run(&mut s, "shape.rotate", json!({"ids": [a], "angle": 90.0, "page": 1}));
+                }
+                lock_cells(&mut s, a, locks);
+                let c = corners(doc(&s), a);
+                // The own frame's axes on the page, and the corner at (0, 0).
+                let (ux, uy) = (unit(c[0], c[1]), unit(c[0], c[3]));
+                let at = |q: P| (c[0].0 + q.0 * ux.0 + q.1 * uy.0, c[0].1 + q.0 * ux.1 + q.1 * uy.1);
+                let corner = at(asked.0);
+                let (w, h) = (asked.1.0 - asked.0.0, asked.1.1 - asked.0.1);
+                let result = s.execute("shape.resize", &json!({"id": a, "page": 1, "x": corner.0, "y": corner.1, "width": w, "height": h}));
+                let want = locks.frame_of((2.0, 1.0), asked);
+                let now = corners(doc(&s), a);
+                let (new_ux, new_uy) = (unit(now[0], now[1]), unit(now[0], now[3]));
+                let (length, height) = (dist(now[0], now[1]), dist(now[0], now[3]));
+                // The box the shape has now, in the frame it had: its corner and its lengths.
+                let d = (now[0].0 - c[0].0, now[0].1 - c[0].1);
+                let lo = (d.0 * ux.0 + d.1 * ux.1, d.0 * uy.0 + d.1 * uy.1);
+                assert!(near_p(new_ux, ux) && near_p(new_uy, uy), "{what}: the angle is kept");
+                assert!(
+                    near_p(lo, want.0) && near(length, want.1.0 - want.0.0) && near(height, want.1.1 - want.0.1),
+                    "{what}: {lo:?} {length} by {height}, frame_of says {want:?} ({result:?})"
+                );
+            }
+        }
+    }
+}
+
+fn dist(a: P, b: P) -> f64 {
+    ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
+}
+
+fn unit(a: P, b: P) -> P {
+    let d = dist(a, b);
+    ((b.0 - a.0) / d, (b.1 - a.1) / d)
+}
+
+/// `set_factors`, which the window draws, is how `shape.resize` with `ids` sizes each shape of a set: the lengths its own axes come to, for every combination of
+/// the locks, not turned and turned a quarter; and `left_alone` is the shapes it lists under `locked`.
+#[test]
+fn the_factors_a_stretch_gives_a_shape_are_the_sizes_shape_resize_with_ids_leaves() {
+    for (turn, turned) in EACH {
+        for locks in combinations() {
+            let what = format!("{turn}, {locks:?}");
+            let mut s = blank_session();
+            let a = two_by_one(&mut s, 1.0, 1.0);
+            let other = two_by_one(&mut s, 5.0, 1.0);
+            if turned {
+                run(&mut s, "shape.rotate", json!({"ids": [a], "angle": 90.0, "page": 1}));
+            }
+            lock_cells(&mut s, a, locks);
+            let angle = if turned { std::f64::consts::FRAC_PI_2 } else { 0.0 };
+            let (sx, sy) = (1.5, 2.0);
+            let was = size(doc(&s), a);
+            let answer = stretched_by(&mut s, &[a, other], sx, sy);
+            let listed = answer["locked"].as_array().is_some_and(|l| l.iter().any(|v| v.as_u64() == Some(u64::from(a))));
+            assert_eq!(listed, left_alone(false, locks), "{what}: left alone and listed agree: {answer}");
+            match set_factors(false, locks, angle, (sx, sy)) {
+                None => assert!(listed && near_p(size(doc(&s), a), was), "{what}: {answer}"),
+                Some((fx, fy)) => {
+                    let now = size(doc(&s), a);
+                    assert!(near_p(now, (was.0 * fx, was.1 * fy)), "{what}: {now:?} against factors ({fx}, {fy}) of {was:?}");
+                }
+            }
+        }
+    }
+}

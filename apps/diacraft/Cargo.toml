@@ -22,6 +22,8 @@ name = "diacraft"
 path = "src/main.rs"
 
 [dependencies]
+# The system clipboard (`src/system_clipboard.rs`, CLIP.LIB): one item in several formats, which egui does not carry.
+diacraft-clipboard = { workspace = true }
 diacraft-engine = { workspace = true }
 diacraft-fonts = { workspace = true }
 diacraft-ui-egui = { workspace = true }
@@ -52,6 +54,18 @@ jiff = { workspace = true }
 # The global allocator (`main.rs`): mimalloc, a C library, for every target but the browser's.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mimalloc = { workspace = true }
+# The system's bin (`src/system_bin.rs`): Delete file on a recent drawing's row moves the file there (the owner's choice of 2026-11-29: "Also delete the
+# file itself, with a confirmation, moving it to the system bin."; where the bin cannot take it, "Warn, then allow permanent delete", ruled 2026-12-03). The browser keeps
+# no list of recent drawings, so it has no bin.
+trash = { workspace = true }
+# Opening web and mail addresses (`src/open_link.rs`): the browser version keeps egui's own way.
+url = { workspace = true }
+webbrowser = { workspace = true }
+
+# The current user's Recycle Bin settings (`src/system_bin.rs`): read before Delete file moves a file, so that a file the Recycle Bin would not take (a
+# policy that turns it off, a bin set to remove files at once, a file larger than the bin may hold) is warned about instead of given to the system's call.
+[target.'cfg(windows)'.dependencies]
+windows-registry = { workspace = true }
 
 # macOS only: Quit in the app menu (Cmd+Q) and in the Dock asks the window to close, as its close button does, so that unsaved changes are
 # asked about (`main.rs`). winit's own trait for it; the version is the one eframe uses.
@@ -65,3 +79,5 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 png = { workspace = true }
 # The control protocol is fuzzed over TCP (tests/it/control_props.rs).
 proptest = { workspace = true }
+# Two windows through the desktop's clipboard adapter (tests/it/system_clipboard.rs): the harness renders nothing.
+egui_kittest = { workspace = true, features = ["eframe"] }

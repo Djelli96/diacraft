@@ -24,9 +24,9 @@ fn viewer() -> (Window, Sender<ControlRequest>) {
     controlled_with(|app| app.with_inline_pictures(bundled_drawer()))
 }
 
-/// Runs `file.open` for `path` through the control channel and steps the window until the answer comes (the file is read on a thread).
-fn open(window: &mut Window, tx: &Sender<ControlRequest>, path: &Path) -> Result<Value, String> {
-    let answer = send(tx, "engine.execute", json!({"command": "file.open", "params": {"path": path.to_str().unwrap()}}));
+/// Runs `file.open` with `params` through the control channel and steps the window until the answer comes (the file is read on a thread).
+fn open_with_params(window: &mut Window, tx: &Sender<ControlRequest>, params: Value) -> Result<Value, String> {
+    let answer = send(tx, "engine.execute", json!({"command": "file.open", "params": params}));
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(30) {
         window.step();
@@ -37,6 +37,11 @@ fn open(window: &mut Window, tx: &Sender<ControlRequest>, path: &Path) -> Result
         std::thread::sleep(Duration::from_millis(5));
     }
     panic!("the file was not opened in 30 s");
+}
+
+/// Runs `file.open` for `path` through the control channel and steps the window until the answer comes (the file is read on a thread).
+fn open(window: &mut Window, tx: &Sender<ControlRequest>, path: &Path) -> Result<Value, String> {
+    open_with_params(window, tx, json!({"path": path.to_str().unwrap()}))
 }
 
 fn page_names(window: &Window) -> Vec<String> {
@@ -71,7 +76,8 @@ fn a_file_opens_with_its_pages_named_as_it_names_them() {
     assert_eq!(page_names(&window), ["Overview", "Frame", "Details", "Notes"]);
     assert_eq!(reply["pages"].as_array().unwrap().len(), 4);
     for name in ["Overview", "Details", "Notes", "Frame"] {
-        window.get_by_label(name);
+        // "Frame" is a Basic Shapes tile too.
+        assert!(window.get_all_by_label(name).next().is_some(), "{name}");
     }
     // The tabs: foreground pages in the file's order, then the background page.
     assert_eq!(tab_order(&window), ["page-tab.1", "page-tab.2", "page-tab.3", "page-tab.4"]);
@@ -83,9 +89,122 @@ fn a_file_opens_with_its_pages_named_as_it_names_them() {
     window.get_by_label("Details").click();
     window.rest();
     window.get_by_label("Page 2 of 4");
-    window.get_by_label("Frame").click();
+    // "Frame" is a Basic Shapes tile too: the page's own tab is pressed.
+    let tab = window.state().element("page-tab.4").unwrap().rect.center();
+    crate::support::click(&mut window, tab);
     window.rest();
     window.get_by_label("Page 4 of 4");
+}
+
+/// The template's file itself is opened, edited and saved through the control channel when `edit_template` is true: the drawing has that
+/// file, the engine's template type, and a save writes it back as the template it is; opening it again for authoring keeps the edit.
+#[test]
+fn a_template_opened_for_authoring_through_the_channel_is_the_file_itself() {
+    let dir = TempDir::new("author-template");
+    let path = dir.file("authoring.vstx");
+    let original = fixture::crowded_template(2);
+    std::fs::write(&path, &original).unwrap();
+    let (mut window, tx) = viewer();
+    window.rest();
+    let opened = open_with_params(&mut window, &tx, json!({"path": path.to_str().unwrap(), "edit_template": true})).unwrap();
+    assert_eq!(opened["file"]["variant"], "vstx", "{opened}");
+    assert_eq!(opened["file"]["kind"], "template", "{opened}");
+    assert_eq!(opened["file"]["new_from_template"], false, "the file itself was asked for: {opened}");
+    assert_eq!(window.state().session().path(), Some(path.as_path()), "the drawing has the template's own file");
+    assert!(window.state().session().source().is_some(), "the file's bytes are held behind the drawing");
+    assert_eq!(window.state().window_title(), "authoring.vstx - DiaCraft");
+    let status = call(&mut window, &tx, "engine.execute", json!({"command": "file.status", "params": {}})).unwrap();
+    assert_eq!((&status["variant"], &status["kind"]), (&json!("vstx"), &json!("template")), "{status}");
+
+    // An ordinary edit and Save go into that same file, as the template it is.
+    call(&mut window, &tx, "engine.execute", json!({"command": "page.rename", "params": {"id": 1, "name": "Authoring edit"}})).unwrap();
+    let saved = call(&mut window, &tx, "engine.execute", json!({"command": "file.save", "params": {}})).unwrap();
+    assert_eq!(saved["variant"], "vstx", "{saved}");
+    assert_eq!(window.state().session().path(), Some(path.as_path()), "still the same file");
+    assert_ne!(std::fs::read(&path).unwrap(), original, "the edit was written into the file");
+
+    // Opening it for authoring again keeps the edit, and it is still the template's own file.
+    let again = open_with_params(&mut window, &tx, json!({"path": path.to_str().unwrap(), "edit_template": true})).unwrap();
+    assert_eq!(again["file"]["variant"], "vstx", "{again}");
+    assert_eq!(again["file"]["kind"], "template", "{again}");
+    assert_eq!(again["file"]["new_from_template"], false, "{again}");
+    assert_eq!(page_names(&window), ["Authoring edit"]);
+    assert_eq!(window.state().session().path(), Some(path.as_path()));
+    assert_eq!(window.state().ui_panics(), 0);
+}
+
+/// A template opened with the flag left out, false or null starts a new, untitled drawing made from it: the drawing has no file, and
+/// editing and saving it as a drawing leaves the template file as it was.
+#[test]
+fn a_template_opened_through_the_channel_without_authoring_starts_an_untitled_drawing() {
+    let dir = TempDir::new("template-untitled");
+    let path = dir.file("source.vstx");
+    let original = fixture::crowded_template(2);
+    std::fs::write(&path, &original).unwrap();
+    for (n, (_label, flag)) in [("omitted", None), ("false", Some(json!(false))), ("null", Some(json!(null)))].into_iter().enumerate() {
+        let mut params = json!({"path": path.to_str().unwrap()});
+        if let Some(flag) = flag {
+            params["edit_template"] = flag;
+        }
+        let (mut window, tx) = viewer();
+        window.rest();
+        let opened = open_with_params(&mut window, &tx, params).unwrap();
+        assert_eq!(opened["file"]["variant"], "vstx", "{n}: {opened}");
+        assert_eq!(opened["file"]["kind"], "template", "{n}: {opened}");
+        assert_eq!(opened["file"]["new_from_template"], true, "{n}: a new drawing was made: {opened}");
+        assert!(window.state().session().path().is_none(), "{n}: the drawing has no file");
+        assert!(window.state().session().source().is_none(), "{n}: a new drawing keeps no file's bytes");
+        assert!(
+            !window.state().window_title().contains("source.vstx"),
+            "{n}: the untitled drawing is not the template's file: {}",
+            window.state().window_title()
+        );
+        let status = call(&mut window, &tx, "engine.execute", json!({"command": "file.status", "params": {}})).unwrap();
+        assert_eq!(status, json!({"dirty": false, "has_file": false, "format": null, "variant": null, "kind": null}), "{n}: {status}");
+        call(&mut window, &tx, "engine.execute", json!({"command": "page.add", "params": {"name": "From the template"}})).unwrap();
+        let out = dir.file(&format!("out-{n}.vsdx"));
+        let saved = call(&mut window, &tx, "engine.execute", json!({"command": "file.save_as", "params": {"path": out.to_str().unwrap()}})).unwrap();
+        assert_eq!(saved["variant"], "vsdx", "{n}: {saved}");
+        assert_eq!(std::fs::read(&path).unwrap(), original, "{n}: the template file is untouched");
+        assert_eq!(window.state().session().path(), Some(out.as_path()), "{n}: the copy is the drawing's file");
+        assert_eq!(window.state().ui_panics(), 0);
+    }
+}
+
+/// `edit_template` is true or false (null as left out), as the engine's flag is; any other value and any stray key are refused before a file
+/// is read, and the drawing that is open stays as it was.
+#[test]
+fn a_template_authoring_flag_that_is_not_a_boolean_is_refused_and_keeps_the_drawing() {
+    let dir = TempDir::new("template-refused");
+    let template = dir.file("authoring.vstx");
+    std::fs::write(&template, fixture::crowded_template(1)).unwrap();
+    let drawing = dir.file("current.vsdx");
+    std::fs::write(&drawing, fixture::demo_vsdx()).unwrap();
+    let (mut window, tx) = viewer();
+    window.rest();
+    open(&mut window, &tx, &drawing).unwrap();
+    let (revision, names, title) = (window.state().session().revision(), page_names(&window), window.state().window_title());
+    for bad in [json!("yes"), json!(1), json!([]), json!({})] {
+        let error = open_with_params(&mut window, &tx, json!({"path": template.to_str().unwrap(), "edit_template": bad})).unwrap_err();
+        assert!(error.contains("invalid parameters for `file.open`") && error.contains("`edit_template` must be true or false"), "{bad}: {error}");
+        assert!(window.state().opening_now().is_none(), "{bad}: nothing was read");
+        assert_eq!(
+            (window.state().session().revision(), page_names(&window), window.state().window_title()),
+            (revision, names.clone(), title.clone()),
+            "{bad}"
+        );
+    }
+    for flag in [json!(true), json!(false)] {
+        let error = open_with_params(&mut window, &tx, json!({"path": template.to_str().unwrap(), "edit_template": flag, "bogus": 1})).unwrap_err();
+        assert!(error.contains("unknown parameter `bogus`") && error.contains("path, edit_template"), "{flag}: {error}");
+        assert!(window.state().opening_now().is_none(), "{flag}: nothing was read");
+        assert_eq!(
+            (window.state().session().revision(), page_names(&window), window.state().window_title()),
+            (revision, names.clone(), title.clone()),
+            "{flag}"
+        );
+    }
+    assert_eq!(window.state().ui_panics(), 0);
 }
 
 /// A page's real size is what Fit and Page Width show: the 6 by 4 inch page is not drawn as a letter page.
@@ -341,25 +460,27 @@ fn what_could_not_be_drawn_is_one_mark_in_the_status_bar_with_a_list() {
     window.get_by_label("When the file was read");
 }
 
-/// The Open entry of the File view is disabled where the app has no dialog, and enabled where it has one.
+/// The Open page's Browse (the Open dialog) is disabled where the app has no dialog, and enabled where it has one; the File view's Open entry is the Open page and
+/// is enabled in both.
 #[test]
 fn open_is_enabled_only_with_a_file_dialog() {
     let mut without = window(DiacraftApp::new(Session::new(), None), [1000.0, 700.0]);
-    without.state_mut().execute("window.backstage", &json!({"page": "Home"})).unwrap();
+    without.state_mut().execute("window.backstage", &json!({"page": "Open"})).unwrap();
     without.rest();
-    assert!(!without.state().element("backstage.Open").unwrap().enabled);
+    assert!(without.state().element("backstage.Open").unwrap().enabled);
+    assert!(!without.state().element("open.place.Browse").unwrap().enabled);
     let picker: FilePicker = Arc::new(|| None);
     let mut with = window(DiacraftApp::new(Session::new(), None).with_file_picker(picker), [1000.0, 700.0]);
-    with.state_mut().execute("window.backstage", &json!({"page": "Home"})).unwrap();
+    with.state_mut().execute("window.backstage", &json!({"page": "Open"})).unwrap();
     with.rest();
-    assert!(with.state().element("backstage.Open").unwrap().enabled);
+    assert!(with.state().element("open.place.Browse").unwrap().enabled);
     assert!(diacraft_ui_egui::commands::known("file.open"), "Open stands for a registered command");
 }
 
-/// Open in the File view, and Ctrl+O, ask the dialog for a file and open what it gives. The dialog runs on a thread of its own, so
+/// Browse on the File view's Open page, and Ctrl+F12, ask the dialog for a file and open what it gives. The dialog runs on a thread of its own, so
 /// the window goes on drawing frames while it is open.
 #[test]
-fn open_and_ctrl_o_show_the_dialog_without_stopping_the_window_and_open_what_it_chooses() {
+fn browse_and_ctrl_f12_show_the_dialog_without_stopping_the_window_and_open_what_it_chooses() {
     let _guard = Watchdog::new("the Open dialog test", 60);
     let dir = TempDir::new("dialog");
     let path = fixture::write(dir.path(), "chosen.vsdx", &fixture::demo_vsdx());
@@ -381,10 +502,10 @@ fn open_and_ctrl_o_show_the_dialog_without_stopping_the_window_and_open_what_it_
     let app = DiacraftApp::new(Session::new(), None).with_file_picker(picker).with_inline_pictures(bundled_drawer());
     let mut window = window(app, [1000.0, 700.0]);
     window.rest();
-    // Ctrl+O.
+    // Ctrl+F12 (Ctrl+O is the Open page).
     let ctrl = egui::Modifiers { ctrl: true, command: true, ..egui::Modifiers::NONE };
     for pressed in [true, false] {
-        window.input_mut().events.push(egui::Event::Key { key: egui::Key::O, physical_key: None, pressed, repeat: false, modifiers: ctrl });
+        window.input_mut().events.push(egui::Event::Key { key: egui::Key::F12, physical_key: None, pressed, repeat: false, modifiers: ctrl });
         window.step();
     }
     step_until(&mut window, 10, "the dialog to be shown", |_| shown.load(Ordering::SeqCst) == 1);
@@ -405,10 +526,10 @@ fn open_and_ctrl_o_show_the_dialog_without_stopping_the_window_and_open_what_it_
     // The file was opened by the command: the session that read it holds `file.open` in its journal, with the path.
     let journal = window.state().session().journal();
     assert!(journal.iter().any(|(id, p)| id == "file.open" && p["path"].as_str() == path.to_str()), "{journal:?}");
-    // Open in the File view does the same.
-    window.state_mut().execute("window.backstage", &json!({"page": "Home"})).unwrap();
+    // Browse on the File view's Open page does the same.
+    window.state_mut().execute("window.backstage", &json!({"page": "Open"})).unwrap();
     window.rest();
-    let open_entry = window.state().element("backstage.Open").unwrap();
+    let open_entry = window.state().element("open.place.Browse").unwrap();
     assert!(open_entry.enabled);
     let at = open_entry.rect.center();
     click(&mut window, at);
@@ -686,15 +807,14 @@ fn what_the_drawing_does_not_hold_of_the_file_is_in_the_list_whole() {
     let dir = TempDir::new("notkept");
     let (mut window, tx) = viewer();
     window.rest();
-    let measures =
-        r#"<draw:measure svg:x1="1cm" svg:y1="5cm" svg:x2="6cm" svg:y2="5cm"/><draw:measure svg:x1="1cm" svg:y1="7cm" svg:x2="6cm" svg:y2="7cm"/>"#;
-    let path = fixture::write(dir.path(), "measures.odg", &odg_of(measures));
+    let controls = r#"<draw:control draw:control="c1" svg:x="1cm" svg:y="5cm" svg:width="3cm" svg:height="1cm"/><draw:control draw:control="c2" svg:x="1cm" svg:y="7cm" svg:width="3cm" svg:height="1cm"/>"#;
+    let path = fixture::write(dir.path(), "controls.odg", &odg_of(controls));
     open(&mut window, &tx, &path).unwrap();
     let inspect = call(&mut window, &tx, "ui.inspect", json!({})).unwrap();
     let lines: Vec<String> = inspect["findings"]["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_owned()).collect();
     let head = "What DiaCraft does not hold of this file: a save into the file keeps it, and a copy saved as another file (.diacraft or another format), or a new drawing made from it, is without it";
     assert!(lines.iter().any(|l| l == head), "{lines:?}");
-    let kinds = "2 shapes of kinds DiaCraft keeps only as placeholders (dimension lines, callouts, form controls or 3-D scenes), which a copy writes as plain shapes";
+    let kinds = "2 form controls, which DiaCraft keeps only as placeholders and a copy writes as plain shapes";
     assert!(lines.iter().any(|l| l == kinds), "{lines:?}");
     let plain = fixture::write(dir.path(), "plain.odg", &odg_of(r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#));
     open(&mut window, &tx, &plain).unwrap();

@@ -4,8 +4,9 @@
 //! which for the cells of a root style is the root's value in every real file.
 
 use diacraft_color::Rgba;
-use diacraft_doc::{CellAddr, SectionKey, SheetRef};
+use diacraft_doc::{CellAddr, RowKey, SectionKey, SheetRef};
 
+use crate::dash_styles::{DASH_ROW, DashStyle, dash_style};
 use crate::layers::LayerColour;
 use crate::limits::MAX_GRADIENT_STOPS;
 use crate::read::Cx;
@@ -53,6 +54,12 @@ pub(crate) enum FillLook {
         fore: Rgba,
         back: Rgba,
     },
+    /// 254, a master as the pattern: the name the cell's `USE` holds, if it holds one, and the foreground, which is painted when the master cannot be drawn and whose
+    /// transparency is laid over the tile (`custom_pattern.rs`).
+    Custom {
+        used: Option<std::sync::Arc<str>>,
+        fore: Rgba,
+    },
 }
 
 /// What the outline paints.
@@ -68,11 +75,17 @@ pub(crate) struct LineLook {
     pub end_arrow: i64,
     pub begin_size: i64,
     pub end_size: i64,
+    /// The name the pattern's `USE` holds when the pattern is a master (254 and `USE("Name")`): which master the line is drawn with (`custom_pattern.rs`).
+    pub pattern_use: Option<std::sync::Arc<str>>,
     /// The name each end's `USE` holds when the end is a master (254 and `USE("Name")`): which master the end is drawn from (`custom_end.rs`).
     pub begin_use: Option<std::sync::Arc<str>>,
     pub end_use: Option<std::sync::Arc<str>>,
     pub compound: u8,
     pub gradient: Option<GradientSpec>,
+    /// DiaCraft's dash style the shape holds, drawn in place of the pattern's list while the pattern reads the style's stand-in (`dash_styles.rs`: the cells win).
+    pub dash: Option<&'static DashStyle>,
+    /// Whether a layer's colour paints the line: a line end with colours of its own then takes it too.
+    pub layered: bool,
 }
 
 /// The kind of shadow.
@@ -169,10 +182,8 @@ impl Looks {
                 FillLook::Pattern { number: pattern as u8, fore, back }
             }
             25..=40 => FillLook::Gradient(legacy_gradient(pattern, fore, back)),
-            254 => {
-                cx.note(SkipKind::CustomPattern, || format!("{}: fill pattern 254, a master as the pattern", who()));
-                FillLook::Solid(fore)
-            }
+            // The frame draws the master the `USE` names, or paints the foreground and says why (`custom_pattern.rs`).
+            254 => FillLook::Custom { used: crate::custom_end::used_name(cx, at, "FillPattern"), fore },
             // A number outside MS-VSDX's list, and a fraction, paint the foreground, and the frame says so.
             _ => {
                 cx.note(SkipKind::PatternOutsideTable, || format!("{}: fill pattern {raw}", who()));
@@ -221,10 +232,13 @@ impl Looks {
             end_arrow,
             begin_size: byte(cx.num_or(at, "BeginArrowSize", 2.0), 2),
             end_size: byte(cx.num_or(at, "EndArrowSize", 2.0), 2),
+            pattern_use: if pattern == 254 { crate::custom_end::used_name(cx, at, "LinePattern") } else { None },
             begin_use: if begin_arrow == 254 { crate::custom_end::used_name(cx, at, "BeginArrow") } else { None },
             end_use: if end_arrow == 254 { crate::custom_end::used_name(cx, at, "EndArrow") } else { None },
             compound: byte(cx.num(at, "CompoundType"), 0).clamp(0, 4) as u8,
             gradient: gradient.filter(|g| !g.stops.is_empty()),
+            dash: named_dash(cx, at, pattern),
+            layered: layer.is_some(),
         })
     }
 
@@ -270,6 +284,16 @@ impl Looks {
             show: byte(cx.num(at, "ShapeShdwShow"), 0).clamp(0, 2) as u8,
         })
     }
+}
+
+/// DiaCraft's dash style of a line drawn in pattern `pattern`: the id its `User.DiaCraftDash` row holds, while the pattern is the style's stand-in. Only a dashed pattern (2 to 23) is looked
+/// at, so a solid line costs no lookup.
+fn named_dash(cx: &Cx<'_, '_>, at: &SheetRef, pattern: i64) -> Option<&'static DashStyle> {
+    if !(2..=23).contains(&pattern) {
+        return None;
+    }
+    let id = cx.text_at(at, &CellAddr::in_row("User", None, RowKey::name(DASH_ROW), "Value"))?;
+    dash_style(&id).filter(|style| i64::from(style.stand_in) == pattern)
 }
 
 /// The stops of a `FillGradient` or `LineGradient` section, merged along the chain, at most ten, in position order.

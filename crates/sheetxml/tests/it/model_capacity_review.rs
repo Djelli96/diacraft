@@ -7,7 +7,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, FormulaSlot, Page, Section, Shape, ShapeList, Sheet, Text, TextPart, Value};
 use diacraft_sheetxml::model::{
     CodecError, MemBlobs, OPEN_MODEL_BYTES, OPEN_PART_BYTES, OPEN_POOL_BYTES, PartRole, decode, encode, encode_for_save, grown_bytes_until,
-    held_bytes, held_bytes_until, open_limits, save_parts,
+    held_bytes, held_bytes_of, open_limits, save_parts,
 };
 use proptest::prelude::*;
 
@@ -147,7 +147,7 @@ fn capacity2_child() {
         // refused **while the part is made**, at the byte that passes the cap, so that the process never holds the tree it refuses.
         "long_value_600" => {
             let doc = distinct_value_doc(600, 256 << 10);
-            assert!(held_bytes(&doc) < OPEN_MODEL_BYTES, "within the pool, so that only the part's bytes refuse it");
+            assert!(held_bytes_of([&doc], u64::MAX) < OPEN_MODEL_BYTES, "within the pool, so that only the part's bytes refuse it");
             let before = status_kib("VmHWM") >> 10;
             assert_eq!(limit_words(saved_parts(&doc)), format!("bytes in one part as written:{OPEN_PART_BYTES}"), "save_parts");
             assert_eq!(limit_words(encode(&doc, &mut MemBlobs::new())), format!("bytes in one part as written:{OPEN_PART_BYTES}"), "encode");
@@ -180,8 +180,8 @@ fn capacity2_child() {
             // cells at the law of the memory tests): 108 of them, 1,450 MiB, are past it and within the 1,536 MiB the first pass lets by (120 were, at 12). A page of them is a
             // stream (each shape is a child), so that the items of the page are not what refuses it.
             let doc = many_sections_doc(108);
-            let floor = held_bytes(&doc);
-            println!("CAP2 model pool: held {} MiB of {} MiB", floor >> 20, OPEN_POOL_BYTES >> 20);
+            let held = held_bytes_of([&doc], u64::MAX);
+            println!("CAP2 model pool: held {} MiB of {} MiB", held >> 20, OPEN_POOL_BYTES >> 20);
             let mut roles = Vec::new();
             let out = diacraft_sheetxml::model::save_parts_bytes(&doc, &mut MemBlobs::new(), &open_limits(), &mut |part| {
                 roles.push(part.role);
@@ -341,7 +341,7 @@ proptest! {
         }
         let next = with_a_page_more(&before, shapes);
         let (grown, held_before, held_next) =
-            (grown_bytes_until(&before, &next, u64::MAX), held_bytes_until(&before, u64::MAX), held_bytes_until(&next, u64::MAX));
+            (grown_bytes_until(&before, &next, u64::MAX), held_bytes_of([&before], u64::MAX), held_bytes_of([&next], u64::MAX));
         prop_assert_eq!(grown, held_next - held_before);
     }
 }
@@ -363,7 +363,7 @@ fn a_new_shape_that_has_a_text_is_counted_with_the_element_of_its_text_and_a_gro
         std::thread::Builder::new()
             .stack_size(48 << 10)
             .spawn_scoped(scope, || {
-                (grown_bytes_until(&before, &deep, u64::MAX), held_bytes_until(&deep, u64::MAX) - held_bytes_until(&before, u64::MAX))
+                (grown_bytes_until(&before, &deep, u64::MAX), held_bytes_of([&deep], u64::MAX) - held_bytes_of([&before], u64::MAX))
             })
             .expect("a thread")
             .join()
@@ -451,9 +451,9 @@ fn the_count_of_what_an_edit_added_stops_where_it_passes_the_figure_and_not_at_i
 #[test]
 fn the_count_of_what_a_drawing_holds_stops_where_it_passes_the_figure_and_not_at_it() {
     let with = |n: usize| with_a_page_more(&Document::empty(), (0..n).map(|i| fresh_shape(1 + 10 * u32::try_from(i).unwrap(), 2, true, 0)).collect());
-    let held = |n: usize, most: u64| held_bytes_until(&with(n), most);
+    let held = |n: usize, most: u64| held_bytes_of([&with(n)], most);
     let (h10, h11) = (held(10, u64::MAX), held(11, u64::MAX));
-    assert!(h10 < h11 && held_bytes(&with(10)) == h10);
+    assert!(h10 < h11 && held_bytes_of([&with(10)], u64::MAX) == h10);
     // One byte under what ten shapes hold the count stops at the end of the tenth; at the figure it goes on and stops in the eleventh; under half of it, early.
     assert_eq!(held(40, h10 - 1), h10, "the first count past the figure");
     let inside = held(40, h10);

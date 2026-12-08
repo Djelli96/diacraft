@@ -260,6 +260,22 @@ fn a_fixed_list_takes_only_its_items_and_a_variable_list_adds_what_is_typed() {
 }
 
 #[test]
+fn a_value_that_joins_a_variable_list_keeps_the_lists_empty_entries() {
+    // A list may hold empty entries (a master's Status starts with an empty choice): a value that joins goes after the `Format` as it stands.
+    let mut s = blank_session();
+    let id = shape(&mut s);
+    run(
+        &mut s,
+        "shapedata.define",
+        json!({"id": id, "fields": [{"label": "Status", "name": "Status", "type": "variable_list", "format": ";Open;;Closed"}]}),
+    );
+    set(&mut s, id, "Status", "Held");
+    assert_eq!(value_of(&s, id, "Status", "Format").as_deref(), Some(";Open;;Closed;Held"));
+    assert_eq!(fields(&mut s, id)[0]["items"], json!(["Open", "Closed", "Held"]));
+    check_session(&s).unwrap();
+}
+
+#[test]
 fn an_entered_value_replaces_a_formula_even_one_under_guard() {
     let mut s = blank_session();
     let id = shape(&mut s);
@@ -580,7 +596,8 @@ fn a_shape_with_more_rows_than_are_read_is_refused_before_any_is_read() {
 
 #[test]
 fn a_file_with_a_text_past_the_cap_is_cut_and_a_call_that_reads_too_much_is_refused() {
-    let mut s = blank_session();
+    // The rows past what a call reads are more text than a part of a `.diacraft` file holds: the drawing stands for one read from a `.vsdx` file.
+    let mut s = crate::model_guard::foreign_session("shapedata-text");
     let id = shape(&mut s);
     let huge = "x".repeat(200_000);
     with_rows(&mut s, id, &[("Big", &[("Label", huge.as_str()), ("Value", huge.as_str()), ("Type", "0")])]);
@@ -679,4 +696,32 @@ fn a_row_whose_cells_hold_junk_is_listed_and_edited_without_a_failure_of_the_eng
         }
     }
     check_session(&s).unwrap();
+}
+
+/// A change of a field's type alone writes nothing into the cell a `SETATREF` row names; only a value a person gives goes there.
+#[test]
+fn a_change_of_type_alone_leaves_the_cell_a_setatref_row_names_as_it_was() {
+    let mut s = blank_session();
+    let id = shape(&mut s);
+    run(&mut s, "shape.size", json!({"ids": [id], "page": 1, "width": 2.0, "height": 4.0}));
+    define(&mut s, id, json!([{"name": "Tall", "type": "number"}]));
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Prop.Tall.Value", "formula": "SETATREF(Height)", "force": true}));
+    let height = |s: &Session| {
+        let d = doc(s);
+        let at = d.find_shape(Owner::Page(1), id).unwrap();
+        let c = d.shape(&at).unwrap().sheet.cell("Height").unwrap().clone();
+        (c.value.as_ref().map(|v| v.text().to_owned()), c.unit.map(|u| u.to_string()), c.formula.text().map(str::to_owned))
+    };
+    let before = height(&s);
+    assert_eq!(before.0.as_deref(), Some("4"), "{before:?}");
+    define(&mut s, id, json!([{"row": "Tall", "type": "string"}]));
+    let after = height(&s);
+    assert_eq!(after, before, "the type alone writes nothing into Height");
+    // A value a person gives still goes to the cell.
+    define(&mut s, id, json!([{"row": "Tall", "type": "number"}]));
+    set(&mut s, id, "Tall", "6 in");
+    assert_eq!(
+        doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), id).unwrap()).unwrap().sheet.cell("Height").unwrap().value.as_ref().unwrap().text(),
+        "6"
+    );
 }

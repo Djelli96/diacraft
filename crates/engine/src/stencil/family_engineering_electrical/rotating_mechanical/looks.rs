@@ -1,0 +1,31 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-rotating-mechanical.rotating-machine" => draw::rotating_machine,
+        "ee-rotating-mechanical.armature" => draw::armature,
+        "ee-rotating-mechanical.brush" => draw::brush,
+        "ee-rotating-mechanical.field" => draw::field,
+        "ee-rotating-mechanical.permanent-magnet" => draw::permanent_magnet,
+        "ee-rotating-mechanical.winding-connection" => draw::winding_connection,
+        "ee-rotating-mechanical.synchro" => draw::synchro,
+        "ee-rotating-mechanical.rotation" => draw::rotation,
+        "ee-rotating-mechanical.gearing" => draw::gearing,
+        "ee-rotating-mechanical.brake" => draw::brake,
+        "ee-rotating-mechanical.clutch" => draw::clutch,
+        "ee-rotating-mechanical.clutch-2" => draw::clutch_2,
+        "ee-rotating-mechanical.delayed-action" => draw::delayed_action,
+        "ee-rotating-mechanical.manual-control" => draw::manual_control,
+        "ee-rotating-mechanical.blocking-device" => draw::blocking_device,
+        "ee-rotating-mechanical.latching-device" => draw::latching_device,
+        "ee-rotating-mechanical.mechanical-interlock" => draw::mechanical_interlock,
+        "ee-rotating-mechanical.automatic-return" => draw::automatic_return,
+        "ee-rotating-mechanical.detent" => draw::detent,
+        _ => return None,
+    })
+}

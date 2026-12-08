@@ -862,29 +862,50 @@ impl SheetReader {
     }
 
     /// What a cell costs the byte budget, besides the nodes of its formula (charged when it is parsed): its place in the nodes of its map, its name when the
-    /// catalogue does not list it, and every string it keeps (`V`, the text of `F`, `U` and `E` where they are new, and the attributes that go to `raw`).
+    /// catalogue does not list it, and every string it keeps (`V`, the text of `F`, `U` and `E` where they are new, and the attributes that go to `raw`). **A cell in the
+    /// first leaf of its map costs at least what the engine's count gives it** ([`price::cell_floor`]: its element and the characters it holds), where the strings it
+    /// keeps are all that is charged for it besides its node, which a listed name and a value of a few bytes make less.
     fn cell_bytes<'a>(&self, key: &CellName, have: usize, attrs: impl Iterator<Item = (&'a str, &'a str)>) -> u64 {
-        let mut bytes = price::cell_node_bytes(have);
+        let node = price::cell_node_bytes(have);
+        let mut own = 0u64;
         if key.is_allocated() {
-            bytes = bytes.saturating_add(price::arc_str(key.as_str().len()));
+            own = own.saturating_add(price::arc_str(key.as_str().len()));
         }
+        // What the engine's count holds of the cell as characters: its name (listed or not), and the text of its value, unit, error and formula.
+        let mut chars = key.as_str().len();
         let mut raw = 0usize;
         for (k, v) in attrs {
             let more = match k {
                 "N" => 0,
                 "F" if v == INHERIT_MARKER || v == NO_FORMULA_MARKER => 0,
                 // The formula, its text, and the strings and names its tree holds, which are copies of parts of the text: no more than the text.
-                "F" => FORMULA_BYTES.saturating_add(price::arc_str(v.len())).saturating_add(price::heap(v.len())),
-                "V" => price::arc_str(v.len()),
-                "U" | "E" => self.intern_bytes(v),
+                "F" => {
+                    chars = chars.saturating_add(v.len());
+                    FORMULA_BYTES.saturating_add(price::arc_str(v.len())).saturating_add(price::heap(v.len()))
+                }
+                "V" => {
+                    chars = chars.saturating_add(v.len());
+                    price::arc_str(v.len())
+                }
+                // A word the reader holds already is the same string again, which the engine's count holds once.
+                "U" | "E" => {
+                    let word = self.intern_bytes(v);
+                    if word > 0 {
+                        chars = chars.saturating_add(v.len());
+                    }
+                    word
+                }
                 _ => {
                     raw += 1;
                     price::raw_attr_bytes(raw - 1, k.len(), v.len())
                 }
             };
-            bytes = bytes.saturating_add(more);
+            own = own.saturating_add(more);
         }
-        bytes
+        if have < price::CELLS_LEAF_SLOTS {
+            own = own.max(price::cell_floor(chars));
+        }
+        node.saturating_add(own)
     }
 
     /// The text and the other nodes inside a cell. A cell that holds text and nothing else keeps it as `text`; a cell that holds anything

@@ -1,0 +1,40 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-composite-assemblies.amplifier" => draw::amplifier,
+        "ee-composite-assemblies.magnetic-amplifier" => draw::magnetic_amplifier,
+        "ee-composite-assemblies.amplifier-with-bypass" => draw::amplifier_with_bypass,
+        "ee-composite-assemblies.amplifier-external-dc-control" => draw::amplifier_external_dc_control,
+        "ee-composite-assemblies.negative-impedance-both-way-amp" => draw::negative_impedance_both_way_amp,
+        "ee-composite-assemblies.1-way-repeater" => draw::m_1_way_repeater,
+        "ee-composite-assemblies.2-way-repeater" => draw::m_2_way_repeater,
+        "ee-composite-assemblies.2-way-repeater-bypass" => draw::m_2_way_repeater_bypass,
+        "ee-composite-assemblies.2-way-repeater-4-wire" => draw::m_2_way_repeater_4_wire,
+        "ee-composite-assemblies.rectifier" => draw::rectifier,
+        "ee-composite-assemblies.controlled-rectifier" => draw::controlled_rectifier,
+        "ee-composite-assemblies.bridge-rectifier" => draw::bridge_rectifier,
+        "ee-composite-assemblies.rectifier-bridge" => draw::rectifier_bridge,
+        "ee-composite-assemblies.converter" => draw::converter,
+        "ee-composite-assemblies.demodulator" => draw::demodulator,
+        "ee-composite-assemblies.phase-shifter" => draw::phase_shifter,
+        "ee-composite-assemblies.chopper" => draw::chopper,
+        "ee-composite-assemblies.network-low-voltage" => draw::network_low_voltage,
+        "ee-composite-assemblies.gyro" => draw::gyro,
+        "ee-composite-assemblies.gyro-2" => draw::gyro_2,
+        "ee-composite-assemblies.position-indicator-synchro" => draw::position_indicator_synchro,
+        "ee-composite-assemblies.position-indicator-inductor" => draw::position_indicator_inductor,
+        "ee-composite-assemblies.position-transmitter-dc-resistive" => draw::position_transmitter_dc_resistive,
+        "ee-composite-assemblies.position-transmitter-inductor" => draw::position_transmitter_inductor,
+        "ee-composite-assemblies.fire-extinguisher-actuator" => draw::fire_extinguisher_actuator,
+        "ee-composite-assemblies.fire-extinguisher-double" => draw::fire_extinguisher_double,
+        "ee-composite-assemblies.heat-source" => draw::heat_source,
+        "ee-composite-assemblies.proximity-sensor" => draw::proximity_sensor,
+        _ => return None,
+    })
+}

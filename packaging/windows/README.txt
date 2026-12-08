@@ -7,6 +7,8 @@ Project page, documentation and bug reports: @REPO_URL@
 What is in this folder
   diacraft.exe                  the drawing application
   diacraft-cli.exe              the command line: convert and export drawings, run commands, serve MCP
+  portable                      an empty file: while it is there, DiaCraft keeps its settings and its logs in the config folder
+                                beside diacraft.exe; delete it to use %APPDATA%\diacraft instead
   LICENSE-MIT, LICENSE-APACHE   the two licences DiaCraft is offered under; you may choose either
   NOTICE, ATTRIBUTION.md        credits, and where the pictures and fonts come from
   THIRD-PARTY-LICENSES.txt      the licence and notice texts of the libraries DiaCraft is built from (File, About,
@@ -18,7 +20,7 @@ double-click diacraft.exe. To open a drawing, drag the file onto diacraft.exe, o
 There is an installer too, diacraft-@NAME@-windows-@FILEARCH@.msi, on the release page. It installs DiaCraft for you alone
 (no administrator rights) into %LocalAppData%\Programs\DiaCraft, with a Start menu shortcut and diacraft-cli on your
 PATH, and lists DiaCraft in Open with for .diacraft, .vsdx, .vssx, .vstx and .odg files, without making it the program they open
-with. A later installer replaces it, and Settings, Apps, Installed apps removes it.
+with. It keeps the settings and the logs in %APPDATA%\diacraft. A later installer replaces it, and Settings, Apps, Installed apps removes it.
 
 This download is not signed yet. The first time you start it, Windows may say "Windows protected your PC"
 (SmartScreen). Choose "More info", then "Run anyway". If you want to be sure the file is the one that was
@@ -50,4 +52,7 @@ If the window does not open
   If a graphics driver crashes or hangs while DiaCraft tests it, the next start leaves that graphics adapter out and says so in the log ("the last start ended while testing ...").
   To test it again, run diacraft.exe --reset-graphics in a Command Prompt.
   Attach the log file to a bug report:
-  %APPDATA%\diacraft\logs\diacraft.log
+  config\logs\diacraft.log
+
+It is in DiaCraft's folder, beside the programs. Once the portable file above has been removed, the log is
+%APPDATA%\diacraft\logs\diacraft.log instead, which is also where the installer keeps it.

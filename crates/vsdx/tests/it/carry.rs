@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use diacraft_doc::stamp::Stamp;
 use diacraft_doc::{
-    CustomProp, DefFamily, Definition, Document, Format, Held, HeldGroup, Kept, OdfPage, OdfRow, OdfShape, OdfStyle, OdfText, Part, PartRole,
+    CustomProp, DefFamily, Definition, Document, Format, Held, HeldGroup, Kept, Media, OdfPage, OdfRow, OdfShape, OdfStyle, OdfText, Part, PartRole,
     Passthrough, RawAttrs, RawElement, RawNode, Shape, Text, TextPart,
 };
 use diacraft_opc::{Limits as OpcLimits, Package};
@@ -22,6 +22,7 @@ use diacraft_sheetxml::model::{MemBlobs, encode};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, ZipItem, cell, shape, shape_with, zip};
 use diacraft_vsdx::{Kind, Limits, OriginalBytes, ReadReport, Variant, WriteError, WriteOptions, Written, read, work, write_with};
 
+use crate::model_writer::{new_picture_shape, picture};
 use crate::read_ok;
 
 const NOW: i64 = 1_700_000_000;
@@ -1483,4 +1484,158 @@ fn timed_beside_a_yardstick() {
     let a = time("read a macro part that looks like XML", &|| drop(read(&fx, &Limits::default()).unwrap()));
     let b = time("read a macro part that is plain text (the yardstick)", &|| drop(read(&ft, &Limits::default()).unwrap()));
     assert!(a <= 2.0 * b + 0.2, "{a} against {b}");
+}
+
+// ------------------------------------------------------------------------------------------------------------------ pictures a stand-in shows
+
+/// An SVG picture that no other `n` gives.
+fn svg_picture(n: u32) -> Arc<Media> {
+    let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{n}" height="3"/>"#);
+    Arc::new(Media { part: Arc::from("a.svg"), content_type: Arc::from("image/svg+xml"), bytes: Arc::from(svg.as_bytes()) })
+}
+
+/// A PNG of `len` bytes that no other `n` gives, to stand for an SVG picture.
+fn stand_in_png(n: u8, len: usize) -> Arc<Media> {
+    let mut bytes = vec![0x89, b'P', b'N', b'G', n];
+    bytes.resize(len, 0);
+    picture("", &bytes)
+}
+
+/// Shapes of the given `ID`s on the page at `page`, each showing `media`.
+fn add_picture_shapes(doc: &mut Document, page: usize, ids: impl IntoIterator<Item = u32>, media: &Arc<Media>) {
+    let page = Arc::make_mut(doc.pages.get_mut(page).unwrap());
+    for id in ids {
+        page.shapes.push(Arc::new(new_picture_shape(id, media)));
+    }
+}
+
+/// The bytes of the picture the shape `id` of the page at `page` shows.
+fn shown_bytes(doc: &Document, page: usize, id: u32) -> Vec<u8> {
+    let shape = doc.pages.get(page).unwrap().shapes.iter().find(|s| s.id == id).unwrap_or_else(|| panic!("no shape {id}"));
+    shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).map(|m| m.bytes.to_vec()).unwrap_or_else(|| panic!("no picture on shape {id}"))
+}
+
+/// The solution part's text with the attribute `name` of the picture item of the shape `id` (or of its fragment) set to `value`.
+fn set_in_picture_item(xml: &str, id: u32, name: &str, value: &str) -> String {
+    let start = xml.find(&format!(r#"kind="picture" of="1" id="{id}""#)).unwrap_or_else(|| panic!("no picture item of {id}: {xml}"));
+    let at = start + xml[start..].find(&format!(r#" {name}=""#)).unwrap() + name.len() + 3;
+    let end = at + xml[at..].find('"').unwrap();
+    format!("{}{value}{}", &xml[..at], &xml[end..])
+}
+
+/// Shapes that show one picture share one PNG, and a save hashes each PNG once to stamp its items, whatever the number of shapes that show it.
+#[test]
+fn a_png_that_many_shapes_show_is_hashed_once_by_a_save() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    let (svg, png) = (svg_picture(4), stand_in_png(1, 5_000));
+    let (other, other_png) = (svg_picture(5), stand_in_png(2, 700));
+    doc.stand_ins.insert(Arc::clone(&svg), Arc::clone(&png), false);
+    doc.stand_ins.insert(Arc::clone(&other), Arc::clone(&other_png), false);
+    add_picture_shapes(&mut doc, 0, 100..150, &svg);
+    add_picture_shapes(&mut doc, 1, 200..210, &svg);
+    add_picture_shapes(&mut doc, 1, [300], &other);
+    work::reset();
+    let written = write(&doc, false);
+    assert_eq!(work::carry_png_bytes_stamped(), 5_000 + 700, "each PNG once, whatever the number of shapes that show it");
+    // Every shape reads back as its own picture, so every item holds the right stamp.
+    let (back, report) = read_back(&written.bytes);
+    assert_eq!(warnings_of_the_carrier(&report), 0, "{:?}", report.warnings);
+    assert!((100..150).all(|id| shown_bytes(&back, 0, id) == svg.bytes.to_vec()));
+    assert!((200..210).all(|id| shown_bytes(&back, 1, id) == svg.bytes.to_vec()));
+    assert_eq!(shown_bytes(&back, 1, 300), other.bytes.to_vec());
+}
+
+/// The most parts of DiaCraft's one file names (30,000) holds for the originals of pictures too: a save whose parts and originals pass it is refused in words that
+/// say the number, and does not write a file that its own check refuses.
+#[test]
+fn a_picture_past_the_most_parts_a_file_names_is_refused_in_words() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    for i in 0..30_000u32 {
+        doc.parts.push(part(Format::Odf, &format!("Object {i}/x.bin"), "application/octet-stream", PartRole::ObjectFile, &i.to_le_bytes()));
+    }
+    let svg = svg_picture(4);
+    doc.stand_ins.insert(Arc::clone(&svg), stand_in_png(1, 100), false);
+    add_picture_shapes(&mut doc, 0, [100], &svg);
+    let refused = write_with(&doc, None, &options(false)).map(|w| blob_parts(&w.bytes).len());
+    assert!(matches!(&refused, Err(WriteError::Limit(words)) if words.contains("30,000")), "{refused:?}");
+}
+
+/// A read whose steps are spent neither hashes the PNG nor reads the original that a picture item names: the shape stays the PNG, and the read says the items it did not
+/// judge (`docs/diacraft-format.md` 7.2, a reader charges a part's bytes to its budget before it copies them).
+#[test]
+fn a_judge_out_of_steps_neither_hashes_the_png_nor_reads_the_original() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    let svg = svg_picture(4);
+    // 200,000 bytes of PNG are 3,125 steps to hash, past the 1,000 the judge may take here; nothing else of this drawing comes near them.
+    let png = stand_in_png(1, 200_000);
+    doc.stand_ins.insert(Arc::clone(&svg), Arc::clone(&png), false);
+    add_picture_shapes(&mut doc, 0, [100], &svg);
+    let written = write(&doc, false);
+    work::reset();
+    let (back, report) = read(&written.bytes, &Limits { max_carry_steps: 1_000, ..Limits::default() }).unwrap();
+    assert_eq!((work::carry_png_bytes_checked(), work::carry_parts_read()), (0, 0), "nothing is hashed or read past the budget");
+    assert_eq!(report.warning_count("diacraft_items_not_read"), 1, "{:?}", report.warnings);
+    assert_eq!(shown_bytes(&back, 0, 100), png.bytes.to_vec());
+}
+
+/// A read whose steps are spent on the pictures of one page walks no other page for theirs.
+#[test]
+fn a_judge_out_of_steps_walks_no_further_page_for_pictures() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    let svg = svg_picture(4);
+    doc.stand_ins.insert(Arc::clone(&svg), stand_in_png(1, 200_000), false);
+    add_picture_shapes(&mut doc, 0, [100], &svg);
+    add_picture_shapes(&mut doc, 1, 200..300, &svg);
+    let written = write(&doc, false);
+    work::reset();
+    read(&written.bytes, &Limits { max_carry_steps: 1_000, ..Limits::default() }).unwrap();
+    // The first page's walk is five shapes (three, a member and the picture); the second page's would be a hundred and one more.
+    let walked = work::carry_objects_walked();
+    assert!(walked <= 10, "{walked} shapes walked");
+}
+
+/// Two picture items that name one PNG and one original each pass their own checks: the second item's stamp or size, changed in the file, leaves its shape the
+/// PNG, whatever the first item held.
+#[test]
+fn each_item_of_a_picture_two_shapes_show_passes_its_own_stamp_and_size_checks() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    let (svg, png) = (svg_picture(4), stand_in_png(1, 100));
+    doc.stand_ins.insert(Arc::clone(&svg), Arc::clone(&png), false);
+    add_picture_shapes(&mut doc, 0, [100, 101], &svg);
+    let written = write(&doc, false);
+    let (back, _) = read_back(&written.bytes);
+    assert_eq!((shown_bytes(&back, 0, 100), shown_bytes(&back, 0, 101)), (svg.bytes.to_vec(), svg.bytes.to_vec()));
+    // For each claim changed: whether the first shape reads as the SVG, whether the second stays the PNG, and the words about a missing part.
+    let outcomes = [("fp", "0000000000000000"), ("size", "1")].map(|(name, wrong)| {
+        let edited = edit(&written.bytes, SOLUTION, |xml| set_in_picture_item(xml, 101, name, wrong));
+        let (back, report) = read_back(&edited);
+        let first = shown_bytes(&back, 0, 100) == svg.bytes.to_vec();
+        let second = shown_bytes(&back, 0, 101) == png.bytes.to_vec();
+        (name, first, second, report.warning_count("diacraft_part_missing"))
+    });
+    assert_eq!(outcomes, [("fp", true, true, 0), ("size", true, true, 1)]);
+}
+
+/// The part of a picture that a PNG stands for holds the PNG, so its `ForeignData` says a bitmap of the PNG compression, whatever the file that was read said, the
+/// shape's relationship being the one it had.
+#[test]
+fn a_named_stand_in_picture_is_written_as_the_bitmap_it_holds_whatever_the_file_said() {
+    let (mut doc, _) = read_ok(&base_bytes());
+    let (svg, png) = (svg_picture(4), stand_in_png(1, 100));
+    doc.stand_ins.insert(Arc::clone(&svg), Arc::clone(&png), false);
+    add_picture_shapes(&mut doc, 0, [100], &svg);
+    let written = write(&doc, false);
+    let edited = edit(&written.bytes, PAGE1, |xml| {
+        xml.replace(r#"ForeignType="Bitmap""#, r#"ForeignType="EnhMetaFile""#).replace(r#"CompressionType="PNG""#, r#"CompressionType="JPEG""#)
+    });
+    let (back, report) = read_back(&edited);
+    assert_eq!(shown_bytes(&back, 0, 100), svg.bytes.to_vec(), "{:?}", report.warnings);
+    let shape = back.pages.get(0).unwrap().shapes.iter().find(|s| s.id == 100).unwrap();
+    assert!(shape.foreign.as_ref().is_some_and(|f| f.rel_id.is_some()), "the shape names its relationship");
+    let again = write(&back, false);
+    let pkg = Package::read(&again.bytes, &OpcLimits::default()).unwrap();
+    assert!(pkg.parts().any(|p| p.contains("/media/") && pkg.part(p).is_some_and(|b| b[..] == png.bytes[..])), "the part holds the PNG");
+    let page = String::from_utf8(pkg.part(PAGE1).unwrap().to_vec()).unwrap();
+    assert!(page.contains(r#"ForeignType="Bitmap""#) && page.contains(r#"CompressionType="PNG""#), "{page}");
+    assert!(!page.contains("EnhMetaFile") && !page.contains("JPEG"), "{page}");
 }

@@ -1,0 +1,13322 @@
+//! What the electrical engineering family registers of its 630 masters, a transcription of `/` by `work/gen.txt`
+//! and `work/emit.txt` of the task's run folder: the display names, what the catalogue knows of each master by its identity (its observed size, menu rows, layer, count of
+//! connection points and what nobody knows), its Shape Data, its text, its search words and its handles' tips.
+
+#![allow(clippy::approx_constant, reason = "the spec's own rounded numbers, transcribed as it writes them")]
+
+use crate::stencil::dress::{Dress, FieldDef, FieldKind, FieldText, More, TextSpec};
+use crate::stencil::meta::Size;
+use crate::stencil::{ActionRow, Catalog, Outline, Points, Sizes};
+
+/// The placeholder outline of a figure: the family's finisher writes the geometry.
+pub(in crate::stencil) const FIGURE: Outline = Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+
+/// The titles of the 20 stencils.
+pub(in crate::stencil) const STENCIL_NAMES: [(&str, &str); 20] = [
+    ("ee-fundamental-items", "Fundamental Items"),
+    ("ee-fundamental-items-classic", "Fundamental Items (Classic)"),
+    ("ee-semiconductors", "Semiconductors and Electron Tubes"),
+    ("ee-semiconductors-classic", "Semiconductors and Electron Tubes (Classic)"),
+    ("ee-switches-relays", "Switches and Relays"),
+    ("ee-switches-relays-classic", "Switches and Relays (Classic)"),
+    ("ee-transmission-paths", "Transmission Paths"),
+    ("ee-transmission-paths-classic", "Transmission Paths (Classic)"),
+    ("ee-qualifying-symbols", "Qualifying Symbols"),
+    ("ee-qualifying-symbols-classic", "Qualifying Symbols (Classic)"),
+    ("ee-ic-components", "Integrated Circuit Components"),
+    ("ee-composite-assemblies", "Composite Assemblies"),
+    ("ee-analog-digital-logic", "Analog and Digital Logic"),
+    ("ee-maintenance-symbols", "Maintenance Symbols"),
+    ("ee-maps-charts", "Maps and Charts"),
+    ("ee-rotating-mechanical", "Rotating Equipment and Mechanical Functions"),
+    ("ee-telecom", "Telecom Switch and Peripheral Equipment"),
+    ("ee-terminals-connectors", "Terminals and Connectors"),
+    ("ee-transformers-windings", "Transformers and Windings"),
+    ("ee-vhf-uhf-shf", "VHF-UHF-SHF"),
+];
+
+/// The display names of the 630 masters.
+pub(in crate::stencil) static MASTER_NAMES: [(&str, &str); 630] = [
+    ("ee-fundamental-items.resistor", "Resistor"),
+    ("ee-fundamental-items.capacitor", "Capacitor"),
+    ("ee-fundamental-items.inductor", "Inductor"),
+    ("ee-fundamental-items.half-inductor", "Half inductor"),
+    ("ee-fundamental-items.crystal", "Crystal"),
+    ("ee-fundamental-items.attenuator", "Attenuator"),
+    ("ee-fundamental-items.delay-element", "Delay element"),
+    ("ee-fundamental-items.generic-component", "Generic component"),
+    ("ee-fundamental-items.ac-source", "AC source"),
+    ("ee-fundamental-items.dc-source", "DC source"),
+    ("ee-fundamental-items.ideal-source", "Ideal source"),
+    ("ee-fundamental-items.battery", "Battery"),
+    ("ee-fundamental-items.multicell-battery", "Multicell battery"),
+    ("ee-fundamental-items.multicell-battery-with-taps", "Multicell battery with taps"),
+    ("ee-fundamental-items.accumulator", "Accumulator"),
+    ("ee-fundamental-items.current-controlled-current-source", "Current controlled current source"),
+    ("ee-fundamental-items.voltage-controlled-current-source", "Voltage controlled current source"),
+    ("ee-fundamental-items.current-controlled-voltage-source", "Current controlled voltage source"),
+    ("ee-fundamental-items.voltage-controlled-voltage-source", "Voltage controlled voltage source"),
+    ("ee-fundamental-items.pulse", "Pulse"),
+    ("ee-fundamental-items.alternating-pulse", "Alternating pulse"),
+    ("ee-fundamental-items.saw-tooth", "Saw tooth"),
+    ("ee-fundamental-items.step-function", "Step function"),
+    ("ee-fundamental-items.oscillator", "Oscillator"),
+    ("ee-fundamental-items.ground", "Ground"),
+    ("ee-fundamental-items.chassis", "Chassis"),
+    ("ee-fundamental-items.equipotentiality", "Equipotentiality"),
+    ("ee-fundamental-items.autojunction", "AutoJunction"),
+    ("ee-fundamental-items.permanent-magnet", "Permanent magnet"),
+    ("ee-fundamental-items.magnet-core", "Magnet core"),
+    ("ee-fundamental-items.ferrite-core", "Ferrite core"),
+    ("ee-fundamental-items.fuse", "Fuse"),
+    ("ee-fundamental-items.circuit-breaker", "Circuit breaker"),
+    ("ee-fundamental-items.surge-protectors", "Surge protectors"),
+    ("ee-fundamental-items.surge-protectors-2", "Surge protectors 2"),
+    ("ee-fundamental-items.thermal-element", "Thermal element"),
+    ("ee-fundamental-items.thermocouple", "Thermocouple"),
+    ("ee-fundamental-items.thermopile", "Thermopile"),
+    ("ee-fundamental-items.lamp", "Lamp"),
+    ("ee-fundamental-items.lamp-2", "Lamp 2"),
+    ("ee-fundamental-items.fluorescent-lamp", "Fluorescent lamp"),
+    ("ee-fundamental-items.indicator", "Indicator"),
+    ("ee-fundamental-items.bell", "Bell"),
+    ("ee-fundamental-items.buzzer", "Buzzer"),
+    ("ee-fundamental-items.speaker", "Speaker"),
+    ("ee-fundamental-items.microphone", "Microphone"),
+    ("ee-fundamental-items.microphone-2", "Microphone 2"),
+    ("ee-fundamental-items.transducer", "Transducer"),
+    ("ee-fundamental-items.transducer-2", "Transducer 2"),
+    ("ee-fundamental-items.pickup-head", "Pickup head"),
+    ("ee-fundamental-items.material", "Material"),
+    ("ee-fundamental-items.antenna", "Antenna"),
+    ("ee-fundamental-items.loop-antenna", "Loop antenna"),
+    ("ee-fundamental-items.explosive-squib", "Explosive squib"),
+    ("ee-fundamental-items.squib-ignitor", "Squib ignitor"),
+    ("ee-fundamental-items.sensing-link-squib", "Sensing link squib"),
+    ("ee-fundamental-items.igniter-plug", "Igniter plug"),
+    ("ee-fundamental-items-classic.resistor", "Resistor"),
+    ("ee-fundamental-items-classic.capacitor", "Capacitor"),
+    ("ee-fundamental-items-classic.inductor", "Inductor"),
+    ("ee-fundamental-items-classic.half-inductor", "Half inductor"),
+    ("ee-fundamental-items-classic.crystal", "Crystal"),
+    ("ee-fundamental-items-classic.attenuator", "Attenuator"),
+    ("ee-fundamental-items-classic.delay-element", "Delay element"),
+    ("ee-fundamental-items-classic.generic-component", "Generic component"),
+    ("ee-fundamental-items-classic.ac-source", "AC source"),
+    ("ee-fundamental-items-classic.dc-source", "DC source"),
+    ("ee-fundamental-items-classic.ideal-source", "Ideal source"),
+    ("ee-fundamental-items-classic.battery", "Battery"),
+    ("ee-fundamental-items-classic.accumulator", "Accumulator"),
+    ("ee-fundamental-items-classic.pulse", "Pulse"),
+    ("ee-fundamental-items-classic.alternating-pulse", "Alternating pulse"),
+    ("ee-fundamental-items-classic.saw-tooth", "Saw tooth"),
+    ("ee-fundamental-items-classic.step-function", "Step function"),
+    ("ee-fundamental-items-classic.oscillator", "Oscillator"),
+    ("ee-fundamental-items-classic.ground", "Ground"),
+    ("ee-fundamental-items-classic.chassis", "Chassis"),
+    ("ee-fundamental-items-classic.equipotentiality", "Equipotentiality"),
+    ("ee-fundamental-items-classic.permanent-magnet", "Permanent magnet"),
+    ("ee-fundamental-items-classic.magnet-core", "Magnet core"),
+    ("ee-fundamental-items-classic.ferrite-core", "Ferrite core"),
+    ("ee-fundamental-items-classic.fuse", "Fuse"),
+    ("ee-fundamental-items-classic.circuit-breaker", "Circuit breaker"),
+    ("ee-fundamental-items-classic.surge-protectors", "Surge protectors"),
+    ("ee-fundamental-items-classic.surge-protectors-2", "Surge protectors 2"),
+    ("ee-fundamental-items-classic.thermal-element", "Thermal element"),
+    ("ee-fundamental-items-classic.thermocouple", "Thermocouple"),
+    ("ee-fundamental-items-classic.thermopile", "Thermopile"),
+    ("ee-fundamental-items-classic.lamp", "Lamp"),
+    ("ee-fundamental-items-classic.lamp-2", "Lamp 2"),
+    ("ee-fundamental-items-classic.fluorescent-lamp", "Fluorescent lamp"),
+    ("ee-fundamental-items-classic.indicator", "Indicator"),
+    ("ee-fundamental-items-classic.bell", "Bell"),
+    ("ee-fundamental-items-classic.buzzer", "Buzzer"),
+    ("ee-fundamental-items-classic.speaker", "Speaker"),
+    ("ee-fundamental-items-classic.microphone", "Microphone"),
+    ("ee-fundamental-items-classic.microphone-2", "Microphone 2"),
+    ("ee-fundamental-items-classic.transducer", "Transducer"),
+    ("ee-fundamental-items-classic.transducer-2", "Transducer 2"),
+    ("ee-fundamental-items-classic.pickup-head", "Pickup head"),
+    ("ee-fundamental-items-classic.material", "Material"),
+    ("ee-fundamental-items-classic.antenna", "Antenna"),
+    ("ee-fundamental-items-classic.loop-antenna", "Loop antenna"),
+    ("ee-fundamental-items-classic.explosive-squib", "Explosive squib"),
+    ("ee-fundamental-items-classic.squib-ignitor", "Squib ignitor"),
+    ("ee-fundamental-items-classic.sensing-link-squib", "Sensing link squib"),
+    ("ee-fundamental-items-classic.igniter-plug", "Igniter plug"),
+    ("ee-semiconductors.diode", "Diode"),
+    ("ee-semiconductors.photodiode", "Photodiode"),
+    ("ee-semiconductors.breakdown-diode", "Breakdown diode"),
+    ("ee-semiconductors.tunnel-diode", "Tunnel diode"),
+    ("ee-semiconductors.backward-diode", "Backward diode"),
+    ("ee-semiconductors.varactor", "Varactor"),
+    ("ee-semiconductors.schottky-diode", "Schottky diode"),
+    ("ee-semiconductors.constant-current-diode", "Constant current diode"),
+    ("ee-semiconductors.step-recovery-diode", "Step recovery diode"),
+    ("ee-semiconductors.pin-diode", "PIN diode"),
+    ("ee-semiconductors.four-layer-diode", "Four layer diode"),
+    ("ee-semiconductors.diac", "Diac"),
+    ("ee-semiconductors.bipolar", "Bipolar"),
+    ("ee-semiconductors.darlington", "Darlington"),
+    ("ee-semiconductors.dual-emitter-transistor", "Dual emitter transistor"),
+    ("ee-semiconductors.transverse", "Transverse"),
+    ("ee-semiconductors.ohmic", "Ohmic"),
+    ("ee-semiconductors.unijunction", "Unijunction"),
+    ("ee-semiconductors.junction", "Junction"),
+    ("ee-semiconductors.mosfet-n-type", "MOSFET N-Type"),
+    ("ee-semiconductors.mosfet-p-type", "MOSFET P-Type"),
+    ("ee-semiconductors.igbt", "IGBT"),
+    ("ee-semiconductors.controlled-rectifier", "Controlled rectifier"),
+    ("ee-semiconductors.light-activated-controlled-rectifier", "Light activated controlled rectifier"),
+    ("ee-semiconductors.turn-off-rectifier", "Turn off rectifier"),
+    ("ee-semiconductors.turn-off-triode", "Turn-off triode"),
+    ("ee-semiconductors.controlled-switch", "Controlled switch"),
+    ("ee-semiconductors.latch", "Latch"),
+    ("ee-semiconductors.triac", "Triac"),
+    ("ee-semiconductors.opto-triac", "Opto-TRIAC"),
+    ("ee-semiconductors-classic.diode", "Diode"),
+    ("ee-semiconductors-classic.photodiode", "Photodiode"),
+    ("ee-semiconductors-classic.breakdown-diode", "Breakdown diode"),
+    ("ee-semiconductors-classic.tunnel-diode", "Tunnel diode"),
+    ("ee-semiconductors-classic.backward-diode", "Backward diode"),
+    ("ee-semiconductors-classic.varactor", "Varactor"),
+    ("ee-semiconductors-classic.four-layer-diode", "Four layer diode"),
+    ("ee-semiconductors-classic.diac", "Diac"),
+    ("ee-semiconductors-classic.bipolar", "Bipolar"),
+    ("ee-semiconductors-classic.darlington", "Darlington"),
+    ("ee-semiconductors-classic.transverse", "Transverse"),
+    ("ee-semiconductors-classic.ohmic", "Ohmic"),
+    ("ee-semiconductors-classic.unijunction", "Unijunction"),
+    ("ee-semiconductors-classic.junction", "Junction"),
+    ("ee-semiconductors-classic.mosfet", "MOSFET"),
+    ("ee-semiconductors-classic.igfet-n-type", "IGFET N-type"),
+    ("ee-semiconductors-classic.igfet-p-type", "IGFET P-type"),
+    ("ee-semiconductors-classic.controlled-rectifier", "Controlled rectifier"),
+    ("ee-semiconductors-classic.turn-off-rectifier", "Turn off rectifier"),
+    ("ee-semiconductors-classic.turn-off-triode", "Turn-off triode"),
+    ("ee-semiconductors-classic.controlled-switch", "Controlled switch"),
+    ("ee-semiconductors-classic.latch", "Latch"),
+    ("ee-semiconductors-classic.triac", "Triac"),
+    ("ee-semiconductors-classic.tube-diode", "Tube diode"),
+    ("ee-semiconductors-classic.tube-triode", "Tube triode"),
+    ("ee-semiconductors-classic.tube-tetrode", "Tube tetrode"),
+    ("ee-semiconductors-classic.tube-pentode", "Tube pentode"),
+    ("ee-switches-relays.relay", "Relay"),
+    ("ee-switches-relays.relay-coil", "Relay coil"),
+    ("ee-switches-relays.relay-contacts", "Relay contacts"),
+    ("ee-switches-relays.make-contact", "Make contact"),
+    ("ee-switches-relays.break-contact", "Break contact"),
+    ("ee-switches-relays.two-way-contact", "Two way contact"),
+    ("ee-switches-relays.change-over-contact", "Change-over contact"),
+    ("ee-switches-relays.passing-make-contact", "Passing make-contact"),
+    ("ee-switches-relays.spst", "SPST"),
+    ("ee-switches-relays.spdt", "SPDT"),
+    ("ee-switches-relays.dpst", "DPST"),
+    ("ee-switches-relays.dpdt", "DPDT"),
+    ("ee-switches-relays.manual-switch", "Manual switch"),
+    ("ee-switches-relays.selector-switch", "Selector switch"),
+    ("ee-switches-relays.shorting-selector", "Shorting selector"),
+    ("ee-switches-relays.2-position-switch", "2 position switch"),
+    ("ee-switches-relays.3-position-switch", "3 position switch"),
+    ("ee-switches-relays.4-position-switch", "4 position switch"),
+    ("ee-switches-relays.stay-put", "Stay put"),
+    ("ee-switches-relays.spring-return", "Spring return"),
+    ("ee-switches-relays.spring-return-2", "Spring return 2"),
+    ("ee-switches-relays.spring-return-3", "Spring return 3"),
+    ("ee-switches-relays.pushbutton-make", "Pushbutton make"),
+    ("ee-switches-relays.pushbutton-break", "Pushbutton break"),
+    ("ee-switches-relays.pushbutton-2-circuit", "Pushbutton 2-circuit"),
+    ("ee-switches-relays.limit-switch", "Limit switch"),
+    ("ee-switches-relays.limit-switch-n-o", "Limit switch n/o"),
+    ("ee-switches-relays.limit-switch-n-c", "Limit switch n/c"),
+    ("ee-switches-relays.proximity-limit-switch", "Proximity limit switch"),
+    ("ee-switches-relays.inertia-switch", "Inertia switch"),
+    ("ee-switches-relays.mercury-switch", "Mercury switch"),
+    ("ee-switches-relays.mercury-switch-2", "Mercury switch 2"),
+    ("ee-switches-relays.pressure-actuated", "Pressure actuated"),
+    ("ee-switches-relays.temperature-actuated", "Temperature actuated"),
+    ("ee-switches-relays.temperature-switch", "Temperature switch"),
+    ("ee-switches-relays.thermostat", "Thermostat"),
+    ("ee-switches-relays.flow-actuated", "Flow actuated"),
+    ("ee-switches-relays.gas-flow-actuated", "Gas flow actuated"),
+    ("ee-switches-relays.liquid-level-actuated", "Liquid level actuated"),
+    ("ee-switches-relays.liquid-level-actuated-2", "Liquid level actuated 2"),
+    ("ee-switches-relays.safety-interlock", "Safety interlock"),
+    ("ee-switches-relays.time-delay-make", "Time delay make"),
+    ("ee-switches-relays.time-delay-break", "Time delay break"),
+    ("ee-switches-relays.time-delay-make-2", "Time delay make 2"),
+    ("ee-switches-relays.time-delay-break-2", "Time delay break 2"),
+    ("ee-switches-relays.fuse", "Fuse"),
+    ("ee-switches-relays.circuit-breaker", "Circuit breaker"),
+    ("ee-switches-relays.switch-disconnector", "Switch disconnector"),
+    ("ee-switches-relays.isolator", "Isolator"),
+    ("ee-switches-relays.pilot-light", "Pilot light"),
+    ("ee-switches-relays-classic.relay", "Relay"),
+    ("ee-switches-relays-classic.relay-coil", "Relay coil"),
+    ("ee-switches-relays-classic.relay-contacts", "Relay contacts"),
+    ("ee-switches-relays-classic.make-contact", "Make contact"),
+    ("ee-switches-relays-classic.break-contact", "Break contact"),
+    ("ee-switches-relays-classic.two-way-contact", "Two way contact"),
+    ("ee-switches-relays-classic.change-over-contact", "Change-over contact"),
+    ("ee-switches-relays-classic.passing-make-contact", "Passing make-contact"),
+    ("ee-switches-relays-classic.spst", "SPST"),
+    ("ee-switches-relays-classic.spdt", "SPDT"),
+    ("ee-switches-relays-classic.dpst", "DPST"),
+    ("ee-switches-relays-classic.dpdt", "DPDT"),
+    ("ee-switches-relays-classic.manual-switch", "Manual switch"),
+    ("ee-switches-relays-classic.selector-switch", "Selector switch"),
+    ("ee-switches-relays-classic.shorting-selector", "Shorting selector"),
+    ("ee-switches-relays-classic.2-position-switch", "2 position switch"),
+    ("ee-switches-relays-classic.3-position-switch", "3 position switch"),
+    ("ee-switches-relays-classic.4-position-switch", "4 position switch"),
+    ("ee-switches-relays-classic.stay-put", "Stay put"),
+    ("ee-switches-relays-classic.spring-return", "Spring return"),
+    ("ee-switches-relays-classic.spring-return-2", "Spring return 2"),
+    ("ee-switches-relays-classic.spring-return-3", "Spring return 3"),
+    ("ee-switches-relays-classic.pushbutton-make", "Pushbutton make"),
+    ("ee-switches-relays-classic.pushbutton-break", "Pushbutton break"),
+    ("ee-switches-relays-classic.pushbutton-2-circuit", "Pushbutton 2-circuit"),
+    ("ee-switches-relays-classic.limit-switch", "Limit switch"),
+    ("ee-switches-relays-classic.limit-switch-n-o", "Limit switch n/o"),
+    ("ee-switches-relays-classic.limit-switch-n-c", "Limit switch n/c"),
+    ("ee-switches-relays-classic.proximity-limit-switch", "Proximity limit switch"),
+    ("ee-switches-relays-classic.inertia-switch", "Inertia switch"),
+    ("ee-switches-relays-classic.mercury-switch", "Mercury switch"),
+    ("ee-switches-relays-classic.mercury-switch-2", "Mercury switch 2"),
+    ("ee-switches-relays-classic.pressure-actuated", "Pressure actuated"),
+    ("ee-switches-relays-classic.temperature-actuated", "Temperature actuated"),
+    ("ee-switches-relays-classic.temperature-switch", "Temperature switch"),
+    ("ee-switches-relays-classic.thermostat", "Thermostat"),
+    ("ee-switches-relays-classic.flow-actuated", "Flow actuated"),
+    ("ee-switches-relays-classic.gas-flow-actuated", "Gas flow actuated"),
+    ("ee-switches-relays-classic.liquid-level-actuated", "Liquid level actuated"),
+    ("ee-switches-relays-classic.liquid-level-actuated-2", "Liquid level actuated 2"),
+    ("ee-switches-relays-classic.safety-interlock", "Safety interlock"),
+    ("ee-switches-relays-classic.time-delay-make", "Time delay make"),
+    ("ee-switches-relays-classic.time-delay-break", "Time delay break"),
+    ("ee-switches-relays-classic.time-delay-make-2", "Time delay make 2"),
+    ("ee-switches-relays-classic.time-delay-break-2", "Time delay break 2"),
+    ("ee-switches-relays-classic.fuse", "Fuse"),
+    ("ee-switches-relays-classic.circuit-breaker", "Circuit breaker"),
+    ("ee-switches-relays-classic.switch-disconnector", "Switch disconnector"),
+    ("ee-switches-relays-classic.isolator", "Isolator"),
+    ("ee-switches-relays-classic.pilot-light", "Pilot light"),
+    ("ee-transmission-paths.transmission-path", "Transmission path"),
+    ("ee-transmission-paths.line-cable", "Line/cable"),
+    ("ee-transmission-paths.optical-fiber", "Optical fiber"),
+    ("ee-transmission-paths.cable-group", "Cable group"),
+    ("ee-transmission-paths.lead-group", "Lead group"),
+    ("ee-transmission-paths.line-concentrator", "Line concentrator"),
+    ("ee-transmission-paths.straight-bus", "Straight bus"),
+    ("ee-transmission-paths.elbow-bus-1", "Elbow bus 1"),
+    ("ee-transmission-paths.elbow-bus-2", "Elbow bus 2"),
+    ("ee-transmission-paths.bus-width", "Bus width"),
+    ("ee-transmission-paths.2-line-bus", "2-line bus"),
+    ("ee-transmission-paths.3-line-bus", "3-line bus"),
+    ("ee-transmission-paths.4-line-bus", "4-line bus"),
+    ("ee-transmission-paths.8-line-bus", "8-line bus"),
+    ("ee-transmission-paths.2-line-bus-elbow", "2-line bus elbow"),
+    ("ee-transmission-paths.3-line-bus-elbow", "3-line bus elbow"),
+    ("ee-transmission-paths.4-line-bus-elbow", "4-line bus elbow"),
+    ("ee-transmission-paths.8-line-bus-elbow", "8-line bus elbow"),
+    ("ee-transmission-paths.terminal", "Terminal"),
+    ("ee-transmission-paths.terminal-3-phase", "Terminal 3-phase"),
+    ("ee-transmission-paths.test-point", "Test point"),
+    ("ee-transmission-paths.label", "Label"),
+    ("ee-transmission-paths.direction-of-flow", "Direction of flow"),
+    ("ee-transmission-paths.anticreepage-device", "Anticreepage device"),
+    ("ee-transmission-paths.overground-enclosure", "Overground enclosure"),
+    ("ee-transmission-paths-classic.transmission-path", "Transmission path"),
+    ("ee-transmission-paths-classic.line-cable", "Line/cable"),
+    ("ee-transmission-paths-classic.optical-fiber", "Optical fiber"),
+    ("ee-transmission-paths-classic.cable-group", "Cable group"),
+    ("ee-transmission-paths-classic.lead-group", "Lead group"),
+    ("ee-transmission-paths-classic.line-concentrator", "Line concentrator"),
+    ("ee-transmission-paths-classic.straight-bus", "Straight bus"),
+    ("ee-transmission-paths-classic.elbow-bus-1", "Elbow bus 1"),
+    ("ee-transmission-paths-classic.elbow-bus-2", "Elbow bus 2"),
+    ("ee-transmission-paths-classic.bus-width", "Bus width"),
+    ("ee-transmission-paths-classic.2-line-bus", "2-line bus"),
+    ("ee-transmission-paths-classic.3-line-bus", "3-line bus"),
+    ("ee-transmission-paths-classic.4-line-bus", "4-line bus"),
+    ("ee-transmission-paths-classic.2-line-bus-elbow", "2-line bus elbow"),
+    ("ee-transmission-paths-classic.3-line-bus-elbow", "3-line bus elbow"),
+    ("ee-transmission-paths-classic.4-line-bus-elbow", "4-line bus elbow"),
+    ("ee-transmission-paths-classic.terminal", "Terminal"),
+    ("ee-transmission-paths-classic.terminal-3-phase", "Terminal 3-phase"),
+    ("ee-transmission-paths-classic.test-point", "Test point"),
+    ("ee-transmission-paths-classic.junction", "Junction"),
+    ("ee-transmission-paths-classic.junction-crossing", "Junction/crossing"),
+    ("ee-transmission-paths-classic.label", "Label"),
+    ("ee-transmission-paths-classic.direction-of-flow", "Direction of flow"),
+    ("ee-transmission-paths-classic.anticreepage-device", "Anticreepage device"),
+    ("ee-transmission-paths-classic.overground-enclosure", "Overground enclosure"),
+    ("ee-qualifying-symbols.positive-polarity", "Positive polarity"),
+    ("ee-qualifying-symbols.negative-polarity", "Negative polarity"),
+    ("ee-qualifying-symbols.neutral-symbol", "Neutral symbol"),
+    ("ee-qualifying-symbols.multiple-phase", "Multiple-phase"),
+    ("ee-qualifying-symbols.3-separate-windings", "3 separate windings"),
+    ("ee-qualifying-symbols.2-phase-3-wire", "2-phase 3-wire"),
+    ("ee-qualifying-symbols.2-phase-4-wire", "2-phase 4-wire"),
+    ("ee-qualifying-symbols.3-phase-v", "3-phase (V)"),
+    ("ee-qualifying-symbols.3-phase-t", "3-Phase (T)"),
+    ("ee-qualifying-symbols.3-phase-delta-1", "3-phase delta 1"),
+    ("ee-qualifying-symbols.3-phase-delta-2", "3-phase delta 2"),
+    ("ee-qualifying-symbols.3-phase-delta-3", "3-phase delta 3"),
+    ("ee-qualifying-symbols.3-phase-delta-4", "3-phase delta 4"),
+    ("ee-qualifying-symbols.3-phase-star", "3-phase star"),
+    ("ee-qualifying-symbols.3-phase-4-wire", "3-phase 4-wire"),
+    ("ee-qualifying-symbols.3-phase-zigzag", "3-phase zigzag"),
+    ("ee-qualifying-symbols.4-phase", "4-phase"),
+    ("ee-qualifying-symbols.6-phase-double-star", "6-phase double star"),
+    ("ee-qualifying-symbols.6-phase-double-delta", "6-phase double delta"),
+    ("ee-qualifying-symbols.6-phase-hexagonal", "6-phase hexagonal"),
+    ("ee-qualifying-symbols.6-phase-fork", "6-phase fork"),
+    ("ee-qualifying-symbols.radiation", "Radiation"),
+    ("ee-qualifying-symbols.special-connector", "Special connector"),
+    ("ee-qualifying-symbols.coaxial-symbol", "Coaxial symbol"),
+    ("ee-qualifying-symbols.electret", "Electret"),
+    ("ee-qualifying-symbols-classic.positive-polarity", "Positive polarity"),
+    ("ee-qualifying-symbols-classic.negative-polarity", "Negative polarity"),
+    ("ee-qualifying-symbols-classic.neutral-symbol", "Neutral symbol"),
+    ("ee-qualifying-symbols-classic.multiple-phase", "Multiple-phase"),
+    ("ee-qualifying-symbols-classic.3-separate-windings", "3 separate windings"),
+    ("ee-qualifying-symbols-classic.2-phase-3-wire", "2-phase 3-wire"),
+    ("ee-qualifying-symbols-classic.2-phase-4-wire", "2-phase 4-wire"),
+    ("ee-qualifying-symbols-classic.3-phase-v", "3-phase (V)"),
+    ("ee-qualifying-symbols-classic.3-phase-t", "3-Phase (T)"),
+    ("ee-qualifying-symbols-classic.3-phase-delta-1", "3-phase delta 1"),
+    ("ee-qualifying-symbols-classic.3-phase-delta-2", "3-phase delta 2"),
+    ("ee-qualifying-symbols-classic.3-phase-delta-3", "3-phase delta 3"),
+    ("ee-qualifying-symbols-classic.3-phase-delta-4", "3-phase delta 4"),
+    ("ee-qualifying-symbols-classic.3-phase-star", "3-phase star"),
+    ("ee-qualifying-symbols-classic.3-phase-4-wire", "3-phase 4-wire"),
+    ("ee-qualifying-symbols-classic.3-phase-zigzag", "3-phase zigzag"),
+    ("ee-qualifying-symbols-classic.4-phase", "4-phase"),
+    ("ee-qualifying-symbols-classic.6-phase-double-star", "6-phase double star"),
+    ("ee-qualifying-symbols-classic.6-phase-double-delta", "6-phase double delta"),
+    ("ee-qualifying-symbols-classic.6-phase-hexagonal", "6-phase hexagonal"),
+    ("ee-qualifying-symbols-classic.6-phase-fork", "6-phase fork"),
+    ("ee-qualifying-symbols-classic.radiation", "Radiation"),
+    ("ee-qualifying-symbols-classic.special-connector", "Special connector"),
+    ("ee-qualifying-symbols-classic.coaxial-symbol", "Coaxial symbol"),
+    ("ee-qualifying-symbols-classic.electret", "Electret"),
+    ("ee-ic-components.4x-building-block-complete", "4X Building block-complete"),
+    ("ee-ic-components.4x-building-block-top", "4X Building block-top"),
+    ("ee-ic-components.4x-building-block-middle", "4X Building block-middle"),
+    ("ee-ic-components.4x-building-block-base", "4X Building block-base"),
+    ("ee-ic-components.1x-building-block-complete", "1X Building block-complete"),
+    ("ee-ic-components.1x-building-block-top", "1X Building block-top"),
+    ("ee-ic-components.1x-building-block-middle", "1X Building block-middle"),
+    ("ee-ic-components.1x-building-block-base", "1X Building block-base"),
+    ("ee-ic-components.horizontal-extension", "Horizontal extension"),
+    ("ee-ic-components.vertical-extension", "Vertical extension"),
+    ("ee-ic-components.board", "Board"),
+    ("ee-ic-components.negative-logic-dot", "Negative logic dot"),
+    ("ee-ic-components.switch-point", "Switch point"),
+    ("ee-ic-components.ground", "Ground"),
+    ("ee-ic-components.mux-2", "MUX 2"),
+    ("ee-ic-components.mux-4", "MUX 4"),
+    ("ee-ic-components.mux-8", "MUX 8"),
+    ("ee-ic-components.2-4-decoder", "2-4 decoder"),
+    ("ee-ic-components.3-8-decoder", "3-8 decoder"),
+    ("ee-ic-components.4-bit-register", "4-bit register"),
+    ("ee-ic-components.8-bit-register", "8-bit register"),
+    ("ee-ic-components.4-bit-counter", "4-bit counter"),
+    ("ee-ic-components.8-bit-counter", "8-bit counter"),
+    ("ee-ic-components.preload-counter-4", "Preload counter 4"),
+    ("ee-ic-components.preload-counter-8", "Preload counter 8"),
+    ("ee-ic-components.4-bit-a-d-converter", "4-bit a/d converter"),
+    ("ee-ic-components.8-bit-a-d-converter", "8-bit a/d converter"),
+    ("ee-ic-components.4-bit-d-a-converter", "4-bit d/a converter"),
+    ("ee-ic-components.8-bit-d-a-converter", "8-bit d/a converter"),
+    ("ee-ic-components.analog-switch-2", "Analog switch 2"),
+    ("ee-ic-components.analog-switch-4", "Analog switch 4"),
+    ("ee-ic-components.one-shot", "One shot"),
+    ("ee-ic-components.driver", "Driver"),
+    ("ee-ic-components.voltage-converter", "Voltage converter"),
+    ("ee-ic-components.pwm", "PWM"),
+    ("ee-composite-assemblies.amplifier", "Amplifier"),
+    ("ee-composite-assemblies.magnetic-amplifier", "Magnetic amplifier"),
+    ("ee-composite-assemblies.amplifier-with-bypass", "Amplifier with bypass"),
+    ("ee-composite-assemblies.amplifier-external-dc-control", "Amplifier external DC control"),
+    ("ee-composite-assemblies.negative-impedance-both-way-amp", "Negative impedance both-way amp"),
+    ("ee-composite-assemblies.1-way-repeater", "1-way repeater"),
+    ("ee-composite-assemblies.2-way-repeater", "2-way repeater"),
+    ("ee-composite-assemblies.2-way-repeater-bypass", "2-way repeater bypass"),
+    ("ee-composite-assemblies.2-way-repeater-4-wire", "2-way repeater 4-wire"),
+    ("ee-composite-assemblies.rectifier", "Rectifier"),
+    ("ee-composite-assemblies.controlled-rectifier", "Controlled rectifier"),
+    ("ee-composite-assemblies.bridge-rectifier", "Bridge rectifier"),
+    ("ee-composite-assemblies.rectifier-bridge", "Rectifier bridge"),
+    ("ee-composite-assemblies.converter", "Converter"),
+    ("ee-composite-assemblies.demodulator", "Demodulator"),
+    ("ee-composite-assemblies.phase-shifter", "Phase shifter"),
+    ("ee-composite-assemblies.chopper", "Chopper"),
+    ("ee-composite-assemblies.network-low-voltage", "Network low voltage"),
+    ("ee-composite-assemblies.gyro", "Gyro"),
+    ("ee-composite-assemblies.gyro-2", "Gyro 2"),
+    ("ee-composite-assemblies.position-indicator-synchro", "Position indicator synchro"),
+    ("ee-composite-assemblies.position-indicator-inductor", "Position indicator inductor"),
+    ("ee-composite-assemblies.position-transmitter-dc-resistive", "Position transmitter (DC resistive)"),
+    ("ee-composite-assemblies.position-transmitter-inductor", "Position transmitter inductor"),
+    ("ee-composite-assemblies.fire-extinguisher-actuator", "Fire extinguisher actuator"),
+    ("ee-composite-assemblies.fire-extinguisher-double", "Fire extinguisher double"),
+    ("ee-composite-assemblies.heat-source", "Heat source"),
+    ("ee-composite-assemblies.proximity-sensor", "Proximity sensor"),
+    ("ee-analog-digital-logic.logic-gate-1", "Logic gate 1"),
+    ("ee-analog-digital-logic.logic-gate-2", "Logic gate 2"),
+    ("ee-analog-digital-logic.inverter", "Inverter"),
+    ("ee-analog-digital-logic.buffer", "Buffer"),
+    ("ee-analog-digital-logic.three-state-buffer", "Three-state buffer"),
+    ("ee-analog-digital-logic.negative-logic-dot", "Negative logic dot"),
+    ("ee-analog-digital-logic.flip-flop", "Flip-flop"),
+    ("ee-analog-digital-logic.clock", "Clock"),
+    ("ee-analog-digital-logic.i-o-port", "I/O port"),
+    ("ee-analog-digital-logic.signal-waveforms", "Signal waveforms"),
+    ("ee-analog-digital-logic.analog-symbol", "Analog symbol"),
+    ("ee-analog-digital-logic.digital-symbol", "Digital symbol"),
+    ("ee-analog-digital-logic.amplifier", "Amplifier"),
+    ("ee-analog-digital-logic.operational-amplifier", "Operational amplifier"),
+    ("ee-analog-digital-logic.operational-amplifier-2", "Operational amplifier 2"),
+    ("ee-analog-digital-logic.summing-amplifier", "Summing amplifier"),
+    ("ee-analog-digital-logic.integrator", "Integrator"),
+    ("ee-analog-digital-logic.generalized-integrator", "Generalized integrator"),
+    ("ee-analog-digital-logic.function-generator", "Function generator"),
+    ("ee-analog-digital-logic.function-generator-2", "Function generator 2"),
+    ("ee-analog-digital-logic.multiplier", "Multiplier"),
+    ("ee-analog-digital-logic.divider", "Divider"),
+    ("ee-analog-digital-logic.converter", "Converter"),
+    ("ee-analog-digital-logic.function-potentiometer", "Function potentiometer"),
+    ("ee-analog-digital-logic.positional-servo", "Positional servo"),
+    ("ee-analog-digital-logic.delay-element", "Delay element"),
+    ("ee-maintenance-symbols.signal-generator", "Signal generator"),
+    ("ee-maintenance-symbols.reference-signal", "Reference signal"),
+    ("ee-maintenance-symbols.test-signal", "Test signal"),
+    ("ee-maintenance-symbols.transmitter-pulse", "Transmitter pulse"),
+    ("ee-maintenance-symbols.energize-relay-signal", "Energize relay signal"),
+    ("ee-maintenance-symbols.signal-code", "Signal code"),
+    ("ee-maintenance-symbols.feedback", "Feedback"),
+    ("ee-maintenance-symbols.linear-element", "Linear element"),
+    ("ee-maintenance-symbols.composite-circuit", "Composite circuit"),
+    ("ee-maintenance-symbols.amplifier", "Amplifier"),
+    ("ee-maintenance-symbols.switch", "Switch"),
+    ("ee-maintenance-symbols.relay-contacts", "Relay contacts"),
+    ("ee-maintenance-symbols.relay-coil", "Relay coil"),
+    ("ee-maps-charts.radio-station-1", "Radio station 1"),
+    ("ee-maps-charts.radio-station-2", "Radio station 2"),
+    ("ee-maps-charts.portable-station", "Portable station"),
+    ("ee-maps-charts.mobile-station", "Mobile station"),
+    ("ee-maps-charts.controlling-station", "Controlling station"),
+    ("ee-maps-charts.direction-finding", "Direction finding"),
+    ("ee-maps-charts.end-station", "End station"),
+    ("ee-maps-charts.radio-relay-station", "Radio relay station"),
+    ("ee-maps-charts.passive-relay", "Passive relay"),
+    ("ee-maps-charts.space-station", "Space station"),
+    ("ee-maps-charts.earth-tracking-station", "Earth tracking station"),
+    ("ee-maps-charts.subscriber-equipment", "Subscriber equipment"),
+    ("ee-maps-charts.telegraph-repeater", "Telegraph repeater"),
+    ("ee-maps-charts.telegraph-repeater-qualifiers", "Telegraph repeater qualifiers"),
+    ("ee-maps-charts.telegraph-equipment", "Telegraph equipment"),
+    ("ee-maps-charts.telegraph-equipment-qualifiers", "Telegraph equipment qualifiers"),
+    ("ee-maps-charts.telephone", "Telephone"),
+    ("ee-maps-charts.generating-station", "Generating station"),
+    ("ee-maps-charts.elec-heat-station", "Elec/heat station"),
+    ("ee-maps-charts.hydroelectric-station-1", "Hydroelectric station 1"),
+    ("ee-maps-charts.hydroelectric-station-2", "Hydroelectric station 2"),
+    ("ee-maps-charts.hydroelectric-station-3", "Hydroelectric station 3"),
+    ("ee-maps-charts.hydroelectric-station-4", "Hydroelectric station 4"),
+    ("ee-maps-charts.thermoelectric-station", "Thermoelectric station"),
+    ("ee-maps-charts.coal-fueled-station", "Coal fueled station"),
+    ("ee-maps-charts.oil-gas-fueled-station", "Oil/gas fueled station"),
+    ("ee-maps-charts.nuclear-station", "Nuclear station"),
+    ("ee-maps-charts.geothermic-station", "Geothermic station"),
+    ("ee-maps-charts.solar-station", "Solar station"),
+    ("ee-maps-charts.wind-station", "Wind station"),
+    ("ee-maps-charts.plasma-station-mhd", "Plasma station MHD"),
+    ("ee-maps-charts.prime-mover", "Prime mover"),
+    ("ee-maps-charts.substation", "Substation"),
+    ("ee-maps-charts.converting-station", "Converting station"),
+    ("ee-maps-charts.switching-station", "Switching station"),
+    ("ee-maps-charts.rectifier-substation", "Rectifier substation"),
+    ("ee-rotating-mechanical.rotating-machine", "Rotating machine"),
+    ("ee-rotating-mechanical.armature", "Armature"),
+    ("ee-rotating-mechanical.brush", "Brush"),
+    ("ee-rotating-mechanical.field", "Field"),
+    ("ee-rotating-mechanical.permanent-magnet", "Permanent magnet"),
+    ("ee-rotating-mechanical.winding-connection", "Winding connection"),
+    ("ee-rotating-mechanical.synchro", "Synchro"),
+    ("ee-rotating-mechanical.rotation", "Rotation"),
+    ("ee-rotating-mechanical.gearing", "Gearing"),
+    ("ee-rotating-mechanical.brake", "Brake"),
+    ("ee-rotating-mechanical.clutch", "Clutch"),
+    ("ee-rotating-mechanical.clutch-2", "Clutch 2"),
+    ("ee-rotating-mechanical.delayed-action", "Delayed action"),
+    ("ee-rotating-mechanical.manual-control", "Manual control"),
+    ("ee-rotating-mechanical.blocking-device", "Blocking device"),
+    ("ee-rotating-mechanical.latching-device", "Latching device"),
+    ("ee-rotating-mechanical.mechanical-interlock", "Mechanical interlock"),
+    ("ee-rotating-mechanical.automatic-return", "Automatic return"),
+    ("ee-rotating-mechanical.detent", "Detent"),
+    ("ee-telecom.frequency-band", "Frequency band"),
+    ("ee-telecom.frequency-spectrum-element", "Frequency spectrum element"),
+    ("ee-telecom.connecting-stage", "Connecting stage"),
+    ("ee-telecom.marking-stage", "Marking stage"),
+    ("ee-telecom.switching-stage", "Switching stage"),
+    ("ee-telecom.switching-equipment-1", "Switching equipment 1"),
+    ("ee-telecom.switching-equipment-2", "Switching equipment 2"),
+    ("ee-telecom.transducer-head", "Transducer head"),
+    ("ee-telecom.reproducing", "Reproducing"),
+    ("ee-telecom.recording-reproducing", "Recording/reproducing"),
+    ("ee-telecom.erasing", "Erasing"),
+    ("ee-telecom.magnetic-type", "Magnetic type"),
+    ("ee-telecom.moving-coil-type", "Moving coil type"),
+    ("ee-telecom.moving-iron-type", "Moving iron type"),
+    ("ee-telecom.stereo-type", "Stereo type"),
+    ("ee-telecom.disc-type", "Disc type"),
+    ("ee-telecom.tape-film-type", "Tape/film type"),
+    ("ee-telecom.drum-type", "Drum type"),
+    ("ee-telecom.recorder-reproducer", "Recorder/reproducer"),
+    ("ee-telecom.amplified-circuit", "Amplified circuit"),
+    ("ee-telecom.pulse-modulation", "Pulse modulation"),
+    ("ee-telecom.changer", "Changer"),
+    ("ee-telecom.filter", "Filter"),
+    ("ee-telecom.networks", "Networks"),
+    ("ee-telecom.terminating-sets", "Terminating sets"),
+    ("ee-telecom.modulator", "Modulator"),
+    ("ee-telecom.concentrating", "Concentrating"),
+    ("ee-telecom.guided-light-transmitter", "Guided light transmitter"),
+    ("ee-terminals-connectors.circuit-terminal", "Circuit terminal"),
+    ("ee-terminals-connectors.terminal-board", "Terminal board"),
+    ("ee-terminals-connectors.cable-termination", "Cable termination"),
+    ("ee-terminals-connectors.m-f-contact", "M/F contact"),
+    ("ee-terminals-connectors.m-f-contact-2", "M/F contact 2"),
+    ("ee-terminals-connectors.adapter", "Adapter"),
+    ("ee-terminals-connectors.2-conductor-jack", "2-conductor jack"),
+    ("ee-terminals-connectors.3-conductor-jack", "3-conductor jack"),
+    ("ee-terminals-connectors.2-conductor-plug", "2-conductor plug"),
+    ("ee-terminals-connectors.3-conductor-plug", "3-conductor plug"),
+    ("ee-terminals-connectors.normalled-jack", "Normalled jack"),
+    ("ee-terminals-connectors.normalled-jacks", "Normalled jacks"),
+    ("ee-terminals-connectors.coaxial-jack-plug", "Coaxial jack/plug"),
+    ("ee-terminals-connectors.shielded-jack-plug", "Shielded jack/plug"),
+    ("ee-terminals-connectors.coaxial-outside-conductor", "Coaxial outside conductor"),
+    ("ee-terminals-connectors.coaxial-center-conductor", "Coaxial center conductor"),
+    ("ee-terminals-connectors.large-d-connector", "Large D connector"),
+    ("ee-terminals-connectors.small-d-connector", "Small D connector"),
+    ("ee-terminals-connectors.c-header-connector", "C header connector"),
+    ("ee-terminals-connectors.ac-out", "AC out"),
+    ("ee-terminals-connectors.f-m-2-conductor-1", "F/M 2-conductor 1"),
+    ("ee-terminals-connectors.f-m-2-conductor-2", "F/M 2-conductor 2"),
+    ("ee-terminals-connectors.f-m-2-conductor-3", "F/M 2-conductor 3"),
+    ("ee-terminals-connectors.f-m-3-conductor-1", "F/M 3-conductor 1"),
+    ("ee-terminals-connectors.f-m-3-conductor-2", "F/M 3-conductor 2"),
+    ("ee-terminals-connectors.f-m-3-conductor-3", "F/M 3-conductor 3"),
+    ("ee-terminals-connectors.f-m-3-conductor-4", "F/M 3-conductor 4"),
+    ("ee-terminals-connectors.f-m-3-conductor-5", "F/M 3-conductor 5"),
+    ("ee-transformers-windings.transformer", "Transformer"),
+    ("ee-transformers-windings.transformer-2", "Transformer 2"),
+    ("ee-transformers-windings.adjustable-transformer", "Adjustable transformer"),
+    ("ee-transformers-windings.saturating-transformer", "Saturating transformer"),
+    ("ee-transformers-windings.current-transformer-1", "Current transformer 1"),
+    ("ee-transformers-windings.current-transformer-2", "Current transformer 2"),
+    ("ee-transformers-windings.current-transformer-3", "Current transformer 3"),
+    ("ee-transformers-windings.potential-transformer", "Potential transformer"),
+    ("ee-transformers-windings.potential-transformer-2", "Potential transformer 2"),
+    ("ee-transformers-windings.potential-transformer-3-windings", "Potential transformer 3 windings"),
+    ("ee-transformers-windings.outdoor-metering-device", "Outdoor metering device"),
+    ("ee-transformers-windings.linear-coupler", "Linear coupler"),
+    ("ee-transformers-windings.inductor", "Inductor"),
+    ("ee-transformers-windings.choke", "Choke"),
+    ("ee-transformers-windings.coaxial-choke", "Coaxial choke"),
+    ("ee-transformers-windings.magnetic-core", "Magnetic core"),
+    ("ee-transformers-windings.variometer", "Variometer"),
+    ("ee-transformers-windings.transductor", "Transductor"),
+    ("ee-transformers-windings.1-phase-induction-voltage-regulator", "1-phase induction voltage regulator"),
+    ("ee-transformers-windings.triplex-induction-voltage-regulator", "Triplex induction voltage regulator"),
+    ("ee-transformers-windings.induction-voltage-regulator", "Induction voltage regulator"),
+    ("ee-vhf-uhf-shf.discontinuity", "Discontinuity"),
+    ("ee-vhf-uhf-shf.equivalent-series", "Equivalent series"),
+    ("ee-vhf-uhf-shf.capacitive-reactance", "Capacitive reactance"),
+    ("ee-vhf-uhf-shf.inductive-reactance", "Inductive reactance"),
+    ("ee-vhf-uhf-shf.resistance", "Resistance"),
+    ("ee-vhf-uhf-shf.inductance-capacitance", "Inductance capacitance"),
+    ("ee-vhf-uhf-shf.equivalent-shunt", "Equivalent shunt"),
+    ("ee-vhf-uhf-shf.capacitive-susceptance", "Capacitive susceptance"),
+    ("ee-vhf-uhf-shf.inductive-susceptance", "Inductive susceptance"),
+    ("ee-vhf-uhf-shf.conductance", "Conductance"),
+    ("ee-vhf-uhf-shf.slide-screw-tuner", "Slide screw tuner"),
+    ("ee-vhf-uhf-shf.e-h-tuner", "E-H tuner"),
+    ("ee-vhf-uhf-shf.multistub-tuner", "Multistub tuner"),
+    ("ee-vhf-uhf-shf.directional-coupler", "Directional coupler"),
+    ("ee-vhf-uhf-shf.balun", "Balun"),
+    ("ee-vhf-uhf-shf.line-stretcher", "Line stretcher"),
+    ("ee-vhf-uhf-shf.isolator", "Isolator"),
+    ("ee-vhf-uhf-shf.gyrator", "Gyrator"),
+    ("ee-vhf-uhf-shf.circulator-fixed", "Circulator fixed"),
+    ("ee-vhf-uhf-shf.circulator-reversible", "Circulator reversible"),
+    ("ee-vhf-uhf-shf.phase-shifter", "Phase shifter"),
+    ("ee-vhf-uhf-shf.phase-shifter-matched", "Phase shifter (matched)"),
+    ("ee-vhf-uhf-shf.field-polarization-rotator", "Field polarization rotator"),
+    ("ee-vhf-uhf-shf.field-polarization-amplitude-modulator", "Field polarization amplitude modulator"),
+    ("ee-vhf-uhf-shf.rotary-joint", "Rotary joint"),
+    ("ee-vhf-uhf-shf.mode-suppressor", "Mode suppressor"),
+    ("ee-vhf-uhf-shf.mode-filter", "Mode filter"),
+    ("ee-vhf-uhf-shf.frequency-filter", "Frequency filter"),
+    ("ee-vhf-uhf-shf.resonator", "Resonator"),
+    ("ee-vhf-uhf-shf.ferrite-bead-ring", "Ferrite bead ring"),
+    ("ee-vhf-uhf-shf.laser-maser", "Laser/Maser"),
+    ("ee-vhf-uhf-shf.ruby-laser", "Ruby laser"),
+];
+
+static FI_RESISTOR_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "R1", prompt: "" },
+    FieldDef { row: "Slider_Position", label: "Slider position (0-1)", kind: FieldKind::Number, value: "0.5", prompt: "" },
+];
+static FI_RESISTOR_DRESS: Dress = Dress { data: &FI_RESISTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_RESISTOR_MORE: More = More { dress: Some(&FI_RESISTOR_DRESS), hidden: false, ..More::NONE };
+static FI_CAPACITOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "C1", prompt: "" }];
+static FI_CAPACITOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "C1", char_row: 0, line_after: false }];
+static FI_CAPACITOR_DRESS: Dress = Dress { data: &FI_CAPACITOR_DATA, text: TextSpec::Fields(&FI_CAPACITOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_CAPACITOR_MORE: More = More { dress: Some(&FI_CAPACITOR_DRESS), hidden: false, ..More::NONE };
+static FI_INDUCTOR_DATA: [FieldDef; 4] = [
+    FieldDef { row: "Core", label: "Core", kind: FieldKind::FixedList("Air;Magnetic;Magnetic with Gap"), value: "Air", prompt: "" },
+    FieldDef {
+        row: "Adjustability",
+        label: "Adjustability",
+        kind: FieldKind::FixedList("Fixed;Adjustable;Continuously Adjustable"),
+        value: "Fixed",
+        prompt: "",
+    },
+    FieldDef { row: "Taps", label: "Taps", kind: FieldKind::FixedList("0;1;2;3"), value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "L1", prompt: "" },
+];
+static FI_INDUCTOR_DRESS: Dress = Dress { data: &FI_INDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_INDUCTOR_MORE: More = More { dress: Some(&FI_INDUCTOR_DRESS), hidden: false, ..More::NONE };
+static FI_HALF_INDUCTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "L1", prompt: "" }];
+static FI_HALF_INDUCTOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "L1", char_row: 0, line_after: false }];
+static FI_HALF_INDUCTOR_DRESS: Dress = Dress { data: &FI_HALF_INDUCTOR_DATA, text: TextSpec::Fields(&FI_HALF_INDUCTOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_HALF_INDUCTOR_MORE: More = More { dress: Some(&FI_HALF_INDUCTOR_DRESS), hidden: false, ..More::NONE };
+static FI_CRYSTAL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Y1", prompt: "" }];
+static FI_CRYSTAL_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Y1", char_row: 0, line_after: false }];
+static FI_CRYSTAL_DRESS: Dress = Dress { data: &FI_CRYSTAL_DATA, text: TextSpec::Fields(&FI_CRYSTAL_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_CRYSTAL_MORE: More = More { dress: Some(&FI_CRYSTAL_DRESS), hidden: false, ..More::NONE };
+static FI_ATTENUATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "AT1", prompt: "" }];
+static FI_ATTENUATOR_DRESS: Dress = Dress { data: &FI_ATTENUATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_ATTENUATOR_MORE: More = More { dress: Some(&FI_ATTENUATOR_DRESS), hidden: false, ..More::NONE };
+static FI_DELAY_ELEMENT_DATA: [FieldDef; 5] = [
+    FieldDef {
+        row: "Type",
+        label: "Element Type",
+        kind: FieldKind::FixedList("Standard;Coaxial;Mercury;Artificial;Magnetostrictive;Slow Wave Structure"),
+        value: "Standard",
+        prompt: "",
+    },
+    FieldDef { row: "Var", label: "Variable", kind: FieldKind::Boolean, value: "0", prompt: "" },
+    FieldDef { row: "In", label: "Input(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Out", label: "Output(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Z1", prompt: "" },
+];
+static FI_DELAY_ELEMENT_DRESS: Dress = Dress { data: &FI_DELAY_ELEMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_DELAY_ELEMENT_MORE: More = More { dress: Some(&FI_DELAY_ELEMENT_DRESS), hidden: false, ..More::NONE };
+static FI_GENERIC_COMPONENT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "GC1", prompt: "" }];
+static FI_GENERIC_COMPONENT_DRESS: Dress = Dress { data: &FI_GENERIC_COMPONENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_GENERIC_COMPONENT_MORE: More = More { dress: Some(&FI_GENERIC_COMPONENT_DRESS), hidden: false, ..More::NONE };
+static FI_AC_SOURCE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "AC", prompt: "" }];
+static FI_AC_SOURCE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "AC", char_row: 0, line_after: false }];
+static FI_AC_SOURCE_DRESS: Dress = Dress { data: &FI_AC_SOURCE_DATA, text: TextSpec::Fields(&FI_AC_SOURCE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_AC_SOURCE_MORE: More = More { dress: Some(&FI_AC_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_DC_SOURCE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "DC", prompt: "" }];
+static FI_DC_SOURCE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "DC", char_row: 0, line_after: false }];
+static FI_DC_SOURCE_DRESS: Dress = Dress { data: &FI_DC_SOURCE_DATA, text: TextSpec::Fields(&FI_DC_SOURCE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_DC_SOURCE_MORE: More = More { dress: Some(&FI_DC_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_IDEAL_SOURCE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SRC1", prompt: "" }];
+static FI_IDEAL_SOURCE_DRESS: Dress = Dress { data: &FI_IDEAL_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_IDEAL_SOURCE_MORE: More = More { dress: Some(&FI_IDEAL_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_BATTERY_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "BT1", prompt: "" }];
+static FI_BATTERY_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "BT1", char_row: 0, line_after: false }];
+static FI_BATTERY_DRESS: Dress = Dress { data: &FI_BATTERY_DATA, text: TextSpec::Fields(&FI_BATTERY_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_BATTERY_MORE: More = More { dress: Some(&FI_BATTERY_DRESS), hidden: false, ..More::NONE };
+static FI_MULTICELL_BATTERY_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "BT1", prompt: "" }];
+static FI_MULTICELL_BATTERY_DRESS: Dress = Dress { data: &FI_MULTICELL_BATTERY_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_MULTICELL_BATTERY_MORE: More = More { dress: Some(&FI_MULTICELL_BATTERY_DRESS), hidden: false, ..More::NONE };
+static FI_MULTICELL_BATTERY_WITH_TAPS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "BT1", prompt: "" }];
+static FI_MULTICELL_BATTERY_WITH_TAPS_DRESS: Dress = Dress { data: &FI_MULTICELL_BATTERY_WITH_TAPS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_MULTICELL_BATTERY_WITH_TAPS_MORE: More =
+    More { dress: Some(&FI_MULTICELL_BATTERY_WITH_TAPS_DRESS), hidden: false, ..More::NONE };
+static FI_ACCUMULATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "C1", prompt: "" }];
+static FI_ACCUMULATOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "C1", char_row: 0, line_after: false }];
+static FI_ACCUMULATOR_DRESS: Dress = Dress { data: &FI_ACCUMULATOR_DATA, text: TextSpec::Fields(&FI_ACCUMULATOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_ACCUMULATOR_MORE: More = More { dress: Some(&FI_ACCUMULATOR_DRESS), hidden: false, ..More::NONE };
+static FI_CURRENT_CONTROLLED_CURRENT_SOURCE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "gv1", prompt: "" }];
+static FI_CURRENT_CONTROLLED_CURRENT_SOURCE_DRESS: Dress = Dress { data: &FI_CURRENT_CONTROLLED_CURRENT_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_CURRENT_CONTROLLED_CURRENT_SOURCE_MORE: More =
+    More { dress: Some(&FI_CURRENT_CONTROLLED_CURRENT_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "ki1", prompt: "" }];
+static FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_DRESS: Dress = Dress { data: &FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_MORE: More =
+    More { dress: Some(&FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "ri1", prompt: "" }];
+static FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_DRESS: Dress = Dress { data: &FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_MORE: More =
+    More { dress: Some(&FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "kv1", prompt: "" }];
+static FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_DRESS: Dress = Dress { data: &FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_MORE: More =
+    More { dress: Some(&FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FI_PULSE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "I/P1", prompt: "" }];
+static FI_PULSE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "I/P1", char_row: 0, line_after: false }];
+static FI_PULSE_DRESS: Dress = Dress { data: &FI_PULSE_DATA, text: TextSpec::Fields(&FI_PULSE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_PULSE_MORE: More = More { dress: Some(&FI_PULSE_DRESS), hidden: false, ..More::NONE };
+static FI_ALTERNATING_PULSE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "I/P1", prompt: "" }];
+static FI_ALTERNATING_PULSE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "I/P1", char_row: 0, line_after: false }];
+static FI_ALTERNATING_PULSE_DRESS: Dress =
+    Dress { data: &FI_ALTERNATING_PULSE_DATA, text: TextSpec::Fields(&FI_ALTERNATING_PULSE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_ALTERNATING_PULSE_MORE: More = More { dress: Some(&FI_ALTERNATING_PULSE_DRESS), hidden: false, ..More::NONE };
+static FI_SAW_TOOTH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "I/P1", prompt: "" }];
+static FI_SAW_TOOTH_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "I/P1", char_row: 0, line_after: false }];
+static FI_SAW_TOOTH_DRESS: Dress = Dress { data: &FI_SAW_TOOTH_DATA, text: TextSpec::Fields(&FI_SAW_TOOTH_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_SAW_TOOTH_MORE: More = More { dress: Some(&FI_SAW_TOOTH_DRESS), hidden: false, ..More::NONE };
+static FI_STEP_FUNCTION_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "I/P1", prompt: "" }];
+static FI_STEP_FUNCTION_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "I/P1", char_row: 0, line_after: false }];
+static FI_STEP_FUNCTION_DRESS: Dress = Dress { data: &FI_STEP_FUNCTION_DATA, text: TextSpec::Fields(&FI_STEP_FUNCTION_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_STEP_FUNCTION_MORE: More = More { dress: Some(&FI_STEP_FUNCTION_DRESS), hidden: false, ..More::NONE };
+static FI_OSCILLATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "G1", prompt: "" }];
+static FI_OSCILLATOR_DRESS: Dress = Dress { data: &FI_OSCILLATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_OSCILLATOR_MORE: More = More { dress: Some(&FI_OSCILLATOR_DRESS), hidden: false, ..More::NONE };
+static FI_GROUND_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "GND1", prompt: "" }];
+static FI_GROUND_DRESS: Dress = Dress { data: &FI_GROUND_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_GROUND_MORE: More = More { dress: Some(&FI_GROUND_DRESS), hidden: false, ..More::NONE };
+static FI_CHASSIS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "CH1", prompt: "" }];
+static FI_CHASSIS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "CH1", char_row: 0, line_after: false }];
+static FI_CHASSIS_DRESS: Dress = Dress { data: &FI_CHASSIS_DATA, text: TextSpec::Fields(&FI_CHASSIS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_CHASSIS_MORE: More = More { dress: Some(&FI_CHASSIS_DRESS), hidden: false, ..More::NONE };
+static FI_EQUIPOTENTIALITY_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "EP1", prompt: "" }];
+static FI_EQUIPOTENTIALITY_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "EP1", char_row: 0, line_after: false }];
+static FI_EQUIPOTENTIALITY_DRESS: Dress = Dress { data: &FI_EQUIPOTENTIALITY_DATA, text: TextSpec::Fields(&FI_EQUIPOTENTIALITY_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_EQUIPOTENTIALITY_MORE: More = More { dress: Some(&FI_EQUIPOTENTIALITY_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FI_AUTOJUNCTION_MORE: More = More { hidden: true, ..More::NONE };
+static FI_PERMANENT_MAGNET_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "M1", prompt: "" }];
+static FI_PERMANENT_MAGNET_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "M1", char_row: 0, line_after: false }];
+static FI_PERMANENT_MAGNET_DRESS: Dress = Dress { data: &FI_PERMANENT_MAGNET_DATA, text: TextSpec::Fields(&FI_PERMANENT_MAGNET_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_PERMANENT_MAGNET_MORE: More = More { dress: Some(&FI_PERMANENT_MAGNET_DRESS), hidden: false, ..More::NONE };
+static FI_MAGNET_CORE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "MC1", prompt: "" }];
+static FI_MAGNET_CORE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "MC1", char_row: 0, line_after: false }];
+static FI_MAGNET_CORE_DRESS: Dress = Dress { data: &FI_MAGNET_CORE_DATA, text: TextSpec::Fields(&FI_MAGNET_CORE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_MAGNET_CORE_MORE: More = More { dress: Some(&FI_MAGNET_CORE_DRESS), hidden: false, ..More::NONE };
+static FI_FERRITE_CORE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "F1", prompt: "" }];
+static FI_FERRITE_CORE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "F1", char_row: 0, line_after: false }];
+static FI_FERRITE_CORE_DRESS: Dress = Dress { data: &FI_FERRITE_CORE_DATA, text: TextSpec::Fields(&FI_FERRITE_CORE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_FERRITE_CORE_MORE: More = More { dress: Some(&FI_FERRITE_CORE_DRESS), hidden: false, ..More::NONE };
+static FI_FUSE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "F1", prompt: "" }];
+static FI_FUSE_DRESS: Dress = Dress { data: &FI_FUSE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_FUSE_MORE: More = More { dress: Some(&FI_FUSE_DRESS), hidden: false, ..More::NONE };
+static FI_CIRCUIT_BREAKER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "CB1", prompt: "" }];
+static FI_CIRCUIT_BREAKER_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "CB1", char_row: 0, line_after: false }];
+static FI_CIRCUIT_BREAKER_DRESS: Dress = Dress { data: &FI_CIRCUIT_BREAKER_DATA, text: TextSpec::Fields(&FI_CIRCUIT_BREAKER_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_CIRCUIT_BREAKER_MORE: More = More { dress: Some(&FI_CIRCUIT_BREAKER_DRESS), hidden: false, ..More::NONE };
+static FI_SURGE_PROTECTORS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("General;Multigap;Valve;Electrolytic"), value: "General", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SPD1", prompt: "" },
+];
+static FI_SURGE_PROTECTORS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "SPD1", char_row: 0, line_after: false }];
+static FI_SURGE_PROTECTORS_DRESS: Dress = Dress { data: &FI_SURGE_PROTECTORS_DATA, text: TextSpec::Fields(&FI_SURGE_PROTECTORS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_SURGE_PROTECTORS_MORE: More = More { dress: Some(&FI_SURGE_PROTECTORS_DRESS), hidden: false, ..More::NONE };
+static FI_SURGE_PROTECTORS_2_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Type",
+        label: "Type",
+        kind: FieldKind::FixedList("Carbon Block;Protective Gap;Sphere Gap;Horn Gap"),
+        value: "Carbon Block",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SPD1", prompt: "" },
+];
+static FI_SURGE_PROTECTORS_2_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "SPD1", char_row: 0, line_after: false }];
+static FI_SURGE_PROTECTORS_2_DRESS: Dress =
+    Dress { data: &FI_SURGE_PROTECTORS_2_DATA, text: TextSpec::Fields(&FI_SURGE_PROTECTORS_2_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_SURGE_PROTECTORS_2_MORE: More = More { dress: Some(&FI_SURGE_PROTECTORS_2_DRESS), hidden: false, ..More::NONE };
+static FI_THERMAL_ELEMENT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TE1", prompt: "" }];
+static FI_THERMAL_ELEMENT_DRESS: Dress = Dress { data: &FI_THERMAL_ELEMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_THERMAL_ELEMENT_MORE: More = More { dress: Some(&FI_THERMAL_ELEMENT_DRESS), hidden: false, ..More::NONE };
+static FI_THERMOCOUPLE_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Heater",
+        label: "Heating Element",
+        kind: FieldKind::FixedList("None;Insulated Heating Element;Non-insulated Heating Element"),
+        value: "None",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TC1", prompt: "" },
+];
+static FI_THERMOCOUPLE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "TC1", char_row: 0, line_after: false }];
+static FI_THERMOCOUPLE_DRESS: Dress = Dress { data: &FI_THERMOCOUPLE_DATA, text: TextSpec::Fields(&FI_THERMOCOUPLE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_THERMOCOUPLE_MORE: More = More { dress: Some(&FI_THERMOCOUPLE_DRESS), hidden: false, ..More::NONE };
+static FI_THERMOPILE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TC1", prompt: "" }];
+static FI_THERMOPILE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "TC1", char_row: 0, line_after: false }];
+static FI_THERMOPILE_DRESS: Dress = Dress { data: &FI_THERMOPILE_DATA, text: TextSpec::Fields(&FI_THERMOPILE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_THERMOPILE_MORE: More = More { dress: Some(&FI_THERMOPILE_DRESS), hidden: false, ..More::NONE };
+static FI_LAMP_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Lamp1", prompt: "" }];
+static FI_LAMP_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Lamp1", char_row: 0, line_after: false }];
+static FI_LAMP_DRESS: Dress = Dress { data: &FI_LAMP_DATA, text: TextSpec::Fields(&FI_LAMP_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_LAMP_MORE: More = More { dress: Some(&FI_LAMP_DRESS), hidden: false, ..More::NONE };
+static FI_LAMP_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Lamp1", prompt: "" }];
+static FI_LAMP_2_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Lamp1", char_row: 0, line_after: false }];
+static FI_LAMP_2_DRESS: Dress = Dress { data: &FI_LAMP_2_DATA, text: TextSpec::Fields(&FI_LAMP_2_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_LAMP_2_MORE: More = More { dress: Some(&FI_LAMP_2_DRESS), hidden: false, ..More::NONE };
+static FI_FLUORESCENT_LAMP_DATA: [FieldDef; 2] = [
+    FieldDef { row: "NumTerms", label: "Terminals", kind: FieldKind::FixedList("2;4"), value: "2", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "FL1", prompt: "" },
+];
+static FI_FLUORESCENT_LAMP_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "FL1", char_row: 0, line_after: false }];
+static FI_FLUORESCENT_LAMP_DRESS: Dress = Dress { data: &FI_FLUORESCENT_LAMP_DATA, text: TextSpec::Fields(&FI_FLUORESCENT_LAMP_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_FLUORESCENT_LAMP_MORE: More = More { dress: Some(&FI_FLUORESCENT_LAMP_DRESS), hidden: false, ..More::NONE };
+static FI_INDICATOR_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Type",
+        label: "Indicator",
+        kind: FieldKind::FixedList(
+            "Power-factor Meter;Frequency Meter;Tachometer;Salinity Meter;Voltmeter;Varmeter;Phase Meter;Synchronoscope;Wavemeter;Oscilloscope;Galvanometer;Thermometer;Reactive Current Ammeter;Max.Demand Indicator;Differential Voltmeter;Ammeter",
+        ),
+        value: "Oscilloscope",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "I1", prompt: "" },
+];
+static FI_INDICATOR_DRESS: Dress = Dress { data: &FI_INDICATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_INDICATOR_MORE: More = More { dress: Some(&FI_INDICATOR_DRESS), hidden: false, ..More::NONE };
+static FI_BELL_DATA: [FieldDef; 3] = [
+    FieldDef {
+        row: "Type",
+        label: "Bell Type",
+        kind: FieldKind::FixedList("Standard Bell;Alternative Form;Single-stroke Bell;Siren"),
+        value: "Standard Bell",
+        prompt: "",
+    },
+    FieldDef { row: "Input", label: "Input", kind: FieldKind::FixedList("1 Line Input;2 Line Input"), value: "1 Line Input", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "LS1", prompt: "" },
+];
+static FI_BELL_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "LS1", char_row: 0, line_after: false }];
+static FI_BELL_DRESS: Dress = Dress { data: &FI_BELL_DATA, text: TextSpec::Fields(&FI_BELL_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_BELL_MORE: More = More { dress: Some(&FI_BELL_DRESS), hidden: false, ..More::NONE };
+static FI_BUZZER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "LS1", prompt: "" }];
+static FI_BUZZER_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "LS1", char_row: 0, line_after: false }];
+static FI_BUZZER_DRESS: Dress = Dress { data: &FI_BUZZER_DATA, text: TextSpec::Fields(&FI_BUZZER_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_BUZZER_MORE: More = More { dress: Some(&FI_BUZZER_DRESS), hidden: false, ..More::NONE };
+static FI_SPEAKER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SPK1", prompt: "" }];
+static FI_SPEAKER_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "SPK1", char_row: 0, line_after: false }];
+static FI_SPEAKER_DRESS: Dress = Dress { data: &FI_SPEAKER_DATA, text: TextSpec::Fields(&FI_SPEAKER_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_SPEAKER_MORE: More = More { dress: Some(&FI_SPEAKER_DRESS), hidden: false, ..More::NONE };
+static FI_MICROPHONE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Microphone Type", kind: FieldKind::FixedList("Standard;Capacitor;Push-pull"), value: "Standard", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "MK1", prompt: "" },
+];
+static FI_MICROPHONE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "MK1", char_row: 0, line_after: false }];
+static FI_MICROPHONE_DRESS: Dress = Dress { data: &FI_MICROPHONE_DATA, text: TextSpec::Fields(&FI_MICROPHONE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_MICROPHONE_MORE: More = More { dress: Some(&FI_MICROPHONE_DRESS), hidden: false, ..More::NONE };
+static FI_MICROPHONE_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "MK1", prompt: "" }];
+static FI_MICROPHONE_2_DRESS: Dress = Dress { data: &FI_MICROPHONE_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_MICROPHONE_2_MORE: More = More { dress: Some(&FI_MICROPHONE_2_DRESS), hidden: false, ..More::NONE };
+static FI_TRANSDUCER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "MT1", prompt: "" }];
+static FI_TRANSDUCER_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "MT1", char_row: 0, line_after: false }];
+static FI_TRANSDUCER_DRESS: Dress = Dress { data: &FI_TRANSDUCER_DATA, text: TextSpec::Fields(&FI_TRANSDUCER_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_TRANSDUCER_MORE: More = More { dress: Some(&FI_TRANSDUCER_DRESS), hidden: false, ..More::NONE };
+static FI_TRANSDUCER_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "MT1", prompt: "" }];
+static FI_TRANSDUCER_2_DRESS: Dress = Dress { data: &FI_TRANSDUCER_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_TRANSDUCER_2_MORE: More = More { dress: Some(&FI_TRANSDUCER_2_DRESS), hidden: false, ..More::NONE };
+static FI_PICKUP_HEAD_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "B1", prompt: "" }];
+static FI_PICKUP_HEAD_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "B1", char_row: 0, line_after: false }];
+static FI_PICKUP_HEAD_DRESS: Dress = Dress { data: &FI_PICKUP_HEAD_DATA, text: TextSpec::Fields(&FI_PICKUP_HEAD_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_PICKUP_HEAD_MORE: More = More { dress: Some(&FI_PICKUP_HEAD_DRESS), hidden: false, ..More::NONE };
+static FI_MATERIAL_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Material",
+        kind: FieldKind::FixedList("Unspecified;Solid;Liquid;Gas;Electret;Semiconducting;Insulating"),
+        value: "Unspecified",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "m1", prompt: "" },
+];
+static FI_MATERIAL_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "m1", char_row: 0, line_after: false }];
+static FI_MATERIAL_DRESS: Dress = Dress { data: &FI_MATERIAL_DATA, text: TextSpec::Fields(&FI_MATERIAL_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_MATERIAL_MORE: More = More { dress: Some(&FI_MATERIAL_DRESS), hidden: false, ..More::NONE };
+static FI_ANTENNA_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "E1", prompt: "" }];
+static FI_ANTENNA_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "E1", char_row: 0, line_after: false }];
+static FI_ANTENNA_DRESS: Dress = Dress { data: &FI_ANTENNA_DATA, text: TextSpec::Fields(&FI_ANTENNA_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_ANTENNA_MORE: More = More { dress: Some(&FI_ANTENNA_DRESS), hidden: false, ..More::NONE };
+static FI_LOOP_ANTENNA_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "E1", prompt: "" }];
+static FI_LOOP_ANTENNA_DRESS: Dress = Dress { data: &FI_LOOP_ANTENNA_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_LOOP_ANTENNA_MORE: More = More { dress: Some(&FI_LOOP_ANTENNA_DRESS), hidden: false, ..More::NONE };
+static FI_EXPLOSIVE_SQUIB_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SQ1", prompt: "" }];
+static FI_EXPLOSIVE_SQUIB_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "SQ1", char_row: 0, line_after: false }];
+static FI_EXPLOSIVE_SQUIB_DRESS: Dress = Dress { data: &FI_EXPLOSIVE_SQUIB_DATA, text: TextSpec::Fields(&FI_EXPLOSIVE_SQUIB_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_EXPLOSIVE_SQUIB_MORE: More = More { dress: Some(&FI_EXPLOSIVE_SQUIB_DRESS), hidden: false, ..More::NONE };
+static FI_SQUIB_IGNITOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SQ1", prompt: "" }];
+static FI_SQUIB_IGNITOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "SQ1", char_row: 0, line_after: false }];
+static FI_SQUIB_IGNITOR_DRESS: Dress = Dress { data: &FI_SQUIB_IGNITOR_DATA, text: TextSpec::Fields(&FI_SQUIB_IGNITOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_SQUIB_IGNITOR_MORE: More = More { dress: Some(&FI_SQUIB_IGNITOR_DRESS), hidden: false, ..More::NONE };
+static FI_SENSING_LINK_SQUIB_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SQ1", prompt: "" }];
+static FI_SENSING_LINK_SQUIB_DRESS: Dress = Dress { data: &FI_SENSING_LINK_SQUIB_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FI_SENSING_LINK_SQUIB_MORE: More = More { dress: Some(&FI_SENSING_LINK_SQUIB_DRESS), hidden: false, ..More::NONE };
+static FI_IGNITER_PLUG_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "P1", prompt: "" }];
+static FI_IGNITER_PLUG_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "P1", char_row: 0, line_after: false }];
+static FI_IGNITER_PLUG_DRESS: Dress = Dress { data: &FI_IGNITER_PLUG_DATA, text: TextSpec::Fields(&FI_IGNITER_PLUG_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static FI_IGNITER_PLUG_MORE: More = More { dress: Some(&FI_IGNITER_PLUG_DRESS), hidden: false, ..More::NONE };
+static FC_RESISTOR_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Slider_Position", label: "Slider position (0-1)", kind: FieldKind::Number, value: "0.5", prompt: "" },
+];
+static FC_RESISTOR_DRESS: Dress = Dress { data: &FC_RESISTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_RESISTOR_MORE: More = More { dress: Some(&FC_RESISTOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_CAPACITOR_MORE: More = More { hidden: false, ..More::NONE };
+static FC_INDUCTOR_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Core", label: "Core", kind: FieldKind::FixedList("Air;Magnetic;Magnetic with Gap"), value: "Air", prompt: "" },
+    FieldDef {
+        row: "Adjustability",
+        label: "Adjustability",
+        kind: FieldKind::FixedList("Fixed;Adjustable;Continuously Adjustable"),
+        value: "Fixed",
+        prompt: "",
+    },
+    FieldDef { row: "Taps", label: "Taps", kind: FieldKind::FixedList("0;1;2;3"), value: "0", prompt: "" },
+];
+static FC_INDUCTOR_DRESS: Dress = Dress { data: &FC_INDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_INDUCTOR_MORE: More = More { dress: Some(&FC_INDUCTOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_HALF_INDUCTOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_CRYSTAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_ATTENUATOR_MORE: More = More { hidden: false, ..More::NONE };
+static FC_DELAY_ELEMENT_DATA: [FieldDef; 4] = [
+    FieldDef {
+        row: "Type",
+        label: "Element Type",
+        kind: FieldKind::FixedList("Standard;Coaxial;Mercury;Artificial;Magnetostrictive;Slow Wave Structure"),
+        value: "Standard",
+        prompt: "",
+    },
+    FieldDef { row: "Var", label: "Variable", kind: FieldKind::Boolean, value: "0", prompt: "" },
+    FieldDef { row: "In", label: "Input(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Out", label: "Output(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+];
+static FC_DELAY_ELEMENT_DRESS: Dress = Dress { data: &FC_DELAY_ELEMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_DELAY_ELEMENT_MORE: More = More { dress: Some(&FC_DELAY_ELEMENT_DRESS), hidden: false, ..More::NONE };
+static FC_GENERIC_COMPONENT_DRESS: Dress = Dress { text: TextSpec::Plain("Z"), ..Dress::NONE };
+pub(in crate::stencil) static FC_GENERIC_COMPONENT_MORE: More = More { dress: Some(&FC_GENERIC_COMPONENT_DRESS), hidden: false, ..More::NONE };
+static FC_AC_SOURCE_DRESS: Dress = Dress { text: TextSpec::Plain("AC"), ..Dress::NONE };
+pub(in crate::stencil) static FC_AC_SOURCE_MORE: More = More { dress: Some(&FC_AC_SOURCE_DRESS), hidden: false, ..More::NONE };
+static FC_DC_SOURCE_DRESS: Dress = Dress { text: TextSpec::Plain("DC"), ..Dress::NONE };
+pub(in crate::stencil) static FC_DC_SOURCE_MORE: More = More { dress: Some(&FC_DC_SOURCE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_IDEAL_SOURCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_BATTERY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_ACCUMULATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_PULSE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_ALTERNATING_PULSE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_SAW_TOOTH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_STEP_FUNCTION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_OSCILLATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_GROUND_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_CHASSIS_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_EQUIPOTENTIALITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_PERMANENT_MAGNET_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_MAGNET_CORE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_FERRITE_CORE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_FUSE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_CIRCUIT_BREAKER_MORE: More = More { hidden: false, ..More::NONE };
+static FC_SURGE_PROTECTORS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("General;Multigap;Valve;Electrolytic"), value: "General", prompt: "" }];
+static FC_SURGE_PROTECTORS_DRESS: Dress = Dress { data: &FC_SURGE_PROTECTORS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_SURGE_PROTECTORS_MORE: More = More { dress: Some(&FC_SURGE_PROTECTORS_DRESS), hidden: false, ..More::NONE };
+static FC_SURGE_PROTECTORS_2_DATA: [FieldDef; 1] = [FieldDef {
+    row: "Type",
+    label: "Type",
+    kind: FieldKind::FixedList("Carbon Block;Protective Gap;Sphere Gap;Horn Gap"),
+    value: "Carbon Block",
+    prompt: "",
+}];
+static FC_SURGE_PROTECTORS_2_DRESS: Dress = Dress { data: &FC_SURGE_PROTECTORS_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_SURGE_PROTECTORS_2_MORE: More = More { dress: Some(&FC_SURGE_PROTECTORS_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_THERMAL_ELEMENT_MORE: More = More { hidden: false, ..More::NONE };
+static FC_THERMOCOUPLE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "Heater",
+    label: "Heating Element",
+    kind: FieldKind::FixedList("None;Insulated Heating Element;Non-insulated Heating Element"),
+    value: "None",
+    prompt: "",
+}];
+static FC_THERMOCOUPLE_DRESS: Dress = Dress { data: &FC_THERMOCOUPLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_THERMOCOUPLE_MORE: More = More { dress: Some(&FC_THERMOCOUPLE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_THERMOPILE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_LAMP_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_LAMP_2_MORE: More = More { hidden: false, ..More::NONE };
+static FC_FLUORESCENT_LAMP_DATA: [FieldDef; 1] =
+    [FieldDef { row: "NumTerms", label: "Terminals", kind: FieldKind::FixedList("2;4"), value: "2", prompt: "" }];
+static FC_FLUORESCENT_LAMP_DRESS: Dress = Dress { data: &FC_FLUORESCENT_LAMP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_FLUORESCENT_LAMP_MORE: More = More { dress: Some(&FC_FLUORESCENT_LAMP_DRESS), hidden: false, ..More::NONE };
+static FC_INDICATOR_DATA: [FieldDef; 1] = [FieldDef {
+    row: "Type",
+    label: "Indicator",
+    kind: FieldKind::FixedList(
+        "Power-factor Meter;Frequency Meter;Tachometer;Salinity Meter;Voltmeter;Varmeter;Phase Meter;Synchronoscope;Wavemeter;Oscilloscope;Galvanometer;Thermometer;Reactive Current Ammeter;Max.Demand Indicator;Differential Voltmeter;Ammeter",
+    ),
+    value: "Oscilloscope",
+    prompt: "",
+}];
+static FC_INDICATOR_DRESS: Dress = Dress { data: &FC_INDICATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_INDICATOR_MORE: More = More { dress: Some(&FC_INDICATOR_DRESS), hidden: false, ..More::NONE };
+static FC_BELL_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Type",
+        label: "Bell Type",
+        kind: FieldKind::FixedList("Standard Bell;Alternative Form;Single-stroke Bell;Siren"),
+        value: "Standard Bell",
+        prompt: "",
+    },
+    FieldDef { row: "Input", label: "Input", kind: FieldKind::FixedList("1 Line Inout;2 Line Input"), value: "1 Line Inout", prompt: "" },
+];
+static FC_BELL_DRESS: Dress = Dress { data: &FC_BELL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_BELL_MORE: More = More { dress: Some(&FC_BELL_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_BUZZER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_SPEAKER_MORE: More = More { hidden: false, ..More::NONE };
+static FC_MICROPHONE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Type", label: "Microphone Type", kind: FieldKind::FixedList("Standard;Capacitor;Push-pull"), value: "Standard", prompt: "" }];
+static FC_MICROPHONE_DRESS: Dress = Dress { data: &FC_MICROPHONE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_MICROPHONE_MORE: More = More { dress: Some(&FC_MICROPHONE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_MICROPHONE_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_TRANSDUCER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_TRANSDUCER_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_PICKUP_HEAD_MORE: More = More { hidden: false, ..More::NONE };
+static FC_MATERIAL_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Material",
+    kind: FieldKind::FixedList("Unspecified;Solid;Liquid;Gas;Electret;Semiconducting;Insulating"),
+    value: "Unspecified",
+    prompt: "",
+}];
+static FC_MATERIAL_DRESS: Dress = Dress { data: &FC_MATERIAL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static FC_MATERIAL_MORE: More = More { dress: Some(&FC_MATERIAL_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_ANTENNA_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_LOOP_ANTENNA_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_EXPLOSIVE_SQUIB_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_SQUIB_IGNITOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_SENSING_LINK_SQUIB_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static FC_IGNITER_PLUG_MORE: More = More { hidden: false, ..More::NONE };
+static SE_DIODE_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("General;Reverse Blocking;Reverse Conducting"), value: "General", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_DIODE_DRESS: Dress = Dress { data: &SE_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_DIODE_MORE: More = More { dress: Some(&SE_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_PHOTODIODE_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Light emitting", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_PHOTODIODE_DRESS: Dress = Dress { data: &SE_PHOTODIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_PHOTODIODE_MORE: More = More { dress: Some(&SE_PHOTODIODE_DRESS), hidden: false, ..More::NONE };
+static SE_BREAKDOWN_DIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Z1", prompt: "" }];
+static SE_BREAKDOWN_DIODE_DRESS: Dress = Dress { data: &SE_BREAKDOWN_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_BREAKDOWN_DIODE_MORE: More = More { dress: Some(&SE_BREAKDOWN_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_TUNNEL_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TD1", prompt: "" },
+];
+static SE_TUNNEL_DIODE_DRESS: Dress = Dress { data: &SE_TUNNEL_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_TUNNEL_DIODE_MORE: More = More { dress: Some(&SE_TUNNEL_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_BACKWARD_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TD1", prompt: "" },
+];
+static SE_BACKWARD_DIODE_DRESS: Dress = Dress { data: &SE_BACKWARD_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_BACKWARD_DIODE_MORE: More = More { dress: Some(&SE_BACKWARD_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_VARACTOR_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "VD1", prompt: "" },
+];
+static SE_VARACTOR_DRESS: Dress = Dress { data: &SE_VARACTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_VARACTOR_MORE: More = More { dress: Some(&SE_VARACTOR_DRESS), hidden: false, ..More::NONE };
+static SE_SCHOTTKY_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_SCHOTTKY_DIODE_DRESS: Dress = Dress { data: &SE_SCHOTTKY_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_SCHOTTKY_DIODE_MORE: More = More { dress: Some(&SE_SCHOTTKY_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_CONSTANT_CURRENT_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_CONSTANT_CURRENT_DIODE_DRESS: Dress = Dress { data: &SE_CONSTANT_CURRENT_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_CONSTANT_CURRENT_DIODE_MORE: More =
+    More { dress: Some(&SE_CONSTANT_CURRENT_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_STEP_RECOVERY_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_STEP_RECOVERY_DIODE_DRESS: Dress = Dress { data: &SE_STEP_RECOVERY_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_STEP_RECOVERY_DIODE_MORE: More = More { dress: Some(&SE_STEP_RECOVERY_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_PIN_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_PIN_DIODE_DRESS: Dress = Dress { data: &SE_PIN_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_PIN_DIODE_MORE: More = More { dress: Some(&SE_PIN_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_FOUR_LAYER_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_FOUR_LAYER_DIODE_DRESS: Dress = Dress { data: &SE_FOUR_LAYER_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_FOUR_LAYER_DIODE_MORE: More = More { dress: Some(&SE_FOUR_LAYER_DIODE_DRESS), hidden: false, ..More::NONE };
+static SE_DIAC_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SCR1", prompt: "" },
+];
+static SE_DIAC_DRESS: Dress = Dress { data: &SE_DIAC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_DIAC_MORE: More = More { dress: Some(&SE_DIAC_DRESS), hidden: false, ..More::NONE };
+static SE_BIPOLAR_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_BIPOLAR_DRESS: Dress = Dress { data: &SE_BIPOLAR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_BIPOLAR_MORE: More = More { dress: Some(&SE_BIPOLAR_DRESS), hidden: false, ..More::NONE };
+static SE_DARLINGTON_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_DARLINGTON_DRESS: Dress = Dress { data: &SE_DARLINGTON_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_DARLINGTON_MORE: More = More { dress: Some(&SE_DARLINGTON_DRESS), hidden: false, ..More::NONE };
+static SE_DUAL_EMITTER_TRANSISTOR_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_DUAL_EMITTER_TRANSISTOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Q1", char_row: 0, line_after: false }];
+static SE_DUAL_EMITTER_TRANSISTOR_DRESS: Dress =
+    Dress { data: &SE_DUAL_EMITTER_TRANSISTOR_DATA, text: TextSpec::Fields(&SE_DUAL_EMITTER_TRANSISTOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SE_DUAL_EMITTER_TRANSISTOR_MORE: More =
+    More { dress: Some(&SE_DUAL_EMITTER_TRANSISTOR_DRESS), hidden: false, ..More::NONE };
+static SE_TRANSVERSE_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_TRANSVERSE_DRESS: Dress = Dress { data: &SE_TRANSVERSE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_TRANSVERSE_MORE: More = More { dress: Some(&SE_TRANSVERSE_DRESS), hidden: false, ..More::NONE };
+static SE_OHMIC_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("PNIP;PNIN;NPIP;NPIN"), value: "PNIP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_OHMIC_DRESS: Dress = Dress { data: &SE_OHMIC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_OHMIC_MORE: More = More { dress: Some(&SE_OHMIC_DRESS), hidden: false, ..More::NONE };
+static SE_UNIJUNCTION_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("P-Type;N-Type"), value: "N-Type", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_UNIJUNCTION_DRESS: Dress = Dress { data: &SE_UNIJUNCTION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_UNIJUNCTION_MORE: More = More { dress: Some(&SE_UNIJUNCTION_DRESS), hidden: false, ..More::NONE };
+static SE_JUNCTION_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("P-Type;N-Type"), value: "P-Type", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_JUNCTION_DRESS: Dress = Dress { data: &SE_JUNCTION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_JUNCTION_MORE: More = More { dress: Some(&SE_JUNCTION_DRESS), hidden: false, ..More::NONE };
+static SE_MOSFET_N_TYPE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Depletion;Enhancement"), value: "Enhancement", prompt: "" },
+    FieldDef { row: "Gate", label: "No. of Gates", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Substrate", label: "Substrate Connection", kind: FieldKind::FixedList("None;Internal;External"), value: "External", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_MOSFET_N_TYPE_DRESS: Dress = Dress { data: &SE_MOSFET_N_TYPE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_MOSFET_N_TYPE_MORE: More = More { dress: Some(&SE_MOSFET_N_TYPE_DRESS), hidden: false, ..More::NONE };
+static SE_MOSFET_P_TYPE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Depletion;Enhancement"), value: "Enhancement", prompt: "" },
+    FieldDef { row: "Gate", label: "No. of Gates", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Substrate", label: "Substrate Connection", kind: FieldKind::FixedList("None;Internal;External"), value: "External", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_MOSFET_P_TYPE_DRESS: Dress = Dress { data: &SE_MOSFET_P_TYPE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_MOSFET_P_TYPE_MORE: More = More { dress: Some(&SE_MOSFET_P_TYPE_DRESS), hidden: false, ..More::NONE };
+static SE_IGBT_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("NPN;PNP;N-Channel;P-Channel"), value: "NPN", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_IGBT_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Q1", char_row: 0, line_after: false }];
+static SE_IGBT_DRESS: Dress = Dress { data: &SE_IGBT_DATA, text: TextSpec::Fields(&SE_IGBT_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SE_IGBT_MORE: More = More { dress: Some(&SE_IGBT_DRESS), hidden: false, ..More::NONE };
+static SE_CONTROLLED_RECTIFIER_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Gate", label: "Gate", kind: FieldKind::FixedList("Unspecified;P-type;N-type"), value: "Unspecified", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SCR1", prompt: "" },
+];
+static SE_CONTROLLED_RECTIFIER_DRESS: Dress = Dress { data: &SE_CONTROLLED_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_CONTROLLED_RECTIFIER_MORE: More = More { dress: Some(&SE_CONTROLLED_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+static SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Gate", label: "Gate", kind: FieldKind::FixedList("P-type;N-type"), value: "P-type", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SCR1", prompt: "" },
+];
+static SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_DRESS: Dress = Dress { data: &SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_MORE: More =
+    More { dress: Some(&SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+static SE_TURN_OFF_RECTIFIER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
+];
+static SE_TURN_OFF_RECTIFIER_DRESS: Dress = Dress { data: &SE_TURN_OFF_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_TURN_OFF_RECTIFIER_MORE: More = More { dress: Some(&SE_TURN_OFF_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+static SE_TURN_OFF_TRIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TR1", prompt: "" }];
+static SE_TURN_OFF_TRIODE_DRESS: Dress = Dress { data: &SE_TURN_OFF_TRIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_TURN_OFF_TRIODE_MORE: More = More { dress: Some(&SE_TURN_OFF_TRIODE_DRESS), hidden: false, ..More::NONE };
+static SE_CONTROLLED_SWITCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SCS1", prompt: "" },
+];
+static SE_CONTROLLED_SWITCH_DRESS: Dress = Dress { data: &SE_CONTROLLED_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_CONTROLLED_SWITCH_MORE: More = More { dress: Some(&SE_CONTROLLED_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SE_LATCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" },
+];
+static SE_LATCH_DRESS: Dress = Dress { data: &SE_LATCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_LATCH_MORE: More = More { dress: Some(&SE_LATCH_DRESS), hidden: false, ..More::NONE };
+static SE_TRIAC_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "T1", prompt: "" },
+];
+static SE_TRIAC_DRESS: Dress = Dress { data: &SE_TRIAC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_TRIAC_MORE: More = More { dress: Some(&SE_TRIAC_DRESS), hidden: false, ..More::NONE };
+static SE_OPTO_TRIAC_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "T1", prompt: "" },
+];
+static SE_OPTO_TRIAC_DRESS: Dress = Dress { data: &SE_OPTO_TRIAC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SE_OPTO_TRIAC_MORE: More = More { dress: Some(&SE_OPTO_TRIAC_DRESS), hidden: false, ..More::NONE };
+static SC_DIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("General;Reverse Blocking;Reverse Conducting"), value: "General", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_DIODE_DRESS: Dress = Dress { data: &SC_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_DIODE_MORE: More = More { dress: Some(&SC_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_PHOTODIODE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Light emitting", prompt: "" },
+];
+static SC_PHOTODIODE_DRESS: Dress = Dress { data: &SC_PHOTODIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_PHOTODIODE_MORE: More = More { dress: Some(&SC_PHOTODIODE_DRESS), hidden: false, ..More::NONE };
+static SC_BREAKDOWN_DIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_BREAKDOWN_DIODE_DRESS: Dress = Dress { data: &SC_BREAKDOWN_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_BREAKDOWN_DIODE_MORE: More = More { dress: Some(&SC_BREAKDOWN_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_TUNNEL_DIODE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_TUNNEL_DIODE_DRESS: Dress = Dress { data: &SC_TUNNEL_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TUNNEL_DIODE_MORE: More = More { dress: Some(&SC_TUNNEL_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_BACKWARD_DIODE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_BACKWARD_DIODE_DRESS: Dress = Dress { data: &SC_BACKWARD_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_BACKWARD_DIODE_MORE: More = More { dress: Some(&SC_BACKWARD_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_VARACTOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_VARACTOR_DRESS: Dress = Dress { data: &SC_VARACTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_VARACTOR_MORE: More = More { dress: Some(&SC_VARACTOR_DRESS), hidden: false, ..More::NONE };
+static SC_FOUR_LAYER_DIODE_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_FOUR_LAYER_DIODE_DRESS: Dress = Dress { data: &SC_FOUR_LAYER_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_FOUR_LAYER_DIODE_MORE: More = More { dress: Some(&SC_FOUR_LAYER_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_DIAC_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_DIAC_DRESS: Dress = Dress { data: &SC_DIAC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_DIAC_MORE: More = More { dress: Some(&SC_DIAC_DRESS), hidden: false, ..More::NONE };
+static SC_BIPOLAR_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_BIPOLAR_DRESS: Dress = Dress { data: &SC_BIPOLAR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_BIPOLAR_MORE: More = More { dress: Some(&SC_BIPOLAR_DRESS), hidden: false, ..More::NONE };
+static SC_DARLINGTON_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_DARLINGTON_DRESS: Dress = Dress { data: &SC_DARLINGTON_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_DARLINGTON_MORE: More = More { dress: Some(&SC_DARLINGTON_DRESS), hidden: false, ..More::NONE };
+static SC_TRANSVERSE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("PNP;NPN"), value: "PNP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_TRANSVERSE_DRESS: Dress = Dress { data: &SC_TRANSVERSE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TRANSVERSE_MORE: More = More { dress: Some(&SC_TRANSVERSE_DRESS), hidden: false, ..More::NONE };
+static SC_OHMIC_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("PNIP;PNIN;NPIP;NPIN"), value: "PNIP", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_OHMIC_DRESS: Dress = Dress { data: &SC_OHMIC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_OHMIC_MORE: More = More { dress: Some(&SC_OHMIC_DRESS), hidden: false, ..More::NONE };
+static SC_UNIJUNCTION_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("P-Type;N-Type"), value: "P-Type", prompt: "" },
+];
+static SC_UNIJUNCTION_DRESS: Dress = Dress { data: &SC_UNIJUNCTION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_UNIJUNCTION_MORE: More = More { dress: Some(&SC_UNIJUNCTION_DRESS), hidden: false, ..More::NONE };
+static SC_JUNCTION_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("P-Type;N-Type"), value: "P-Type", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_JUNCTION_DRESS: Dress = Dress { data: &SC_JUNCTION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_JUNCTION_MORE: More = More { dress: Some(&SC_JUNCTION_DRESS), hidden: false, ..More::NONE };
+static SC_MOSFET_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Depletion;Enhancement"), value: "Enhancement", prompt: "" },
+    FieldDef { row: "Gate", label: "No. of Gates", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Substrate", label: "Substrate Connection", kind: FieldKind::FixedList("None;Internal;External"), value: "External", prompt: "" },
+    FieldDef { row: "Channel", label: "Channel", kind: FieldKind::FixedList("P-Type;N-Type"), value: "P-Type", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_MOSFET_DRESS: Dress = Dress { data: &SC_MOSFET_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_MOSFET_MORE: More = More { dress: Some(&SC_MOSFET_DRESS), hidden: false, ..More::NONE };
+static SC_IGFET_N_TYPE_DATA: [FieldDef; 4] = [
+    FieldDef { row: "Substrate", label: "Substrate Connection", kind: FieldKind::FixedList("None;Internal;External"), value: "None", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Enhancement;Depletion"), value: "Enhancement", prompt: "" },
+    FieldDef { row: "Gates", label: "No. of Gates", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_IGFET_N_TYPE_DRESS: Dress = Dress { data: &SC_IGFET_N_TYPE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_IGFET_N_TYPE_MORE: More = More { dress: Some(&SC_IGFET_N_TYPE_DRESS), hidden: false, ..More::NONE };
+static SC_IGFET_P_TYPE_DATA: [FieldDef; 4] = [
+    FieldDef { row: "Type", label: "Type", kind: FieldKind::FixedList("Depletion;Enhancement"), value: "Enhancement", prompt: "" },
+    FieldDef { row: "Gate", label: "No. of Gates", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Substrate", label: "Substrate Connection", kind: FieldKind::FixedList("None;Internal;External"), value: "None", prompt: "" },
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+];
+static SC_IGFET_P_TYPE_DRESS: Dress = Dress { data: &SC_IGFET_P_TYPE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_IGFET_P_TYPE_MORE: More = More { dress: Some(&SC_IGFET_P_TYPE_DRESS), hidden: false, ..More::NONE };
+static SC_CONTROLLED_RECTIFIER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
+    FieldDef { row: "Gate", label: "Gate", kind: FieldKind::FixedList("Unspecified;P-type;N-type"), value: "Unspecified", prompt: "" },
+];
+static SC_CONTROLLED_RECTIFIER_DRESS: Dress = Dress { data: &SC_CONTROLLED_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_CONTROLLED_RECTIFIER_MORE: More = More { dress: Some(&SC_CONTROLLED_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+static SC_TURN_OFF_RECTIFIER_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_TURN_OFF_RECTIFIER_DRESS: Dress = Dress { data: &SC_TURN_OFF_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TURN_OFF_RECTIFIER_MORE: More = More { dress: Some(&SC_TURN_OFF_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+static SC_TURN_OFF_TRIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_TURN_OFF_TRIODE_DRESS: Dress = Dress { data: &SC_TURN_OFF_TRIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TURN_OFF_TRIODE_MORE: More = More { dress: Some(&SC_TURN_OFF_TRIODE_DRESS), hidden: false, ..More::NONE };
+static SC_CONTROLLED_SWITCH_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_CONTROLLED_SWITCH_DRESS: Dress = Dress { data: &SC_CONTROLLED_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_CONTROLLED_SWITCH_MORE: More = More { dress: Some(&SC_CONTROLLED_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SC_LATCH_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_LATCH_DRESS: Dress = Dress { data: &SC_LATCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_LATCH_MORE: More = More { dress: Some(&SC_LATCH_DRESS), hidden: false, ..More::NONE };
+static SC_TRIAC_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" }];
+static SC_TRIAC_DRESS: Dress = Dress { data: &SC_TRIAC_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TRIAC_MORE: More = More { dress: Some(&SC_TRIAC_DRESS), hidden: false, ..More::NONE };
+static SC_TUBE_DIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_TUBE_DIODE_DRESS: Dress = Dress { data: &SC_TUBE_DIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TUBE_DIODE_MORE: More = More { dress: Some(&SC_TUBE_DIODE_DRESS), hidden: false, ..More::NONE };
+static SC_TUBE_TRIODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_TUBE_TRIODE_DRESS: Dress = Dress { data: &SC_TUBE_TRIODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TUBE_TRIODE_MORE: More = More { dress: Some(&SC_TUBE_TRIODE_DRESS), hidden: false, ..More::NONE };
+static SC_TUBE_TETRODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_TUBE_TETRODE_DRESS: Dress = Dress { data: &SC_TUBE_TETRODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TUBE_TETRODE_MORE: More = More { dress: Some(&SC_TUBE_TETRODE_DRESS), hidden: false, ..More::NONE };
+static SC_TUBE_PENTODE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static SC_TUBE_PENTODE_DRESS: Dress = Dress { data: &SC_TUBE_PENTODE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SC_TUBE_PENTODE_MORE: More = More { dress: Some(&SC_TUBE_PENTODE_DRESS), hidden: false, ..More::NONE };
+static SR_RELAY_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Relay type",
+        kind: FieldKind::FixedList(
+            "Alternating-current;Magnetically Polarized;Slow-operate;Slow-release;General;High Speed;Mechanically Latched;Permanent",
+        ),
+        value: "Alternating-current",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "K1", prompt: "" },
+];
+static SR_RELAY_DRESS: Dress = Dress { data: &SR_RELAY_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_RELAY_MORE: More = More { dress: Some(&SR_RELAY_DRESS), hidden: false, ..More::NONE };
+static SR_RELAY_COIL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "L1", prompt: "" }];
+static SR_RELAY_COIL_DRESS: Dress = Dress { data: &SR_RELAY_COIL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_RELAY_COIL_MORE: More = More { dress: Some(&SR_RELAY_COIL_DRESS), hidden: false, ..More::NONE };
+static SR_RELAY_CONTACTS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "K1", prompt: "" }];
+static SR_RELAY_CONTACTS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "K1", char_row: 0, line_after: false }];
+static SR_RELAY_CONTACTS_DRESS: Dress = Dress { data: &SR_RELAY_CONTACTS_DATA, text: TextSpec::Fields(&SR_RELAY_CONTACTS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_RELAY_CONTACTS_MORE: More = More { dress: Some(&SR_RELAY_CONTACTS_DRESS), hidden: false, ..More::NONE };
+static SR_MAKE_CONTACT_DATA: [FieldDef; 3] = [
+    FieldDef {
+        row: "SubType",
+        label: "Switch type",
+        kind: FieldKind::FixedList("General;Early to close;Late to close"),
+        value: "General",
+        prompt: "",
+    },
+    FieldDef { row: "View", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S(n/o)1", prompt: "" },
+];
+static SR_MAKE_CONTACT_DRESS: Dress = Dress { data: &SR_MAKE_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_MAKE_CONTACT_MORE: More = More { dress: Some(&SR_MAKE_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SR_BREAK_CONTACT_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("General;Early to open;Late to open"), value: "General", prompt: "" },
+    FieldDef { row: "Alt", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S(n/c)1", prompt: "" },
+];
+static SR_BREAK_CONTACT_DRESS: Dress = Dress { data: &SR_BREAK_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_BREAK_CONTACT_MORE: More = More { dress: Some(&SR_BREAK_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SR_TWO_WAY_CONTACT_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Left;Center;Right"), value: "Center", prompt: "" },
+    FieldDef { row: "Alt", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_TWO_WAY_CONTACT_DRESS: Dress = Dress { data: &SR_TWO_WAY_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_TWO_WAY_CONTACT_MORE: More = More { dress: Some(&SR_TWO_WAY_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SR_CHANGE_OVER_CONTACT_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("Type 1;Type 2;Type 3;Type 4"), value: "Type 1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_CHANGE_OVER_CONTACT_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_CHANGE_OVER_CONTACT_DRESS: Dress =
+    Dress { data: &SR_CHANGE_OVER_CONTACT_DATA, text: TextSpec::Fields(&SR_CHANGE_OVER_CONTACT_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_CHANGE_OVER_CONTACT_MORE: More = More { dress: Some(&SR_CHANGE_OVER_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SR_PASSING_MAKE_CONTACT_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Switch type",
+        kind: FieldKind::FixedList("Close on actuation or release;Close on actuation;Close on release"),
+        value: "Close on release",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_PASSING_MAKE_CONTACT_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_PASSING_MAKE_CONTACT_DRESS: Dress =
+    Dress { data: &SR_PASSING_MAKE_CONTACT_DATA, text: TextSpec::Fields(&SR_PASSING_MAKE_CONTACT_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_PASSING_MAKE_CONTACT_MORE: More = More { dress: Some(&SR_PASSING_MAKE_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SR_SPST_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SPST1", prompt: "" }];
+static SR_SPST_DRESS: Dress = Dress { data: &SR_SPST_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SPST_MORE: More = More { dress: Some(&SR_SPST_DRESS), hidden: false, ..More::NONE };
+static SR_SPDT_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Center;Up;Down"), value: "Center", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "SPDT1", prompt: "" },
+];
+static SR_SPDT_DRESS: Dress = Dress { data: &SR_SPDT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SPDT_MORE: More = More { dress: Some(&SR_SPDT_DRESS), hidden: false, ..More::NONE };
+static SR_DPST_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "DPST1", prompt: "" }];
+static SR_DPST_DRESS: Dress = Dress { data: &SR_DPST_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_DPST_MORE: More = More { dress: Some(&SR_DPST_DRESS), hidden: false, ..More::NONE };
+static SR_DPDT_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Open;Right;Left"), value: "Open", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "DPDT1", prompt: "" },
+];
+static SR_DPDT_DRESS: Dress = Dress { data: &SR_DPDT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_DPDT_MORE: More = More { dress: Some(&SR_DPDT_DRESS), hidden: false, ..More::NONE };
+static SR_MANUAL_SWITCH_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Contact type", kind: FieldKind::FixedList("Make Contact;Break Contact"), value: "Make Contact", prompt: "" },
+    FieldDef {
+        row: "Head",
+        label: "Switch type",
+        kind: FieldKind::FixedList("General;Push-button 1;Push-button 2;Pull-switch 1;Pull-switch 2;Turn-switch;Mushroom Head"),
+        value: "General",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_MANUAL_SWITCH_DRESS: Dress = Dress { data: &SR_MANUAL_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_MANUAL_SWITCH_MORE: More = More { dress: Some(&SR_MANUAL_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_SELECTOR_SWITCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Up;Center-Up;Center-Down;Down"), value: "Up", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_SELECTOR_SWITCH_DRESS: Dress = Dress { data: &SR_SELECTOR_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SELECTOR_SWITCH_MORE: More = More { dress: Some(&SR_SELECTOR_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_SHORTING_SELECTOR_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Up;Center-Up;Center-Down;Down"), value: "Up", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_SHORTING_SELECTOR_DRESS: Dress = Dress { data: &SR_SHORTING_SELECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SHORTING_SELECTOR_MORE: More = More { dress: Some(&SR_SHORTING_SELECTOR_DRESS), hidden: false, ..More::NONE };
+static SR_2_POSITION_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_2_POSITION_SWITCH_DRESS: Dress = Dress { data: &SR_2_POSITION_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_2_POSITION_SWITCH_MORE: More = More { dress: Some(&SR_2_POSITION_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_3_POSITION_SWITCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("120 deg.;240 deg.;0 deg."), value: "0 deg.", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_3_POSITION_SWITCH_DRESS: Dress = Dress { data: &SR_3_POSITION_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_3_POSITION_SWITCH_MORE: More = More { dress: Some(&SR_3_POSITION_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_4_POSITION_SWITCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("45 deg.;90 deg.;135 deg.;0 deg."), value: "0 deg.", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_4_POSITION_SWITCH_DRESS: Dress = Dress { data: &SR_4_POSITION_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_4_POSITION_SWITCH_MORE: More = More { dress: Some(&SR_4_POSITION_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_STAY_PUT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_STAY_PUT_DRESS: Dress = Dress { data: &SR_STAY_PUT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_STAY_PUT_MORE: More = More { dress: Some(&SR_STAY_PUT_DRESS), hidden: false, ..More::NONE };
+static SR_SPRING_RETURN_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_SPRING_RETURN_DRESS: Dress = Dress { data: &SR_SPRING_RETURN_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SPRING_RETURN_MORE: More = More { dress: Some(&SR_SPRING_RETURN_DRESS), hidden: false, ..More::NONE };
+static SR_SPRING_RETURN_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_SPRING_RETURN_2_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_SPRING_RETURN_2_DRESS: Dress = Dress { data: &SR_SPRING_RETURN_2_DATA, text: TextSpec::Fields(&SR_SPRING_RETURN_2_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_SPRING_RETURN_2_MORE: More = More { dress: Some(&SR_SPRING_RETURN_2_DRESS), hidden: false, ..More::NONE };
+static SR_SPRING_RETURN_3_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_SPRING_RETURN_3_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_SPRING_RETURN_3_DRESS: Dress = Dress { data: &SR_SPRING_RETURN_3_DATA, text: TextSpec::Fields(&SR_SPRING_RETURN_3_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_SPRING_RETURN_3_MORE: More = More { dress: Some(&SR_SPRING_RETURN_3_DRESS), hidden: false, ..More::NONE };
+static SR_PUSHBUTTON_MAKE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("Mushroom Head;Push-Pull Head;Normal"), value: "Normal", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_PUSHBUTTON_MAKE_DRESS: Dress = Dress { data: &SR_PUSHBUTTON_MAKE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PUSHBUTTON_MAKE_MORE: More = More { dress: Some(&SR_PUSHBUTTON_MAKE_DRESS), hidden: false, ..More::NONE };
+static SR_PUSHBUTTON_BREAK_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("Mushroom Head;Push-Pull Head;Normal"), value: "Normal", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_PUSHBUTTON_BREAK_DRESS: Dress = Dress { data: &SR_PUSHBUTTON_BREAK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PUSHBUTTON_BREAK_MORE: More = More { dress: Some(&SR_PUSHBUTTON_BREAK_DRESS), hidden: false, ..More::NONE };
+static SR_PUSHBUTTON_2_CIRCUIT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_PUSHBUTTON_2_CIRCUIT_DRESS: Dress = Dress { data: &SR_PUSHBUTTON_2_CIRCUIT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PUSHBUTTON_2_CIRCUIT_MORE: More = More { dress: Some(&SR_PUSHBUTTON_2_CIRCUIT_DRESS), hidden: false, ..More::NONE };
+static SR_LIMIT_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "LS1", prompt: "" }];
+static SR_LIMIT_SWITCH_DRESS: Dress = Dress { data: &SR_LIMIT_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_LIMIT_SWITCH_MORE: More = More { dress: Some(&SR_LIMIT_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_LIMIT_SWITCH_N_O_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "LS(n/o)1", prompt: "" }];
+static SR_LIMIT_SWITCH_N_O_DRESS: Dress = Dress { data: &SR_LIMIT_SWITCH_N_O_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_LIMIT_SWITCH_N_O_MORE: More = More { dress: Some(&SR_LIMIT_SWITCH_N_O_DRESS), hidden: false, ..More::NONE };
+static SR_LIMIT_SWITCH_N_C_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "LS(n/c)1", prompt: "" }];
+static SR_LIMIT_SWITCH_N_C_DRESS: Dress = Dress { data: &SR_LIMIT_SWITCH_N_C_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_LIMIT_SWITCH_N_C_MORE: More = More { dress: Some(&SR_LIMIT_SWITCH_N_C_DRESS), hidden: false, ..More::NONE };
+static SR_PROXIMITY_LIMIT_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_PROXIMITY_LIMIT_SWITCH_DRESS: Dress = Dress { data: &SR_PROXIMITY_LIMIT_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PROXIMITY_LIMIT_SWITCH_MORE: More =
+    More { dress: Some(&SR_PROXIMITY_LIMIT_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_INERTIA_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_INERTIA_SWITCH_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_INERTIA_SWITCH_DRESS: Dress = Dress { data: &SR_INERTIA_SWITCH_DATA, text: TextSpec::Fields(&SR_INERTIA_SWITCH_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_INERTIA_SWITCH_MORE: More = More { dress: Some(&SR_INERTIA_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_MERCURY_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Hg1", prompt: "" }];
+static SR_MERCURY_SWITCH_DRESS: Dress = Dress { data: &SR_MERCURY_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_MERCURY_SWITCH_MORE: More = More { dress: Some(&SR_MERCURY_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_MERCURY_SWITCH_2_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Position", label: "Switch position", kind: FieldKind::FixedList("Left;Center;Right"), value: "Center", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Hg1", prompt: "" },
+];
+static SR_MERCURY_SWITCH_2_DRESS: Dress = Dress { data: &SR_MERCURY_SWITCH_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_MERCURY_SWITCH_2_MORE: More = More { dress: Some(&SR_MERCURY_SWITCH_2_DRESS), hidden: false, ..More::NONE };
+static SR_PRESSURE_ACTUATED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_PRESSURE_ACTUATED_DRESS: Dress = Dress { data: &SR_PRESSURE_ACTUATED_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PRESSURE_ACTUATED_MORE: More = More { dress: Some(&SR_PRESSURE_ACTUATED_DRESS), hidden: false, ..More::NONE };
+static SR_TEMPERATURE_ACTUATED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_TEMPERATURE_ACTUATED_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_TEMPERATURE_ACTUATED_DRESS: Dress =
+    Dress { data: &SR_TEMPERATURE_ACTUATED_DATA, text: TextSpec::Fields(&SR_TEMPERATURE_ACTUATED_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_TEMPERATURE_ACTUATED_MORE: More = More { dress: Some(&SR_TEMPERATURE_ACTUATED_DRESS), hidden: false, ..More::NONE };
+static SR_TEMPERATURE_SWITCH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_TEMPERATURE_SWITCH_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_TEMPERATURE_SWITCH_DRESS: Dress =
+    Dress { data: &SR_TEMPERATURE_SWITCH_DATA, text: TextSpec::Fields(&SR_TEMPERATURE_SWITCH_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_TEMPERATURE_SWITCH_MORE: More = More { dress: Some(&SR_TEMPERATURE_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SR_THERMOSTAT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "T1", prompt: "" }];
+static SR_THERMOSTAT_DRESS: Dress = Dress { data: &SR_THERMOSTAT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_THERMOSTAT_MORE: More = More { dress: Some(&SR_THERMOSTAT_DRESS), hidden: false, ..More::NONE };
+static SR_FLOW_ACTUATED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_FLOW_ACTUATED_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "S1", char_row: 0, line_after: false }];
+static SR_FLOW_ACTUATED_DRESS: Dress = Dress { data: &SR_FLOW_ACTUATED_DATA, text: TextSpec::Fields(&SR_FLOW_ACTUATED_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_FLOW_ACTUATED_MORE: More = More { dress: Some(&SR_FLOW_ACTUATED_DRESS), hidden: false, ..More::NONE };
+static SR_GAS_FLOW_ACTUATED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_GAS_FLOW_ACTUATED_DRESS: Dress = Dress { data: &SR_GAS_FLOW_ACTUATED_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_GAS_FLOW_ACTUATED_MORE: More = More { dress: Some(&SR_GAS_FLOW_ACTUATED_DRESS), hidden: false, ..More::NONE };
+static SR_LIQUID_LEVEL_ACTUATED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_LIQUID_LEVEL_ACTUATED_DRESS: Dress = Dress { data: &SR_LIQUID_LEVEL_ACTUATED_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_LIQUID_LEVEL_ACTUATED_MORE: More =
+    More { dress: Some(&SR_LIQUID_LEVEL_ACTUATED_DRESS), hidden: false, ..More::NONE };
+static SR_LIQUID_LEVEL_ACTUATED_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_LIQUID_LEVEL_ACTUATED_2_DRESS: Dress = Dress { data: &SR_LIQUID_LEVEL_ACTUATED_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_LIQUID_LEVEL_ACTUATED_2_MORE: More =
+    More { dress: Some(&SR_LIQUID_LEVEL_ACTUATED_2_DRESS), hidden: false, ..More::NONE };
+static SR_SAFETY_INTERLOCK_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" }];
+static SR_SAFETY_INTERLOCK_DRESS: Dress = Dress { data: &SR_SAFETY_INTERLOCK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SAFETY_INTERLOCK_MORE: More = More { dress: Some(&SR_SAFETY_INTERLOCK_DRESS), hidden: false, ..More::NONE };
+static SR_TIME_DELAY_MAKE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TDO1", prompt: "" }];
+static SR_TIME_DELAY_MAKE_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "TDO1", char_row: 0, line_after: false }];
+static SR_TIME_DELAY_MAKE_DRESS: Dress = Dress { data: &SR_TIME_DELAY_MAKE_DATA, text: TextSpec::Fields(&SR_TIME_DELAY_MAKE_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_TIME_DELAY_MAKE_MORE: More = More { dress: Some(&SR_TIME_DELAY_MAKE_DRESS), hidden: false, ..More::NONE };
+static SR_TIME_DELAY_BREAK_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TDC1", prompt: "" }];
+static SR_TIME_DELAY_BREAK_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "TDC1", char_row: 0, line_after: false }];
+static SR_TIME_DELAY_BREAK_DRESS: Dress = Dress { data: &SR_TIME_DELAY_BREAK_DATA, text: TextSpec::Fields(&SR_TIME_DELAY_BREAK_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_TIME_DELAY_BREAK_MORE: More = More { dress: Some(&SR_TIME_DELAY_BREAK_DRESS), hidden: false, ..More::NONE };
+static SR_TIME_DELAY_MAKE_2_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef {
+        row: "Delay",
+        label: "Delay type",
+        kind: FieldKind::FixedList("Delayed when closing;Delayed when re-opening;Delayed when closing and re-opening"),
+        value: "Delayed when closing",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TDO1", prompt: "" },
+];
+static SR_TIME_DELAY_MAKE_2_DRESS: Dress = Dress { data: &SR_TIME_DELAY_MAKE_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_TIME_DELAY_MAKE_2_MORE: More = More { dress: Some(&SR_TIME_DELAY_MAKE_2_DRESS), hidden: false, ..More::NONE };
+static SR_TIME_DELAY_BREAK_2_DATA: [FieldDef; 3] = [
+    FieldDef {
+        row: "Delay",
+        label: "Delay type",
+        kind: FieldKind::FixedList("Delayed when closing;Delayed when re-opening;Delayed when closing and re-opening"),
+        value: "Delayed when closing",
+        prompt: "",
+    },
+    FieldDef { row: "SubType", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "TDC1", prompt: "" },
+];
+static SR_TIME_DELAY_BREAK_2_DRESS: Dress = Dress { data: &SR_TIME_DELAY_BREAK_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_TIME_DELAY_BREAK_2_MORE: More = More { dress: Some(&SR_TIME_DELAY_BREAK_2_DRESS), hidden: false, ..More::NONE };
+static SR_FUSE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "F1", prompt: "" }];
+static SR_FUSE_DRESS: Dress = Dress { data: &SR_FUSE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_FUSE_MORE: More = More { dress: Some(&SR_FUSE_DRESS), hidden: false, ..More::NONE };
+static SR_CIRCUIT_BREAKER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("General;Air;A.C."), value: "General", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "CB1", prompt: "" },
+];
+static SR_CIRCUIT_BREAKER_DRESS: Dress = Dress { data: &SR_CIRCUIT_BREAKER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_CIRCUIT_BREAKER_MORE: More = More { dress: Some(&SR_CIRCUIT_BREAKER_DRESS), hidden: false, ..More::NONE };
+static SR_SWITCH_DISCONNECTOR_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Switch type",
+        kind: FieldKind::FixedList("Make Contact;Break Contact;Symbol 3;Symbol 4"),
+        value: "Make Contact",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "S1", prompt: "" },
+];
+static SR_SWITCH_DISCONNECTOR_DRESS: Dress = Dress { data: &SR_SWITCH_DISCONNECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_SWITCH_DISCONNECTOR_MORE: More = More { dress: Some(&SR_SWITCH_DISCONNECTOR_DRESS), hidden: false, ..More::NONE };
+static SR_ISOLATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "Q1", prompt: "" }];
+static SR_ISOLATOR_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "Q1", char_row: 0, line_after: false }];
+static SR_ISOLATOR_DRESS: Dress = Dress { data: &SR_ISOLATOR_DATA, text: TextSpec::Fields(&SR_ISOLATOR_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static SR_ISOLATOR_MORE: More = More { dress: Some(&SR_ISOLATOR_DRESS), hidden: false, ..More::NONE };
+static SR_PILOT_LIGHT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "PL1", prompt: "" }];
+static SR_PILOT_LIGHT_DRESS: Dress = Dress { data: &SR_PILOT_LIGHT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SR_PILOT_LIGHT_MORE: More = More { dress: Some(&SR_PILOT_LIGHT_DRESS), hidden: false, ..More::NONE };
+static SK_RELAY_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Relay type",
+    kind: FieldKind::FixedList(
+        "Alternating-current;Magnetically Polarized;Slow-operate;Slow-release;General;High Speed;Mechanically Latched;Permanent",
+    ),
+    value: "Alternating-current",
+    prompt: "",
+}];
+static SK_RELAY_DRESS: Dress = Dress { data: &SK_RELAY_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_RELAY_MORE: More = More { dress: Some(&SK_RELAY_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_RELAY_COIL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_RELAY_CONTACTS_MORE: More = More { hidden: false, ..More::NONE };
+static SK_MAKE_CONTACT_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Switch type",
+        kind: FieldKind::FixedList("General;Early to close;Late to close"),
+        value: "General",
+        prompt: "",
+    },
+    FieldDef { row: "View", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+];
+static SK_MAKE_CONTACT_DRESS: Dress = Dress { data: &SK_MAKE_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_MAKE_CONTACT_MORE: More = More { dress: Some(&SK_MAKE_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SK_BREAK_CONTACT_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("General;Early to open;Late to open"), value: "General", prompt: "" },
+    FieldDef { row: "Alt", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+];
+static SK_BREAK_CONTACT_DRESS: Dress = Dress { data: &SK_BREAK_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_BREAK_CONTACT_MORE: More = More { dress: Some(&SK_BREAK_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SK_TWO_WAY_CONTACT_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Left;Center;Right"), value: "Center", prompt: "" },
+    FieldDef { row: "Alt", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+];
+static SK_TWO_WAY_CONTACT_DRESS: Dress = Dress { data: &SK_TWO_WAY_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_TWO_WAY_CONTACT_MORE: More = More { dress: Some(&SK_TWO_WAY_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SK_CHANGE_OVER_CONTACT_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("Type 1;Type 2;Type 3;Type 4"), value: "Type 1", prompt: "" }];
+static SK_CHANGE_OVER_CONTACT_DRESS: Dress = Dress { data: &SK_CHANGE_OVER_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_CHANGE_OVER_CONTACT_MORE: More = More { dress: Some(&SK_CHANGE_OVER_CONTACT_DRESS), hidden: false, ..More::NONE };
+static SK_PASSING_MAKE_CONTACT_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Switch type",
+    kind: FieldKind::FixedList("Close on actuation or release;Close on actuation;Close on release"),
+    value: "Close on actuation or release",
+    prompt: "",
+}];
+static SK_PASSING_MAKE_CONTACT_DRESS: Dress = Dress { data: &SK_PASSING_MAKE_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_PASSING_MAKE_CONTACT_MORE: More = More { dress: Some(&SK_PASSING_MAKE_CONTACT_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_SPST_MORE: More = More { hidden: false, ..More::NONE };
+static SK_SPDT_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Center;Up;Down"), value: "Center", prompt: "" }];
+static SK_SPDT_DRESS: Dress = Dress { data: &SK_SPDT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_SPDT_MORE: More = More { dress: Some(&SK_SPDT_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_DPST_MORE: More = More { hidden: false, ..More::NONE };
+static SK_DPDT_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Open;Right;Left"), value: "Open", prompt: "" }];
+static SK_DPDT_DRESS: Dress = Dress { data: &SK_DPDT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_DPDT_MORE: More = More { dress: Some(&SK_DPDT_DRESS), hidden: false, ..More::NONE };
+static SK_MANUAL_SWITCH_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Contact type", kind: FieldKind::FixedList("Make Contact;Break Contact"), value: "Make Contact", prompt: "" },
+    FieldDef {
+        row: "Head",
+        label: "Switch type",
+        kind: FieldKind::FixedList("General;Push-button 1;Push-button 2;Pull-switch 1;Pull-switch 2;Turn-switch;Mushroom Head"),
+        value: "General",
+        prompt: "",
+    },
+];
+static SK_MANUAL_SWITCH_DRESS: Dress = Dress { data: &SK_MANUAL_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_MANUAL_SWITCH_MORE: More = More { dress: Some(&SK_MANUAL_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SK_SELECTOR_SWITCH_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Up;Center-Up;Center-Down;Down"), value: "Up", prompt: "" }];
+static SK_SELECTOR_SWITCH_DRESS: Dress = Dress { data: &SK_SELECTOR_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_SELECTOR_SWITCH_MORE: More = More { dress: Some(&SK_SELECTOR_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SK_SHORTING_SELECTOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("Up;Center-Up;Center-Down;Down"), value: "Up", prompt: "" }];
+static SK_SHORTING_SELECTOR_DRESS: Dress = Dress { data: &SK_SHORTING_SELECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_SHORTING_SELECTOR_MORE: More = More { dress: Some(&SK_SHORTING_SELECTOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_2_POSITION_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+static SK_3_POSITION_SWITCH_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch position", kind: FieldKind::FixedList("120 deg.;240 deg.;0 deg."), value: "0 deg.", prompt: "" }];
+static SK_3_POSITION_SWITCH_DRESS: Dress = Dress { data: &SK_3_POSITION_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_3_POSITION_SWITCH_MORE: More = More { dress: Some(&SK_3_POSITION_SWITCH_DRESS), hidden: false, ..More::NONE };
+static SK_4_POSITION_SWITCH_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Switch position",
+    kind: FieldKind::FixedList("45 deg.;90 deg.;135 deg.;0 deg."),
+    value: "0 deg.",
+    prompt: "",
+}];
+static SK_4_POSITION_SWITCH_DRESS: Dress = Dress { data: &SK_4_POSITION_SWITCH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_4_POSITION_SWITCH_MORE: More = More { dress: Some(&SK_4_POSITION_SWITCH_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_STAY_PUT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_SPRING_RETURN_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_SPRING_RETURN_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_SPRING_RETURN_3_MORE: More = More { hidden: false, ..More::NONE };
+static SK_PUSHBUTTON_MAKE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Switch type",
+    kind: FieldKind::FixedList("Mushroom Head;Push-Pull Head;Normal"),
+    value: "Normal",
+    prompt: "",
+}];
+static SK_PUSHBUTTON_MAKE_DRESS: Dress = Dress { data: &SK_PUSHBUTTON_MAKE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_PUSHBUTTON_MAKE_MORE: More = More { dress: Some(&SK_PUSHBUTTON_MAKE_DRESS), hidden: false, ..More::NONE };
+static SK_PUSHBUTTON_BREAK_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Switch type",
+    kind: FieldKind::FixedList("Mushroom Head;Push-Pull Head;Normal"),
+    value: "Normal",
+    prompt: "",
+}];
+static SK_PUSHBUTTON_BREAK_DRESS: Dress = Dress { data: &SK_PUSHBUTTON_BREAK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_PUSHBUTTON_BREAK_MORE: More = More { dress: Some(&SK_PUSHBUTTON_BREAK_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_PUSHBUTTON_2_CIRCUIT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_LIMIT_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_LIMIT_SWITCH_N_O_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_LIMIT_SWITCH_N_C_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_PROXIMITY_LIMIT_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_INERTIA_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_MERCURY_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+static SK_MERCURY_SWITCH_2_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Position", label: "Switch position", kind: FieldKind::FixedList("Left;Center;Right"), value: "Center", prompt: "" }];
+static SK_MERCURY_SWITCH_2_DRESS: Dress = Dress { data: &SK_MERCURY_SWITCH_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_MERCURY_SWITCH_2_MORE: More = More { dress: Some(&SK_MERCURY_SWITCH_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_PRESSURE_ACTUATED_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_TEMPERATURE_ACTUATED_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_TEMPERATURE_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_THERMOSTAT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_FLOW_ACTUATED_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_GAS_FLOW_ACTUATED_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_LIQUID_LEVEL_ACTUATED_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_LIQUID_LEVEL_ACTUATED_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_SAFETY_INTERLOCK_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_TIME_DELAY_MAKE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_TIME_DELAY_BREAK_MORE: More = More { hidden: false, ..More::NONE };
+static SK_TIME_DELAY_MAKE_2_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+    FieldDef {
+        row: "Delay",
+        label: "Delay type",
+        kind: FieldKind::FixedList("Delayed when closing;Delayed when re-opening;Delayed when closing and re-opening"),
+        value: "Delayed when closing",
+        prompt: "",
+    },
+];
+static SK_TIME_DELAY_MAKE_2_DRESS: Dress = Dress { data: &SK_TIME_DELAY_MAKE_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_TIME_DELAY_MAKE_2_MORE: More = More { dress: Some(&SK_TIME_DELAY_MAKE_2_DRESS), hidden: false, ..More::NONE };
+static SK_TIME_DELAY_BREAK_2_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Delay",
+        label: "Delay type",
+        kind: FieldKind::FixedList("Delayed when closing;Delayed when re-opening;Delayed when closing and re-opening"),
+        value: "Delayed when closing",
+        prompt: "",
+    },
+    FieldDef { row: "SubType", label: "Symbol option", kind: FieldKind::FixedList("Symbol 1;Symbol 2;Symbol 3"), value: "Symbol 1", prompt: "" },
+];
+static SK_TIME_DELAY_BREAK_2_DRESS: Dress = Dress { data: &SK_TIME_DELAY_BREAK_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_TIME_DELAY_BREAK_2_MORE: More = More { dress: Some(&SK_TIME_DELAY_BREAK_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_FUSE_MORE: More = More { hidden: false, ..More::NONE };
+static SK_CIRCUIT_BREAKER_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Switch type", kind: FieldKind::FixedList("General;Air;A.C."), value: "General", prompt: "" }];
+static SK_CIRCUIT_BREAKER_DRESS: Dress = Dress { data: &SK_CIRCUIT_BREAKER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_CIRCUIT_BREAKER_MORE: More = More { dress: Some(&SK_CIRCUIT_BREAKER_DRESS), hidden: false, ..More::NONE };
+static SK_SWITCH_DISCONNECTOR_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Switch type",
+    kind: FieldKind::FixedList("Make Contact;Break Contact;Symbol 3;Symbol 4"),
+    value: "Make Contact",
+    prompt: "",
+}];
+static SK_SWITCH_DISCONNECTOR_DRESS: Dress = Dress { data: &SK_SWITCH_DISCONNECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static SK_SWITCH_DISCONNECTOR_MORE: More = More { dress: Some(&SK_SWITCH_DISCONNECTOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_ISOLATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static SK_PILOT_LIGHT_MORE: More = More { hidden: false, ..More::NONE };
+static TP_TRANSMISSION_PATH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_TRANSMISSION_PATH_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_TRANSMISSION_PATH_DRESS: Dress =
+    Dress { data: &TP_TRANSMISSION_PATH_DATA, text: TextSpec::Fields(&TP_TRANSMISSION_PATH_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_TRANSMISSION_PATH_MORE: More = More { dress: Some(&TP_TRANSMISSION_PATH_DRESS), hidden: false, ..More::NONE };
+static TP_LINE_CABLE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList("Overhead;Underground;Submarine;Loaded;Coaxial"),
+        value: "Overhead",
+        prompt: "",
+    },
+];
+static TP_LINE_CABLE_DRESS: Dress = Dress { data: &TP_LINE_CABLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_LINE_CABLE_MORE: More = More { dress: Some(&TP_LINE_CABLE_DRESS), hidden: false, ..More::NONE };
+static TP_OPTICAL_FIBER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_OPTICAL_FIBER_DRESS: Dress = Dress { data: &TP_OPTICAL_FIBER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_OPTICAL_FIBER_MORE: More = More { dress: Some(&TP_OPTICAL_FIBER_DRESS), hidden: false, ..More::NONE };
+static TP_CABLE_GROUP_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_CABLE_GROUP_DRESS: Dress = Dress { data: &TP_CABLE_GROUP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_CABLE_GROUP_MORE: More = More { dress: Some(&TP_CABLE_GROUP_DRESS), hidden: false, ..More::NONE };
+static TP_LEAD_GROUP_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_LEAD_GROUP_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_LEAD_GROUP_DRESS: Dress = Dress { data: &TP_LEAD_GROUP_DATA, text: TextSpec::Fields(&TP_LEAD_GROUP_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_LEAD_GROUP_MORE: More = More { dress: Some(&TP_LEAD_GROUP_DRESS), hidden: false, ..More::NONE };
+static TP_LINE_CONCENTRATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_LINE_CONCENTRATOR_DRESS: Dress = Dress { data: &TP_LINE_CONCENTRATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_LINE_CONCENTRATOR_MORE: More = More { dress: Some(&TP_LINE_CONCENTRATOR_DRESS), hidden: false, ..More::NONE };
+static TP_STRAIGHT_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_STRAIGHT_BUS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_STRAIGHT_BUS_DRESS: Dress = Dress { data: &TP_STRAIGHT_BUS_DATA, text: TextSpec::Fields(&TP_STRAIGHT_BUS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_STRAIGHT_BUS_MORE: More = More { dress: Some(&TP_STRAIGHT_BUS_DRESS), hidden: false, ..More::NONE };
+static TP_ELBOW_BUS_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_ELBOW_BUS_1_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_ELBOW_BUS_1_DRESS: Dress = Dress { data: &TP_ELBOW_BUS_1_DATA, text: TextSpec::Fields(&TP_ELBOW_BUS_1_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_ELBOW_BUS_1_MORE: More = More { dress: Some(&TP_ELBOW_BUS_1_DRESS), hidden: false, ..More::NONE };
+static TP_ELBOW_BUS_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_ELBOW_BUS_2_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_ELBOW_BUS_2_DRESS: Dress = Dress { data: &TP_ELBOW_BUS_2_DATA, text: TextSpec::Fields(&TP_ELBOW_BUS_2_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_ELBOW_BUS_2_MORE: More = More { dress: Some(&TP_ELBOW_BUS_2_DRESS), hidden: false, ..More::NONE };
+static TP_BUS_WIDTH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_BUS_WIDTH_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_BUS_WIDTH_DRESS: Dress = Dress { data: &TP_BUS_WIDTH_DATA, text: TextSpec::Fields(&TP_BUS_WIDTH_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_BUS_WIDTH_MORE: More = More { dress: Some(&TP_BUS_WIDTH_DRESS), hidden: false, ..More::NONE };
+static TP_2_LINE_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_2_LINE_BUS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_2_LINE_BUS_DRESS: Dress = Dress { data: &TP_2_LINE_BUS_DATA, text: TextSpec::Fields(&TP_2_LINE_BUS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_2_LINE_BUS_MORE: More = More { dress: Some(&TP_2_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TP_3_LINE_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_3_LINE_BUS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_3_LINE_BUS_DRESS: Dress = Dress { data: &TP_3_LINE_BUS_DATA, text: TextSpec::Fields(&TP_3_LINE_BUS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_3_LINE_BUS_MORE: More = More { dress: Some(&TP_3_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TP_4_LINE_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_4_LINE_BUS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_4_LINE_BUS_DRESS: Dress = Dress { data: &TP_4_LINE_BUS_DATA, text: TextSpec::Fields(&TP_4_LINE_BUS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_4_LINE_BUS_MORE: More = More { dress: Some(&TP_4_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TP_8_LINE_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_8_LINE_BUS_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_8_LINE_BUS_DRESS: Dress = Dress { data: &TP_8_LINE_BUS_DATA, text: TextSpec::Fields(&TP_8_LINE_BUS_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_8_LINE_BUS_MORE: More = More { dress: Some(&TP_8_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TP_2_LINE_BUS_ELBOW_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_2_LINE_BUS_ELBOW_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_2_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TP_2_LINE_BUS_ELBOW_DATA, text: TextSpec::Fields(&TP_2_LINE_BUS_ELBOW_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_2_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TP_2_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TP_3_LINE_BUS_ELBOW_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_3_LINE_BUS_ELBOW_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_3_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TP_3_LINE_BUS_ELBOW_DATA, text: TextSpec::Fields(&TP_3_LINE_BUS_ELBOW_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_3_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TP_3_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TP_4_LINE_BUS_ELBOW_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_4_LINE_BUS_ELBOW_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_4_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TP_4_LINE_BUS_ELBOW_DATA, text: TextSpec::Fields(&TP_4_LINE_BUS_ELBOW_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_4_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TP_4_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TP_8_LINE_BUS_ELBOW_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "W1", prompt: "" }];
+static TP_8_LINE_BUS_ELBOW_TEXT: [FieldText; 1] = [FieldText { formula: "Prop.Label", shown: "W1", char_row: 0, line_after: false }];
+static TP_8_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TP_8_LINE_BUS_ELBOW_DATA, text: TextSpec::Fields(&TP_8_LINE_BUS_ELBOW_TEXT), ..Dress::NONE };
+pub(in crate::stencil) static TP_8_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TP_8_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TP_TERMINAL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_TERMINAL_DRESS: Dress = Dress { data: &TP_TERMINAL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_TERMINAL_MORE: More = More { dress: Some(&TP_TERMINAL_DRESS), hidden: false, ..More::NONE };
+static TP_TERMINAL_3_PHASE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_TERMINAL_3_PHASE_DRESS: Dress = Dress { data: &TP_TERMINAL_3_PHASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_TERMINAL_3_PHASE_MORE: More = More { dress: Some(&TP_TERMINAL_3_PHASE_DRESS), hidden: false, ..More::NONE };
+static TP_TEST_POINT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_TEST_POINT_DRESS: Dress = Dress { data: &TP_TEST_POINT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_TEST_POINT_MORE: More = More { dress: Some(&TP_TEST_POINT_DRESS), hidden: false, ..More::NONE };
+static TP_LABEL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_LABEL_DRESS: Dress = Dress { data: &TP_LABEL_DATA, text: TextSpec::Plain("T"), ..Dress::NONE };
+pub(in crate::stencil) static TP_LABEL_MORE: More = More { dress: Some(&TP_LABEL_DRESS), hidden: false, ..More::NONE };
+static TP_DIRECTION_OF_FLOW_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Direction", kind: FieldKind::FixedList("Right;Left;Outward;Inward"), value: "Right", prompt: "" }];
+static TP_DIRECTION_OF_FLOW_DRESS: Dress = Dress { data: &TP_DIRECTION_OF_FLOW_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_DIRECTION_OF_FLOW_MORE: More = More { dress: Some(&TP_DIRECTION_OF_FLOW_DRESS), hidden: false, ..More::NONE };
+static TP_ANTICREEPAGE_DEVICE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_ANTICREEPAGE_DEVICE_DRESS: Dress = Dress { data: &TP_ANTICREEPAGE_DEVICE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_ANTICREEPAGE_DEVICE_MORE: More = More { dress: Some(&TP_ANTICREEPAGE_DEVICE_DRESS), hidden: false, ..More::NONE };
+static TP_OVERGROUND_ENCLOSURE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TP_OVERGROUND_ENCLOSURE_DRESS: Dress = Dress { data: &TP_OVERGROUND_ENCLOSURE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TP_OVERGROUND_ENCLOSURE_MORE: More = More { dress: Some(&TP_OVERGROUND_ENCLOSURE_DRESS), hidden: false, ..More::NONE };
+static TK_TRANSMISSION_PATH_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_TRANSMISSION_PATH_DRESS: Dress = Dress { data: &TK_TRANSMISSION_PATH_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_TRANSMISSION_PATH_MORE: More = More { dress: Some(&TK_TRANSMISSION_PATH_DRESS), hidden: false, ..More::NONE };
+static TK_LINE_CABLE_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList("Overhead;Underground;Submarine;Loaded;Coaxial"),
+        value: "Overhead",
+        prompt: "",
+    },
+];
+static TK_LINE_CABLE_DRESS: Dress = Dress { data: &TK_LINE_CABLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_LINE_CABLE_MORE: More = More { dress: Some(&TK_LINE_CABLE_DRESS), hidden: false, ..More::NONE };
+static TK_OPTICAL_FIBER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_OPTICAL_FIBER_DRESS: Dress = Dress { data: &TK_OPTICAL_FIBER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_OPTICAL_FIBER_MORE: More = More { dress: Some(&TK_OPTICAL_FIBER_DRESS), hidden: false, ..More::NONE };
+static TK_CABLE_GROUP_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_CABLE_GROUP_DRESS: Dress = Dress { data: &TK_CABLE_GROUP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_CABLE_GROUP_MORE: More = More { dress: Some(&TK_CABLE_GROUP_DRESS), hidden: false, ..More::NONE };
+static TK_LEAD_GROUP_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_LEAD_GROUP_DRESS: Dress = Dress { data: &TK_LEAD_GROUP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_LEAD_GROUP_MORE: More = More { dress: Some(&TK_LEAD_GROUP_DRESS), hidden: false, ..More::NONE };
+static TK_LINE_CONCENTRATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_LINE_CONCENTRATOR_DRESS: Dress = Dress { data: &TK_LINE_CONCENTRATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_LINE_CONCENTRATOR_MORE: More = More { dress: Some(&TK_LINE_CONCENTRATOR_DRESS), hidden: false, ..More::NONE };
+static TK_STRAIGHT_BUS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_STRAIGHT_BUS_DRESS: Dress = Dress { data: &TK_STRAIGHT_BUS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_STRAIGHT_BUS_MORE: More = More { dress: Some(&TK_STRAIGHT_BUS_DRESS), hidden: false, ..More::NONE };
+static TK_ELBOW_BUS_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_ELBOW_BUS_1_DRESS: Dress = Dress { data: &TK_ELBOW_BUS_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_ELBOW_BUS_1_MORE: More = More { dress: Some(&TK_ELBOW_BUS_1_DRESS), hidden: false, ..More::NONE };
+static TK_ELBOW_BUS_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_ELBOW_BUS_2_DRESS: Dress = Dress { data: &TK_ELBOW_BUS_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_ELBOW_BUS_2_MORE: More = More { dress: Some(&TK_ELBOW_BUS_2_DRESS), hidden: false, ..More::NONE };
+static TK_BUS_WIDTH_DRESS: Dress = Dress { text: TextSpec::Plain("32"), ..Dress::NONE };
+pub(in crate::stencil) static TK_BUS_WIDTH_MORE: More = More { dress: Some(&TK_BUS_WIDTH_DRESS), hidden: false, ..More::NONE };
+static TK_2_LINE_BUS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumLines", label: "Number of lines", kind: FieldKind::FixedList("2;3;4;8"), value: "2", prompt: "" },
+];
+static TK_2_LINE_BUS_DRESS: Dress = Dress { data: &TK_2_LINE_BUS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_2_LINE_BUS_MORE: More = More { dress: Some(&TK_2_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TK_3_LINE_BUS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Extensions",
+        kind: FieldKind::FixedList("Even Lines;Extend Left End;Extend Right End;Extend Both Ends"),
+        value: "Even Lines",
+        prompt: "",
+    },
+];
+static TK_3_LINE_BUS_DRESS: Dress = Dress { data: &TK_3_LINE_BUS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_3_LINE_BUS_MORE: More = More { dress: Some(&TK_3_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TK_4_LINE_BUS_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumLines", label: "Number of lines", kind: FieldKind::FixedList("2;3;4;8"), value: "4", prompt: "" },
+];
+static TK_4_LINE_BUS_DRESS: Dress = Dress { data: &TK_4_LINE_BUS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_4_LINE_BUS_MORE: More = More { dress: Some(&TK_4_LINE_BUS_DRESS), hidden: false, ..More::NONE };
+static TK_2_LINE_BUS_ELBOW_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumLines", label: "Number of lines", kind: FieldKind::FixedList("2;3;4;8"), value: "2", prompt: "" },
+];
+static TK_2_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TK_2_LINE_BUS_ELBOW_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_2_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TK_2_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TK_3_LINE_BUS_ELBOW_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Extensions",
+        kind: FieldKind::FixedList("Even Lines;Extend Left End;Extend Right End;Extend Both Ends"),
+        value: "Even Lines",
+        prompt: "",
+    },
+];
+static TK_3_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TK_3_LINE_BUS_ELBOW_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_3_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TK_3_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TK_4_LINE_BUS_ELBOW_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "NumLines", label: "Number of lines", kind: FieldKind::FixedList("2;3;4;8"), value: "4", prompt: "" },
+];
+static TK_4_LINE_BUS_ELBOW_DRESS: Dress = Dress { data: &TK_4_LINE_BUS_ELBOW_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_4_LINE_BUS_ELBOW_MORE: More = More { dress: Some(&TK_4_LINE_BUS_ELBOW_DRESS), hidden: false, ..More::NONE };
+static TK_TERMINAL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_TERMINAL_DRESS: Dress = Dress { data: &TK_TERMINAL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_TERMINAL_MORE: More = More { dress: Some(&TK_TERMINAL_DRESS), hidden: false, ..More::NONE };
+static TK_TERMINAL_3_PHASE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_TERMINAL_3_PHASE_DRESS: Dress = Dress { data: &TK_TERMINAL_3_PHASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_TERMINAL_3_PHASE_MORE: More = More { dress: Some(&TK_TERMINAL_3_PHASE_DRESS), hidden: false, ..More::NONE };
+static TK_TEST_POINT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_TEST_POINT_DRESS: Dress = Dress { data: &TK_TEST_POINT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_TEST_POINT_MORE: More = More { dress: Some(&TK_TEST_POINT_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static TK_JUNCTION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TK_JUNCTION_CROSSING_MORE: More = More { hidden: false, ..More::NONE };
+static TK_LABEL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_LABEL_DRESS: Dress = Dress { data: &TK_LABEL_DATA, text: TextSpec::Plain("T"), ..Dress::NONE };
+pub(in crate::stencil) static TK_LABEL_MORE: More = More { dress: Some(&TK_LABEL_DRESS), hidden: false, ..More::NONE };
+static TK_DIRECTION_OF_FLOW_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Direction", kind: FieldKind::FixedList("Right;Left;Inward;Outward"), value: "Right", prompt: "" }];
+static TK_DIRECTION_OF_FLOW_DRESS: Dress = Dress { data: &TK_DIRECTION_OF_FLOW_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_DIRECTION_OF_FLOW_MORE: More = More { dress: Some(&TK_DIRECTION_OF_FLOW_DRESS), hidden: false, ..More::NONE };
+static TK_ANTICREEPAGE_DEVICE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_ANTICREEPAGE_DEVICE_DRESS: Dress = Dress { data: &TK_ANTICREEPAGE_DEVICE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_ANTICREEPAGE_DEVICE_MORE: More = More { dress: Some(&TK_ANTICREEPAGE_DEVICE_DRESS), hidden: false, ..More::NONE };
+static TK_OVERGROUND_ENCLOSURE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TK_OVERGROUND_ENCLOSURE_DRESS: Dress = Dress { data: &TK_OVERGROUND_ENCLOSURE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TK_OVERGROUND_ENCLOSURE_MORE: More = More { dress: Some(&TK_OVERGROUND_ENCLOSURE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_POSITIVE_POLARITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_NEGATIVE_POLARITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_NEUTRAL_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_MULTIPLE_PHASE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_SEPARATE_WINDINGS_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_2_PHASE_3_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_2_PHASE_4_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_V_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_T_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_DELTA_1_MORE: More = More { hidden: false, ..More::NONE };
+static QS_3_PHASE_DELTA_2_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Ground", kind: FieldKind::FixedList("Ungrounded;Common point;Midpoint"), value: "Ungrounded", prompt: "" }];
+static QS_3_PHASE_DELTA_2_DRESS: Dress = Dress { data: &QS_3_PHASE_DELTA_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QS_3_PHASE_DELTA_2_MORE: More = More { dress: Some(&QS_3_PHASE_DELTA_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_DELTA_3_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_DELTA_4_MORE: More = More { hidden: false, ..More::NONE };
+static QS_3_PHASE_STAR_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "3-phase star type",
+    kind: FieldKind::FixedList("General;Grounded;Neutral brought out"),
+    value: "General",
+    prompt: "",
+}];
+static QS_3_PHASE_STAR_DRESS: Dress = Dress { data: &QS_3_PHASE_STAR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QS_3_PHASE_STAR_MORE: More = More { dress: Some(&QS_3_PHASE_STAR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_4_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_3_PHASE_ZIGZAG_MORE: More = More { hidden: false, ..More::NONE };
+static QS_4_PHASE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "4-phase type",
+    kind: FieldKind::FixedList("General;Grounded;Neutral brought out"),
+    value: "General",
+    prompt: "",
+}];
+static QS_4_PHASE_DRESS: Dress = Dress { data: &QS_4_PHASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QS_4_PHASE_MORE: More = More { dress: Some(&QS_4_PHASE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_6_PHASE_DOUBLE_STAR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_6_PHASE_DOUBLE_DELTA_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_6_PHASE_HEXAGONAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_6_PHASE_FORK_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_RADIATION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_SPECIAL_CONNECTOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_COAXIAL_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QS_ELECTRET_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_POSITIVE_POLARITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_NEGATIVE_POLARITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_NEUTRAL_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_MULTIPLE_PHASE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_SEPARATE_WINDINGS_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_2_PHASE_3_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_2_PHASE_4_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_V_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_T_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_DELTA_1_MORE: More = More { hidden: false, ..More::NONE };
+static QK_3_PHASE_DELTA_2_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Ground", kind: FieldKind::FixedList("Ungrounded;Common point;Midpoint"), value: "Ungrounded", prompt: "" }];
+static QK_3_PHASE_DELTA_2_DRESS: Dress = Dress { data: &QK_3_PHASE_DELTA_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QK_3_PHASE_DELTA_2_MORE: More = More { dress: Some(&QK_3_PHASE_DELTA_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_DELTA_3_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_DELTA_4_MORE: More = More { hidden: false, ..More::NONE };
+static QK_3_PHASE_STAR_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "3-phase star type",
+    kind: FieldKind::FixedList("General;Grounded;Neutral brought out"),
+    value: "General",
+    prompt: "",
+}];
+static QK_3_PHASE_STAR_DRESS: Dress = Dress { data: &QK_3_PHASE_STAR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QK_3_PHASE_STAR_MORE: More = More { dress: Some(&QK_3_PHASE_STAR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_4_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_3_PHASE_ZIGZAG_MORE: More = More { hidden: false, ..More::NONE };
+static QK_4_PHASE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "4-phase type",
+    kind: FieldKind::FixedList("General;Grounded;Neutral brought out"),
+    value: "General",
+    prompt: "",
+}];
+static QK_4_PHASE_DRESS: Dress = Dress { data: &QK_4_PHASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static QK_4_PHASE_MORE: More = More { dress: Some(&QK_4_PHASE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_6_PHASE_DOUBLE_STAR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_6_PHASE_DOUBLE_DELTA_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_6_PHASE_HEXAGONAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_6_PHASE_FORK_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_RADIATION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_SPECIAL_CONNECTOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_COAXIAL_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static QK_ELECTRET_MORE: More = More { hidden: false, ..More::NONE };
+static IC_4X_BUILDING_BLOCK_COMPLETE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Complete", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+];
+static IC_4X_BUILDING_BLOCK_COMPLETE_DRESS: Dress = Dress { data: &IC_4X_BUILDING_BLOCK_COMPLETE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_4X_BUILDING_BLOCK_COMPLETE_MORE: More =
+    More { dress: Some(&IC_4X_BUILDING_BLOCK_COMPLETE_DRESS), hidden: false, ..More::NONE };
+static IC_4X_BUILDING_BLOCK_TOP_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Top", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+];
+static IC_4X_BUILDING_BLOCK_TOP_DRESS: Dress = Dress { data: &IC_4X_BUILDING_BLOCK_TOP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_4X_BUILDING_BLOCK_TOP_MORE: More =
+    More { dress: Some(&IC_4X_BUILDING_BLOCK_TOP_DRESS), hidden: false, ..More::NONE };
+static IC_4X_BUILDING_BLOCK_MIDDLE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Middle", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+];
+static IC_4X_BUILDING_BLOCK_MIDDLE_DRESS: Dress = Dress { data: &IC_4X_BUILDING_BLOCK_MIDDLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_4X_BUILDING_BLOCK_MIDDLE_MORE: More =
+    More { dress: Some(&IC_4X_BUILDING_BLOCK_MIDDLE_DRESS), hidden: false, ..More::NONE };
+static IC_4X_BUILDING_BLOCK_BASE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1;2;3;4"), value: "4", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Base", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+];
+static IC_4X_BUILDING_BLOCK_BASE_DRESS: Dress = Dress { data: &IC_4X_BUILDING_BLOCK_BASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_4X_BUILDING_BLOCK_BASE_MORE: More =
+    More { dress: Some(&IC_4X_BUILDING_BLOCK_BASE_DRESS), hidden: false, ..More::NONE };
+static IC_1X_BUILDING_BLOCK_COMPLETE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Complete", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+];
+static IC_1X_BUILDING_BLOCK_COMPLETE_DRESS: Dress = Dress { data: &IC_1X_BUILDING_BLOCK_COMPLETE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_1X_BUILDING_BLOCK_COMPLETE_MORE: More =
+    More { dress: Some(&IC_1X_BUILDING_BLOCK_COMPLETE_DRESS), hidden: false, ..More::NONE };
+static IC_1X_BUILDING_BLOCK_TOP_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Top", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+];
+static IC_1X_BUILDING_BLOCK_TOP_DRESS: Dress = Dress { data: &IC_1X_BUILDING_BLOCK_TOP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_1X_BUILDING_BLOCK_TOP_MORE: More =
+    More { dress: Some(&IC_1X_BUILDING_BLOCK_TOP_DRESS), hidden: false, ..More::NONE };
+static IC_1X_BUILDING_BLOCK_MIDDLE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Middle", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+];
+static IC_1X_BUILDING_BLOCK_MIDDLE_DRESS: Dress = Dress { data: &IC_1X_BUILDING_BLOCK_MIDDLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_1X_BUILDING_BLOCK_MIDDLE_MORE: More =
+    More { dress: Some(&IC_1X_BUILDING_BLOCK_MIDDLE_DRESS), hidden: false, ..More::NONE };
+static IC_1X_BUILDING_BLOCK_BASE_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("0;1"), value: "1", prompt: "" },
+    FieldDef { row: "Type", label: "Section", kind: FieldKind::FixedList("Top;Base;Middle;Complete"), value: "Base", prompt: "" },
+    FieldDef { row: "Top", label: "No. of Top Pins", kind: FieldKind::FixedList("0;1;2"), value: "0", prompt: "" },
+    FieldDef { row: "Bot", label: "No. of Base Pins", kind: FieldKind::FixedList("0;1;2"), value: "1", prompt: "" },
+];
+static IC_1X_BUILDING_BLOCK_BASE_DRESS: Dress = Dress { data: &IC_1X_BUILDING_BLOCK_BASE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static IC_1X_BUILDING_BLOCK_BASE_MORE: More =
+    More { dress: Some(&IC_1X_BUILDING_BLOCK_BASE_DRESS), hidden: false, ..More::NONE };
+static IC_HORIZONTAL_EXTENSION_DRESS: Dress = Dress { text: TextSpec::Plain("1"), ..Dress::NONE };
+pub(in crate::stencil) static IC_HORIZONTAL_EXTENSION_MORE: More = More { dress: Some(&IC_HORIZONTAL_EXTENSION_DRESS), hidden: false, ..More::NONE };
+static IC_VERTICAL_EXTENSION_DRESS: Dress = Dress { text: TextSpec::Plain("1"), ..Dress::NONE };
+pub(in crate::stencil) static IC_VERTICAL_EXTENSION_MORE: More = More { dress: Some(&IC_VERTICAL_EXTENSION_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_BOARD_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_NEGATIVE_LOGIC_DOT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_SWITCH_POINT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_GROUND_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_MUX_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_MUX_4_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_MUX_8_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_2_4_DECODER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_3_8_DECODER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_4_BIT_REGISTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_8_BIT_REGISTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_4_BIT_COUNTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_8_BIT_COUNTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_PRELOAD_COUNTER_4_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_PRELOAD_COUNTER_8_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_4_BIT_A_D_CONVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_8_BIT_A_D_CONVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_4_BIT_D_A_CONVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_8_BIT_D_A_CONVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_ANALOG_SWITCH_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_ANALOG_SWITCH_4_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_ONE_SHOT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_DRIVER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_VOLTAGE_CONVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static IC_PWM_MORE: More = More { hidden: false, ..More::NONE };
+static CA_AMPLIFIER_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Subtype", label: "Amplifier type", kind: FieldKind::FixedList("One Line;Two Line;Two Input"), value: "One Line", prompt: "" }];
+static CA_AMPLIFIER_DRESS: Dress = Dress { data: &CA_AMPLIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_AMPLIFIER_MORE: More = More { dress: Some(&CA_AMPLIFIER_DRESS), hidden: false, ..More::NONE };
+static CA_MAGNETIC_AMPLIFIER_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Subtype", label: "Amplifier type", kind: FieldKind::FixedList("One Line;Two Line;Two Input"), value: "One Line", prompt: "" }];
+static CA_MAGNETIC_AMPLIFIER_DRESS: Dress = Dress { data: &CA_MAGNETIC_AMPLIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_MAGNETIC_AMPLIFIER_MORE: More = More { dress: Some(&CA_MAGNETIC_AMPLIFIER_DRESS), hidden: false, ..More::NONE };
+static CA_AMPLIFIER_WITH_BYPASS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static CA_AMPLIFIER_WITH_BYPASS_DRESS: Dress = Dress { data: &CA_AMPLIFIER_WITH_BYPASS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_AMPLIFIER_WITH_BYPASS_MORE: More =
+    More { dress: Some(&CA_AMPLIFIER_WITH_BYPASS_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_AMPLIFIER_EXTERNAL_DC_CONTROL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_NEGATIVE_IMPEDANCE_BOTH_WAY_AMP_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_1_WAY_REPEATER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_2_WAY_REPEATER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_2_WAY_REPEATER_BYPASS_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_2_WAY_REPEATER_4_WIRE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_RECTIFIER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_CONTROLLED_RECTIFIER_MORE: More = More { hidden: false, ..More::NONE };
+static CA_BRIDGE_RECTIFIER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static CA_BRIDGE_RECTIFIER_DRESS: Dress = Dress { data: &CA_BRIDGE_RECTIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_BRIDGE_RECTIFIER_MORE: More = More { dress: Some(&CA_BRIDGE_RECTIFIER_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_RECTIFIER_BRIDGE_MORE: More = More { hidden: false, ..More::NONE };
+static CA_CONVERTER_DATA: [FieldDef; 1] = [FieldDef {
+    row: "Subtype",
+    label: "Converter type",
+    kind: FieldKind::FixedList("General;DC Converter;Rectifier;Inverter;Rectifier/Inverter;Frequency Changer"),
+    value: "General",
+    prompt: "",
+}];
+static CA_CONVERTER_DRESS: Dress = Dress { data: &CA_CONVERTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_CONVERTER_MORE: More = More { dress: Some(&CA_CONVERTER_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_DEMODULATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_PHASE_SHIFTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_CHOPPER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_NETWORK_LOW_VOLTAGE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_GYRO_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_GYRO_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_POSITION_INDICATOR_SYNCHRO_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_POSITION_INDICATOR_INDUCTOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_POSITION_TRANSMITTER_DC_RESISTIVE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_POSITION_TRANSMITTER_INDUCTOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_FIRE_EXTINGUISHER_ACTUATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static CA_FIRE_EXTINGUISHER_DOUBLE_MORE: More = More { hidden: false, ..More::NONE };
+static CA_HEAT_SOURCE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "Subtype",
+    label: "Heat source type",
+    kind: FieldKind::FixedList("General;Radioisotope;Combustion"),
+    value: "General",
+    prompt: "",
+}];
+static CA_HEAT_SOURCE_DRESS: Dress = Dress { data: &CA_HEAT_SOURCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_HEAT_SOURCE_MORE: More = More { dress: Some(&CA_HEAT_SOURCE_DRESS), hidden: false, ..More::NONE };
+static CA_PROXIMITY_SENSOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Subtype", label: "Sensor type", kind: FieldKind::FixedList("Proximity;Touch"), value: "Proximity", prompt: "" }];
+static CA_PROXIMITY_SENSOR_DRESS: Dress = Dress { data: &CA_PROXIMITY_SENSOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static CA_PROXIMITY_SENSOR_MORE: More = More { dress: Some(&CA_PROXIMITY_SENSOR_DRESS), hidden: false, ..More::NONE };
+static AL_LOGIC_GATE_1_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("2;3;4;5;6"), value: "2", prompt: "" },
+    FieldDef { row: "Type", label: "Gate Type", kind: FieldKind::FixedList("OR;AND;NOR;NAND;XOR;XNOR"), value: "AND", prompt: "" },
+    FieldDef { row: "Out", label: "No. of Outputs", kind: FieldKind::FixedList("1;2;3"), value: "1", prompt: "" },
+];
+static AL_LOGIC_GATE_1_DRESS: Dress = Dress { data: &AL_LOGIC_GATE_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_LOGIC_GATE_1_MORE: More = More { dress: Some(&AL_LOGIC_GATE_1_DRESS), hidden: false, ..More::NONE };
+static AL_LOGIC_GATE_2_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("2;3;4;5"), value: "2", prompt: "" },
+    FieldDef { row: "Type", label: "Gate Type", kind: FieldKind::FixedList("OR;AND;NOR;NAND;XOR;XNOR"), value: "AND", prompt: "" },
+    FieldDef { row: "Out", label: "No. of Outputs", kind: FieldKind::FixedList("1;2;3"), value: "1", prompt: "" },
+];
+static AL_LOGIC_GATE_2_DRESS: Dress = Dress { data: &AL_LOGIC_GATE_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_LOGIC_GATE_2_MORE: More = More { dress: Some(&AL_LOGIC_GATE_2_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_INVERTER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_BUFFER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_THREE_STATE_BUFFER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_NEGATIVE_LOGIC_DOT_MORE: More = More { hidden: false, ..More::NONE };
+static AL_FLIP_FLOP_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Flip-flop type",
+    kind: FieldKind::FixedList("RS Flop-flop;JK Flip-flop;Latch Flip-flop;D Flip-flop"),
+    value: "RS Flop-flop",
+    prompt: "",
+}];
+static AL_FLIP_FLOP_DRESS: Dress = Dress { data: &AL_FLIP_FLOP_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_FLIP_FLOP_MORE: More = More { dress: Some(&AL_FLIP_FLOP_DRESS), hidden: false, ..More::NONE };
+static AL_CLOCK_DRESS: Dress = Dress { text: TextSpec::Plain("33 MHz"), ..Dress::NONE };
+pub(in crate::stencil) static AL_CLOCK_MORE: More = More { dress: Some(&AL_CLOCK_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_I_O_PORT_MORE: More = More { hidden: false, ..More::NONE };
+static AL_SIGNAL_WAVEFORMS_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Type",
+    kind: FieldKind::FixedList("Square;Sine Wave;Sawtooth;Ramp;3 State Data"),
+    value: "Square",
+    prompt: "",
+}];
+static AL_SIGNAL_WAVEFORMS_DRESS: Dress = Dress { data: &AL_SIGNAL_WAVEFORMS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_SIGNAL_WAVEFORMS_MORE: More = More { dress: Some(&AL_SIGNAL_WAVEFORMS_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_ANALOG_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_DIGITAL_SYMBOL_MORE: More = More { hidden: false, ..More::NONE };
+static AL_AMPLIFIER_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Input", label: "No.of Inputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "2", prompt: "" },
+    FieldDef { row: "Output", label: "No.of Outputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "2", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Amplifier Type",
+        kind: FieldKind::FixedList("General;Summing;Differentiating;Integrating;High Gain;Logarithmic"),
+        value: "General",
+        prompt: "",
+    },
+];
+static AL_AMPLIFIER_DRESS: Dress = Dress { data: &AL_AMPLIFIER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_AMPLIFIER_MORE: More = More { dress: Some(&AL_AMPLIFIER_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_OPERATIONAL_AMPLIFIER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_OPERATIONAL_AMPLIFIER_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_SUMMING_AMPLIFIER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_INTEGRATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_GENERALIZED_INTEGRATOR_MORE: More = More { hidden: false, ..More::NONE };
+static AL_FUNCTION_GENERATOR_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Input", label: "No. of Inputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "2", prompt: "" },
+    FieldDef { row: "Output", label: "No. of Outputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "1", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Function Type",
+        kind: FieldKind::FixedList("Multiplier;Divider;Multiplier-divider;Cotangent;Exponential;Polar to Rectangular;Rectangular to Polar;Generic"),
+        value: "Generic",
+        prompt: "",
+    },
+];
+static AL_FUNCTION_GENERATOR_DRESS: Dress = Dress { data: &AL_FUNCTION_GENERATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_FUNCTION_GENERATOR_MORE: More = More { dress: Some(&AL_FUNCTION_GENERATOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_FUNCTION_GENERATOR_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_MULTIPLIER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_DIVIDER_MORE: More = More { hidden: false, ..More::NONE };
+static AL_CONVERTER_DATA: [FieldDef; 3] = [
+    FieldDef { row: "Input", label: "No.of Inputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "2", prompt: "" },
+    FieldDef { row: "Output", label: "No.of Outputs", kind: FieldKind::FixedList("1;2;3;4;5;6"), value: "1", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Converter Type",
+        kind: FieldKind::FixedList("General;Analog to Digital;Digital to Analog"),
+        value: "General",
+        prompt: "",
+    },
+];
+static AL_CONVERTER_DRESS: Dress = Dress { data: &AL_CONVERTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_CONVERTER_MORE: More = More { dress: Some(&AL_CONVERTER_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_FUNCTION_POTENTIOMETER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static AL_POSITIONAL_SERVO_MORE: More = More { hidden: false, ..More::NONE };
+static AL_DELAY_ELEMENT_DATA: [FieldDef; 4] = [
+    FieldDef {
+        row: "Type",
+        label: "Element Type",
+        kind: FieldKind::FixedList("Standard;Coaxial;Mercury;Artificial;Magnetostrictive;Slow Wave Structure"),
+        value: "Standard",
+        prompt: "",
+    },
+    FieldDef { row: "Var", label: "Variable", kind: FieldKind::Boolean, value: "0", prompt: "" },
+    FieldDef { row: "In", label: "Input(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+    FieldDef { row: "Out", label: "Output(s)", kind: FieldKind::FixedList("1;2"), value: "1", prompt: "" },
+];
+static AL_DELAY_ELEMENT_DRESS: Dress = Dress { data: &AL_DELAY_ELEMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static AL_DELAY_ELEMENT_MORE: More = More { dress: Some(&AL_DELAY_ELEMENT_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_SIGNAL_GENERATOR_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_REFERENCE_SIGNAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_TEST_SIGNAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_TRANSMITTER_PULSE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_ENERGIZE_RELAY_SIGNAL_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_SIGNAL_CODE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_FEEDBACK_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_LINEAR_ELEMENT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_COMPOSITE_CIRCUIT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_AMPLIFIER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_SWITCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_RELAY_CONTACTS_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MS_RELAY_COIL_MORE: More = More { hidden: false, ..More::NONE };
+static MC_RADIO_STATION_1_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Transmission;Reception;Alternating;Simultaneous;None"),
+    value: "None",
+    prompt: "",
+}];
+static MC_RADIO_STATION_1_DRESS: Dress = Dress { data: &MC_RADIO_STATION_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_RADIO_STATION_1_MORE: More = More { dress: Some(&MC_RADIO_STATION_1_DRESS), hidden: false, ..More::NONE };
+static MC_RADIO_STATION_2_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("General;End Station;Repeater Station"),
+    value: "General",
+    prompt: "",
+}];
+static MC_RADIO_STATION_2_DRESS: Dress = Dress { data: &MC_RADIO_STATION_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_RADIO_STATION_2_MORE: More = More { dress: Some(&MC_RADIO_STATION_2_DRESS), hidden: false, ..More::NONE };
+static MC_PORTABLE_STATION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Transmission;Reception;Alternating;Simultaneous;None"),
+    value: "None",
+    prompt: "",
+}];
+static MC_PORTABLE_STATION_DRESS: Dress = Dress { data: &MC_PORTABLE_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_PORTABLE_STATION_MORE: More = More { dress: Some(&MC_PORTABLE_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_MOBILE_STATION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Transmission;Reception;Alternating;Simultaneous;None"),
+    value: "None",
+    prompt: "",
+}];
+static MC_MOBILE_STATION_DRESS: Dress = Dress { data: &MC_MOBILE_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_MOBILE_STATION_MORE: More = More { dress: Some(&MC_MOBILE_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_CONTROLLING_STATION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Transmission;Reception;Alternating;Simultaneous;None"),
+    value: "None",
+    prompt: "",
+}];
+static MC_CONTROLLING_STATION_DRESS: Dress = Dress { data: &MC_CONTROLLING_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_CONTROLLING_STATION_MORE: More = More { dress: Some(&MC_CONTROLLING_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_DIRECTION_FINDING_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Direction Finding;Radio Beacon"),
+    value: "Direction Finding",
+    prompt: "",
+}];
+static MC_DIRECTION_FINDING_DRESS: Dress = Dress { data: &MC_DIRECTION_FINDING_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_DIRECTION_FINDING_MORE: More = More { dress: Some(&MC_DIRECTION_FINDING_DRESS), hidden: false, ..More::NONE };
+static MC_END_STATION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("End Station;Repeater Station"),
+    value: "End Station",
+    prompt: "",
+}];
+static MC_END_STATION_DRESS: Dress = Dress { data: &MC_END_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_END_STATION_MORE: More = More { dress: Some(&MC_END_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_RADIO_RELAY_STATION_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static MC_RADIO_RELAY_STATION_DRESS: Dress = Dress { data: &MC_RADIO_RELAY_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_RADIO_RELAY_STATION_MORE: More = More { dress: Some(&MC_RADIO_RELAY_STATION_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static MC_PASSIVE_RELAY_MORE: More = More { hidden: false, ..More::NONE };
+static MC_SPACE_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("General;Active;Passive"), value: "General", prompt: "" }];
+static MC_SPACE_STATION_DRESS: Dress = Dress { data: &MC_SPACE_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_SPACE_STATION_MORE: More = More { dress: Some(&MC_SPACE_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_EARTH_TRACKING_STATION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Station type",
+    kind: FieldKind::FixedList("Tracking Station;Communication Service"),
+    value: "Tracking Station",
+    prompt: "",
+}];
+static MC_EARTH_TRACKING_STATION_DRESS: Dress = Dress { data: &MC_EARTH_TRACKING_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_EARTH_TRACKING_STATION_MORE: More =
+    More { dress: Some(&MC_EARTH_TRACKING_STATION_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static MC_SUBSCRIBER_EQUIPMENT_MORE: More = More { hidden: false, ..More::NONE };
+static MC_TELEGRAPH_REPEATER_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Repeater type",
+    kind: FieldKind::FixedList("One-way simplex;Two-way simplex;Duplex"),
+    value: "One-way simplex",
+    prompt: "",
+}];
+static MC_TELEGRAPH_REPEATER_DRESS: Dress = Dress { data: &MC_TELEGRAPH_REPEATER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_TELEGRAPH_REPEATER_MORE: More = More { dress: Some(&MC_TELEGRAPH_REPEATER_DRESS), hidden: false, ..More::NONE };
+static MC_TELEGRAPH_REPEATER_QUALIFIERS_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Qualifier type",
+    kind: FieldKind::FixedList(
+        "Polar direct-current (double current);Neutral direct-current (single current) +/o;Neutral direct-current (single current) -/o",
+    ),
+    value: "Polar direct-current (double current)",
+    prompt: "",
+}];
+static MC_TELEGRAPH_REPEATER_QUALIFIERS_DRESS: Dress = Dress { data: &MC_TELEGRAPH_REPEATER_QUALIFIERS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_TELEGRAPH_REPEATER_QUALIFIERS_MORE: More =
+    More { dress: Some(&MC_TELEGRAPH_REPEATER_QUALIFIERS_DRESS), hidden: false, ..More::NONE };
+static MC_TELEGRAPH_EQUIPMENT_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Equipment type",
+    kind: FieldKind::FixedList("General;Transmitter;Receiver;Two-way simplex;Duplex"),
+    value: "Duplex",
+    prompt: "",
+}];
+static MC_TELEGRAPH_EQUIPMENT_DRESS: Dress = Dress { data: &MC_TELEGRAPH_EQUIPMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_TELEGRAPH_EQUIPMENT_MORE: More = More { dress: Some(&MC_TELEGRAPH_EQUIPMENT_DRESS), hidden: false, ..More::NONE };
+static MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Qualifier type",
+    kind: FieldKind::FixedList("Tape Printing;Tape Perforating;Tape Printing/Perforating;Page Printing;Keyboard;Facsimile"),
+    value: "Facsimile",
+    prompt: "",
+}];
+static MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_DRESS: Dress = Dress { data: &MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_MORE: More =
+    More { dress: Some(&MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_DRESS), hidden: false, ..More::NONE };
+static MC_TELEPHONE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Telephone type",
+    kind: FieldKind::FixedList("General;Dial;Pushbutton;Multiple Lines;Coin Box;Speaker Phone;Amplified Phone"),
+    value: "General",
+    prompt: "",
+}];
+static MC_TELEPHONE_DRESS: Dress = Dress { data: &MC_TELEPHONE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_TELEPHONE_MORE: More = More { dress: Some(&MC_TELEPHONE_DRESS), hidden: false, ..More::NONE };
+static MC_GENERATING_STATION_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" },
+    FieldDef { row: "Scale", label: "Station specifics", kind: FieldKind::FixedList("Small Scale;Large Scale"), value: "Small Scale", prompt: "" },
+];
+static MC_GENERATING_STATION_DRESS: Dress = Dress { data: &MC_GENERATING_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_GENERATING_STATION_MORE: More = More { dress: Some(&MC_GENERATING_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_ELEC_HEAT_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_ELEC_HEAT_STATION_DRESS: Dress = Dress { data: &MC_ELEC_HEAT_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_ELEC_HEAT_STATION_MORE: More = More { dress: Some(&MC_ELEC_HEAT_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_HYDROELECTRIC_STATION_1_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_HYDROELECTRIC_STATION_1_DRESS: Dress = Dress { data: &MC_HYDROELECTRIC_STATION_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_HYDROELECTRIC_STATION_1_MORE: More =
+    More { dress: Some(&MC_HYDROELECTRIC_STATION_1_DRESS), hidden: false, ..More::NONE };
+static MC_HYDROELECTRIC_STATION_2_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_HYDROELECTRIC_STATION_2_DRESS: Dress = Dress { data: &MC_HYDROELECTRIC_STATION_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_HYDROELECTRIC_STATION_2_MORE: More =
+    More { dress: Some(&MC_HYDROELECTRIC_STATION_2_DRESS), hidden: false, ..More::NONE };
+static MC_HYDROELECTRIC_STATION_3_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_HYDROELECTRIC_STATION_3_DRESS: Dress = Dress { data: &MC_HYDROELECTRIC_STATION_3_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_HYDROELECTRIC_STATION_3_MORE: More =
+    More { dress: Some(&MC_HYDROELECTRIC_STATION_3_DRESS), hidden: false, ..More::NONE };
+static MC_HYDROELECTRIC_STATION_4_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_HYDROELECTRIC_STATION_4_DRESS: Dress = Dress { data: &MC_HYDROELECTRIC_STATION_4_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_HYDROELECTRIC_STATION_4_MORE: More =
+    More { dress: Some(&MC_HYDROELECTRIC_STATION_4_DRESS), hidden: false, ..More::NONE };
+static MC_THERMOELECTRIC_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_THERMOELECTRIC_STATION_DRESS: Dress = Dress { data: &MC_THERMOELECTRIC_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_THERMOELECTRIC_STATION_MORE: More =
+    More { dress: Some(&MC_THERMOELECTRIC_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_COAL_FUELED_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_COAL_FUELED_STATION_DRESS: Dress = Dress { data: &MC_COAL_FUELED_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_COAL_FUELED_STATION_MORE: More = More { dress: Some(&MC_COAL_FUELED_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_OIL_GAS_FUELED_STATION_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" },
+    FieldDef {
+        row: "Set",
+        label: "Station specifics",
+        kind: FieldKind::FixedList("General;Turbine;Reciprocating Engine"),
+        value: "General",
+        prompt: "",
+    },
+];
+static MC_OIL_GAS_FUELED_STATION_DRESS: Dress = Dress { data: &MC_OIL_GAS_FUELED_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_OIL_GAS_FUELED_STATION_MORE: More =
+    More { dress: Some(&MC_OIL_GAS_FUELED_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_NUCLEAR_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_NUCLEAR_STATION_DRESS: Dress = Dress { data: &MC_NUCLEAR_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_NUCLEAR_STATION_MORE: More = More { dress: Some(&MC_NUCLEAR_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_GEOTHERMIC_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_GEOTHERMIC_STATION_DRESS: Dress = Dress { data: &MC_GEOTHERMIC_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_GEOTHERMIC_STATION_MORE: More = More { dress: Some(&MC_GEOTHERMIC_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_SOLAR_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_SOLAR_STATION_DRESS: Dress = Dress { data: &MC_SOLAR_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_SOLAR_STATION_MORE: More = More { dress: Some(&MC_SOLAR_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_WIND_STATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_WIND_STATION_DRESS: Dress = Dress { data: &MC_WIND_STATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_WIND_STATION_MORE: More = More { dress: Some(&MC_WIND_STATION_DRESS), hidden: false, ..More::NONE };
+static MC_PLASMA_STATION_MHD_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Station type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_PLASMA_STATION_MHD_DRESS: Dress = Dress { data: &MC_PLASMA_STATION_MHD_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_PLASMA_STATION_MHD_MORE: More = More { dress: Some(&MC_PLASMA_STATION_MHD_DRESS), hidden: false, ..More::NONE };
+static MC_PRIME_MOVER_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Prime mover type",
+    kind: FieldKind::FixedList("Gas turbine;Reciprocating engine"),
+    value: "Reciprocating engine",
+    prompt: "",
+}];
+static MC_PRIME_MOVER_DRESS: Dress = Dress { data: &MC_PRIME_MOVER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_PRIME_MOVER_MORE: More = More { dress: Some(&MC_PRIME_MOVER_DRESS), hidden: false, ..More::NONE };
+static MC_SUBSTATION_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Substation type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" },
+    FieldDef {
+        row: "Scale",
+        label: "Substation specifics",
+        kind: FieldKind::FixedList("Small Scale;Large Scale / General;Large Scale / Converting"),
+        value: "Small Scale",
+        prompt: "",
+    },
+];
+static MC_SUBSTATION_DRESS: Dress = Dress { data: &MC_SUBSTATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_SUBSTATION_MORE: More = More { dress: Some(&MC_SUBSTATION_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static MC_CONVERTING_STATION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static MC_SWITCHING_STATION_MORE: More = More { hidden: false, ..More::NONE };
+static MC_RECTIFIER_SUBSTATION_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Substation type", kind: FieldKind::FixedList("In Service;Planned"), value: "Planned", prompt: "" }];
+static MC_RECTIFIER_SUBSTATION_DRESS: Dress = Dress { data: &MC_RECTIFIER_SUBSTATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static MC_RECTIFIER_SUBSTATION_MORE: More = More { dress: Some(&MC_RECTIFIER_SUBSTATION_DRESS), hidden: false, ..More::NONE };
+static RM_ROTATING_MACHINE_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Machine type",
+        kind: FieldKind::FixedList(
+            "Synchronous Converter;Generator;Synchronous Generator;Motor;Motor Generator;Synchronous Motor;Hand Generator;None",
+        ),
+        value: "Motor",
+        prompt: "",
+    },
+    FieldDef { row: "SubType2", label: "Qualifier", kind: FieldKind::FixedList("None;AC;DC;Step"), value: "None", prompt: "" },
+];
+static RM_ROTATING_MACHINE_DRESS: Dress = Dress { data: &RM_ROTATING_MACHINE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_ROTATING_MACHINE_MORE: More = More { dress: Some(&RM_ROTATING_MACHINE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_ARMATURE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_BRUSH_MORE: More = More { hidden: false, ..More::NONE };
+static RM_FIELD_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Winding Type",
+    kind: FieldKind::FixedList("Commutating or Compensating;Series;Shunt or Separate"),
+    value: "Series",
+    prompt: "",
+}];
+static RM_FIELD_DRESS: Dress = Dress { data: &RM_FIELD_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_FIELD_MORE: More = More { dress: Some(&RM_FIELD_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_PERMANENT_MAGNET_MORE: More = More { hidden: false, ..More::NONE };
+static RM_WINDING_CONNECTION_DATA: [FieldDef; 1] = [FieldDef {
+    row: "WType",
+    label: "Winding type",
+    kind: FieldKind::FixedList("1-phase;2-phase;3-phase wye;3-phase delta;6-phase diametrical;6-phase double-delta"),
+    value: "3-phase delta",
+    prompt: "",
+}];
+static RM_WINDING_CONNECTION_DRESS: Dress = Dress { data: &RM_WINDING_CONNECTION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_WINDING_CONNECTION_MORE: More = More { dress: Some(&RM_WINDING_CONNECTION_DRESS), hidden: false, ..More::NONE };
+static RM_SYNCHRO_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Synchro type",
+    kind: FieldKind::FixedList("General;Control transformer;Differential receiver;Resolver"),
+    value: "General",
+    prompt: "",
+}];
+static RM_SYNCHRO_DRESS: Dress = Dress { data: &RM_SYNCHRO_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_SYNCHRO_MORE: More = More { dress: Some(&RM_SYNCHRO_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_ROTATION_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_GEARING_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_BRAKE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_CLUTCH_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_CLUTCH_2_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_DELAYED_ACTION_MORE: More = More { hidden: false, ..More::NONE };
+static RM_MANUAL_CONTROL_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "Type",
+        label: "Control method",
+        kind: FieldKind::FixedList(
+            "General;Pushing;Push/pull;Pulling;Turning;Emergency switch;Proximity effect;Touching;Remote handle;Handwheel;Key;Roller;Crank",
+        ),
+        value: "General",
+        prompt: "",
+    },
+    FieldDef {
+        row: "Access",
+        label: "Control access",
+        kind: FieldKind::FixedList("Normal Access;Restricted Access"),
+        value: "Normal Access",
+        prompt: "",
+    },
+];
+static RM_MANUAL_CONTROL_DRESS: Dress = Dress { data: &RM_MANUAL_CONTROL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_MANUAL_CONTROL_MORE: More = More { dress: Some(&RM_MANUAL_CONTROL_DRESS), hidden: false, ..More::NONE };
+static RM_BLOCKING_DEVICE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Device type",
+    kind: FieldKind::FixedList("General;Movement Left Blocked;Movement Right Blocked"),
+    value: "General",
+    prompt: "",
+}];
+static RM_BLOCKING_DEVICE_DRESS: Dress = Dress { data: &RM_BLOCKING_DEVICE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_BLOCKING_DEVICE_MORE: More = More { dress: Some(&RM_BLOCKING_DEVICE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_LATCHING_DEVICE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_MECHANICAL_INTERLOCK_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static RM_AUTOMATIC_RETURN_MORE: More = More { hidden: false, ..More::NONE };
+static RM_DETENT_DATA: [FieldDef; 1] =
+    [FieldDef { row: "SubType", label: "Device type", kind: FieldKind::FixedList("General;Disengaged;Engaged"), value: "General", prompt: "" }];
+static RM_DETENT_DRESS: Dress = Dress { data: &RM_DETENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static RM_DETENT_MORE: More = More { dress: Some(&RM_DETENT_DRESS), hidden: false, ..More::NONE };
+static TS_FREQUENCY_BAND_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList(
+            "Frequency Band;Mastergroup;Erect Band of Frequencies;Group of Erect Channels;Inverted Band of Frequencies;Band of Mixed Channels",
+        ),
+        value: "Frequency Band",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+];
+static TS_FREQUENCY_BAND_DRESS: Dress = Dress { data: &TS_FREQUENCY_BAND_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_FREQUENCY_BAND_MORE: More = More { dress: Some(&TS_FREQUENCY_BAND_DRESS), hidden: false, ..More::NONE };
+static TS_FREQUENCY_SPECTRUM_ELEMENT_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList(
+            "Carrier Frequency;Suppressed-carrier Frequency;Reduced-carrier Frequency;Pilot Frequency;Supergroup Pilot Frequency;Suppressed Pilot Frequency;Additional Measuring Frequency;Additional Measuring Freq - On Request;Signaling Frequency",
+        ),
+        value: "Carrier Frequency",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+];
+static TS_FREQUENCY_SPECTRUM_ELEMENT_DRESS: Dress = Dress { data: &TS_FREQUENCY_SPECTRUM_ELEMENT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_FREQUENCY_SPECTRUM_ELEMENT_MORE: More =
+    More { dress: Some(&TS_FREQUENCY_SPECTRUM_ELEMENT_DRESS), hidden: false, ..More::NONE };
+static TS_CONNECTING_STAGE_DATA: [FieldDef; 4] = [
+    FieldDef { row: "Inlets", label: "Inlets", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Outlets", label: "Outlets", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "GradingGrps", label: "Grading groups", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+];
+static TS_CONNECTING_STAGE_DRESS: Dress = Dress { data: &TS_CONNECTING_STAGE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_CONNECTING_STAGE_MORE: More = More { dress: Some(&TS_CONNECTING_STAGE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_MARKING_STAGE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_SWITCHING_STAGE_MORE: More = More { hidden: false, ..More::NONE };
+static TS_SWITCHING_EQUIPMENT_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_SWITCHING_EQUIPMENT_1_DRESS: Dress = Dress { data: &TS_SWITCHING_EQUIPMENT_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_SWITCHING_EQUIPMENT_1_MORE: More =
+    More { dress: Some(&TS_SWITCHING_EQUIPMENT_1_DRESS), hidden: false, ..More::NONE };
+static TS_SWITCHING_EQUIPMENT_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_SWITCHING_EQUIPMENT_2_DRESS: Dress = Dress { data: &TS_SWITCHING_EQUIPMENT_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_SWITCHING_EQUIPMENT_2_MORE: More =
+    More { dress: Some(&TS_SWITCHING_EQUIPMENT_2_DRESS), hidden: false, ..More::NONE };
+static TS_TRANSDUCER_HEAD_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_TRANSDUCER_HEAD_DRESS: Dress = Dress { data: &TS_TRANSDUCER_HEAD_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_TRANSDUCER_HEAD_MORE: More = More { dress: Some(&TS_TRANSDUCER_HEAD_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_REPRODUCING_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_RECORDING_REPRODUCING_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_ERASING_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_MAGNETIC_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_MOVING_COIL_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_MOVING_IRON_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_STEREO_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_DISC_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_TAPE_FILM_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static TS_DRUM_TYPE_MORE: More = More { hidden: false, ..More::NONE };
+static TS_RECORDER_REPRODUCER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("General;Recorder/Reproducer;Reproducer"), value: "General", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+];
+static TS_RECORDER_REPRODUCER_DRESS: Dress = Dress { data: &TS_RECORDER_REPRODUCER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_RECORDER_REPRODUCER_MORE: More = More { dress: Some(&TS_RECORDER_REPRODUCER_DRESS), hidden: false, ..More::NONE };
+static TS_AMPLIFIED_CIRCUIT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_AMPLIFIED_CIRCUIT_DRESS: Dress = Dress { data: &TS_AMPLIFIED_CIRCUIT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_AMPLIFIED_CIRCUIT_MORE: More = More { dress: Some(&TS_AMPLIFIED_CIRCUIT_DRESS), hidden: false, ..More::NONE };
+static TS_PULSE_MODULATION_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList(
+            "Pulse-phase Modulation;Pulse-frequency Modulation;Pulse-amplitude Modulation;Pulse-interval Modulation;Pulse-duration Modulation",
+        ),
+        value: "Pulse-phase Modulation",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+];
+static TS_PULSE_MODULATION_DRESS: Dress = Dress { data: &TS_PULSE_MODULATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_PULSE_MODULATION_MORE: More = More { dress: Some(&TS_PULSE_MODULATION_DRESS), hidden: false, ..More::NONE };
+static TS_CHANGER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("General;Frequency Changer;Pulse Inverter"), value: "General", prompt: "" },
+];
+static TS_CHANGER_DRESS: Dress = Dress { data: &TS_CHANGER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_CHANGER_MORE: More = More { dress: Some(&TS_CHANGER_DRESS), hidden: false, ..More::NONE };
+static TS_FILTER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "SubType",
+        kind: FieldKind::FixedList("General;High-pass Filter;Low-pass Filter;Band-pass Filter;Band-stop Filter"),
+        value: "General",
+        prompt: "",
+    },
+];
+static TS_FILTER_DRESS: Dress = Dress { data: &TS_FILTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_FILTER_MORE: More = More { dress: Some(&TS_FILTER_DRESS), hidden: false, ..More::NONE };
+static TS_NETWORKS_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList("Pre-emphasize Higher Frequencies;De-emphasize Higher Frequencies;Compressor;Expander"),
+        value: "Pre-emphasize Higher Frequencies",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+];
+static TS_NETWORKS_DRESS: Dress = Dress { data: &TS_NETWORKS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_NETWORKS_MORE: More = More { dress: Some(&TS_NETWORKS_DRESS), hidden: false, ..More::NONE };
+static TS_TERMINATING_SETS_DATA: [FieldDef; 2] = [
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList("Terminating Set;Balancing Network;Terminating Set w/ Balancing Network;Hybrid Transformer"),
+        value: "Terminating Set",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+];
+static TS_TERMINATING_SETS_DRESS: Dress = Dress { data: &TS_TERMINATING_SETS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_TERMINATING_SETS_MORE: More = More { dress: Some(&TS_TERMINATING_SETS_DRESS), hidden: false, ..More::NONE };
+static TS_MODULATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_MODULATOR_DRESS: Dress = Dress { data: &TS_MODULATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_MODULATOR_MORE: More = More { dress: Some(&TS_MODULATOR_DRESS), hidden: false, ..More::NONE };
+static TS_CONCENTRATING_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_CONCENTRATING_DRESS: Dress = Dress { data: &TS_CONCENTRATING_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_CONCENTRATING_MORE: More = More { dress: Some(&TS_CONCENTRATING_DRESS), hidden: false, ..More::NONE };
+static TS_GUIDED_LIGHT_TRANSMITTER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TS_GUIDED_LIGHT_TRANSMITTER_DRESS: Dress = Dress { data: &TS_GUIDED_LIGHT_TRANSMITTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TS_GUIDED_LIGHT_TRANSMITTER_MORE: More =
+    More { dress: Some(&TS_GUIDED_LIGHT_TRANSMITTER_DRESS), hidden: false, ..More::NONE };
+static TC_CIRCUIT_TERMINAL_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_CIRCUIT_TERMINAL_DRESS: Dress = Dress { data: &TC_CIRCUIT_TERMINAL_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_CIRCUIT_TERMINAL_MORE: More = More { dress: Some(&TC_CIRCUIT_TERMINAL_DRESS), hidden: false, ..More::NONE };
+static TC_TERMINAL_BOARD_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_TERMINAL_BOARD_DRESS: Dress = Dress { data: &TC_TERMINAL_BOARD_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_TERMINAL_BOARD_MORE: More = More { dress: Some(&TC_TERMINAL_BOARD_DRESS), hidden: false, ..More::NONE };
+static TC_CABLE_TERMINATION_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_CABLE_TERMINATION_DRESS: Dress = Dress { data: &TC_CABLE_TERMINATION_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_CABLE_TERMINATION_MORE: More = More { dress: Some(&TC_CABLE_TERMINATION_DRESS), hidden: false, ..More::NONE };
+static TC_M_F_CONTACT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_M_F_CONTACT_DRESS: Dress = Dress { data: &TC_M_F_CONTACT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_M_F_CONTACT_MORE: More = More { dress: Some(&TC_M_F_CONTACT_DRESS), hidden: false, ..More::NONE };
+static TC_M_F_CONTACT_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_M_F_CONTACT_2_DRESS: Dress = Dress { data: &TC_M_F_CONTACT_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_M_F_CONTACT_2_MORE: More = More { dress: Some(&TC_M_F_CONTACT_2_DRESS), hidden: false, ..More::NONE };
+static TC_ADAPTER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_ADAPTER_DRESS: Dress = Dress { data: &TC_ADAPTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_ADAPTER_MORE: More = More { dress: Some(&TC_ADAPTER_DRESS), hidden: false, ..More::NONE };
+static TC_2_CONDUCTOR_JACK_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_2_CONDUCTOR_JACK_DRESS: Dress = Dress { data: &TC_2_CONDUCTOR_JACK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_2_CONDUCTOR_JACK_MORE: More = More { dress: Some(&TC_2_CONDUCTOR_JACK_DRESS), hidden: false, ..More::NONE };
+static TC_3_CONDUCTOR_JACK_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_3_CONDUCTOR_JACK_DRESS: Dress = Dress { data: &TC_3_CONDUCTOR_JACK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_3_CONDUCTOR_JACK_MORE: More = More { dress: Some(&TC_3_CONDUCTOR_JACK_DRESS), hidden: false, ..More::NONE };
+static TC_2_CONDUCTOR_PLUG_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_2_CONDUCTOR_PLUG_DRESS: Dress = Dress { data: &TC_2_CONDUCTOR_PLUG_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_2_CONDUCTOR_PLUG_MORE: More = More { dress: Some(&TC_2_CONDUCTOR_PLUG_DRESS), hidden: false, ..More::NONE };
+static TC_3_CONDUCTOR_PLUG_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_3_CONDUCTOR_PLUG_DRESS: Dress = Dress { data: &TC_3_CONDUCTOR_PLUG_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_3_CONDUCTOR_PLUG_MORE: More = More { dress: Some(&TC_3_CONDUCTOR_PLUG_DRESS), hidden: false, ..More::NONE };
+static TC_NORMALLED_JACK_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_NORMALLED_JACK_DRESS: Dress = Dress { data: &TC_NORMALLED_JACK_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_NORMALLED_JACK_MORE: More = More { dress: Some(&TC_NORMALLED_JACK_DRESS), hidden: false, ..More::NONE };
+static TC_NORMALLED_JACKS_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_NORMALLED_JACKS_DRESS: Dress = Dress { data: &TC_NORMALLED_JACKS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_NORMALLED_JACKS_MORE: More = More { dress: Some(&TC_NORMALLED_JACKS_DRESS), hidden: false, ..More::NONE };
+static TC_COAXIAL_JACK_PLUG_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_COAXIAL_JACK_PLUG_DRESS: Dress = Dress { data: &TC_COAXIAL_JACK_PLUG_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_COAXIAL_JACK_PLUG_MORE: More = More { dress: Some(&TC_COAXIAL_JACK_PLUG_DRESS), hidden: false, ..More::NONE };
+static TC_SHIELDED_JACK_PLUG_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_SHIELDED_JACK_PLUG_DRESS: Dress = Dress { data: &TC_SHIELDED_JACK_PLUG_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_SHIELDED_JACK_PLUG_MORE: More = More { dress: Some(&TC_SHIELDED_JACK_PLUG_DRESS), hidden: false, ..More::NONE };
+static TC_COAXIAL_OUTSIDE_CONDUCTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_COAXIAL_OUTSIDE_CONDUCTOR_DRESS: Dress = Dress { data: &TC_COAXIAL_OUTSIDE_CONDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_COAXIAL_OUTSIDE_CONDUCTOR_MORE: More =
+    More { dress: Some(&TC_COAXIAL_OUTSIDE_CONDUCTOR_DRESS), hidden: false, ..More::NONE };
+static TC_COAXIAL_CENTER_CONDUCTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_COAXIAL_CENTER_CONDUCTOR_DRESS: Dress = Dress { data: &TC_COAXIAL_CENTER_CONDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_COAXIAL_CENTER_CONDUCTOR_MORE: More =
+    More { dress: Some(&TC_COAXIAL_CENTER_CONDUCTOR_DRESS), hidden: false, ..More::NONE };
+static TC_LARGE_D_CONNECTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_LARGE_D_CONNECTOR_DRESS: Dress = Dress { data: &TC_LARGE_D_CONNECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_LARGE_D_CONNECTOR_MORE: More = More { dress: Some(&TC_LARGE_D_CONNECTOR_DRESS), hidden: false, ..More::NONE };
+static TC_SMALL_D_CONNECTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_SMALL_D_CONNECTOR_DRESS: Dress = Dress { data: &TC_SMALL_D_CONNECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_SMALL_D_CONNECTOR_MORE: More = More { dress: Some(&TC_SMALL_D_CONNECTOR_DRESS), hidden: false, ..More::NONE };
+static TC_C_HEADER_CONNECTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_C_HEADER_CONNECTOR_DRESS: Dress = Dress { data: &TC_C_HEADER_CONNECTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_C_HEADER_CONNECTOR_MORE: More = More { dress: Some(&TC_C_HEADER_CONNECTOR_DRESS), hidden: false, ..More::NONE };
+static TC_AC_OUT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_AC_OUT_DRESS: Dress = Dress { data: &TC_AC_OUT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_AC_OUT_MORE: More = More { dress: Some(&TC_AC_OUT_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_2_CONDUCTOR_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_2_CONDUCTOR_1_DRESS: Dress = Dress { data: &TC_F_M_2_CONDUCTOR_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_2_CONDUCTOR_1_MORE: More = More { dress: Some(&TC_F_M_2_CONDUCTOR_1_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_2_CONDUCTOR_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_2_CONDUCTOR_2_DRESS: Dress = Dress { data: &TC_F_M_2_CONDUCTOR_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_2_CONDUCTOR_2_MORE: More = More { dress: Some(&TC_F_M_2_CONDUCTOR_2_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_2_CONDUCTOR_3_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_2_CONDUCTOR_3_DRESS: Dress = Dress { data: &TC_F_M_2_CONDUCTOR_3_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_2_CONDUCTOR_3_MORE: More = More { dress: Some(&TC_F_M_2_CONDUCTOR_3_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_3_CONDUCTOR_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_3_CONDUCTOR_1_DRESS: Dress = Dress { data: &TC_F_M_3_CONDUCTOR_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_3_CONDUCTOR_1_MORE: More = More { dress: Some(&TC_F_M_3_CONDUCTOR_1_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_3_CONDUCTOR_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_3_CONDUCTOR_2_DRESS: Dress = Dress { data: &TC_F_M_3_CONDUCTOR_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_3_CONDUCTOR_2_MORE: More = More { dress: Some(&TC_F_M_3_CONDUCTOR_2_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_3_CONDUCTOR_3_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_3_CONDUCTOR_3_DRESS: Dress = Dress { data: &TC_F_M_3_CONDUCTOR_3_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_3_CONDUCTOR_3_MORE: More = More { dress: Some(&TC_F_M_3_CONDUCTOR_3_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_3_CONDUCTOR_4_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_3_CONDUCTOR_4_DRESS: Dress = Dress { data: &TC_F_M_3_CONDUCTOR_4_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_3_CONDUCTOR_4_MORE: More = More { dress: Some(&TC_F_M_3_CONDUCTOR_4_DRESS), hidden: false, ..More::NONE };
+static TC_F_M_3_CONDUCTOR_5_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TC_F_M_3_CONDUCTOR_5_DRESS: Dress = Dress { data: &TC_F_M_3_CONDUCTOR_5_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TC_F_M_3_CONDUCTOR_5_MORE: More = More { dress: Some(&TC_F_M_3_CONDUCTOR_5_DRESS), hidden: false, ..More::NONE };
+static TW_TRANSFORMER_DATA: [FieldDef; 3] = [
+    FieldDef { row: "SubType", label: "Core", kind: FieldKind::FixedList("Air-core;Magnetic-core"), value: "Air-core", prompt: "" },
+    FieldDef {
+        row: "SubType2",
+        label: "Adjustable",
+        kind: FieldKind::FixedList("None;One winding;Both windings;Mutual inductor"),
+        value: "None",
+        prompt: "",
+    },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+];
+static TW_TRANSFORMER_DRESS: Dress = Dress { data: &TW_TRANSFORMER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_TRANSFORMER_MORE: More = More { dress: Some(&TW_TRANSFORMER_DRESS), hidden: false, ..More::NONE };
+static TW_TRANSFORMER_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_TRANSFORMER_2_DRESS: Dress = Dress { data: &TW_TRANSFORMER_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_TRANSFORMER_2_MORE: More = More { dress: Some(&TW_TRANSFORMER_2_DRESS), hidden: false, ..More::NONE };
+static TW_ADJUSTABLE_TRANSFORMER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_ADJUSTABLE_TRANSFORMER_DRESS: Dress = Dress { data: &TW_ADJUSTABLE_TRANSFORMER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_ADJUSTABLE_TRANSFORMER_MORE: More =
+    More { dress: Some(&TW_ADJUSTABLE_TRANSFORMER_DRESS), hidden: false, ..More::NONE };
+static TW_SATURATING_TRANSFORMER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_SATURATING_TRANSFORMER_DRESS: Dress = Dress { data: &TW_SATURATING_TRANSFORMER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_SATURATING_TRANSFORMER_MORE: More =
+    More { dress: Some(&TW_SATURATING_TRANSFORMER_DRESS), hidden: false, ..More::NONE };
+static TW_CURRENT_TRANSFORMER_1_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_CURRENT_TRANSFORMER_1_DRESS: Dress = Dress { data: &TW_CURRENT_TRANSFORMER_1_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_CURRENT_TRANSFORMER_1_MORE: More =
+    More { dress: Some(&TW_CURRENT_TRANSFORMER_1_DRESS), hidden: false, ..More::NONE };
+static TW_CURRENT_TRANSFORMER_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_CURRENT_TRANSFORMER_2_DRESS: Dress = Dress { data: &TW_CURRENT_TRANSFORMER_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_CURRENT_TRANSFORMER_2_MORE: More =
+    More { dress: Some(&TW_CURRENT_TRANSFORMER_2_DRESS), hidden: false, ..More::NONE };
+static TW_CURRENT_TRANSFORMER_3_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_CURRENT_TRANSFORMER_3_DRESS: Dress = Dress { data: &TW_CURRENT_TRANSFORMER_3_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_CURRENT_TRANSFORMER_3_MORE: More =
+    More { dress: Some(&TW_CURRENT_TRANSFORMER_3_DRESS), hidden: false, ..More::NONE };
+static TW_POTENTIAL_TRANSFORMER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_POTENTIAL_TRANSFORMER_DRESS: Dress = Dress { data: &TW_POTENTIAL_TRANSFORMER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_POTENTIAL_TRANSFORMER_MORE: More =
+    More { dress: Some(&TW_POTENTIAL_TRANSFORMER_DRESS), hidden: false, ..More::NONE };
+static TW_POTENTIAL_TRANSFORMER_2_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_POTENTIAL_TRANSFORMER_2_DRESS: Dress = Dress { data: &TW_POTENTIAL_TRANSFORMER_2_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_POTENTIAL_TRANSFORMER_2_MORE: More =
+    More { dress: Some(&TW_POTENTIAL_TRANSFORMER_2_DRESS), hidden: false, ..More::NONE };
+static TW_POTENTIAL_TRANSFORMER_3_WINDINGS_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_POTENTIAL_TRANSFORMER_3_WINDINGS_DRESS: Dress = Dress { data: &TW_POTENTIAL_TRANSFORMER_3_WINDINGS_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_POTENTIAL_TRANSFORMER_3_WINDINGS_MORE: More =
+    More { dress: Some(&TW_POTENTIAL_TRANSFORMER_3_WINDINGS_DRESS), hidden: false, ..More::NONE };
+static TW_OUTDOOR_METERING_DEVICE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_OUTDOOR_METERING_DEVICE_DRESS: Dress = Dress { data: &TW_OUTDOOR_METERING_DEVICE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_OUTDOOR_METERING_DEVICE_MORE: More =
+    More { dress: Some(&TW_OUTDOOR_METERING_DEVICE_DRESS), hidden: false, ..More::NONE };
+static TW_LINEAR_COUPLER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_LINEAR_COUPLER_DRESS: Dress = Dress { data: &TW_LINEAR_COUPLER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_LINEAR_COUPLER_MORE: More = More { dress: Some(&TW_LINEAR_COUPLER_DRESS), hidden: false, ..More::NONE };
+static TW_INDUCTOR_DATA: [FieldDef; 5] = [
+    FieldDef { row: "Core", label: "Core", kind: FieldKind::FixedList("Air;Magnetic;Magnetic with Gap"), value: "Air", prompt: "" },
+    FieldDef {
+        row: "Adjustability",
+        label: "Adjustability",
+        kind: FieldKind::FixedList("Fixed;Adjustable;Continuously Adjustable"),
+        value: "Fixed",
+        prompt: "",
+    },
+    FieldDef { row: "Taps", label: "Taps", kind: FieldKind::FixedList("0;1;2;3"), value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Value", label: "Value", kind: FieldKind::String, value: "", prompt: "" },
+];
+static TW_INDUCTOR_DRESS: Dress = Dress { data: &TW_INDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_INDUCTOR_MORE: More = More { dress: Some(&TW_INDUCTOR_DRESS), hidden: false, ..More::NONE };
+static TW_CHOKE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_CHOKE_DRESS: Dress = Dress { data: &TW_CHOKE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_CHOKE_MORE: More = More { dress: Some(&TW_CHOKE_DRESS), hidden: false, ..More::NONE };
+static TW_COAXIAL_CHOKE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_COAXIAL_CHOKE_DRESS: Dress = Dress { data: &TW_COAXIAL_CHOKE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_COAXIAL_CHOKE_MORE: More = More { dress: Some(&TW_COAXIAL_CHOKE_DRESS), hidden: false, ..More::NONE };
+static TW_MAGNETIC_CORE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_MAGNETIC_CORE_DRESS: Dress = Dress { data: &TW_MAGNETIC_CORE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_MAGNETIC_CORE_MORE: More = More { dress: Some(&TW_MAGNETIC_CORE_DRESS), hidden: false, ..More::NONE };
+static TW_VARIOMETER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_VARIOMETER_DRESS: Dress = Dress { data: &TW_VARIOMETER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_VARIOMETER_MORE: More = More { dress: Some(&TW_VARIOMETER_DRESS), hidden: false, ..More::NONE };
+static TW_TRANSDUCTOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_TRANSDUCTOR_DRESS: Dress = Dress { data: &TW_TRANSDUCTOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_TRANSDUCTOR_MORE: More = More { dress: Some(&TW_TRANSDUCTOR_DRESS), hidden: false, ..More::NONE };
+static TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_DRESS: Dress = Dress { data: &TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_MORE: More =
+    More { dress: Some(&TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_DRESS), hidden: false, ..More::NONE };
+static TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_DRESS: Dress = Dress { data: &TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_MORE: More =
+    More { dress: Some(&TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_DRESS), hidden: false, ..More::NONE };
+static TW_INDUCTION_VOLTAGE_REGULATOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static TW_INDUCTION_VOLTAGE_REGULATOR_DRESS: Dress = Dress { data: &TW_INDUCTION_VOLTAGE_REGULATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static TW_INDUCTION_VOLTAGE_REGULATOR_MORE: More =
+    More { dress: Some(&TW_INDUCTION_VOLTAGE_REGULATOR_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_DISCONTINUITY_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_EQUIVALENT_SERIES_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_CAPACITIVE_REACTANCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_INDUCTIVE_REACTANCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_RESISTANCE_MORE: More = More { hidden: false, ..More::NONE };
+static VH_INDUCTANCE_CAPACITANCE_DATA: [FieldDef; 1] = [FieldDef {
+    row: "SubType",
+    label: "Type",
+    kind: FieldKind::FixedList("Zero reactance;Infinite reactance;Zero reactance - Infinite susceptance;Infinite reactance - Zero susceptance"),
+    value: "Zero reactance",
+    prompt: "",
+}];
+static VH_INDUCTANCE_CAPACITANCE_DRESS: Dress = Dress { data: &VH_INDUCTANCE_CAPACITANCE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_INDUCTANCE_CAPACITANCE_MORE: More =
+    More { dress: Some(&VH_INDUCTANCE_CAPACITANCE_DRESS), hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_EQUIVALENT_SHUNT_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_CAPACITIVE_SUSCEPTANCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_INDUCTIVE_SUSCEPTANCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_CONDUCTANCE_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_SLIDE_SCREW_TUNER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_E_H_TUNER_MORE: More = More { hidden: false, ..More::NONE };
+pub(in crate::stencil) static VH_MULTISTUB_TUNER_MORE: More = More { hidden: false, ..More::NONE };
+static VH_DIRECTIONAL_COUPLER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_DIRECTIONAL_COUPLER_DRESS: Dress = Dress { data: &VH_DIRECTIONAL_COUPLER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_DIRECTIONAL_COUPLER_MORE: More = More { dress: Some(&VH_DIRECTIONAL_COUPLER_DRESS), hidden: false, ..More::NONE };
+static VH_BALUN_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_BALUN_DRESS: Dress = Dress { data: &VH_BALUN_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_BALUN_MORE: More = More { dress: Some(&VH_BALUN_DRESS), hidden: false, ..More::NONE };
+static VH_LINE_STRETCHER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_LINE_STRETCHER_DRESS: Dress = Dress { data: &VH_LINE_STRETCHER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_LINE_STRETCHER_MORE: More = More { dress: Some(&VH_LINE_STRETCHER_DRESS), hidden: false, ..More::NONE };
+static VH_ISOLATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_ISOLATOR_DRESS: Dress = Dress { data: &VH_ISOLATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_ISOLATOR_MORE: More = More { dress: Some(&VH_ISOLATOR_DRESS), hidden: false, ..More::NONE };
+static VH_GYRATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_GYRATOR_DRESS: Dress = Dress { data: &VH_GYRATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_GYRATOR_MORE: More = More { dress: Some(&VH_GYRATOR_DRESS), hidden: false, ..More::NONE };
+static VH_CIRCULATOR_FIXED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_CIRCULATOR_FIXED_DRESS: Dress = Dress { data: &VH_CIRCULATOR_FIXED_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_CIRCULATOR_FIXED_MORE: More = More { dress: Some(&VH_CIRCULATOR_FIXED_DRESS), hidden: false, ..More::NONE };
+static VH_CIRCULATOR_REVERSIBLE_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_CIRCULATOR_REVERSIBLE_DRESS: Dress = Dress { data: &VH_CIRCULATOR_REVERSIBLE_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_CIRCULATOR_REVERSIBLE_MORE: More =
+    More { dress: Some(&VH_CIRCULATOR_REVERSIBLE_DRESS), hidden: false, ..More::NONE };
+static VH_PHASE_SHIFTER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_PHASE_SHIFTER_DRESS: Dress = Dress { data: &VH_PHASE_SHIFTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_PHASE_SHIFTER_MORE: More = More { dress: Some(&VH_PHASE_SHIFTER_DRESS), hidden: false, ..More::NONE };
+static VH_PHASE_SHIFTER_MATCHED_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_PHASE_SHIFTER_MATCHED_DRESS: Dress = Dress { data: &VH_PHASE_SHIFTER_MATCHED_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_PHASE_SHIFTER_MATCHED_MORE: More =
+    More { dress: Some(&VH_PHASE_SHIFTER_MATCHED_DRESS), hidden: false, ..More::NONE };
+static VH_FIELD_POLARIZATION_ROTATOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_FIELD_POLARIZATION_ROTATOR_DRESS: Dress = Dress { data: &VH_FIELD_POLARIZATION_ROTATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_FIELD_POLARIZATION_ROTATOR_MORE: More =
+    More { dress: Some(&VH_FIELD_POLARIZATION_ROTATOR_DRESS), hidden: false, ..More::NONE };
+static VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_DATA: [FieldDef; 1] =
+    [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_DRESS: Dress = Dress { data: &VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_MORE: More =
+    More { dress: Some(&VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_DRESS), hidden: false, ..More::NONE };
+static VH_ROTARY_JOINT_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_ROTARY_JOINT_DRESS: Dress = Dress { data: &VH_ROTARY_JOINT_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_ROTARY_JOINT_MORE: More = More { dress: Some(&VH_ROTARY_JOINT_DRESS), hidden: false, ..More::NONE };
+static VH_MODE_SUPPRESSOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_MODE_SUPPRESSOR_DRESS: Dress = Dress { data: &VH_MODE_SUPPRESSOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_MODE_SUPPRESSOR_MORE: More = More { dress: Some(&VH_MODE_SUPPRESSOR_DRESS), hidden: false, ..More::NONE };
+static VH_MODE_FILTER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_MODE_FILTER_DRESS: Dress = Dress { data: &VH_MODE_FILTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_MODE_FILTER_MORE: More = More { dress: Some(&VH_MODE_FILTER_DRESS), hidden: false, ..More::NONE };
+static VH_FREQUENCY_FILTER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_FREQUENCY_FILTER_DRESS: Dress = Dress { data: &VH_FREQUENCY_FILTER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_FREQUENCY_FILTER_MORE: More = More { dress: Some(&VH_FREQUENCY_FILTER_DRESS), hidden: false, ..More::NONE };
+static VH_RESONATOR_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_RESONATOR_DRESS: Dress = Dress { data: &VH_RESONATOR_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_RESONATOR_MORE: More = More { dress: Some(&VH_RESONATOR_DRESS), hidden: false, ..More::NONE };
+static VH_FERRITE_BEAD_RING_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_FERRITE_BEAD_RING_DRESS: Dress = Dress { data: &VH_FERRITE_BEAD_RING_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_FERRITE_BEAD_RING_MORE: More = More { dress: Some(&VH_FERRITE_BEAD_RING_DRESS), hidden: false, ..More::NONE };
+static VH_LASER_MASER_DATA: [FieldDef; 2] = [
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef {
+        row: "SubType",
+        label: "Type",
+        kind: FieldKind::FixedList("Maser, General;Maser Amplifier;Laser, General;Laser Generator"),
+        value: "Maser, General",
+        prompt: "",
+    },
+];
+static VH_LASER_MASER_DRESS: Dress = Dress { data: &VH_LASER_MASER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_LASER_MASER_MORE: More = More { dress: Some(&VH_LASER_MASER_DRESS), hidden: false, ..More::NONE };
+static VH_RUBY_LASER_DATA: [FieldDef; 1] = [FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" }];
+static VH_RUBY_LASER_DRESS: Dress = Dress { data: &VH_RUBY_LASER_DATA, ..Dress::NONE };
+pub(in crate::stencil) static VH_RUBY_LASER_MORE: More = More { dress: Some(&VH_RUBY_LASER_DRESS), hidden: false, ..More::NONE };
+
+const FI_RESISTOR: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.1 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_RESISTOR_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Alternate Symbol"),
+        ActionRow::new("Row_2", "Fixed").checked(),
+        ActionRow::new("Row_3", "Variable"),
+        ActionRow::new("Row_4", "Continuous"),
+        ActionRow::new("Row_5", "Pre-set Resistor"),
+        ActionRow::new("Row_6", "Pre-set Potentiometer"),
+        ActionRow::new("Row_7", "Potentiometer"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Show Alternate Symbol, Fixed, Variable, Continuous, Pre-set Resistor, Pre-set Potentiometer, Potentiometer do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_CAPACITOR: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_CAPACITOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to Variable")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Show Alternate Symbol, Set to Variable do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0625 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_INDUCTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Inductor Properties...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Set Inductor Properties... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_HALF_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_HALF_INDUCTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_CRYSTAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_CRYSTAL_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "2 Electrodes").checked(),
+        ActionRow::new("Row_2", "3 Electrodes"),
+        ActionRow::new("Row_3", "4 Electrodes (2 pairs)"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items 2 Electrodes, 3 Electrodes, 4 Electrodes (2 pairs) do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_ATTENUATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_ATTENUATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to Variable")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Set to Variable do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_DELAY_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_DELAY_ELEMENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Delay Element...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Delay Element... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_GENERIC_COMPONENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_GENERIC_COMPONENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Circular")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Circular do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_AC_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_AC_SOURCE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Current Source")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Current Source do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_DC_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.5208 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_DC_SOURCE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Current Source")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["what its shortcut-menu items Set to Current Source do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_IDEAL_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_IDEAL_SOURCE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Ideal Voltage")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Ideal Voltage do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_BATTERY: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.25 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_BATTERY_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Polarity Symbols")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["what its shortcut-menu items Hide Polarity Symbols do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_MULTICELL_BATTERY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MULTICELL_BATTERY_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Polarity Symbols")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Polarity Symbols do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_MULTICELL_BATTERY_WITH_TAPS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MULTICELL_BATTERY_WITH_TAPS_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Polarity Symbols"), ActionRow::new("Row_2", "Set to Multicell Battery taps")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Polarity Symbols, Set to Multicell Battery taps do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_ACCUMULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_ACCUMULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_CURRENT_CONTROLLED_CURRENT_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_CURRENT_CONTROLLED_CURRENT_SOURCE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_PULSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_PULSE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Negative Pulse")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Negative Pulse do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_ALTERNATING_PULSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_ALTERNATING_PULSE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_SAW_TOOTH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SAW_TOOTH_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_STEP_FUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_STEP_FUNCTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Negative Step")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Negative Step do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_OSCILLATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_OSCILLATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_GROUND: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_GROUND_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["its double-click and link behaviour", "the sizes of its members (DiaCraft draws its own)"],
+    ..Catalog::NONE
+};
+const FI_CHASSIS: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_CHASSIS_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["what its shortcut-menu items Show Alternate Symbol do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_EQUIPOTENTIALITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_EQUIPOTENTIALITY_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_AUTOJUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &[],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_PERMANENT_MAGNET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_PERMANENT_MAGNET_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_MAGNET_CORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MAGNET_CORE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_FERRITE_CORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_FERRITE_CORE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Reflector")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Reflector do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_FUSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_FUSE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Alarm Fuse")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Alarm Fuse do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_CIRCUIT_BREAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_CIRCUIT_BREAKER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_SURGE_PROTECTORS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SURGE_PROTECTORS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Surge Protector...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Surge Protector... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_SURGE_PROTECTORS_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SURGE_PROTECTORS_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Surge Protector...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Surge Protector... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_THERMAL_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_THERMAL_ELEMENT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_THERMOCOUPLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_THERMOCOUPLE_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Alternate Symbol"),
+        ActionRow::new("Row_2", "Show Polarity Symbols"),
+        ActionRow::new("Row_3", "Configure Heating Element..."),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Show Polarity Symbols, Configure Heating Element... do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_THERMOPILE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_THERMOPILE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_LAMP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_LAMP_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Non-indicating"), ActionRow::new("Row_2", "Set to 1 Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Non-indicating, Set to 1 Line do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_LAMP_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_LAMP_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Signal Lamp")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Signal Lamp do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_FLUORESCENT_LAMP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_FLUORESCENT_LAMP_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Number of Terminals...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Number of Terminals... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_INDICATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_INDICATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Indicator...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Indicator... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_BELL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_BELL_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Bell...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Bell... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_BUZZER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_BUZZER_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to 2 Line Input")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Set to 2 Line Input do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_SPEAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SPEAKER_DATA,
+    actions: &[ActionRow::new("Row_1", "Add Microphone")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Add Microphone do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_MICROPHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MICROPHONE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Microphone...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Microphone... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_MICROPHONE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MICROPHONE_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to 1 Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to 1 Line do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_TRANSDUCER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_TRANSDUCER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_TRANSDUCER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_TRANSDUCER_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to Capacitive")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Capacitive do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_PICKUP_HEAD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6692913385826772, height: 0.6692913385826772 }) },
+    data: &FI_PICKUP_HEAD_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Set to Recording"),
+        ActionRow::new("Row_2", "Reading"),
+        ActionRow::new("Row_3", "Writing"),
+        ActionRow::new("Row_4", "Erasing"),
+        ActionRow::new("Row_5", "Light Sensitive"),
+        ActionRow::new("Row_6", "Magnetic"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Recording, Reading, Writing, Erasing, Light Sensitive, Magnetic do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_MATERIAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_MATERIAL_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Material...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Material... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FI_ANTENNA: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &FI_ANTENNA_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_LOOP_ANTENNA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_LOOP_ANTENNA_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_EXPLOSIVE_SQUIB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_EXPLOSIVE_SQUIB_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_SQUIB_IGNITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SQUIB_IGNITOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FI_SENSING_LINK_SQUIB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_SENSING_LINK_SQUIB_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FI_IGNITER_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &FI_IGNITER_PLUG_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_RESISTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &FC_RESISTOR_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Alternate Symbol"),
+        ActionRow::new("Row_2", "Fixed").checked(),
+        ActionRow::new("Row_3", "Variable"),
+        ActionRow::new("Row_4", "Continuous"),
+        ActionRow::new("Row_5", "Pre-set Resistor"),
+        ActionRow::new("Row_6", "Pre-set Potentiometer"),
+        ActionRow::new("Row_7", "Potentiometer"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Fixed, Variable, Continuous, Pre-set Resistor, Pre-set Potentiometer, Potentiometer do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_CAPACITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to Variable")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Set to Variable do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.05905511811023623 }) },
+    data: &FC_INDUCTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Inductor...")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Inductor... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_HALF_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.31496062992125984 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_CRYSTAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.13110236220472443 }) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "2 Electrodes").checked(),
+        ActionRow::new("Row_2", "3 Electrodes"),
+        ActionRow::new("Row_3", "4 Electrodes (2 pairs)"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items 2 Electrodes, 3 Electrodes, 4 Electrodes (2 pairs) do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_ATTENUATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to Variable")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Set to Variable do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_DELAY_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.15748031496062992 }) },
+    data: &FC_DELAY_ELEMENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Delay Element...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Delay Element... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_GENERIC_COMPONENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Circular")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Circular do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_AC_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Current Source")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Current Source do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_DC_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Current Source")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Current Source do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_IDEAL_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Ideal Voltage")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Ideal Voltage do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_BATTERY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Hide Polarity Symbols")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Polarity Symbols do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_ACCUMULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_PULSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.35433070866141736, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Negative Pulse")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Negative Pulse do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_ALTERNATING_PULSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_SAW_TOOTH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_STEP_FUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Negative Step")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Negative Step do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_OSCILLATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_GROUND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_CHASSIS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_EQUIPOTENTIALITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_PERMANENT_MAGNET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0688976377952756, height: 0.21653543307086615 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_MAGNET_CORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_FERRITE_CORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.04921259842519685, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Reflector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Reflector do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_FUSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Alarm Fuse")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Alarm Fuse do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_CIRCUIT_BREAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_SURGE_PROTECTORS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6299212598425197, height: 0.2362204724409449 }) },
+    data: &FC_SURGE_PROTECTORS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Surge Protector...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Surge Protector... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_SURGE_PROTECTORS_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6299212598425197, height: 0.2362204724409449 }) },
+    data: &FC_SURGE_PROTECTORS_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Surge Protector...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Surge Protector... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_THERMAL_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_THERMOCOUPLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.15748031496062992 }) },
+    data: &FC_THERMOCOUPLE_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Alternate Symbol"),
+        ActionRow::new("Row_2", "Show Polarity Symbols"),
+        ActionRow::new("Row_3", "Configure Heating Element..."),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Show Polarity Symbols, Configure Heating Element... do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_THERMOPILE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_LAMP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Non-indicating"), ActionRow::new("Row_2", "Set to 1 Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Non-indicating, Set to 1 Line do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_LAMP_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Signal Lamp")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Signal Lamp do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_FLUORESCENT_LAMP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &FC_FLUORESCENT_LAMP_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Number of Terminals...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Number of Terminals... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_INDICATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &FC_INDICATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Indicator...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Indicator... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_BELL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &FC_BELL_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Bell...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Bell... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_BUZZER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.12322834645669292, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol"), ActionRow::new("Row_2", "Set to 2 Line Input")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol, Set to 2 Line Input do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_SPEAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Add Microphone")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Add Microphone do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_MICROPHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0984251968503937, height: 0.0984251968503937 }) },
+    data: &FC_MICROPHONE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Microphone...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Microphone... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_MICROPHONE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.31496062992125984 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to 1 Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to 1 Line do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const FC_TRANSDUCER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_TRANSDUCER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.35433070866141736 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Capacitive")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Capacitive do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_PICKUP_HEAD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "Set to Recording"),
+        ActionRow::new("Row_2", "Reading"),
+        ActionRow::new("Row_3", "Writing"),
+        ActionRow::new("Row_4", "Erasing"),
+        ActionRow::new("Row_5", "Light Sensitive"),
+        ActionRow::new("Row_6", "Magnetic"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Recording, Reading, Writing, Erasing, Light Sensitive, Magnetic do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_MATERIAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &FC_MATERIAL_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Material...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Material... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_ANTENNA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_LOOP_ANTENNA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const FC_EXPLOSIVE_SQUIB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_SQUIB_IGNITOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.17716535433070868 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_SENSING_LINK_SQUIB: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.065748031496063 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const FC_IGNITER_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Diode..."), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Diode..., Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_PHOTODIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_PHOTODIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to Photosensitive")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to Photosensitive do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_BREAKDOWN_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_BREAKDOWN_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to Bi-directional")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to Bi-directional do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_TUNNEL_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_TUNNEL_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_BACKWARD_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_BACKWARD_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_VARACTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_VARACTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_SCHOTTKY_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_SCHOTTKY_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_CONSTANT_CURRENT_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_CONSTANT_CURRENT_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_STEP_RECOVERY_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_STEP_RECOVERY_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_PIN_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_PIN_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_FOUR_LAYER_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_FOUR_LAYER_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_DIAC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_DIAC_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_BIPOLAR: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.5 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &SE_BIPOLAR_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "what its shortcut-menu items Hide Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_DARLINGTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_DARLINGTON_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_DUAL_EMITTER_TRANSISTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_DUAL_EMITTER_TRANSISTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SE_TRANSVERSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_TRANSVERSE_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_OHMIC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_OHMIC_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Ohmic..."), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Ohmic..., Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_UNIJUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_UNIJUNCTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to P-Type Channel")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to P-Type Channel do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_JUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_JUNCTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope"), ActionRow::new("Row_2", "Set to N-Type Channel")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Set to N-Type Channel do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_MOSFET_N_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_MOSFET_N_TYPE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure MOSFET..."), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure MOSFET..., Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_MOSFET_P_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_MOSFET_P_TYPE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure MOSFET..."), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure MOSFET..., Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_IGBT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_IGBT_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Hide Envelope"),
+        ActionRow::new("Row_2", "NPN").checked(),
+        ActionRow::new("Row_3", "PNP"),
+        ActionRow::new("Row_4", "N-Channel"),
+        ActionRow::new("Row_5", "P-Channel"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, NPN, PNP, N-Channel, P-Channel do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SE_CONTROLLED_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_CONTROLLED_RECTIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Controlled rectifier..."), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Controlled rectifier..., Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set to NPN"), ActionRow::new("Row_2", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to NPN, Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_TURN_OFF_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_TURN_OFF_RECTIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_TURN_OFF_TRIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_TURN_OFF_TRIODE_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Hide Envelope"),
+        ActionRow::new("Row_2", "Unspecified").checked(),
+        ActionRow::new("Row_3", "P-Type Gate"),
+        ActionRow::new("Row_4", "N-Type Gate"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope, Unspecified, P-Type Gate, N-Type Gate do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_CONTROLLED_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_CONTROLLED_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_LATCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_LATCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_TRIAC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_TRIAC_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SE_OPTO_TRIAC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SE_OPTO_TRIAC_DATA,
+    actions: &[ActionRow::new("Row_1", "Hide Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Hide Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Diode..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Diode..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_PHOTODIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.35433070866141736 }) },
+    data: &SC_PHOTODIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to Photosensitive")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to Photosensitive do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_BREAKDOWN_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.35433070866141736 }) },
+    data: &SC_BREAKDOWN_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to Bi-directional")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to Bi-directional do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TUNNEL_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_TUNNEL_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_BACKWARD_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_BACKWARD_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_VARACTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &SC_VARACTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_FOUR_LAYER_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5248031496062993, height: 0.3937007874015748 }) },
+    data: &SC_FOUR_LAYER_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_DIAC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &SC_DIAC_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_BIPOLAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_BIPOLAR_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_DARLINGTON: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_DARLINGTON_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TRANSVERSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_TRANSVERSE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to NPN")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to NPN do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_OHMIC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_OHMIC_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Ohmic..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Ohmic..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_UNIJUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_UNIJUNCTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to N-Type Channel")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to N-Type Channel do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_JUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_JUNCTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Set to N-Type Channel")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Set to N-Type Channel do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_MOSFET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_MOSFET_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure MOSFET..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure MOSFET..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_IGFET_N_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.35433070866141736, height: 0.3937007874015748 }) },
+    data: &SC_IGFET_N_TYPE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure IGFET N-type..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure IGFET N-type..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SC_IGFET_P_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.35433070866141736, height: 0.3937007874015748 }) },
+    data: &SC_IGFET_P_TYPE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure IGFET P-type..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure IGFET P-type..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SC_CONTROLLED_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_CONTROLLED_RECTIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Controlled rectifier..."), ActionRow::new("Row_2", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Controlled rectifier..., Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TURN_OFF_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &SC_TURN_OFF_RECTIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TURN_OFF_TRIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_TURN_OFF_TRIODE_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Envelope"),
+        ActionRow::new("Row_2", "Unspecified").checked(),
+        ActionRow::new("Row_3", "P-Type Gate"),
+        ActionRow::new("Row_4", "N-Type Gate"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Unspecified, P-Type Gate, N-Type Gate do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_CONTROLLED_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SC_CONTROLLED_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_LATCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.4724409448818898 }) },
+    data: &SC_LATCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TRIAC: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.35433070866141736 }) },
+    data: &SC_TRIAC_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TUBE_DIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.3937007874015748 }) },
+    data: &SC_TUBE_DIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Indirectly Heated")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Indirectly Heated do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TUBE_TRIODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.3937007874015748 }) },
+    data: &SC_TUBE_TRIODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Indirectly Heated")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Indirectly Heated do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TUBE_TETRODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.3937007874015748 }) },
+    data: &SC_TUBE_TETRODE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Envelope"), ActionRow::new("Row_2", "Indirectly Heated")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Indirectly Heated do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SC_TUBE_PENTODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.3937007874015748 }) },
+    data: &SC_TUBE_PENTODE_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Show Envelope"),
+        ActionRow::new("Row_2", "Indirectly Heated"),
+        ActionRow::new("Row_3", "Internal Connection"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Envelope, Indirectly Heated, Internal Connection do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_RELAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_RELAY_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Relay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Relay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_RELAY_COIL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_RELAY_COIL_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_RELAY_CONTACTS: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.5208 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &SR_RELAY_CONTACTS_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["what its shortcut-menu items Show Closed Contact do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const SR_MAKE_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_MAKE_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_BREAK_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_BREAK_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_TWO_WAY_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TWO_WAY_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_CHANGE_OVER_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_CHANGE_OVER_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_PASSING_MAKE_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PASSING_MAKE_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_SPST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SPST_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SPDT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SPDT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_DPST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_DPST_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_DPDT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_DPDT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_MANUAL_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_MANUAL_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SELECTOR_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SELECTOR_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SHORTING_SELECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SHORTING_SELECTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_2_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_2_POSITION_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Change Position")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Change Position do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_3_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_3_POSITION_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_4_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_4_POSITION_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_STAY_PUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_STAY_PUT_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Make Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Make Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SPRING_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SPRING_RETURN_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Make Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Make Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SPRING_RETURN_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SPRING_RETURN_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_SPRING_RETURN_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SPRING_RETURN_3_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_PUSHBUTTON_MAKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PUSHBUTTON_MAKE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_PUSHBUTTON_BREAK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PUSHBUTTON_BREAK_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_PUSHBUTTON_2_CIRCUIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PUSHBUTTON_2_CIRCUIT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_LIMIT_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_LIMIT_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Break Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Break Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_LIMIT_SWITCH_N_O: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_LIMIT_SWITCH_N_O_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Held Closed")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Closed do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_LIMIT_SWITCH_N_C: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_LIMIT_SWITCH_N_C_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Held Open")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Open do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_PROXIMITY_LIMIT_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PROXIMITY_LIMIT_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Held Open")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Open do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_INERTIA_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_INERTIA_SWITCH_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const SR_MERCURY_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_MERCURY_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show 3 Terminals")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show 3 Terminals do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_MERCURY_SWITCH_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_MERCURY_SWITCH_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position..."), ActionRow::new("Row_2", "Show 3 Terminals")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position..., Show 3 Terminals do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_PRESSURE_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_PRESSURE_ACTUATED_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_TEMPERATURE_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TEMPERATURE_ACTUATED_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_TEMPERATURE_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TEMPERATURE_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Break Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Break Contact do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_THERMOSTAT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_THERMOSTAT_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_FLOW_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_FLOW_ACTUATED_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_GAS_FLOW_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_GAS_FLOW_ACTUATED_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_LIQUID_LEVEL_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_LIQUID_LEVEL_ACTUATED_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_LIQUID_LEVEL_ACTUATED_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_LIQUID_LEVEL_ACTUATED_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SAFETY_INTERLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SAFETY_INTERLOCK_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_TIME_DELAY_MAKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TIME_DELAY_MAKE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_TIME_DELAY_BREAK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TIME_DELAY_BREAK_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_TIME_DELAY_MAKE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TIME_DELAY_MAKE_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Delay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Delay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_TIME_DELAY_BREAK_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_TIME_DELAY_BREAK_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Delay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Delay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_FUSE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.125 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &SR_FUSE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "what its shortcut-menu items Show Closed Circuit, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_CIRCUIT_BREAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_CIRCUIT_BREAKER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_SWITCH_DISCONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_SWITCH_DISCONNECTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SR_ISOLATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &SR_ISOLATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit"), ActionRow::new("Row_2", "Show Fused")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit, Show Fused do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SR_PILOT_LIGHT: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.5208 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &SR_PILOT_LIGHT_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Push-to-test")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Show Push-to-test do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_RELAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &SK_RELAY_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Relay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Relay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_RELAY_COIL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_RELAY_CONTACTS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Contact do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_MAKE_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_MAKE_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_BREAK_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_BREAK_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TWO_WAY_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_TWO_WAY_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_CHANGE_OVER_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_CHANGE_OVER_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PASSING_MAKE_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_PASSING_MAKE_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SPST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SPDT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &SK_SPDT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_DPST: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_DPDT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &SK_DPDT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_MANUAL_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_MANUAL_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SELECTOR_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4921259842519685, height: 0.3937007874015748 }) },
+    data: &SK_SELECTOR_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SHORTING_SELECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4921259842519685, height: 0.3937007874015748 }) },
+    data: &SK_SHORTING_SELECTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_2_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Change Position")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Change Position do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_3_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &SK_3_POSITION_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_4_POSITION_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &SK_4_POSITION_SWITCH_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_STAY_PUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Make Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Make Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SPRING_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Break Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Break Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SPRING_RETURN_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SPRING_RETURN_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PUSHBUTTON_MAKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.15748031496062992 }) },
+    data: &SK_PUSHBUTTON_MAKE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PUSHBUTTON_BREAK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.15748031496062992 }) },
+    data: &SK_PUSHBUTTON_BREAK_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PUSHBUTTON_2_CIRCUIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_LIMIT_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Break Contact"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Break Contact, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_LIMIT_SWITCH_N_O: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.030708661417322838 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Held Closed")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Closed do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_LIMIT_SWITCH_N_C: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.030708661417322838 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Held Open")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Open do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PROXIMITY_LIMIT_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.024803149606299216 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Held Open")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Held Open do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_INERTIA_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.05866141732283465 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_MERCURY_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show 3 Terminals")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show 3 Terminals do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const SK_MERCURY_SWITCH_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.04921259842519685 }) },
+    data: &SK_MERCURY_SWITCH_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Position..."), ActionRow::new("Row_2", "Show 3 Terminals")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Position..., Show 3 Terminals do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PRESSURE_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TEMPERATURE_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TEMPERATURE_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Break Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Break Contact do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_THERMOSTAT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.061417322834645675 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_FLOW_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_GAS_FLOW_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_LIQUID_LEVEL_ACTUATED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_LIQUID_LEVEL_ACTUATED_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SAFETY_INTERLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.08937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TIME_DELAY_MAKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TIME_DELAY_BREAK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Open Circuit")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Open Circuit do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TIME_DELAY_MAKE_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_TIME_DELAY_MAKE_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Delay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Delay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_TIME_DELAY_BREAK_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_TIME_DELAY_BREAK_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Delay Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Delay Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_FUSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit, Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_CIRCUIT_BREAKER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_CIRCUIT_BREAKER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_SWITCH_DISCONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &SK_SWITCH_DISCONNECTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Switch Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Switch Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_ISOLATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Closed Circuit"), ActionRow::new("Row_2", "Show Fused")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Closed Circuit, Show Fused do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const SK_PILOT_LIGHT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.33740157480314964 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Push-to-test")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Push-to-test do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_TRANSMISSION_PATH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.0 }) },
+    data: &TP_TRANSMISSION_PATH_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_LINE_CABLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_LINE_CABLE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Line/cable")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Line/cable do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_OPTICAL_FIBER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_OPTICAL_FIBER_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_CABLE_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_CABLE_GROUP_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(10),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_LEAD_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &TP_LEAD_GROUP_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_LINE_CONCENTRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_LINE_CONCENTRATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_STRAIGHT_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.35433070866141736 }) },
+    data: &TP_STRAIGHT_BUS_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_ELBOW_BUS_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_ELBOW_BUS_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_ELBOW_BUS_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6299212598425197, height: 0.5118110236220472 }) },
+    data: &TP_ELBOW_BUS_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_BUS_WIDTH: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.5208 }, metric: Size { width: 0.5118110236220472, height: 0.5118110236220472 } },
+    data: &TP_BUS_WIDTH_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_2_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.0984251968503937 }) },
+    data: &TP_2_LINE_BUS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_3_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.125 }, metric: Size { width: 0.5118110236220472, height: 0.11811023622047245 } },
+    data: &TP_3_LINE_BUS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &["what dragging its control handles does", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_4_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 0.2953 }, metric: Size { width: 0.5118110236220472, height: 0.29527559055118113 } },
+    data: &TP_4_LINE_BUS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &["what dragging its control handles does", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_8_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5208, height: 1.0 }, metric: Size { width: 0.5118110236220472, height: 1.0 } },
+    data: &TP_8_LINE_BUS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &["what dragging its control handles does", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_2_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_2_LINE_BUS_ELBOW_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_3_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_3_LINE_BUS_ELBOW_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_4_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_4_LINE_BUS_ELBOW_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_8_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7480314960629921, height: 0.6299212598425197 }) },
+    data: &TP_8_LINE_BUS_ELBOW_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_TERMINAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_TERMINAL_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_TERMINAL_3_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_TERMINAL_3_PHASE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_TEST_POINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.2362204724409449 }) },
+    data: &TP_TEST_POINT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TP_LABEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0, height: 0.0 }) },
+    data: &TP_LABEL_DATA,
+    actions: &[ActionRow::new("Row_1", "Disable Resizing")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Disable Resizing do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TP_DIRECTION_OF_FLOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.0 }) },
+    data: &TP_DIRECTION_OF_FLOW_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Direction of flow...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Direction of flow... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_ANTICREEPAGE_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_ANTICREEPAGE_DEVICE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TP_OVERGROUND_ENCLOSURE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5118110236220472, height: 0.5118110236220472 }) },
+    data: &TP_OVERGROUND_ENCLOSURE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_TRANSMISSION_PATH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_TRANSMISSION_PATH_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_LINE_CABLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_LINE_CABLE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Line/cable")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Line/cable do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_OPTICAL_FIBER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_OPTICAL_FIBER_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_CABLE_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.29527559055118113 }) },
+    data: &TK_CABLE_GROUP_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(10),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TK_LEAD_GROUP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &TK_LEAD_GROUP_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_LINE_CONCENTRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &TK_LINE_CONCENTRATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_STRAIGHT_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_STRAIGHT_BUS_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_ELBOW_BUS_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1135539861205475, height: 0.0 }) },
+    data: &TK_ELBOW_BUS_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_ELBOW_BUS_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1135539861205475, height: 0.0 }) },
+    data: &TK_ELBOW_BUS_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Close Arrow End")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Close Arrow End do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_BUS_WIDTH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_2_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7923, height: 0.0 }) },
+    data: &TK_2_LINE_BUS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 2-line bus...")],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 2-line bus... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_3_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_3_LINE_BUS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-line bus")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-line bus do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_4_LINE_BUS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.0 }) },
+    data: &TK_4_LINE_BUS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 4-line bus")],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 4-line bus do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_2_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1135539861205475, height: 0.0 }) },
+    data: &TK_2_LINE_BUS_ELBOW_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 2-line bus elbow...")],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 2-line bus elbow... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_3_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1135539861205475, height: 0.0 }) },
+    data: &TK_3_LINE_BUS_ELBOW_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-line bus elbow")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-line bus elbow do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_4_LINE_BUS_ELBOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1135539861205475, height: 0.0 }) },
+    data: &TK_4_LINE_BUS_ELBOW_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 4-line bus elbow")],
+    layers: &["Electrical"],
+    points: Points::Observed(16),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 4-line bus elbow do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_TERMINAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.05905511811023623, height: 0.05905511811023623 }) },
+    data: &TK_TERMINAL_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_TERMINAL_3_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.05905511811023623 }) },
+    data: &TK_TERMINAL_3_PHASE_DATA,
+    actions: &[ActionRow::new("Row_1", "Open Terminal 3-phase")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Open Terminal 3-phase do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TK_TEST_POINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.0 }) },
+    data: &TK_TEST_POINT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_JUNCTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Enable Resizing")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Enable Resizing do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_JUNCTION_CROSSING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0 }) },
+    data: &[],
+    actions: &[
+        ActionRow::new("Row_1", "T-junction"),
+        ActionRow::new("Row_2", "Connected").checked(),
+        ActionRow::new("Row_3", "Disconnected with jump"),
+        ActionRow::new("Row_4", "Disconnected without jump"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items T-junction, Connected, Disconnected with jump, Disconnected without jump do",
+        "what an underscore at the start of a menu item does",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_LABEL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0, height: 0.0 }) },
+    data: &TK_LABEL_DATA,
+    actions: &[ActionRow::new("Row_1", "Enable Resizing")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Enable Resizing do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_DIRECTION_OF_FLOW: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0 }) },
+    data: &TK_DIRECTION_OF_FLOW_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Direction of flow...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Direction of flow... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TK_ANTICREEPAGE_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TK_ANTICREEPAGE_DEVICE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TK_OVERGROUND_ENCLOSURE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.4133858267716536 }) },
+    data: &TK_OVERGROUND_ENCLOSURE_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const QS_POSITIVE_POLARITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_NEGATIVE_POLARITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_NEUTRAL_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_MULTIPLE_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Interconnected"), ActionRow::new("Row_2", "Show Text Blocks")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Interconnected, Show Text Blocks do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_SEPARATE_WINDINGS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Not Interconnected"), ActionRow::new("Row_2", "Show Text Blocks")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Not Interconnected, Show Text Blocks do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_2_PHASE_3_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded"), ActionRow::new("Row_2", "Separated")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded, Separated do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_2_PHASE_4_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_V: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_T: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_DELTA_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_DELTA_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &QS_3_PHASE_DELTA_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-phase delta 2...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-phase delta 2... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_DELTA_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_DELTA_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_STAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &QS_3_PHASE_STAR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-phase star...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-phase star... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_4_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_3_PHASE_ZIGZAG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_4_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &QS_4_PHASE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 4-phase...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 4-phase... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_6_PHASE_DOUBLE_STAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded"), ActionRow::new("Row_2", "Show Junction")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded, Show Junction do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_6_PHASE_DOUBLE_DELTA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_6_PHASE_HEXAGONAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_6_PHASE_FORK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Neutral")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Neutral do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_RADIATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Ionizing"), ActionRow::new("Row_2", "Set to Coherent"), ActionRow::new("Row_3", "Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Ionizing, Set to Coherent, Alternate Symbol do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QS_SPECIAL_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_COAXIAL_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QS_ELECTRET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_POSITIVE_POLARITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_NEGATIVE_POLARITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_NEUTRAL_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.1377952755905512 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_MULTIPLE_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.20866141732283466, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Interconnected"), ActionRow::new("Row_2", "Show Text Blocks")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Interconnected, Show Text Blocks do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_SEPARATE_WINDINGS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.20866141732283466, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Not Interconnected"), ActionRow::new("Row_2", "Show Text Blocks")],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Not Interconnected, Show Text Blocks do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const QK_2_PHASE_3_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded"), ActionRow::new("Row_2", "Separated")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded, Separated do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_2_PHASE_4_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_V: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_T: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_DELTA_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_DELTA_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &QK_3_PHASE_DELTA_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-phase delta 2...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-phase delta 2... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_DELTA_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_DELTA_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_STAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &QK_3_PHASE_STAR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 3-phase star...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 3-phase star... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_4_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_3_PHASE_ZIGZAG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_4_PHASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &QK_4_PHASE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure 4-phase...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure 4-phase... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_6_PHASE_DOUBLE_STAR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.17716535433070868 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Grounded"), ActionRow::new("Row_2", "Show Junction")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Grounded, Show Junction do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_6_PHASE_DOUBLE_DELTA: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_6_PHASE_HEXAGONAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.10590551181102363 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_6_PHASE_FORK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1377952755905512, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Neutral")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Neutral do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_RADIATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Ionizing"), ActionRow::new("Row_2", "Set to Coherent"), ActionRow::new("Row_3", "Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Ionizing, Set to Coherent, Alternate Symbol do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const QK_SPECIAL_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_COAXIAL_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const QK_ELECTRET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const IC_4X_BUILDING_BLOCK_COMPLETE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.3937007874015748 }) },
+    data: &IC_4X_BUILDING_BLOCK_COMPLETE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip..."), ActionRow::new("Row_2", "Flip Vertical")],
+    layers: &["Electrical"],
+    points: Points::Observed(14),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip..., Flip Vertical do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4X_BUILDING_BLOCK_TOP: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.625, height: 0.5 }, metric: Size { width: 0.4724409448818898, height: 0.3937007874015748 } },
+    data: &IC_4X_BUILDING_BLOCK_TOP_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip..."), ActionRow::new("Row_2", "Flip Vertical")],
+    layers: &["Electrical"],
+    points: Points::Observed(14),
+    unknown: &[
+        "what its shortcut-menu items Configure Chip..., Flip Vertical do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4X_BUILDING_BLOCK_MIDDLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.3937007874015748 }) },
+    data: &IC_4X_BUILDING_BLOCK_MIDDLE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip..."), ActionRow::new("Row_2", "Flip Vertical")],
+    layers: &["Electrical"],
+    points: Points::Observed(14),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip..., Flip Vertical do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4X_BUILDING_BLOCK_BASE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.3937007874015748 }) },
+    data: &IC_4X_BUILDING_BLOCK_BASE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip..."), ActionRow::new("Row_2", "Flip Vertical")],
+    layers: &["Electrical"],
+    points: Points::Observed(14),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip..., Flip Vertical do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_1X_BUILDING_BLOCK_COMPLETE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.1968503937007874 }) },
+    data: &IC_1X_BUILDING_BLOCK_COMPLETE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_1X_BUILDING_BLOCK_TOP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.11811023622047245 }) },
+    data: &IC_1X_BUILDING_BLOCK_TOP_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_1X_BUILDING_BLOCK_MIDDLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.11811023622047245 }) },
+    data: &IC_1X_BUILDING_BLOCK_MIDDLE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Chip... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_1X_BUILDING_BLOCK_BASE: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.625, height: 0.125 }, metric: Size { width: 0.5905511811023623, height: 0.11811023622047245 } },
+    data: &IC_1X_BUILDING_BLOCK_BASE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Chip...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "what its shortcut-menu items Configure Chip... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_HORIZONTAL_EXTENSION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Orient Left"), ActionRow::new("Row_2", "Show Overline")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Orient Left, Show Overline do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const IC_VERTICAL_EXTENSION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Orient Top"), ActionRow::new("Row_2", "Show Overline")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Orient Top, Show Overline do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const IC_BOARD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.8267716535433072, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_NEGATIVE_LOGIC_DOT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const IC_SWITCH_POINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "White Fill")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items White Fill do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const IC_GROUND: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: Size { width: 0.1968503937007874, height: 0.0 } },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Hide Dot")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["what its shortcut-menu items Hide Dot do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const IC_MUX_2: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.75, height: 0.75 }, metric: Size { width: 0.5905511811023623, height: 0.5905511811023623 } },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &["its double-click and link behaviour", "the sizes of its members (DiaCraft draws its own)"],
+    ..Catalog::NONE
+};
+const IC_MUX_4: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.75, height: 1.0 }, metric: Size { width: 0.5905511811023623, height: 0.7874015748031497 } },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &["its double-click and link behaviour", "the sizes of its members (DiaCraft draws its own)"],
+    ..Catalog::NONE
+};
+const IC_MUX_8: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_2_4_DECODER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_3_8_DECODER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4_BIT_REGISTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_8_BIT_REGISTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4_BIT_COUNTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_8_BIT_COUNTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_PRELOAD_COUNTER_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_PRELOAD_COUNTER_8: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4_BIT_A_D_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(10),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_8_BIT_A_D_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(9),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_4_BIT_D_A_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_8_BIT_D_A_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_ANALOG_SWITCH_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_ANALOG_SWITCH_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_ONE_SHOT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_DRIVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.7874015748031497 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_VOLTAGE_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const IC_PWM: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(9),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &CA_AMPLIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Amplifier Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Amplifier Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_MAGNETIC_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &CA_MAGNETIC_AMPLIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Amplifier Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Amplifier Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_AMPLIFIER_WITH_BYPASS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &CA_AMPLIFIER_WITH_BYPASS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_AMPLIFIER_EXTERNAL_DC_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_NEGATIVE_IMPEDANCE_BOTH_WAY_AMP: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1811023622047245, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_1_WAY_REPEATER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Two Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Two Line do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_2_WAY_REPEATER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.984251968503937, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Two Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Two Line do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_2_WAY_REPEATER_BYPASS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.984251968503937, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Two Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Two Line do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_2_WAY_REPEATER_4_WIRE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.984251968503937, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Four Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Four Line do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_CONTROLLED_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_BRIDGE_RECTIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &CA_BRIDGE_RECTIFIER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_RECTIFIER_BRIDGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &CA_CONVERTER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Converter Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Converter Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_DEMODULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CA_PHASE_SHIFTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show 3-wire")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show 3-wire do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_CHOPPER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.984251968503937, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_NETWORK_LOW_VOLTAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const CA_GYRO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_GYRO_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_POSITION_INDICATOR_SYNCHRO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_POSITION_INDICATOR_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_POSITION_TRANSMITTER_DC_RESISTIVE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4921259842519685, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_POSITION_TRANSMITTER_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_FIRE_EXTINGUISHER_ACTUATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_FIRE_EXTINGUISHER_DOUBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_HEAT_SOURCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.3937007874015748 }) },
+    data: &CA_HEAT_SOURCE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Heat Source Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Heat Source Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const CA_PROXIMITY_SENSOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &CA_PROXIMITY_SENSOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Sensor Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Sensor Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const AL_LOGIC_GATE_1: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.375 }, metric: Size { width: 0.4724409448818898, height: 0.3937007874015748 } },
+    data: &AL_LOGIC_GATE_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Logic Gate...")],
+    layers: &["Electrical"],
+    points: Points::Observed(9),
+    unknown: &[
+        "what its shortcut-menu items Configure Logic Gate... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_LOGIC_GATE_2: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: Size { width: 0.4724409448818898, height: 0.2362204724409449 } },
+    data: &AL_LOGIC_GATE_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Logic Gate...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "what its shortcut-menu items Configure Logic Gate... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_INVERTER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.1875, height: 0.1875 }, metric: Size { width: 0.1968503937007874, height: 0.1968503937007874 } },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_BUFFER: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.1875, height: 0.1875 }, metric: Size { width: 0.1968503937007874, height: 0.1968503937007874 } },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_THREE_STATE_BUFFER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_NEGATIVE_LOGIC_DOT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_FLIP_FLOP: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.3125, height: 0.375 }, metric: Size { width: 0.31496062992125984, height: 0.3937007874015748 } },
+    data: &AL_FLIP_FLOP_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Flip-flop...")],
+    layers: &["Electrical"],
+    points: Points::Observed(8),
+    unknown: &[
+        "what its shortcut-menu items Configure Flip-flop... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_CLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_I_O_PORT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Bidirectional")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Bidirectional do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const AL_SIGNAL_WAVEFORMS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &AL_SIGNAL_WAVEFORMS_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Wave Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Wave Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const AL_ANALOG_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.047244094488188976, height: 0.05905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_DIGITAL_SYMBOL: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.0469, height: 0.0469 }, metric: Size { width: 0.05905511811023623, height: 0.05905511811023623 } },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5118110236220472 }) },
+    data: &AL_AMPLIFIER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Amplifier...")],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Amplifier... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_OPERATIONAL_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_OPERATIONAL_AMPLIFIER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_SUMMING_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const AL_INTEGRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_GENERALIZED_INTEGRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_FUNCTION_GENERATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5118110236220472 }) },
+    data: &AL_FUNCTION_GENERATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Function Generator...")],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Function Generator... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_FUNCTION_GENERATOR_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_MULTIPLIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_DIVIDER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4724409448818898, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_CONVERTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5118110236220472 }) },
+    data: &AL_CONVERTER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Converter...")],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Converter... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_FUNCTION_POTENTIOMETER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_POSITIONAL_SERVO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.610236220472441, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const AL_DELAY_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.2362204724409449 }) },
+    data: &AL_DELAY_ELEMENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Delay Element...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Delay Element... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_SIGNAL_GENERATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1377952755905512, height: 0.2755905511811024 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_REFERENCE_SIGNAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_TEST_SIGNAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3346456692913386, height: 0.2755905511811024 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_TRANSMITTER_PULSE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2755905511811024, height: 0.2755905511811024 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_ENERGIZE_RELAY_SIGNAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.11811023622047245 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_SIGNAL_CODE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.11811023622047245, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Secondary Flow")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Secondary Flow do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_FEEDBACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_LINEAR_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2066929133858268, height: 0.1377952755905512 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_COMPOSITE_CIRCUIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2066929133858268, height: 0.1377952755905512 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_AMPLIFIER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_SWITCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2362204724409449, height: 0.2362204724409449 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_RELAY_CONTACTS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2755905511811024, height: 0.2755905511811024 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MS_RELAY_COIL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2755905511811024, height: 0.2755905511811024 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_RADIO_STATION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_RADIO_STATION_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_RADIO_STATION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_RADIO_STATION_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_PORTABLE_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_PORTABLE_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_MOBILE_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_MOBILE_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_CONTROLLING_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_CONTROLLING_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_DIRECTION_FINDING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.5905511811023623 }) },
+    data: &MC_DIRECTION_FINDING_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_END_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_END_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_RADIO_RELAY_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &MC_RADIO_RELAY_STATION_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_PASSIVE_RELAY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const MC_SPACE_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_SPACE_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(7),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_EARTH_TRACKING_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.4330708661417323 }) },
+    data: &MC_EARTH_TRACKING_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_SUBSCRIBER_EQUIPMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.15748031496062992 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_TELEGRAPH_REPEATER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &MC_TELEGRAPH_REPEATER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Repeater Type..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Repeater Type..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_TELEGRAPH_REPEATER_QUALIFIERS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.0688976377952756 }) },
+    data: &MC_TELEGRAPH_REPEATER_QUALIFIERS_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Qualifier Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Qualifier Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MC_TELEGRAPH_EQUIPMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_TELEGRAPH_EQUIPMENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Equipment Type..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Equipment Type..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_TELEGRAPH_EQUIPMENT_QUALIFIERS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.0 }) },
+    data: &MC_TELEGRAPH_EQUIPMENT_QUALIFIERS_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Qualifier Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Qualifier Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const MC_TELEPHONE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.2362204724409449 }) },
+    data: &MC_TELEPHONE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Telephone Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Telephone Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_GENERATING_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_GENERATING_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_ELEC_HEAT_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.1968503937007874 }) },
+    data: &MC_ELEC_HEAT_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_HYDROELECTRIC_STATION_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_HYDROELECTRIC_STATION_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_HYDROELECTRIC_STATION_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_HYDROELECTRIC_STATION_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_HYDROELECTRIC_STATION_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_HYDROELECTRIC_STATION_3_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_HYDROELECTRIC_STATION_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_HYDROELECTRIC_STATION_4_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_THERMOELECTRIC_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_THERMOELECTRIC_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_COAL_FUELED_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_COAL_FUELED_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_OIL_GAS_FUELED_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_OIL_GAS_FUELED_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_NUCLEAR_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_NUCLEAR_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_GEOTHERMIC_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_GEOTHERMIC_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_SOLAR_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_SOLAR_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_WIND_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_WIND_STATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_PLASMA_STATION_MHD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_PLASMA_STATION_MHD_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Station Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Station Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_PRIME_MOVER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.029527559055118113, height: 0.07874015748031496 }) },
+    data: &MC_PRIME_MOVER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Prime Mover Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Prime Mover Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_SUBSTATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_SUBSTATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set SubStation Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set SubStation Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_CONVERTING_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_SWITCHING_STATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const MC_RECTIFIER_SUBSTATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &MC_RECTIFIER_SUBSTATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Substation Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Substation Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_ROTATING_MACHINE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &RM_ROTATING_MACHINE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Machine Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(12),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Machine Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_ARMATURE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const RM_BRUSH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const RM_FIELD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.35433070866141736, height: 0.05905511811023623 }) },
+    data: &RM_FIELD_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Winding Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Winding Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const RM_PERMANENT_MAGNET: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0984251968503937, height: 0.29527559055118113 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const RM_WINDING_CONNECTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &RM_WINDING_CONNECTION_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Winding Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Winding Type... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const RM_SYNCHRO: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.4921259842519685, height: 0.4921259842519685 }) },
+    data: &RM_SYNCHRO_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Synchro Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(10),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Synchro Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_ROTATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Both Directions")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Both Directions do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const RM_GEARING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.4921259842519685 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const RM_BRAKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const RM_CLUTCH: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.0984251968503937 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Engaged")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Engaged do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_CLUTCH_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.29527559055118113 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Engaged")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Engaged do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const RM_DELAYED_ACTION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const RM_MANUAL_CONTROL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &RM_MANUAL_CONTROL_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Control Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Control Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_BLOCKING_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.07874015748031496 }) },
+    data: &RM_BLOCKING_DEVICE_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Device Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Device Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_LATCHING_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.05905511811023623 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Engaged")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Engaged do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_MECHANICAL_INTERLOCK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_AUTOMATIC_RETURN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const RM_DETENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.07874015748031496 }) },
+    data: &RM_DETENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Device Type...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Device Type... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_FREQUENCY_BAND: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.984251968503937, height: 0.2362204724409449 }) },
+    data: &TS_FREQUENCY_BAND_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Frequency band...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Frequency band... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_FREQUENCY_SPECTRUM_ELEMENT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.4921259842519685 }) },
+    data: &TS_FREQUENCY_SPECTRUM_ELEMENT_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Frequency spectrum element...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Frequency spectrum element... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_CONNECTING_STAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.11811023622047245 }) },
+    data: &TS_CONNECTING_STAGE_DATA,
+    actions: &[ActionRow::new("Row_1", "%Properties")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Properties do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_MARKING_STAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0, height: 0.0 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_SWITCHING_STAGE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0, height: 0.0 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_SWITCHING_EQUIPMENT_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.2362204724409449 }) },
+    data: &TS_SWITCHING_EQUIPMENT_1_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_SWITCHING_EQUIPMENT_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.15748031496062992, height: 0.31496062992125984 }) },
+    data: &TS_SWITCHING_EQUIPMENT_2_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_TRANSDUCER_HEAD: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &TS_TRANSDUCER_HEAD_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "Recording"),
+        ActionRow::new("Row_2", "Reading"),
+        ActionRow::new("Row_3", "Writing"),
+        ActionRow::new("Row_4", "Erasing"),
+        ActionRow::new("Row_5", "Light Sensitive"),
+        ActionRow::new("Row_6", "Magnetic"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Recording, Reading, Writing, Erasing, Light Sensitive, Magnetic do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_REPRODUCING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.01968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Set to Recording"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set to Recording, Show Alternate Symbol do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_RECORDING_REPRODUCING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.01968503937007874 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_ERASING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.03937007874015748 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_MAGNETIC_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.05039370078740158, height: 0.05905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_MOVING_COIL_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.015748031496062995 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_MOVING_IRON_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.01968503937007874 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_STEREO_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.03937007874015748, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_DISC_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_TAPE_FILM_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_DRUM_TYPE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.07874015748031496, height: 0.11023622047244094 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_RECORDER_REPRODUCER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TS_RECORDER_REPRODUCER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Recorder/reproducer...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Recorder/reproducer... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_AMPLIFIED_CIRCUIT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &TS_AMPLIFIED_CIRCUIT_DATA,
+    actions: &[ActionRow::new("Row_1", "Both-way Amplification")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Both-way Amplification do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_PULSE_MODULATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2755905511811024, height: 0.1968503937007874 }) },
+    data: &TS_PULSE_MODULATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Pulse modulation...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Pulse modulation... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_CHANGER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TS_CHANGER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Changer...")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Changer... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_FILTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.1968503937007874 }) },
+    data: &TS_FILTER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Filter...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Filter... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_NETWORKS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TS_NETWORKS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Networks...")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Networks... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TS_TERMINATING_SETS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TS_TERMINATING_SETS_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Terminating sets...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Terminating sets... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TS_MODULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TS_MODULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TS_CONCENTRATING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.0984251968503937, height: 0.1968503937007874 }) },
+    data: &TS_CONCENTRATING_DATA,
+    actions: &[ActionRow::new("Row_1", "Expanding")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Expanding do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TS_GUIDED_LIGHT_TRANSMITTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TS_GUIDED_LIGHT_TRANSMITTER_DATA,
+    actions: &[ActionRow::new("Row_1", "Receiver")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Receiver do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_CIRCUIT_TERMINAL: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.05905511811023623, height: 0.05905511811023623 }) },
+    data: &TC_CIRCUIT_TERMINAL_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_TERMINAL_BOARD: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.1875, height: 0.375 }, metric: Size { width: 0.29527559055118113, height: 0.5905511811023623 } },
+    data: &TC_TERMINAL_BOARD_DATA,
+    actions: &[ActionRow::new("Row_1", "Open Terminal Board")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "what its shortcut-menu items Open Terminal Board do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_CABLE_TERMINATION: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_CABLE_TERMINATION_DATA,
+    actions: &[ActionRow::new("Row_1", "Complete symbol"), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Complete symbol, Show Alternate Symbol do",
+        "what an underscore at the start of a menu item does",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TC_M_F_CONTACT: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.0 }, metric: Size { width: 0.3937007874015748, height: 0.0 } },
+    data: &TC_M_F_CONTACT_DATA,
+    actions: &[ActionRow::new("Row_1", "Female Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["what its shortcut-menu items Female Contact do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_M_F_CONTACT_2: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.0 }, metric: Size { width: 0.3937007874015748, height: 0.0 } },
+    data: &TC_M_F_CONTACT_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Female Contact")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["what its shortcut-menu items Female Contact do", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_ADAPTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.0 }) },
+    data: &TC_ADAPTER_DATA,
+    actions: &[ActionRow::new("Row_1", "Male-male")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male-male do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TC_2_CONDUCTOR_JACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_2_CONDUCTOR_JACK_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_3_CONDUCTOR_JACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_3_CONDUCTOR_JACK_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_2_CONDUCTOR_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &TC_2_CONDUCTOR_PLUG_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_3_CONDUCTOR_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.1968503937007874, height: 0.07874015748031496 }) },
+    data: &TC_3_CONDUCTOR_PLUG_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_NORMALLED_JACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_NORMALLED_JACK_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_NORMALLED_JACKS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.29527559055118113 }) },
+    data: &TC_NORMALLED_JACKS_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_COAXIAL_JACK_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_COAXIAL_JACK_PLUG_DATA,
+    actions: &[ActionRow::new("Row_1", "Plug")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Plug do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TC_SHIELDED_JACK_PLUG: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_SHIELDED_JACK_PLUG_DATA,
+    actions: &[ActionRow::new("Row_1", "Plug")],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Plug do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TC_COAXIAL_OUTSIDE_CONDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1811023622047245, height: 0.5905511811023623 }) },
+    data: &TC_COAXIAL_OUTSIDE_CONDUCTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_COAXIAL_CENTER_CONDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1811023622047245, height: 0.5905511811023623 }) },
+    data: &TC_COAXIAL_CENTER_CONDUCTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_LARGE_D_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.4763779527559056, height: 0.29527559055118113 }) },
+    data: &TC_LARGE_D_CONNECTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_SMALL_D_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.29527559055118113 }) },
+    data: &TC_SMALL_D_CONNECTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_C_HEADER_CONNECTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.29527559055118113 }) },
+    data: &TC_C_HEADER_CONNECTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(1),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TC_AC_OUT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &TC_AC_OUT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_2_CONDUCTOR_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_2_CONDUCTOR_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_2_CONDUCTOR_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_2_CONDUCTOR_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_2_CONDUCTOR_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TC_F_M_2_CONDUCTOR_3_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_3_CONDUCTOR_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_3_CONDUCTOR_1_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_3_CONDUCTOR_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_3_CONDUCTOR_2_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_3_CONDUCTOR_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_3_CONDUCTOR_3_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_3_CONDUCTOR_4: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_3_CONDUCTOR_4_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TC_F_M_3_CONDUCTOR_5: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TC_F_M_3_CONDUCTOR_5_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connector")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connector do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_TRANSFORMER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TW_TRANSFORMER_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Transformer Properties...")],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Transformer Properties... do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TW_TRANSFORMER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.5905511811023623 }) },
+    data: &TW_TRANSFORMER_2_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_ADJUSTABLE_TRANSFORMER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.6692913385826772 }) },
+    data: &TW_ADJUSTABLE_TRANSFORMER_DATA,
+    actions: &[ActionRow::new("Row_1", "Mutual Inductor")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Mutual Inductor do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_SATURATING_TRANSFORMER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.5905511811023623 }) },
+    data: &TW_SATURATING_TRANSFORMER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TW_CURRENT_TRANSFORMER_1: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.04921259842519685 }) },
+    data: &TW_CURRENT_TRANSFORMER_1_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_CURRENT_TRANSFORMER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.29527559055118113 }) },
+    data: &TW_CURRENT_TRANSFORMER_2_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TW_CURRENT_TRANSFORMER_3: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.03937007874015748 }) },
+    data: &TW_CURRENT_TRANSFORMER_3_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_POTENTIAL_TRANSFORMER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.1968503937007874 }) },
+    data: &TW_POTENTIAL_TRANSFORMER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_POTENTIAL_TRANSFORMER_2: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6692913385826772, height: 0.3937007874015748 }) },
+    data: &TW_POTENTIAL_TRANSFORMER_2_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_POTENTIAL_TRANSFORMER_3_WINDINGS: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.6889763779527559, height: 0.6496062992125985 }) },
+    data: &TW_POTENTIAL_TRANSFORMER_3_WINDINGS_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_OUTDOOR_METERING_DEVICE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TW_OUTDOOR_METERING_DEVICE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_LINEAR_COUPLER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.07874015748031496 }) },
+    data: &TW_LINEAR_COUPLER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_INDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.05905511811023623 }) },
+    data: &TW_INDUCTOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Set Inductor Properties...")],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Set Inductor Properties... do",
+        "what dragging its control handles does",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_CHOKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.7874015748031497 }) },
+    data: &TW_CHOKE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TW_COAXIAL_CHOKE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.1811023622047245, height: 0.1968503937007874 }) },
+    data: &TW_COAXIAL_CHOKE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(6),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TW_MAGNETIC_CORE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.01968503937007874, height: 0.3937007874015748 }) },
+    data: &TW_MAGNETIC_CORE_DATA,
+    actions: &[ActionRow::new("Row_1", "Single Line")],
+    layers: &["Electrical"],
+    points: Points::Observed(0),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Single Line do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const TW_VARIOMETER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.1968503937007874 }) },
+    data: &TW_VARIOMETER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_TRANSDUCTOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.7874015748031497, height: 0.3937007874015748 }) },
+    data: &TW_TRANSDUCTOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.3937007874015748 }) },
+    data: &TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const TW_INDUCTION_VOLTAGE_REGULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &TW_INDUCTION_VOLTAGE_REGULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_DISCONTINUITY: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_EQUIVALENT_SERIES: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_CAPACITIVE_REACTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const VH_INDUCTIVE_REACTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_RESISTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_INDUCTANCE_CAPACITANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &VH_INDUCTANCE_CAPACITANCE_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure inductance capacitance..."), ActionRow::new("Row_2", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure inductance capacitance..., Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const VH_EQUIVALENT_SHUNT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_CAPACITIVE_SUSCEPTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+    ],
+    ..Catalog::NONE
+};
+const VH_INDUCTIVE_SUSCEPTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_CONDUCTANCE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    ..Catalog::NONE
+};
+const VH_SLIDE_SCREW_TUNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_E_H_TUNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_MULTISTUB_TUNER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &[],
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_DIRECTIONAL_COUPLER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.29527559055118113 }) },
+    data: &VH_DIRECTIONAL_COUPLER_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_BALUN: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3937007874015748, height: 0.2755905511811024 }) },
+    data: &VH_BALUN_DATA,
+    actions: &[ActionRow::new("Row_1", "Show Alternate Symbol")],
+    layers: &["Electrical"],
+    points: Points::Observed(3),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Show Alternate Symbol do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_LINE_STRETCHER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.5748031496062993, height: 0.29527559055118113 }) },
+    data: &VH_LINE_STRETCHER_DATA,
+    actions: &[ActionRow::new("Row_1", "Male Connectors")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Male Connectors do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_ISOLATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_ISOLATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_GYRATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_GYRATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_CIRCULATOR_FIXED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &VH_CIRCULATOR_FIXED_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_CIRCULATOR_REVERSIBLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &VH_CIRCULATOR_REVERSIBLE_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_PHASE_SHIFTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_PHASE_SHIFTER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_PHASE_SHIFTER_MATCHED: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_PHASE_SHIFTER_MATCHED_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_FIELD_POLARIZATION_ROTATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_FIELD_POLARIZATION_ROTATOR_DATA,
+    actions: &[ActionRow::new("Row_1", "Reverse rotation")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Reverse rotation do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.29527559055118113 }) },
+    data: &VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_ROTARY_JOINT: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5511811023622047, height: 0.31496062992125984 }) },
+    data: &VH_ROTARY_JOINT_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_MODE_SUPPRESSOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.11811023622047245 }) },
+    data: &VH_MODE_SUPPRESSOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_MODE_FILTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_MODE_FILTER_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_FREQUENCY_FILTER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.31496062992125984, height: 0.31496062992125984 }) },
+    data: &VH_FREQUENCY_FILTER_DATA,
+    actions: &[
+        ActionRow::new("Row_1", "General"),
+        ActionRow::new("Row_2", "High-pass Filter"),
+        ActionRow::new("Row_3", "Low-pass Filter"),
+        ActionRow::new("Row_4", "Band-pass Filter").checked(),
+        ActionRow::new("Row_5", "Band-stop Filter"),
+    ],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items General, High-pass Filter, Low-pass Filter, Band-pass Filter, Band-stop Filter do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_RESONATOR: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.29527559055118113, height: 0.29527559055118113 }) },
+    data: &VH_RESONATOR_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(5),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_FERRITE_BEAD_RING: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.2625984251968504, height: 0.31496062992125984 }) },
+    data: &VH_FERRITE_BEAD_RING_DATA,
+    actions: &[],
+    layers: &["Electrical"],
+    points: Points::Observed(2),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_LASER_MASER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 0.5905511811023623 }) },
+    data: &VH_LASER_MASER_DATA,
+    actions: &[ActionRow::new("Row_1", "Configure Laser/Maser...")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Configure Laser/Maser... do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+const VH_RUBY_LASER: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5905511811023623, height: 1.1811023622047245 }) },
+    data: &VH_RUBY_LASER_DATA,
+    actions: &[ActionRow::new("Row_1", "Ruby Laser Generator with Xenon Lamp")],
+    layers: &["Electrical"],
+    points: Points::Observed(4),
+    unknown: &[
+        "the size on a US page (a drop there takes the metric size)",
+        "what its shortcut-menu items Ruby Laser Generator with Xenon Lamp do",
+        "its double-click and link behaviour",
+        "the sizes of its members (DiaCraft draws its own)",
+    ],
+    ..Catalog::NONE
+};
+
+/// What the catalogue knows of each master, by its identity.
+pub(in crate::stencil) static CATALOG: [((u16, u16), &Catalog); 630] = [
+    ((930, 1), &FI_RESISTOR),
+    ((930, 2), &FI_CAPACITOR),
+    ((930, 3), &FI_INDUCTOR),
+    ((930, 4), &FI_HALF_INDUCTOR),
+    ((930, 5), &FI_CRYSTAL),
+    ((930, 6), &FI_ATTENUATOR),
+    ((930, 7), &FI_DELAY_ELEMENT),
+    ((930, 8), &FI_GENERIC_COMPONENT),
+    ((930, 9), &FI_AC_SOURCE),
+    ((930, 10), &FI_DC_SOURCE),
+    ((930, 11), &FI_IDEAL_SOURCE),
+    ((930, 12), &FI_BATTERY),
+    ((930, 13), &FI_MULTICELL_BATTERY),
+    ((930, 14), &FI_MULTICELL_BATTERY_WITH_TAPS),
+    ((930, 15), &FI_ACCUMULATOR),
+    ((930, 16), &FI_CURRENT_CONTROLLED_CURRENT_SOURCE),
+    ((930, 17), &FI_VOLTAGE_CONTROLLED_CURRENT_SOURCE),
+    ((930, 18), &FI_CURRENT_CONTROLLED_VOLTAGE_SOURCE),
+    ((930, 19), &FI_VOLTAGE_CONTROLLED_VOLTAGE_SOURCE),
+    ((930, 20), &FI_PULSE),
+    ((930, 21), &FI_ALTERNATING_PULSE),
+    ((930, 22), &FI_SAW_TOOTH),
+    ((930, 23), &FI_STEP_FUNCTION),
+    ((930, 24), &FI_OSCILLATOR),
+    ((930, 25), &FI_GROUND),
+    ((930, 26), &FI_CHASSIS),
+    ((930, 27), &FI_EQUIPOTENTIALITY),
+    ((930, 28), &FI_AUTOJUNCTION),
+    ((930, 29), &FI_PERMANENT_MAGNET),
+    ((930, 30), &FI_MAGNET_CORE),
+    ((930, 31), &FI_FERRITE_CORE),
+    ((930, 32), &FI_FUSE),
+    ((930, 33), &FI_CIRCUIT_BREAKER),
+    ((930, 34), &FI_SURGE_PROTECTORS),
+    ((930, 35), &FI_SURGE_PROTECTORS_2),
+    ((930, 36), &FI_THERMAL_ELEMENT),
+    ((930, 37), &FI_THERMOCOUPLE),
+    ((930, 38), &FI_THERMOPILE),
+    ((930, 39), &FI_LAMP),
+    ((930, 40), &FI_LAMP_2),
+    ((930, 41), &FI_FLUORESCENT_LAMP),
+    ((930, 42), &FI_INDICATOR),
+    ((930, 43), &FI_BELL),
+    ((930, 44), &FI_BUZZER),
+    ((930, 45), &FI_SPEAKER),
+    ((930, 46), &FI_MICROPHONE),
+    ((930, 47), &FI_MICROPHONE_2),
+    ((930, 48), &FI_TRANSDUCER),
+    ((930, 49), &FI_TRANSDUCER_2),
+    ((930, 50), &FI_PICKUP_HEAD),
+    ((930, 51), &FI_MATERIAL),
+    ((930, 52), &FI_ANTENNA),
+    ((930, 53), &FI_LOOP_ANTENNA),
+    ((930, 54), &FI_EXPLOSIVE_SQUIB),
+    ((930, 55), &FI_SQUIB_IGNITOR),
+    ((930, 56), &FI_SENSING_LINK_SQUIB),
+    ((930, 57), &FI_IGNITER_PLUG),
+    ((931, 1), &FC_RESISTOR),
+    ((931, 2), &FC_CAPACITOR),
+    ((931, 3), &FC_INDUCTOR),
+    ((931, 4), &FC_HALF_INDUCTOR),
+    ((931, 5), &FC_CRYSTAL),
+    ((931, 6), &FC_ATTENUATOR),
+    ((931, 7), &FC_DELAY_ELEMENT),
+    ((931, 8), &FC_GENERIC_COMPONENT),
+    ((931, 9), &FC_AC_SOURCE),
+    ((931, 10), &FC_DC_SOURCE),
+    ((931, 11), &FC_IDEAL_SOURCE),
+    ((931, 12), &FC_BATTERY),
+    ((931, 13), &FC_ACCUMULATOR),
+    ((931, 14), &FC_PULSE),
+    ((931, 15), &FC_ALTERNATING_PULSE),
+    ((931, 16), &FC_SAW_TOOTH),
+    ((931, 17), &FC_STEP_FUNCTION),
+    ((931, 18), &FC_OSCILLATOR),
+    ((931, 19), &FC_GROUND),
+    ((931, 20), &FC_CHASSIS),
+    ((931, 21), &FC_EQUIPOTENTIALITY),
+    ((931, 22), &FC_PERMANENT_MAGNET),
+    ((931, 23), &FC_MAGNET_CORE),
+    ((931, 24), &FC_FERRITE_CORE),
+    ((931, 25), &FC_FUSE),
+    ((931, 26), &FC_CIRCUIT_BREAKER),
+    ((931, 27), &FC_SURGE_PROTECTORS),
+    ((931, 28), &FC_SURGE_PROTECTORS_2),
+    ((931, 29), &FC_THERMAL_ELEMENT),
+    ((931, 30), &FC_THERMOCOUPLE),
+    ((931, 31), &FC_THERMOPILE),
+    ((931, 32), &FC_LAMP),
+    ((931, 33), &FC_LAMP_2),
+    ((931, 34), &FC_FLUORESCENT_LAMP),
+    ((931, 35), &FC_INDICATOR),
+    ((931, 36), &FC_BELL),
+    ((931, 37), &FC_BUZZER),
+    ((931, 38), &FC_SPEAKER),
+    ((931, 39), &FC_MICROPHONE),
+    ((931, 40), &FC_MICROPHONE_2),
+    ((931, 41), &FC_TRANSDUCER),
+    ((931, 42), &FC_TRANSDUCER_2),
+    ((931, 43), &FC_PICKUP_HEAD),
+    ((931, 44), &FC_MATERIAL),
+    ((931, 45), &FC_ANTENNA),
+    ((931, 46), &FC_LOOP_ANTENNA),
+    ((931, 47), &FC_EXPLOSIVE_SQUIB),
+    ((931, 48), &FC_SQUIB_IGNITOR),
+    ((931, 49), &FC_SENSING_LINK_SQUIB),
+    ((931, 50), &FC_IGNITER_PLUG),
+    ((932, 1), &SE_DIODE),
+    ((932, 2), &SE_PHOTODIODE),
+    ((932, 3), &SE_BREAKDOWN_DIODE),
+    ((932, 4), &SE_TUNNEL_DIODE),
+    ((932, 5), &SE_BACKWARD_DIODE),
+    ((932, 6), &SE_VARACTOR),
+    ((932, 7), &SE_SCHOTTKY_DIODE),
+    ((932, 8), &SE_CONSTANT_CURRENT_DIODE),
+    ((932, 9), &SE_STEP_RECOVERY_DIODE),
+    ((932, 10), &SE_PIN_DIODE),
+    ((932, 11), &SE_FOUR_LAYER_DIODE),
+    ((932, 12), &SE_DIAC),
+    ((932, 13), &SE_BIPOLAR),
+    ((932, 14), &SE_DARLINGTON),
+    ((932, 15), &SE_DUAL_EMITTER_TRANSISTOR),
+    ((932, 16), &SE_TRANSVERSE),
+    ((932, 17), &SE_OHMIC),
+    ((932, 18), &SE_UNIJUNCTION),
+    ((932, 19), &SE_JUNCTION),
+    ((932, 20), &SE_MOSFET_N_TYPE),
+    ((932, 21), &SE_MOSFET_P_TYPE),
+    ((932, 22), &SE_IGBT),
+    ((932, 23), &SE_CONTROLLED_RECTIFIER),
+    ((932, 24), &SE_LIGHT_ACTIVATED_CONTROLLED_RECTIFIER),
+    ((932, 25), &SE_TURN_OFF_RECTIFIER),
+    ((932, 26), &SE_TURN_OFF_TRIODE),
+    ((932, 27), &SE_CONTROLLED_SWITCH),
+    ((932, 28), &SE_LATCH),
+    ((932, 29), &SE_TRIAC),
+    ((932, 30), &SE_OPTO_TRIAC),
+    ((933, 1), &SC_DIODE),
+    ((933, 2), &SC_PHOTODIODE),
+    ((933, 3), &SC_BREAKDOWN_DIODE),
+    ((933, 4), &SC_TUNNEL_DIODE),
+    ((933, 5), &SC_BACKWARD_DIODE),
+    ((933, 6), &SC_VARACTOR),
+    ((933, 7), &SC_FOUR_LAYER_DIODE),
+    ((933, 8), &SC_DIAC),
+    ((933, 9), &SC_BIPOLAR),
+    ((933, 10), &SC_DARLINGTON),
+    ((933, 11), &SC_TRANSVERSE),
+    ((933, 12), &SC_OHMIC),
+    ((933, 13), &SC_UNIJUNCTION),
+    ((933, 14), &SC_JUNCTION),
+    ((933, 15), &SC_MOSFET),
+    ((933, 16), &SC_IGFET_N_TYPE),
+    ((933, 17), &SC_IGFET_P_TYPE),
+    ((933, 18), &SC_CONTROLLED_RECTIFIER),
+    ((933, 19), &SC_TURN_OFF_RECTIFIER),
+    ((933, 20), &SC_TURN_OFF_TRIODE),
+    ((933, 21), &SC_CONTROLLED_SWITCH),
+    ((933, 22), &SC_LATCH),
+    ((933, 23), &SC_TRIAC),
+    ((933, 24), &SC_TUBE_DIODE),
+    ((933, 25), &SC_TUBE_TRIODE),
+    ((933, 26), &SC_TUBE_TETRODE),
+    ((933, 27), &SC_TUBE_PENTODE),
+    ((934, 1), &SR_RELAY),
+    ((934, 2), &SR_RELAY_COIL),
+    ((934, 3), &SR_RELAY_CONTACTS),
+    ((934, 4), &SR_MAKE_CONTACT),
+    ((934, 5), &SR_BREAK_CONTACT),
+    ((934, 6), &SR_TWO_WAY_CONTACT),
+    ((934, 7), &SR_CHANGE_OVER_CONTACT),
+    ((934, 8), &SR_PASSING_MAKE_CONTACT),
+    ((934, 9), &SR_SPST),
+    ((934, 10), &SR_SPDT),
+    ((934, 11), &SR_DPST),
+    ((934, 12), &SR_DPDT),
+    ((934, 13), &SR_MANUAL_SWITCH),
+    ((934, 14), &SR_SELECTOR_SWITCH),
+    ((934, 15), &SR_SHORTING_SELECTOR),
+    ((934, 16), &SR_2_POSITION_SWITCH),
+    ((934, 17), &SR_3_POSITION_SWITCH),
+    ((934, 18), &SR_4_POSITION_SWITCH),
+    ((934, 19), &SR_STAY_PUT),
+    ((934, 20), &SR_SPRING_RETURN),
+    ((934, 21), &SR_SPRING_RETURN_2),
+    ((934, 22), &SR_SPRING_RETURN_3),
+    ((934, 23), &SR_PUSHBUTTON_MAKE),
+    ((934, 24), &SR_PUSHBUTTON_BREAK),
+    ((934, 25), &SR_PUSHBUTTON_2_CIRCUIT),
+    ((934, 26), &SR_LIMIT_SWITCH),
+    ((934, 27), &SR_LIMIT_SWITCH_N_O),
+    ((934, 28), &SR_LIMIT_SWITCH_N_C),
+    ((934, 29), &SR_PROXIMITY_LIMIT_SWITCH),
+    ((934, 30), &SR_INERTIA_SWITCH),
+    ((934, 31), &SR_MERCURY_SWITCH),
+    ((934, 32), &SR_MERCURY_SWITCH_2),
+    ((934, 33), &SR_PRESSURE_ACTUATED),
+    ((934, 34), &SR_TEMPERATURE_ACTUATED),
+    ((934, 35), &SR_TEMPERATURE_SWITCH),
+    ((934, 36), &SR_THERMOSTAT),
+    ((934, 37), &SR_FLOW_ACTUATED),
+    ((934, 38), &SR_GAS_FLOW_ACTUATED),
+    ((934, 39), &SR_LIQUID_LEVEL_ACTUATED),
+    ((934, 40), &SR_LIQUID_LEVEL_ACTUATED_2),
+    ((934, 41), &SR_SAFETY_INTERLOCK),
+    ((934, 42), &SR_TIME_DELAY_MAKE),
+    ((934, 43), &SR_TIME_DELAY_BREAK),
+    ((934, 44), &SR_TIME_DELAY_MAKE_2),
+    ((934, 45), &SR_TIME_DELAY_BREAK_2),
+    ((934, 46), &SR_FUSE),
+    ((934, 47), &SR_CIRCUIT_BREAKER),
+    ((934, 48), &SR_SWITCH_DISCONNECTOR),
+    ((934, 49), &SR_ISOLATOR),
+    ((934, 50), &SR_PILOT_LIGHT),
+    ((935, 1), &SK_RELAY),
+    ((935, 2), &SK_RELAY_COIL),
+    ((935, 3), &SK_RELAY_CONTACTS),
+    ((935, 4), &SK_MAKE_CONTACT),
+    ((935, 5), &SK_BREAK_CONTACT),
+    ((935, 6), &SK_TWO_WAY_CONTACT),
+    ((935, 7), &SK_CHANGE_OVER_CONTACT),
+    ((935, 8), &SK_PASSING_MAKE_CONTACT),
+    ((935, 9), &SK_SPST),
+    ((935, 10), &SK_SPDT),
+    ((935, 11), &SK_DPST),
+    ((935, 12), &SK_DPDT),
+    ((935, 13), &SK_MANUAL_SWITCH),
+    ((935, 14), &SK_SELECTOR_SWITCH),
+    ((935, 15), &SK_SHORTING_SELECTOR),
+    ((935, 16), &SK_2_POSITION_SWITCH),
+    ((935, 17), &SK_3_POSITION_SWITCH),
+    ((935, 18), &SK_4_POSITION_SWITCH),
+    ((935, 19), &SK_STAY_PUT),
+    ((935, 20), &SK_SPRING_RETURN),
+    ((935, 21), &SK_SPRING_RETURN_2),
+    ((935, 22), &SK_SPRING_RETURN_3),
+    ((935, 23), &SK_PUSHBUTTON_MAKE),
+    ((935, 24), &SK_PUSHBUTTON_BREAK),
+    ((935, 25), &SK_PUSHBUTTON_2_CIRCUIT),
+    ((935, 26), &SK_LIMIT_SWITCH),
+    ((935, 27), &SK_LIMIT_SWITCH_N_O),
+    ((935, 28), &SK_LIMIT_SWITCH_N_C),
+    ((935, 29), &SK_PROXIMITY_LIMIT_SWITCH),
+    ((935, 30), &SK_INERTIA_SWITCH),
+    ((935, 31), &SK_MERCURY_SWITCH),
+    ((935, 32), &SK_MERCURY_SWITCH_2),
+    ((935, 33), &SK_PRESSURE_ACTUATED),
+    ((935, 34), &SK_TEMPERATURE_ACTUATED),
+    ((935, 35), &SK_TEMPERATURE_SWITCH),
+    ((935, 36), &SK_THERMOSTAT),
+    ((935, 37), &SK_FLOW_ACTUATED),
+    ((935, 38), &SK_GAS_FLOW_ACTUATED),
+    ((935, 39), &SK_LIQUID_LEVEL_ACTUATED),
+    ((935, 40), &SK_LIQUID_LEVEL_ACTUATED_2),
+    ((935, 41), &SK_SAFETY_INTERLOCK),
+    ((935, 42), &SK_TIME_DELAY_MAKE),
+    ((935, 43), &SK_TIME_DELAY_BREAK),
+    ((935, 44), &SK_TIME_DELAY_MAKE_2),
+    ((935, 45), &SK_TIME_DELAY_BREAK_2),
+    ((935, 46), &SK_FUSE),
+    ((935, 47), &SK_CIRCUIT_BREAKER),
+    ((935, 48), &SK_SWITCH_DISCONNECTOR),
+    ((935, 49), &SK_ISOLATOR),
+    ((935, 50), &SK_PILOT_LIGHT),
+    ((936, 1), &TP_TRANSMISSION_PATH),
+    ((936, 2), &TP_LINE_CABLE),
+    ((936, 3), &TP_OPTICAL_FIBER),
+    ((936, 4), &TP_CABLE_GROUP),
+    ((936, 5), &TP_LEAD_GROUP),
+    ((936, 6), &TP_LINE_CONCENTRATOR),
+    ((936, 7), &TP_STRAIGHT_BUS),
+    ((936, 8), &TP_ELBOW_BUS_1),
+    ((936, 9), &TP_ELBOW_BUS_2),
+    ((936, 10), &TP_BUS_WIDTH),
+    ((936, 11), &TP_2_LINE_BUS),
+    ((936, 12), &TP_3_LINE_BUS),
+    ((936, 13), &TP_4_LINE_BUS),
+    ((936, 14), &TP_8_LINE_BUS),
+    ((936, 15), &TP_2_LINE_BUS_ELBOW),
+    ((936, 16), &TP_3_LINE_BUS_ELBOW),
+    ((936, 17), &TP_4_LINE_BUS_ELBOW),
+    ((936, 18), &TP_8_LINE_BUS_ELBOW),
+    ((936, 19), &TP_TERMINAL),
+    ((936, 20), &TP_TERMINAL_3_PHASE),
+    ((936, 21), &TP_TEST_POINT),
+    ((936, 22), &TP_LABEL),
+    ((936, 23), &TP_DIRECTION_OF_FLOW),
+    ((936, 24), &TP_ANTICREEPAGE_DEVICE),
+    ((936, 25), &TP_OVERGROUND_ENCLOSURE),
+    ((937, 1), &TK_TRANSMISSION_PATH),
+    ((937, 2), &TK_LINE_CABLE),
+    ((937, 3), &TK_OPTICAL_FIBER),
+    ((937, 4), &TK_CABLE_GROUP),
+    ((937, 5), &TK_LEAD_GROUP),
+    ((937, 6), &TK_LINE_CONCENTRATOR),
+    ((937, 7), &TK_STRAIGHT_BUS),
+    ((937, 8), &TK_ELBOW_BUS_1),
+    ((937, 9), &TK_ELBOW_BUS_2),
+    ((937, 10), &TK_BUS_WIDTH),
+    ((937, 11), &TK_2_LINE_BUS),
+    ((937, 12), &TK_3_LINE_BUS),
+    ((937, 13), &TK_4_LINE_BUS),
+    ((937, 14), &TK_2_LINE_BUS_ELBOW),
+    ((937, 15), &TK_3_LINE_BUS_ELBOW),
+    ((937, 16), &TK_4_LINE_BUS_ELBOW),
+    ((937, 17), &TK_TERMINAL),
+    ((937, 18), &TK_TERMINAL_3_PHASE),
+    ((937, 19), &TK_TEST_POINT),
+    ((937, 20), &TK_JUNCTION),
+    ((937, 21), &TK_JUNCTION_CROSSING),
+    ((937, 22), &TK_LABEL),
+    ((937, 23), &TK_DIRECTION_OF_FLOW),
+    ((937, 24), &TK_ANTICREEPAGE_DEVICE),
+    ((937, 25), &TK_OVERGROUND_ENCLOSURE),
+    ((938, 1), &QS_POSITIVE_POLARITY),
+    ((938, 2), &QS_NEGATIVE_POLARITY),
+    ((938, 3), &QS_NEUTRAL_SYMBOL),
+    ((938, 4), &QS_MULTIPLE_PHASE),
+    ((938, 5), &QS_3_SEPARATE_WINDINGS),
+    ((938, 6), &QS_2_PHASE_3_WIRE),
+    ((938, 7), &QS_2_PHASE_4_WIRE),
+    ((938, 8), &QS_3_PHASE_V),
+    ((938, 9), &QS_3_PHASE_T),
+    ((938, 10), &QS_3_PHASE_DELTA_1),
+    ((938, 11), &QS_3_PHASE_DELTA_2),
+    ((938, 12), &QS_3_PHASE_DELTA_3),
+    ((938, 13), &QS_3_PHASE_DELTA_4),
+    ((938, 14), &QS_3_PHASE_STAR),
+    ((938, 15), &QS_3_PHASE_4_WIRE),
+    ((938, 16), &QS_3_PHASE_ZIGZAG),
+    ((938, 17), &QS_4_PHASE),
+    ((938, 18), &QS_6_PHASE_DOUBLE_STAR),
+    ((938, 19), &QS_6_PHASE_DOUBLE_DELTA),
+    ((938, 20), &QS_6_PHASE_HEXAGONAL),
+    ((938, 21), &QS_6_PHASE_FORK),
+    ((938, 22), &QS_RADIATION),
+    ((938, 23), &QS_SPECIAL_CONNECTOR),
+    ((938, 24), &QS_COAXIAL_SYMBOL),
+    ((938, 25), &QS_ELECTRET),
+    ((939, 1), &QK_POSITIVE_POLARITY),
+    ((939, 2), &QK_NEGATIVE_POLARITY),
+    ((939, 3), &QK_NEUTRAL_SYMBOL),
+    ((939, 4), &QK_MULTIPLE_PHASE),
+    ((939, 5), &QK_3_SEPARATE_WINDINGS),
+    ((939, 6), &QK_2_PHASE_3_WIRE),
+    ((939, 7), &QK_2_PHASE_4_WIRE),
+    ((939, 8), &QK_3_PHASE_V),
+    ((939, 9), &QK_3_PHASE_T),
+    ((939, 10), &QK_3_PHASE_DELTA_1),
+    ((939, 11), &QK_3_PHASE_DELTA_2),
+    ((939, 12), &QK_3_PHASE_DELTA_3),
+    ((939, 13), &QK_3_PHASE_DELTA_4),
+    ((939, 14), &QK_3_PHASE_STAR),
+    ((939, 15), &QK_3_PHASE_4_WIRE),
+    ((939, 16), &QK_3_PHASE_ZIGZAG),
+    ((939, 17), &QK_4_PHASE),
+    ((939, 18), &QK_6_PHASE_DOUBLE_STAR),
+    ((939, 19), &QK_6_PHASE_DOUBLE_DELTA),
+    ((939, 20), &QK_6_PHASE_HEXAGONAL),
+    ((939, 21), &QK_6_PHASE_FORK),
+    ((939, 22), &QK_RADIATION),
+    ((939, 23), &QK_SPECIAL_CONNECTOR),
+    ((939, 24), &QK_COAXIAL_SYMBOL),
+    ((939, 25), &QK_ELECTRET),
+    ((940, 1), &IC_4X_BUILDING_BLOCK_COMPLETE),
+    ((940, 2), &IC_4X_BUILDING_BLOCK_TOP),
+    ((940, 3), &IC_4X_BUILDING_BLOCK_MIDDLE),
+    ((940, 4), &IC_4X_BUILDING_BLOCK_BASE),
+    ((940, 5), &IC_1X_BUILDING_BLOCK_COMPLETE),
+    ((940, 6), &IC_1X_BUILDING_BLOCK_TOP),
+    ((940, 7), &IC_1X_BUILDING_BLOCK_MIDDLE),
+    ((940, 8), &IC_1X_BUILDING_BLOCK_BASE),
+    ((940, 9), &IC_HORIZONTAL_EXTENSION),
+    ((940, 10), &IC_VERTICAL_EXTENSION),
+    ((940, 11), &IC_BOARD),
+    ((940, 12), &IC_NEGATIVE_LOGIC_DOT),
+    ((940, 13), &IC_SWITCH_POINT),
+    ((940, 14), &IC_GROUND),
+    ((940, 15), &IC_MUX_2),
+    ((940, 16), &IC_MUX_4),
+    ((940, 17), &IC_MUX_8),
+    ((940, 18), &IC_2_4_DECODER),
+    ((940, 19), &IC_3_8_DECODER),
+    ((940, 20), &IC_4_BIT_REGISTER),
+    ((940, 21), &IC_8_BIT_REGISTER),
+    ((940, 22), &IC_4_BIT_COUNTER),
+    ((940, 23), &IC_8_BIT_COUNTER),
+    ((940, 24), &IC_PRELOAD_COUNTER_4),
+    ((940, 25), &IC_PRELOAD_COUNTER_8),
+    ((940, 26), &IC_4_BIT_A_D_CONVERTER),
+    ((940, 27), &IC_8_BIT_A_D_CONVERTER),
+    ((940, 28), &IC_4_BIT_D_A_CONVERTER),
+    ((940, 29), &IC_8_BIT_D_A_CONVERTER),
+    ((940, 30), &IC_ANALOG_SWITCH_2),
+    ((940, 31), &IC_ANALOG_SWITCH_4),
+    ((940, 32), &IC_ONE_SHOT),
+    ((940, 33), &IC_DRIVER),
+    ((940, 34), &IC_VOLTAGE_CONVERTER),
+    ((940, 35), &IC_PWM),
+    ((941, 1), &CA_AMPLIFIER),
+    ((941, 2), &CA_MAGNETIC_AMPLIFIER),
+    ((941, 3), &CA_AMPLIFIER_WITH_BYPASS),
+    ((941, 4), &CA_AMPLIFIER_EXTERNAL_DC_CONTROL),
+    ((941, 5), &CA_NEGATIVE_IMPEDANCE_BOTH_WAY_AMP),
+    ((941, 6), &CA_1_WAY_REPEATER),
+    ((941, 7), &CA_2_WAY_REPEATER),
+    ((941, 8), &CA_2_WAY_REPEATER_BYPASS),
+    ((941, 9), &CA_2_WAY_REPEATER_4_WIRE),
+    ((941, 10), &CA_RECTIFIER),
+    ((941, 11), &CA_CONTROLLED_RECTIFIER),
+    ((941, 12), &CA_BRIDGE_RECTIFIER),
+    ((941, 13), &CA_RECTIFIER_BRIDGE),
+    ((941, 14), &CA_CONVERTER),
+    ((941, 15), &CA_DEMODULATOR),
+    ((941, 16), &CA_PHASE_SHIFTER),
+    ((941, 17), &CA_CHOPPER),
+    ((941, 18), &CA_NETWORK_LOW_VOLTAGE),
+    ((941, 19), &CA_GYRO),
+    ((941, 20), &CA_GYRO_2),
+    ((941, 21), &CA_POSITION_INDICATOR_SYNCHRO),
+    ((941, 22), &CA_POSITION_INDICATOR_INDUCTOR),
+    ((941, 23), &CA_POSITION_TRANSMITTER_DC_RESISTIVE),
+    ((941, 24), &CA_POSITION_TRANSMITTER_INDUCTOR),
+    ((941, 25), &CA_FIRE_EXTINGUISHER_ACTUATOR),
+    ((941, 26), &CA_FIRE_EXTINGUISHER_DOUBLE),
+    ((941, 27), &CA_HEAT_SOURCE),
+    ((941, 28), &CA_PROXIMITY_SENSOR),
+    ((942, 1), &AL_LOGIC_GATE_1),
+    ((942, 2), &AL_LOGIC_GATE_2),
+    ((942, 3), &AL_INVERTER),
+    ((942, 4), &AL_BUFFER),
+    ((942, 5), &AL_THREE_STATE_BUFFER),
+    ((942, 6), &AL_NEGATIVE_LOGIC_DOT),
+    ((942, 7), &AL_FLIP_FLOP),
+    ((942, 8), &AL_CLOCK),
+    ((942, 9), &AL_I_O_PORT),
+    ((942, 10), &AL_SIGNAL_WAVEFORMS),
+    ((942, 11), &AL_ANALOG_SYMBOL),
+    ((942, 12), &AL_DIGITAL_SYMBOL),
+    ((942, 13), &AL_AMPLIFIER),
+    ((942, 14), &AL_OPERATIONAL_AMPLIFIER),
+    ((942, 15), &AL_OPERATIONAL_AMPLIFIER_2),
+    ((942, 16), &AL_SUMMING_AMPLIFIER),
+    ((942, 17), &AL_INTEGRATOR),
+    ((942, 18), &AL_GENERALIZED_INTEGRATOR),
+    ((942, 19), &AL_FUNCTION_GENERATOR),
+    ((942, 20), &AL_FUNCTION_GENERATOR_2),
+    ((942, 21), &AL_MULTIPLIER),
+    ((942, 22), &AL_DIVIDER),
+    ((942, 23), &AL_CONVERTER),
+    ((942, 24), &AL_FUNCTION_POTENTIOMETER),
+    ((942, 25), &AL_POSITIONAL_SERVO),
+    ((942, 26), &AL_DELAY_ELEMENT),
+    ((943, 1), &MS_SIGNAL_GENERATOR),
+    ((943, 2), &MS_REFERENCE_SIGNAL),
+    ((943, 3), &MS_TEST_SIGNAL),
+    ((943, 4), &MS_TRANSMITTER_PULSE),
+    ((943, 5), &MS_ENERGIZE_RELAY_SIGNAL),
+    ((943, 6), &MS_SIGNAL_CODE),
+    ((943, 7), &MS_FEEDBACK),
+    ((943, 8), &MS_LINEAR_ELEMENT),
+    ((943, 9), &MS_COMPOSITE_CIRCUIT),
+    ((943, 10), &MS_AMPLIFIER),
+    ((943, 11), &MS_SWITCH),
+    ((943, 12), &MS_RELAY_CONTACTS),
+    ((943, 13), &MS_RELAY_COIL),
+    ((944, 1), &MC_RADIO_STATION_1),
+    ((944, 2), &MC_RADIO_STATION_2),
+    ((944, 3), &MC_PORTABLE_STATION),
+    ((944, 4), &MC_MOBILE_STATION),
+    ((944, 5), &MC_CONTROLLING_STATION),
+    ((944, 6), &MC_DIRECTION_FINDING),
+    ((944, 7), &MC_END_STATION),
+    ((944, 8), &MC_RADIO_RELAY_STATION),
+    ((944, 9), &MC_PASSIVE_RELAY),
+    ((944, 10), &MC_SPACE_STATION),
+    ((944, 11), &MC_EARTH_TRACKING_STATION),
+    ((944, 12), &MC_SUBSCRIBER_EQUIPMENT),
+    ((944, 13), &MC_TELEGRAPH_REPEATER),
+    ((944, 14), &MC_TELEGRAPH_REPEATER_QUALIFIERS),
+    ((944, 15), &MC_TELEGRAPH_EQUIPMENT),
+    ((944, 16), &MC_TELEGRAPH_EQUIPMENT_QUALIFIERS),
+    ((944, 17), &MC_TELEPHONE),
+    ((944, 18), &MC_GENERATING_STATION),
+    ((944, 19), &MC_ELEC_HEAT_STATION),
+    ((944, 20), &MC_HYDROELECTRIC_STATION_1),
+    ((944, 21), &MC_HYDROELECTRIC_STATION_2),
+    ((944, 22), &MC_HYDROELECTRIC_STATION_3),
+    ((944, 23), &MC_HYDROELECTRIC_STATION_4),
+    ((944, 24), &MC_THERMOELECTRIC_STATION),
+    ((944, 25), &MC_COAL_FUELED_STATION),
+    ((944, 26), &MC_OIL_GAS_FUELED_STATION),
+    ((944, 27), &MC_NUCLEAR_STATION),
+    ((944, 28), &MC_GEOTHERMIC_STATION),
+    ((944, 29), &MC_SOLAR_STATION),
+    ((944, 30), &MC_WIND_STATION),
+    ((944, 31), &MC_PLASMA_STATION_MHD),
+    ((944, 32), &MC_PRIME_MOVER),
+    ((944, 33), &MC_SUBSTATION),
+    ((944, 34), &MC_CONVERTING_STATION),
+    ((944, 35), &MC_SWITCHING_STATION),
+    ((944, 36), &MC_RECTIFIER_SUBSTATION),
+    ((945, 1), &RM_ROTATING_MACHINE),
+    ((945, 2), &RM_ARMATURE),
+    ((945, 3), &RM_BRUSH),
+    ((945, 4), &RM_FIELD),
+    ((945, 5), &RM_PERMANENT_MAGNET),
+    ((945, 6), &RM_WINDING_CONNECTION),
+    ((945, 7), &RM_SYNCHRO),
+    ((945, 8), &RM_ROTATION),
+    ((945, 9), &RM_GEARING),
+    ((945, 10), &RM_BRAKE),
+    ((945, 11), &RM_CLUTCH),
+    ((945, 12), &RM_CLUTCH_2),
+    ((945, 13), &RM_DELAYED_ACTION),
+    ((945, 14), &RM_MANUAL_CONTROL),
+    ((945, 15), &RM_BLOCKING_DEVICE),
+    ((945, 16), &RM_LATCHING_DEVICE),
+    ((945, 17), &RM_MECHANICAL_INTERLOCK),
+    ((945, 18), &RM_AUTOMATIC_RETURN),
+    ((945, 19), &RM_DETENT),
+    ((946, 1), &TS_FREQUENCY_BAND),
+    ((946, 2), &TS_FREQUENCY_SPECTRUM_ELEMENT),
+    ((946, 3), &TS_CONNECTING_STAGE),
+    ((946, 4), &TS_MARKING_STAGE),
+    ((946, 5), &TS_SWITCHING_STAGE),
+    ((946, 6), &TS_SWITCHING_EQUIPMENT_1),
+    ((946, 7), &TS_SWITCHING_EQUIPMENT_2),
+    ((946, 8), &TS_TRANSDUCER_HEAD),
+    ((946, 9), &TS_REPRODUCING),
+    ((946, 10), &TS_RECORDING_REPRODUCING),
+    ((946, 11), &TS_ERASING),
+    ((946, 12), &TS_MAGNETIC_TYPE),
+    ((946, 13), &TS_MOVING_COIL_TYPE),
+    ((946, 14), &TS_MOVING_IRON_TYPE),
+    ((946, 15), &TS_STEREO_TYPE),
+    ((946, 16), &TS_DISC_TYPE),
+    ((946, 17), &TS_TAPE_FILM_TYPE),
+    ((946, 18), &TS_DRUM_TYPE),
+    ((946, 19), &TS_RECORDER_REPRODUCER),
+    ((946, 20), &TS_AMPLIFIED_CIRCUIT),
+    ((946, 21), &TS_PULSE_MODULATION),
+    ((946, 22), &TS_CHANGER),
+    ((946, 23), &TS_FILTER),
+    ((946, 24), &TS_NETWORKS),
+    ((946, 25), &TS_TERMINATING_SETS),
+    ((946, 26), &TS_MODULATOR),
+    ((946, 27), &TS_CONCENTRATING),
+    ((946, 28), &TS_GUIDED_LIGHT_TRANSMITTER),
+    ((947, 1), &TC_CIRCUIT_TERMINAL),
+    ((947, 2), &TC_TERMINAL_BOARD),
+    ((947, 3), &TC_CABLE_TERMINATION),
+    ((947, 4), &TC_M_F_CONTACT),
+    ((947, 5), &TC_M_F_CONTACT_2),
+    ((947, 6), &TC_ADAPTER),
+    ((947, 7), &TC_2_CONDUCTOR_JACK),
+    ((947, 8), &TC_3_CONDUCTOR_JACK),
+    ((947, 9), &TC_2_CONDUCTOR_PLUG),
+    ((947, 10), &TC_3_CONDUCTOR_PLUG),
+    ((947, 11), &TC_NORMALLED_JACK),
+    ((947, 12), &TC_NORMALLED_JACKS),
+    ((947, 13), &TC_COAXIAL_JACK_PLUG),
+    ((947, 14), &TC_SHIELDED_JACK_PLUG),
+    ((947, 15), &TC_COAXIAL_OUTSIDE_CONDUCTOR),
+    ((947, 16), &TC_COAXIAL_CENTER_CONDUCTOR),
+    ((947, 17), &TC_LARGE_D_CONNECTOR),
+    ((947, 18), &TC_SMALL_D_CONNECTOR),
+    ((947, 19), &TC_C_HEADER_CONNECTOR),
+    ((947, 20), &TC_AC_OUT),
+    ((947, 21), &TC_F_M_2_CONDUCTOR_1),
+    ((947, 22), &TC_F_M_2_CONDUCTOR_2),
+    ((947, 23), &TC_F_M_2_CONDUCTOR_3),
+    ((947, 24), &TC_F_M_3_CONDUCTOR_1),
+    ((947, 25), &TC_F_M_3_CONDUCTOR_2),
+    ((947, 26), &TC_F_M_3_CONDUCTOR_3),
+    ((947, 27), &TC_F_M_3_CONDUCTOR_4),
+    ((947, 28), &TC_F_M_3_CONDUCTOR_5),
+    ((948, 1), &TW_TRANSFORMER),
+    ((948, 2), &TW_TRANSFORMER_2),
+    ((948, 3), &TW_ADJUSTABLE_TRANSFORMER),
+    ((948, 4), &TW_SATURATING_TRANSFORMER),
+    ((948, 5), &TW_CURRENT_TRANSFORMER_1),
+    ((948, 6), &TW_CURRENT_TRANSFORMER_2),
+    ((948, 7), &TW_CURRENT_TRANSFORMER_3),
+    ((948, 8), &TW_POTENTIAL_TRANSFORMER),
+    ((948, 9), &TW_POTENTIAL_TRANSFORMER_2),
+    ((948, 10), &TW_POTENTIAL_TRANSFORMER_3_WINDINGS),
+    ((948, 11), &TW_OUTDOOR_METERING_DEVICE),
+    ((948, 12), &TW_LINEAR_COUPLER),
+    ((948, 13), &TW_INDUCTOR),
+    ((948, 14), &TW_CHOKE),
+    ((948, 15), &TW_COAXIAL_CHOKE),
+    ((948, 16), &TW_MAGNETIC_CORE),
+    ((948, 17), &TW_VARIOMETER),
+    ((948, 18), &TW_TRANSDUCTOR),
+    ((948, 19), &TW_1_PHASE_INDUCTION_VOLTAGE_REGULATOR),
+    ((948, 20), &TW_TRIPLEX_INDUCTION_VOLTAGE_REGULATOR),
+    ((948, 21), &TW_INDUCTION_VOLTAGE_REGULATOR),
+    ((949, 1), &VH_DISCONTINUITY),
+    ((949, 2), &VH_EQUIVALENT_SERIES),
+    ((949, 3), &VH_CAPACITIVE_REACTANCE),
+    ((949, 4), &VH_INDUCTIVE_REACTANCE),
+    ((949, 5), &VH_RESISTANCE),
+    ((949, 6), &VH_INDUCTANCE_CAPACITANCE),
+    ((949, 7), &VH_EQUIVALENT_SHUNT),
+    ((949, 8), &VH_CAPACITIVE_SUSCEPTANCE),
+    ((949, 9), &VH_INDUCTIVE_SUSCEPTANCE),
+    ((949, 10), &VH_CONDUCTANCE),
+    ((949, 11), &VH_SLIDE_SCREW_TUNER),
+    ((949, 12), &VH_E_H_TUNER),
+    ((949, 13), &VH_MULTISTUB_TUNER),
+    ((949, 14), &VH_DIRECTIONAL_COUPLER),
+    ((949, 15), &VH_BALUN),
+    ((949, 16), &VH_LINE_STRETCHER),
+    ((949, 17), &VH_ISOLATOR),
+    ((949, 18), &VH_GYRATOR),
+    ((949, 19), &VH_CIRCULATOR_FIXED),
+    ((949, 20), &VH_CIRCULATOR_REVERSIBLE),
+    ((949, 21), &VH_PHASE_SHIFTER),
+    ((949, 22), &VH_PHASE_SHIFTER_MATCHED),
+    ((949, 23), &VH_FIELD_POLARIZATION_ROTATOR),
+    ((949, 24), &VH_FIELD_POLARIZATION_AMPLITUDE_MODULATOR),
+    ((949, 25), &VH_ROTARY_JOINT),
+    ((949, 26), &VH_MODE_SUPPRESSOR),
+    ((949, 27), &VH_MODE_FILTER),
+    ((949, 28), &VH_FREQUENCY_FILTER),
+    ((949, 29), &VH_RESONATOR),
+    ((949, 30), &VH_FERRITE_BEAD_RING),
+    ((949, 31), &VH_LASER_MASER),
+    ((949, 32), &VH_RUBY_LASER),
+];
+
+/// The search words of master `id` (each spec's M1); "" for a master of another family.
+pub(in crate::stencil) fn words(id: &str) -> &'static str {
+    match id {
+        "ee-fundamental-items.resistor" => "resistor, resistance, potentiometer, rheostat, trimmer, ohm",
+        "ee-fundamental-items.capacitor" => "capacitor, capacitance, condenser, farad",
+        "ee-fundamental-items.inductor" => "inductor, coil, choke, winding, henry",
+        "ee-fundamental-items.half-inductor" => "half, inductor, winding, coil, half coil",
+        "ee-fundamental-items.crystal" => "crystal, resonator, oscillator, piezoelectric",
+        "ee-fundamental-items.attenuator" => "attenuator, attenuation, pad, decibel",
+        "ee-fundamental-items.delay-element" => "delay, element, delay line, lag",
+        "ee-fundamental-items.generic-component" => "generic, component, block, device, box, part",
+        "ee-fundamental-items.ac-source" => "ac, source, alternating current, generator, sine, voltage source",
+        "ee-fundamental-items.dc-source" => "dc, source, direct current, voltage source, supply",
+        "ee-fundamental-items.ideal-source" => "ideal, source, ideal current source, ideal voltage source",
+        "ee-fundamental-items.battery" => "battery, cell, dc",
+        "ee-fundamental-items.multicell-battery" => "multicell, battery, cells, series",
+        "ee-fundamental-items.multicell-battery-with-taps" => "multicell, battery, taps, cells",
+        "ee-fundamental-items.accumulator" => "accumulator, storage battery, rechargeable",
+        "ee-fundamental-items.current-controlled-current-source" => "current, controlled, source, dependent source, cccs, controlled source",
+        "ee-fundamental-items.voltage-controlled-current-source" => "voltage, controlled, current, source, dependent source, vccs, controlled source",
+        "ee-fundamental-items.current-controlled-voltage-source" => "current, controlled, voltage, source, dependent source, ccvs, controlled source",
+        "ee-fundamental-items.voltage-controlled-voltage-source" => "voltage, controlled, source, dependent source, vcvs, controlled source",
+        "ee-fundamental-items.pulse" => "pulse, square wave, signal",
+        "ee-fundamental-items.alternating-pulse" => "alternating, pulse, signal",
+        "ee-fundamental-items.saw-tooth" => "saw, tooth, sawtooth, ramp, waveform",
+        "ee-fundamental-items.step-function" => "step, function, waveform, signal",
+        "ee-fundamental-items.oscillator" => "oscillator, generator, frequency",
+        "ee-fundamental-items.ground" => "ground, earth, gnd",
+        "ee-fundamental-items.chassis" => "chassis, frame, chassis ground, earth",
+        "ee-fundamental-items.equipotentiality" => "equipotentiality, bonding, equipotential, potential",
+        "ee-fundamental-items.autojunction" => "autojunction, junction, dot, node",
+        "ee-fundamental-items.permanent-magnet" => "permanent, magnet, pole",
+        "ee-fundamental-items.magnet-core" => "magnet, core, iron, magnetic",
+        "ee-fundamental-items.ferrite-core" => "ferrite, core, bead",
+        "ee-fundamental-items.fuse" => "fuse, protection, overcurrent",
+        "ee-fundamental-items.circuit-breaker" => "circuit, breaker, mcb, protection, overcurrent",
+        "ee-fundamental-items.surge-protectors" => "surge, protectors, arrester, lightning, overvoltage",
+        "ee-fundamental-items.surge-protectors-2" => "surge, protectors, arrester, spark gap, horn gap",
+        "ee-fundamental-items.thermal-element" => "thermal, element, heater, bimetal",
+        "ee-fundamental-items.thermocouple" => "thermocouple, temperature, sensor, junction",
+        "ee-fundamental-items.thermopile" => "thermopile, thermocouples, heat",
+        "ee-fundamental-items.lamp" => "lamp, light, bulb, indicator lamp",
+        "ee-fundamental-items.lamp-2" => "lamp, light, bulb, filament",
+        "ee-fundamental-items.fluorescent-lamp" => "fluorescent, lamp, tube",
+        "ee-fundamental-items.indicator" => "indicator, meter, gauge, ammeter, voltmeter, instrument",
+        "ee-fundamental-items.bell" => "bell, alarm, chime, siren",
+        "ee-fundamental-items.buzzer" => "buzzer, alarm, sounder",
+        "ee-fundamental-items.speaker" => "speaker, loudspeaker, audio",
+        "ee-fundamental-items.microphone" => "microphone, mic, audio",
+        "ee-fundamental-items.microphone-2" => "microphone, mic, audio",
+        "ee-fundamental-items.transducer" => "transducer, converter, sensor",
+        "ee-fundamental-items.transducer-2" => "transducer, sensor, capacitive",
+        "ee-fundamental-items.pickup-head" => "pickup, head, tape head, reader",
+        "ee-fundamental-items.material" => "material, medium, solid, liquid, gas",
+        "ee-fundamental-items.antenna" => "antenna, aerial, radio",
+        "ee-fundamental-items.loop-antenna" => "loop, antenna, aerial",
+        "ee-fundamental-items.explosive-squib" => "explosive, squib, detonator, igniter",
+        "ee-fundamental-items.squib-ignitor" => "squib, ignitor, igniter, ignition",
+        "ee-fundamental-items.sensing-link-squib" => "sensing, link, squib, sensing link",
+        "ee-fundamental-items.igniter-plug" => "igniter, plug, spark plug, ignition",
+        "ee-fundamental-items-classic.resistor" => "resistor, resistance, potentiometer, rheostat, trimmer, ohm",
+        "ee-fundamental-items-classic.capacitor" => "capacitor, capacitance, condenser, farad",
+        "ee-fundamental-items-classic.inductor" => "inductor, coil, choke, winding, henry",
+        "ee-fundamental-items-classic.half-inductor" => "half, inductor, winding, coil, half coil",
+        "ee-fundamental-items-classic.crystal" => "crystal, resonator, oscillator, piezoelectric",
+        "ee-fundamental-items-classic.attenuator" => "attenuator, attenuation, pad, decibel",
+        "ee-fundamental-items-classic.delay-element" => "delay, element, delay line, lag",
+        "ee-fundamental-items-classic.generic-component" => "generic, component, block, device, box, part",
+        "ee-fundamental-items-classic.ac-source" => "ac, source, alternating current, generator, sine, voltage source",
+        "ee-fundamental-items-classic.dc-source" => "dc, source, direct current, voltage source, supply",
+        "ee-fundamental-items-classic.ideal-source" => "ideal, source, ideal current source, ideal voltage source",
+        "ee-fundamental-items-classic.battery" => "battery, cell, dc",
+        "ee-fundamental-items-classic.accumulator" => "accumulator, storage battery, rechargeable",
+        "ee-fundamental-items-classic.pulse" => "pulse, square wave, signal",
+        "ee-fundamental-items-classic.alternating-pulse" => "alternating, pulse, signal",
+        "ee-fundamental-items-classic.saw-tooth" => "saw, tooth, sawtooth, ramp, waveform",
+        "ee-fundamental-items-classic.step-function" => "step, function, waveform, signal",
+        "ee-fundamental-items-classic.oscillator" => "oscillator, generator, frequency",
+        "ee-fundamental-items-classic.ground" => "ground, earth, gnd",
+        "ee-fundamental-items-classic.chassis" => "chassis, frame, chassis ground, earth",
+        "ee-fundamental-items-classic.equipotentiality" => "equipotentiality, bonding, equipotential, potential",
+        "ee-fundamental-items-classic.permanent-magnet" => "permanent, magnet, pole",
+        "ee-fundamental-items-classic.magnet-core" => "magnet, core, iron, magnetic",
+        "ee-fundamental-items-classic.ferrite-core" => "ferrite, core, bead",
+        "ee-fundamental-items-classic.fuse" => "fuse, protection, overcurrent",
+        "ee-fundamental-items-classic.circuit-breaker" => "circuit, breaker, mcb, protection, overcurrent",
+        "ee-fundamental-items-classic.surge-protectors" => "surge, protectors, arrester, lightning, overvoltage",
+        "ee-fundamental-items-classic.surge-protectors-2" => "surge, protectors, arrester, spark gap, horn gap",
+        "ee-fundamental-items-classic.thermal-element" => "thermal, element, heater, bimetal",
+        "ee-fundamental-items-classic.thermocouple" => "thermocouple, temperature, sensor, junction",
+        "ee-fundamental-items-classic.thermopile" => "thermopile, thermocouples, heat",
+        "ee-fundamental-items-classic.lamp" => "lamp, light, bulb, indicator lamp",
+        "ee-fundamental-items-classic.lamp-2" => "lamp, light, bulb, filament",
+        "ee-fundamental-items-classic.fluorescent-lamp" => "fluorescent, lamp, tube",
+        "ee-fundamental-items-classic.indicator" => "indicator, meter, gauge, ammeter, voltmeter, instrument",
+        "ee-fundamental-items-classic.bell" => "bell, alarm, chime, siren",
+        "ee-fundamental-items-classic.buzzer" => "buzzer, alarm, sounder",
+        "ee-fundamental-items-classic.speaker" => "speaker, loudspeaker, audio",
+        "ee-fundamental-items-classic.microphone" => "microphone, mic, audio",
+        "ee-fundamental-items-classic.microphone-2" => "microphone, mic, audio",
+        "ee-fundamental-items-classic.transducer" => "transducer, converter, sensor",
+        "ee-fundamental-items-classic.transducer-2" => "transducer, sensor, capacitive",
+        "ee-fundamental-items-classic.pickup-head" => "pickup, head, tape head, reader",
+        "ee-fundamental-items-classic.material" => "material, medium, solid, liquid, gas",
+        "ee-fundamental-items-classic.antenna" => "antenna, aerial, radio",
+        "ee-fundamental-items-classic.loop-antenna" => "loop, antenna, aerial",
+        "ee-fundamental-items-classic.explosive-squib" => "explosive, squib, detonator, igniter",
+        "ee-fundamental-items-classic.squib-ignitor" => "squib, ignitor, igniter, ignition",
+        "ee-fundamental-items-classic.sensing-link-squib" => "sensing, link, squib, sensing link",
+        "ee-fundamental-items-classic.igniter-plug" => "igniter, plug, spark plug, ignition",
+        "ee-semiconductors.diode" => "diode, rectifier, pn junction",
+        "ee-semiconductors.photodiode" => "photodiode, led, light emitting diode, optical",
+        "ee-semiconductors.breakdown-diode" => "breakdown, diode, zener, avalanche, voltage reference",
+        "ee-semiconductors.tunnel-diode" => "tunnel, diode, esaki",
+        "ee-semiconductors.backward-diode" => "backward, diode, unitunnel",
+        "ee-semiconductors.varactor" => "varactor, varicap, tuning diode",
+        "ee-semiconductors.schottky-diode" => "schottky, diode, hot carrier",
+        "ee-semiconductors.constant-current-diode" => "constant, current, diode, current regulator, crd",
+        "ee-semiconductors.step-recovery-diode" => "step, recovery, diode, step recovery, snap diode",
+        "ee-semiconductors.pin-diode" => "pin, diode, rf diode",
+        "ee-semiconductors.four-layer-diode" => "four, layer, diode, shockley, four layer, pnpn",
+        "ee-semiconductors.diac" => "diac, trigger",
+        "ee-semiconductors.bipolar" => "bipolar, transistor, bjt, npn, pnp",
+        "ee-semiconductors.darlington" => "darlington, transistor pair",
+        "ee-semiconductors.dual-emitter-transistor" => "dual, emitter, transistor, two emitters",
+        "ee-semiconductors.transverse" => "transverse, transistor",
+        "ee-semiconductors.ohmic" => "ohmic, pnip, pnin, transistor",
+        "ee-semiconductors.unijunction" => "unijunction, ujt",
+        "ee-semiconductors.junction" => "junction, jfet, field effect, fet",
+        "ee-semiconductors.mosfet-n-type" => "mosfet, n-type, nmos, field effect",
+        "ee-semiconductors.mosfet-p-type" => "mosfet, p-type, pmos, field effect",
+        "ee-semiconductors.igbt" => "igbt, power transistor",
+        "ee-semiconductors.controlled-rectifier" => "controlled, rectifier, scr, thyristor",
+        "ee-semiconductors.light-activated-controlled-rectifier" => "light, activated, controlled, rectifier, lascr, light activated, thyristor",
+        "ee-semiconductors.turn-off-rectifier" => "turn, off, rectifier, gto, turn off, thyristor",
+        "ee-semiconductors.turn-off-triode" => "turn-off, triode, turn off, thyristor",
+        "ee-semiconductors.controlled-switch" => "controlled, switch, scs, controlled switch",
+        "ee-semiconductors.latch" => "latch, thyristor",
+        "ee-semiconductors.triac" => "triac, ac switch, thyristor",
+        "ee-semiconductors.opto-triac" => "opto-triac, opto triac, optocoupler, triac",
+        "ee-semiconductors-classic.diode" => "diode, rectifier, pn junction",
+        "ee-semiconductors-classic.photodiode" => "photodiode, led, light emitting diode, optical",
+        "ee-semiconductors-classic.breakdown-diode" => "breakdown, diode, zener, avalanche, voltage reference",
+        "ee-semiconductors-classic.tunnel-diode" => "tunnel, diode, esaki",
+        "ee-semiconductors-classic.backward-diode" => "backward, diode, unitunnel",
+        "ee-semiconductors-classic.varactor" => "varactor, varicap, tuning diode",
+        "ee-semiconductors-classic.four-layer-diode" => "four, layer, diode, shockley, four layer, pnpn",
+        "ee-semiconductors-classic.diac" => "diac, trigger",
+        "ee-semiconductors-classic.bipolar" => "bipolar, transistor, bjt, npn, pnp",
+        "ee-semiconductors-classic.darlington" => "darlington, transistor pair",
+        "ee-semiconductors-classic.transverse" => "transverse, transistor",
+        "ee-semiconductors-classic.ohmic" => "ohmic, pnip, pnin, transistor",
+        "ee-semiconductors-classic.unijunction" => "unijunction, ujt",
+        "ee-semiconductors-classic.junction" => "junction, jfet, field effect, fet",
+        "ee-semiconductors-classic.mosfet" => "mosfet, field effect",
+        "ee-semiconductors-classic.igfet-n-type" => "igfet, n-type, mosfet, nmos",
+        "ee-semiconductors-classic.igfet-p-type" => "igfet, p-type, mosfet, pmos",
+        "ee-semiconductors-classic.controlled-rectifier" => "controlled, rectifier, scr, thyristor",
+        "ee-semiconductors-classic.turn-off-rectifier" => "turn, off, rectifier, gto, turn off, thyristor",
+        "ee-semiconductors-classic.turn-off-triode" => "turn-off, triode, turn off, thyristor",
+        "ee-semiconductors-classic.controlled-switch" => "controlled, switch, scs, controlled switch",
+        "ee-semiconductors-classic.latch" => "latch, thyristor",
+        "ee-semiconductors-classic.triac" => "triac, ac switch, thyristor",
+        "ee-semiconductors-classic.tube-diode" => "tube, diode, vacuum tube, diode tube",
+        "ee-semiconductors-classic.tube-triode" => "tube, triode, vacuum tube",
+        "ee-semiconductors-classic.tube-tetrode" => "tube, tetrode, vacuum tube",
+        "ee-semiconductors-classic.tube-pentode" => "tube, pentode, vacuum tube",
+        "ee-switches-relays.relay" => "relay, coil, electromagnet",
+        "ee-switches-relays.relay-coil" => "relay, coil, actuator",
+        "ee-switches-relays.relay-contacts" => "relay, contacts, relay contacts, contact pair, normally open",
+        "ee-switches-relays.make-contact" => "make, contact, normally open, no contact",
+        "ee-switches-relays.break-contact" => "break, contact, normally closed, nc contact",
+        "ee-switches-relays.two-way-contact" => "two, way, contact, changeover, two way, spdt contact",
+        "ee-switches-relays.change-over-contact" => "change-over, contact, changeover, transfer contact",
+        "ee-switches-relays.passing-make-contact" => "passing, make-contact, passing contact, momentary",
+        "ee-switches-relays.spst" => "spst, switch, on off, single pole",
+        "ee-switches-relays.spdt" => "spdt, switch, changeover, single pole",
+        "ee-switches-relays.dpst" => "dpst, switch, double pole",
+        "ee-switches-relays.dpdt" => "dpdt, switch, double pole",
+        "ee-switches-relays.manual-switch" => "manual, switch, manual switch, hand operated, operator",
+        "ee-switches-relays.selector-switch" => "selector, switch, rotary, multiposition",
+        "ee-switches-relays.shorting-selector" => "shorting, selector, make before break",
+        "ee-switches-relays.2-position-switch" => "position, switch, two position",
+        "ee-switches-relays.3-position-switch" => "position, switch, rotary switch, three position",
+        "ee-switches-relays.4-position-switch" => "position, switch, rotary switch, four position",
+        "ee-switches-relays.stay-put" => "stay, put, maintained, stay put, latching switch",
+        "ee-switches-relays.spring-return" => "spring, return, spring return, momentary",
+        "ee-switches-relays.spring-return-2" => "spring, return, spring return, momentary",
+        "ee-switches-relays.spring-return-3" => "spring, return, spring return, momentary",
+        "ee-switches-relays.pushbutton-make" => "pushbutton, make, push button, normally open, start",
+        "ee-switches-relays.pushbutton-break" => "pushbutton, break, push button, normally closed, stop",
+        "ee-switches-relays.pushbutton-2-circuit" => "pushbutton, 2-circuit, push button, two circuit, changeover",
+        "ee-switches-relays.limit-switch" => "limit, switch, limit switch, position switch, travel",
+        "ee-switches-relays.limit-switch-n-o" => "limit, switch, n, o, limit switch, normally open",
+        "ee-switches-relays.limit-switch-n-c" => "limit, switch, n, c, limit switch, normally closed",
+        "ee-switches-relays.proximity-limit-switch" => "proximity, limit, switch, proximity switch, sensor, non contact",
+        "ee-switches-relays.inertia-switch" => "inertia, switch, acceleration, shock switch",
+        "ee-switches-relays.mercury-switch" => "mercury, switch, mercury switch, tilt switch",
+        "ee-switches-relays.mercury-switch-2" => "mercury, switch, mercury switch, tilt switch",
+        "ee-switches-relays.pressure-actuated" => "pressure, actuated, pressure switch, pressostat",
+        "ee-switches-relays.temperature-actuated" => "temperature, actuated, temperature switch, thermal",
+        "ee-switches-relays.temperature-switch" => "temperature, switch, temperature switch, thermostat",
+        "ee-switches-relays.thermostat" => "thermostat, bimetal, temperature",
+        "ee-switches-relays.flow-actuated" => "flow, actuated, flow switch, paddle",
+        "ee-switches-relays.gas-flow-actuated" => "gas, flow, actuated, gas flow switch",
+        "ee-switches-relays.liquid-level-actuated" => "liquid, level, actuated, level switch, float switch",
+        "ee-switches-relays.liquid-level-actuated-2" => "liquid, level, actuated, level switch, float switch",
+        "ee-switches-relays.safety-interlock" => "safety, interlock, guard switch",
+        "ee-switches-relays.time-delay-make" => "time, delay, make, time delay, timer, on delay",
+        "ee-switches-relays.time-delay-break" => "time, delay, break, time delay, timer, off delay",
+        "ee-switches-relays.time-delay-make-2" => "time, delay, make, time delay, timer, delay on make",
+        "ee-switches-relays.time-delay-break-2" => "time, delay, break, time delay, timer, delay on break",
+        "ee-switches-relays.fuse" => "fuse, protection, overcurrent",
+        "ee-switches-relays.circuit-breaker" => "circuit, breaker, protection, overcurrent",
+        "ee-switches-relays.switch-disconnector" => "switch, disconnector, isolator, load break",
+        "ee-switches-relays.isolator" => "isolator, disconnector, fused switch",
+        "ee-switches-relays.pilot-light" => "pilot, light, pilot lamp, indicator, signal light",
+        "ee-switches-relays-classic.relay" => "relay, coil, electromagnet",
+        "ee-switches-relays-classic.relay-coil" => "relay, coil, actuator",
+        "ee-switches-relays-classic.relay-contacts" => "relay, contacts, relay contacts, contact pair, normally open",
+        "ee-switches-relays-classic.make-contact" => "make, contact, normally open, no contact",
+        "ee-switches-relays-classic.break-contact" => "break, contact, normally closed, nc contact",
+        "ee-switches-relays-classic.two-way-contact" => "two, way, contact, changeover, two way, spdt contact",
+        "ee-switches-relays-classic.change-over-contact" => "change-over, contact, changeover, transfer contact",
+        "ee-switches-relays-classic.passing-make-contact" => "passing, make-contact, passing contact, momentary",
+        "ee-switches-relays-classic.spst" => "spst, switch, on off, single pole",
+        "ee-switches-relays-classic.spdt" => "spdt, switch, changeover, single pole",
+        "ee-switches-relays-classic.dpst" => "dpst, switch, double pole",
+        "ee-switches-relays-classic.dpdt" => "dpdt, switch, double pole",
+        "ee-switches-relays-classic.manual-switch" => "manual, switch, manual switch, hand operated, operator",
+        "ee-switches-relays-classic.selector-switch" => "selector, switch, rotary, multiposition",
+        "ee-switches-relays-classic.shorting-selector" => "shorting, selector, make before break",
+        "ee-switches-relays-classic.2-position-switch" => "position, switch, two position",
+        "ee-switches-relays-classic.3-position-switch" => "position, switch, rotary switch, three position",
+        "ee-switches-relays-classic.4-position-switch" => "position, switch, rotary switch, four position",
+        "ee-switches-relays-classic.stay-put" => "stay, put, maintained, stay put, latching switch",
+        "ee-switches-relays-classic.spring-return" => "spring, return, spring return, momentary",
+        "ee-switches-relays-classic.spring-return-2" => "spring, return, spring return, momentary",
+        "ee-switches-relays-classic.spring-return-3" => "spring, return, spring return, momentary",
+        "ee-switches-relays-classic.pushbutton-make" => "pushbutton, make, push button, normally open, start",
+        "ee-switches-relays-classic.pushbutton-break" => "pushbutton, break, push button, normally closed, stop",
+        "ee-switches-relays-classic.pushbutton-2-circuit" => "pushbutton, 2-circuit, push button, two circuit, changeover",
+        "ee-switches-relays-classic.limit-switch" => "limit, switch, limit switch, position switch, travel",
+        "ee-switches-relays-classic.limit-switch-n-o" => "limit, switch, n, o, limit switch, normally open",
+        "ee-switches-relays-classic.limit-switch-n-c" => "limit, switch, n, c, limit switch, normally closed",
+        "ee-switches-relays-classic.proximity-limit-switch" => "proximity, limit, switch, proximity switch, sensor, non contact",
+        "ee-switches-relays-classic.inertia-switch" => "inertia, switch, acceleration, shock switch",
+        "ee-switches-relays-classic.mercury-switch" => "mercury, switch, mercury switch, tilt switch",
+        "ee-switches-relays-classic.mercury-switch-2" => "mercury, switch, mercury switch, tilt switch",
+        "ee-switches-relays-classic.pressure-actuated" => "pressure, actuated, pressure switch, pressostat",
+        "ee-switches-relays-classic.temperature-actuated" => "temperature, actuated, temperature switch, thermal",
+        "ee-switches-relays-classic.temperature-switch" => "temperature, switch, temperature switch, thermostat",
+        "ee-switches-relays-classic.thermostat" => "thermostat, bimetal, temperature",
+        "ee-switches-relays-classic.flow-actuated" => "flow, actuated, flow switch, paddle",
+        "ee-switches-relays-classic.gas-flow-actuated" => "gas, flow, actuated, gas flow switch",
+        "ee-switches-relays-classic.liquid-level-actuated" => "liquid, level, actuated, level switch, float switch",
+        "ee-switches-relays-classic.liquid-level-actuated-2" => "liquid, level, actuated, level switch, float switch",
+        "ee-switches-relays-classic.safety-interlock" => "safety, interlock, guard switch",
+        "ee-switches-relays-classic.time-delay-make" => "time, delay, make, time delay, timer, on delay",
+        "ee-switches-relays-classic.time-delay-break" => "time, delay, break, time delay, timer, off delay",
+        "ee-switches-relays-classic.time-delay-make-2" => "time, delay, make, time delay, timer, delay on make",
+        "ee-switches-relays-classic.time-delay-break-2" => "time, delay, break, time delay, timer, delay on break",
+        "ee-switches-relays-classic.fuse" => "fuse, protection, overcurrent",
+        "ee-switches-relays-classic.circuit-breaker" => "circuit, breaker, protection, overcurrent",
+        "ee-switches-relays-classic.switch-disconnector" => "switch, disconnector, isolator, load break",
+        "ee-switches-relays-classic.isolator" => "isolator, disconnector, fused switch",
+        "ee-switches-relays-classic.pilot-light" => "pilot, light, pilot lamp, indicator, signal light",
+        "ee-transmission-paths.transmission-path" => "transmission, path, wire, conductor, line",
+        "ee-transmission-paths.line-cable" => "line, cable, overhead line, underground, submarine, coaxial",
+        "ee-transmission-paths.optical-fiber" => "optical, fiber, fibre, fiber optic, light guide",
+        "ee-transmission-paths.cable-group" => "cable, group, bundle, harness, multicore",
+        "ee-transmission-paths.lead-group" => "lead, group, leads, fan out",
+        "ee-transmission-paths.line-concentrator" => "line, concentrator, multiplexing, lines",
+        "ee-transmission-paths.straight-bus" => "straight, bus, data bus, wide line",
+        "ee-transmission-paths.elbow-bus-1" => "elbow, bus, corner",
+        "ee-transmission-paths.elbow-bus-2" => "elbow, bus, corner",
+        "ee-transmission-paths.bus-width" => "bus, width, bus width, slash, line count",
+        "ee-transmission-paths.2-line-bus" => "2-line, bus, lines, parallel",
+        "ee-transmission-paths.3-line-bus" => "3-line, bus, lines, three phase",
+        "ee-transmission-paths.4-line-bus" => "4-line, bus, lines",
+        "ee-transmission-paths.8-line-bus" => "8-line, bus, lines, byte",
+        "ee-transmission-paths.2-line-bus-elbow" => "2-line, bus, elbow, lines",
+        "ee-transmission-paths.3-line-bus-elbow" => "3-line, bus, elbow, lines",
+        "ee-transmission-paths.4-line-bus-elbow" => "4-line, bus, elbow, lines",
+        "ee-transmission-paths.8-line-bus-elbow" => "8-line, bus, elbow, lines",
+        "ee-transmission-paths.terminal" => "terminal, connection point, node",
+        "ee-transmission-paths.terminal-3-phase" => "terminal, 3-phase, three phase",
+        "ee-transmission-paths.test-point" => "test, point, test point, probe point",
+        "ee-transmission-paths.label" => "label, tag, wire label",
+        "ee-transmission-paths.direction-of-flow" => "direction, flow, arrow",
+        "ee-transmission-paths.anticreepage-device" => "anticreepage, device, creepage",
+        "ee-transmission-paths.overground-enclosure" => "overground, enclosure, duct, trunking",
+        "ee-transmission-paths-classic.transmission-path" => "transmission, path, wire, conductor, line",
+        "ee-transmission-paths-classic.line-cable" => "line, cable, overhead line, underground, submarine, coaxial",
+        "ee-transmission-paths-classic.optical-fiber" => "optical, fiber, fibre, fiber optic, light guide",
+        "ee-transmission-paths-classic.cable-group" => "cable, group, bundle, harness, multicore",
+        "ee-transmission-paths-classic.lead-group" => "lead, group, leads, fan out",
+        "ee-transmission-paths-classic.line-concentrator" => "line, concentrator, multiplexing, lines",
+        "ee-transmission-paths-classic.straight-bus" => "straight, bus, data bus, wide line",
+        "ee-transmission-paths-classic.elbow-bus-1" => "elbow, bus, corner",
+        "ee-transmission-paths-classic.elbow-bus-2" => "elbow, bus, corner",
+        "ee-transmission-paths-classic.bus-width" => "bus, width, bus width, slash, line count",
+        "ee-transmission-paths-classic.2-line-bus" => "2-line, bus, lines, parallel",
+        "ee-transmission-paths-classic.3-line-bus" => "3-line, bus, lines, three phase",
+        "ee-transmission-paths-classic.4-line-bus" => "4-line, bus, lines",
+        "ee-transmission-paths-classic.2-line-bus-elbow" => "2-line, bus, elbow, lines",
+        "ee-transmission-paths-classic.3-line-bus-elbow" => "3-line, bus, elbow, lines",
+        "ee-transmission-paths-classic.4-line-bus-elbow" => "4-line, bus, elbow, lines",
+        "ee-transmission-paths-classic.terminal" => "terminal, connection point, node",
+        "ee-transmission-paths-classic.terminal-3-phase" => "terminal, 3-phase, three phase",
+        "ee-transmission-paths-classic.test-point" => "test, point, test point, probe point",
+        "ee-transmission-paths-classic.junction" => "junction, dot, node",
+        "ee-transmission-paths-classic.junction-crossing" => "junction, crossing, jump, hop, junction/ crossing",
+        "ee-transmission-paths-classic.label" => "label, tag, wire label",
+        "ee-transmission-paths-classic.direction-of-flow" => "direction, flow, arrow",
+        "ee-transmission-paths-classic.anticreepage-device" => "anticreepage, device, creepage",
+        "ee-transmission-paths-classic.overground-enclosure" => "overground, enclosure, duct, trunking",
+        "ee-qualifying-symbols.positive-polarity" => "positive, polarity, plus",
+        "ee-qualifying-symbols.negative-polarity" => "negative, polarity, minus",
+        "ee-qualifying-symbols.neutral-symbol" => "neutral, symbol, n",
+        "ee-qualifying-symbols.multiple-phase" => "multiple-phase, polyphase, phases, windings",
+        "ee-qualifying-symbols.3-separate-windings" => "separate, windings, three windings",
+        "ee-qualifying-symbols.2-phase-3-wire" => "2-phase, 3-wire, two phase, three wire",
+        "ee-qualifying-symbols.2-phase-4-wire" => "2-phase, 4-wire, two phase, four wire",
+        "ee-qualifying-symbols.3-phase-v" => "3-phase, v, three phase, open delta, v connection",
+        "ee-qualifying-symbols.3-phase-t" => "3-phase, t, three phase, t connection, scott",
+        "ee-qualifying-symbols.3-phase-delta-1" => "3-phase, delta, three phase",
+        "ee-qualifying-symbols.3-phase-delta-2" => "3-phase, delta, three phase, grounded",
+        "ee-qualifying-symbols.3-phase-delta-3" => "3-phase, delta, three phase, open delta",
+        "ee-qualifying-symbols.3-phase-delta-4" => "3-phase, delta, three phase, tapped",
+        "ee-qualifying-symbols.3-phase-star" => "3-phase, star, three phase, wye",
+        "ee-qualifying-symbols.3-phase-4-wire" => "3-phase, 4-wire, three phase, four wire, neutral",
+        "ee-qualifying-symbols.3-phase-zigzag" => "3-phase, zigzag, three phase, interconnected star",
+        "ee-qualifying-symbols.4-phase" => "4-phase, four phase, quarter phase",
+        "ee-qualifying-symbols.6-phase-double-star" => "6-phase, double, star, six phase, double star",
+        "ee-qualifying-symbols.6-phase-double-delta" => "6-phase, double, delta, six phase, double delta",
+        "ee-qualifying-symbols.6-phase-hexagonal" => "6-phase, hexagonal, six phase",
+        "ee-qualifying-symbols.6-phase-fork" => "6-phase, fork, six phase",
+        "ee-qualifying-symbols.radiation" => "radiation, light, ionizing, coherent",
+        "ee-qualifying-symbols.special-connector" => "special, connector, special connector, qualifier",
+        "ee-qualifying-symbols.coaxial-symbol" => "coaxial, symbol, coax",
+        "ee-qualifying-symbols.electret" => "electret, dielectric, charge",
+        "ee-qualifying-symbols-classic.positive-polarity" => "positive, polarity, plus",
+        "ee-qualifying-symbols-classic.negative-polarity" => "negative, polarity, minus",
+        "ee-qualifying-symbols-classic.neutral-symbol" => "neutral, symbol, n",
+        "ee-qualifying-symbols-classic.multiple-phase" => "multiple-phase, polyphase, phases, windings",
+        "ee-qualifying-symbols-classic.3-separate-windings" => "separate, windings, three windings",
+        "ee-qualifying-symbols-classic.2-phase-3-wire" => "2-phase, 3-wire, two phase, three wire",
+        "ee-qualifying-symbols-classic.2-phase-4-wire" => "2-phase, 4-wire, two phase, four wire",
+        "ee-qualifying-symbols-classic.3-phase-v" => "3-phase, v, three phase, open delta, v connection",
+        "ee-qualifying-symbols-classic.3-phase-t" => "3-phase, t, three phase, t connection, scott",
+        "ee-qualifying-symbols-classic.3-phase-delta-1" => "3-phase, delta, three phase",
+        "ee-qualifying-symbols-classic.3-phase-delta-2" => "3-phase, delta, three phase, grounded",
+        "ee-qualifying-symbols-classic.3-phase-delta-3" => "3-phase, delta, three phase, open delta",
+        "ee-qualifying-symbols-classic.3-phase-delta-4" => "3-phase, delta, three phase, tapped",
+        "ee-qualifying-symbols-classic.3-phase-star" => "3-phase, star, three phase, wye",
+        "ee-qualifying-symbols-classic.3-phase-4-wire" => "3-phase, 4-wire, three phase, four wire, neutral",
+        "ee-qualifying-symbols-classic.3-phase-zigzag" => "3-phase, zigzag, three phase, interconnected star",
+        "ee-qualifying-symbols-classic.4-phase" => "4-phase, four phase, quarter phase",
+        "ee-qualifying-symbols-classic.6-phase-double-star" => "6-phase, double, star, six phase, double star",
+        "ee-qualifying-symbols-classic.6-phase-double-delta" => "6-phase, double, delta, six phase, double delta",
+        "ee-qualifying-symbols-classic.6-phase-hexagonal" => "6-phase, hexagonal, six phase",
+        "ee-qualifying-symbols-classic.6-phase-fork" => "6-phase, fork, six phase",
+        "ee-qualifying-symbols-classic.radiation" => "radiation, light, ionizing, coherent",
+        "ee-qualifying-symbols-classic.special-connector" => "special, connector, special connector, qualifier",
+        "ee-qualifying-symbols-classic.coaxial-symbol" => "coaxial, symbol, coax",
+        "ee-qualifying-symbols-classic.electret" => "electret, dielectric, charge",
+        "ee-ic-components.4x-building-block-complete" => "4x, building, block-complete, ic, building block, chip, package",
+        "ee-ic-components.4x-building-block-top" => "4x, building, block-top, ic, building block, top",
+        "ee-ic-components.4x-building-block-middle" => "4x, building, block-middle, ic, building block, middle",
+        "ee-ic-components.4x-building-block-base" => "4x, building, block-base, ic, building block, base",
+        "ee-ic-components.1x-building-block-complete" => "1x, building, block-complete, ic, building block",
+        "ee-ic-components.1x-building-block-top" => "1x, building, block-top, ic, building block, top",
+        "ee-ic-components.1x-building-block-middle" => "1x, building, block-middle, ic, building block, middle",
+        "ee-ic-components.1x-building-block-base" => "1x, building, block-base, ic, building block, base",
+        "ee-ic-components.horizontal-extension" => "horizontal, extension, pin, lead",
+        "ee-ic-components.vertical-extension" => "vertical, extension, pin, lead",
+        "ee-ic-components.board" => "board, pcb, card",
+        "ee-ic-components.negative-logic-dot" => "negative, logic, dot, negation, bubble, active low",
+        "ee-ic-components.switch-point" => "switch, point, switch point, node",
+        "ee-ic-components.ground" => "ground, earth, gnd",
+        "ee-ic-components.mux-2" => "mux, multiplexer, selector",
+        "ee-ic-components.mux-4" => "mux, multiplexer",
+        "ee-ic-components.mux-8" => "mux, multiplexer",
+        "ee-ic-components.2-4-decoder" => "2-4, decoder, demultiplexer, 2 - 4 decoder",
+        "ee-ic-components.3-8-decoder" => "3-8, decoder, demultiplexer, 3 - 8 decoder",
+        "ee-ic-components.4-bit-register" => "4-bit, register, latch, storage",
+        "ee-ic-components.8-bit-register" => "8-bit, register, byte",
+        "ee-ic-components.4-bit-counter" => "4-bit, counter, binary counter",
+        "ee-ic-components.8-bit-counter" => "8-bit, counter, binary counter",
+        "ee-ic-components.preload-counter-4" => "preload, counter, preset, loadable",
+        "ee-ic-components.preload-counter-8" => "preload, counter, preset, loadable",
+        "ee-ic-components.4-bit-a-d-converter" => "4-bit, d, converter, adc, analog to digital",
+        "ee-ic-components.8-bit-a-d-converter" => "8-bit, d, converter, adc, analog to digital",
+        "ee-ic-components.4-bit-d-a-converter" => "4-bit, d, converter, dac, digital to analog",
+        "ee-ic-components.8-bit-d-a-converter" => "8-bit, d, converter, dac, digital to analog",
+        "ee-ic-components.analog-switch-2" => "analog, switch, analog switch, multiplexer",
+        "ee-ic-components.analog-switch-4" => "analog, switch, analog switch",
+        "ee-ic-components.one-shot" => "one, shot, monostable, one shot, pulse",
+        "ee-ic-components.driver" => "driver, buffer, line driver",
+        "ee-ic-components.voltage-converter" => "voltage, converter, voltage converter, regulator",
+        "ee-ic-components.pwm" => "pwm, pulse width modulation",
+        "ee-composite-assemblies.amplifier" => "amplifier, repeater",
+        "ee-composite-assemblies.magnetic-amplifier" => "magnetic, amplifier, magnetic amplifier, magamp",
+        "ee-composite-assemblies.amplifier-with-bypass" => "amplifier, bypass",
+        "ee-composite-assemblies.amplifier-external-dc-control" => "amplifier, external, dc, control, dc control, gain control",
+        "ee-composite-assemblies.negative-impedance-both-way-amp" => "negative, impedance, both-way, amp, negative impedance, repeater, both way",
+        "ee-composite-assemblies.1-way-repeater" => "1-way, repeater, one way",
+        "ee-composite-assemblies.2-way-repeater" => "2-way, repeater, two way",
+        "ee-composite-assemblies.2-way-repeater-bypass" => "2-way, repeater, bypass",
+        "ee-composite-assemblies.2-way-repeater-4-wire" => "2-way, repeater, 4-wire, four wire",
+        "ee-composite-assemblies.rectifier" => "rectifier, ac to dc",
+        "ee-composite-assemblies.controlled-rectifier" => "controlled, rectifier, controlled rectifier, scr bridge",
+        "ee-composite-assemblies.bridge-rectifier" => "bridge, rectifier, bridge rectifier, diode bridge",
+        "ee-composite-assemblies.rectifier-bridge" => "rectifier, bridge, rectifier bridge",
+        "ee-composite-assemblies.converter" => "converter, inverter, dc dc",
+        "ee-composite-assemblies.demodulator" => "demodulator, detector",
+        "ee-composite-assemblies.phase-shifter" => "phase, shifter, phase shifter",
+        "ee-composite-assemblies.chopper" => "chopper, vibrator",
+        "ee-composite-assemblies.network-low-voltage" => "network, low, voltage, low voltage",
+        "ee-composite-assemblies.gyro" => "gyro, gyroscope",
+        "ee-composite-assemblies.gyro-2" => "gyro, gyroscope",
+        "ee-composite-assemblies.position-indicator-synchro" => "position, indicator, synchro, position indicator",
+        "ee-composite-assemblies.position-indicator-inductor" => "position, indicator, inductor, position indicator",
+        "ee-composite-assemblies.position-transmitter-dc-resistive" => "position, transmitter, dc, resistive, position transmitter",
+        "ee-composite-assemblies.position-transmitter-inductor" => "position, transmitter, inductor, position transmitter",
+        "ee-composite-assemblies.fire-extinguisher-actuator" => "fire, extinguisher, actuator, fire extinguisher, fire ext. actuator",
+        "ee-composite-assemblies.fire-extinguisher-double" => "fire, extinguisher, double, fire extinguisher, fire ext. double",
+        "ee-composite-assemblies.heat-source" => "heat, source, heat source, heater",
+        "ee-composite-assemblies.proximity-sensor" => "proximity, sensor, proximity sensor, touch sensor",
+        "ee-analog-digital-logic.logic-gate-1" => "logic, gate, logic gate, and, or, nand, nor, xor, xnor",
+        "ee-analog-digital-logic.logic-gate-2" => "logic, gate, logic gate, rectangular",
+        "ee-analog-digital-logic.inverter" => "inverter, not gate",
+        "ee-analog-digital-logic.buffer" => "buffer, driver",
+        "ee-analog-digital-logic.three-state-buffer" => "three-state, buffer, tri state, three state, enable",
+        "ee-analog-digital-logic.negative-logic-dot" => "negative, logic, dot, negation, bubble, inversion",
+        "ee-analog-digital-logic.flip-flop" => "flip-flop, flip flop, latch, register bit, jk, d, rs",
+        "ee-analog-digital-logic.clock" => "clock, oscillator",
+        "ee-analog-digital-logic.i-o-port" => "i, o, port, input, output, connector",
+        "ee-analog-digital-logic.signal-waveforms" => "signal, waveforms, waveform, square wave, sine",
+        "ee-analog-digital-logic.analog-symbol" => "analog, symbol, qualifier",
+        "ee-analog-digital-logic.digital-symbol" => "digital, symbol, qualifier",
+        "ee-analog-digital-logic.amplifier" => "amplifier, analog, op amp",
+        "ee-analog-digital-logic.operational-amplifier" => "operational, amplifier, op amp, operational amplifier",
+        "ee-analog-digital-logic.operational-amplifier-2" => "operational, amplifier, op amp, supply",
+        "ee-analog-digital-logic.summing-amplifier" => "summing, amplifier, adder, sigma",
+        "ee-analog-digital-logic.integrator" => "integrator, integration",
+        "ee-analog-digital-logic.generalized-integrator" => "generalized, integrator",
+        "ee-analog-digital-logic.function-generator" => "function, generator, function generator, computing block",
+        "ee-analog-digital-logic.function-generator-2" => "function, generator, function generator",
+        "ee-analog-digital-logic.multiplier" => "multiplier, product",
+        "ee-analog-digital-logic.divider" => "divider, division",
+        "ee-analog-digital-logic.converter" => "converter, adc, dac",
+        "ee-analog-digital-logic.function-potentiometer" => "function, potentiometer",
+        "ee-analog-digital-logic.positional-servo" => "positional, servo",
+        "ee-analog-digital-logic.delay-element" => "delay, element, delay line",
+        "ee-maintenance-symbols.signal-generator" => "signal, generator, signal generator, test",
+        "ee-maintenance-symbols.reference-signal" => "reference, signal, reference signal",
+        "ee-maintenance-symbols.test-signal" => "test, signal, test signal",
+        "ee-maintenance-symbols.transmitter-pulse" => "transmitter, pulse, transmitter pulse",
+        "ee-maintenance-symbols.energize-relay-signal" => "energize, relay, signal, relay signal",
+        "ee-maintenance-symbols.signal-code" => "signal, code, signal code, flow",
+        "ee-maintenance-symbols.feedback" => "feedback, loop",
+        "ee-maintenance-symbols.linear-element" => "linear, element, linear element",
+        "ee-maintenance-symbols.composite-circuit" => "composite, circuit, composite circuit",
+        "ee-maintenance-symbols.amplifier" => "amplifier",
+        "ee-maintenance-symbols.switch" => "switch",
+        "ee-maintenance-symbols.relay-contacts" => "relay, contacts, relay contacts",
+        "ee-maintenance-symbols.relay-coil" => "relay, coil, relay coil",
+        "ee-maps-charts.radio-station-1" => "radio, station, radio station, transmitter, receiver",
+        "ee-maps-charts.radio-station-2" => "radio, station, radio station, repeater",
+        "ee-maps-charts.portable-station" => "portable, station, portable station, radio",
+        "ee-maps-charts.mobile-station" => "mobile, station, mobile station, radio",
+        "ee-maps-charts.controlling-station" => "controlling, station, controlling station, radio",
+        "ee-maps-charts.direction-finding" => "direction, finding, direction finding, radio beacon",
+        "ee-maps-charts.end-station" => "end, station, end station, repeater",
+        "ee-maps-charts.radio-relay-station" => "radio, relay, station, radio relay, microwave relay",
+        "ee-maps-charts.passive-relay" => "passive, relay, passive relay, reflector",
+        "ee-maps-charts.space-station" => "space, station, space station, satellite",
+        "ee-maps-charts.earth-tracking-station" => "earth, tracking, station, earth station, ground station, satellite dish",
+        "ee-maps-charts.subscriber-equipment" => "subscriber, equipment, customer equipment",
+        "ee-maps-charts.telegraph-repeater" => "telegraph, repeater",
+        "ee-maps-charts.telegraph-repeater-qualifiers" => "telegraph, repeater, qualifiers, qualifier",
+        "ee-maps-charts.telegraph-equipment" => "telegraph, equipment, teleprinter",
+        "ee-maps-charts.telegraph-equipment-qualifiers" => "telegraph, equipment, qualifiers, qualifier",
+        "ee-maps-charts.telephone" => "telephone, phone, handset",
+        "ee-maps-charts.generating-station" => "generating, station, power station, generating station",
+        "ee-maps-charts.elec-heat-station" => "elec, heat, station, chp, cogeneration, heat station",
+        "ee-maps-charts.hydroelectric-station-1" => "hydroelectric, station, hydro",
+        "ee-maps-charts.hydroelectric-station-2" => "hydroelectric, station, pumped storage",
+        "ee-maps-charts.hydroelectric-station-3" => "hydroelectric, station",
+        "ee-maps-charts.hydroelectric-station-4" => "hydroelectric, station",
+        "ee-maps-charts.thermoelectric-station" => "thermoelectric, station, thermal station",
+        "ee-maps-charts.coal-fueled-station" => "coal, fueled, station, power station",
+        "ee-maps-charts.oil-gas-fueled-station" => "oil, gas, fueled, station, power station, turbine",
+        "ee-maps-charts.nuclear-station" => "nuclear, station, power station",
+        "ee-maps-charts.geothermic-station" => "geothermic, station, geothermal, power station",
+        "ee-maps-charts.solar-station" => "solar, station, power station",
+        "ee-maps-charts.wind-station" => "wind, station, power station, wind farm",
+        "ee-maps-charts.plasma-station-mhd" => "plasma, station, mhd, power station",
+        "ee-maps-charts.prime-mover" => "prime, mover, prime mover, gas turbine, engine",
+        "ee-maps-charts.substation" => "substation, switching station",
+        "ee-maps-charts.converting-station" => "converting, station, converter station, hvdc",
+        "ee-maps-charts.switching-station" => "switching, station, switching station",
+        "ee-maps-charts.rectifier-substation" => "rectifier, substation, rectifier substation, traction",
+        "ee-rotating-mechanical.rotating-machine" => "rotating, machine, motor, generator",
+        "ee-rotating-mechanical.armature" => "armature, rotor",
+        "ee-rotating-mechanical.brush" => "brush, commutator",
+        "ee-rotating-mechanical.field" => "field, field winding, series, shunt",
+        "ee-rotating-mechanical.permanent-magnet" => "permanent, magnet, permanent magnet, field",
+        "ee-rotating-mechanical.winding-connection" => "winding, connection, wye, delta",
+        "ee-rotating-mechanical.synchro" => "synchro, resolver",
+        "ee-rotating-mechanical.rotation" => "rotation, direction",
+        "ee-rotating-mechanical.gearing" => "gearing, gears, gearbox",
+        "ee-rotating-mechanical.brake" => "brake",
+        "ee-rotating-mechanical.clutch" => "clutch, coupling",
+        "ee-rotating-mechanical.clutch-2" => "clutch",
+        "ee-rotating-mechanical.delayed-action" => "delayed, action, delay, delayed action",
+        "ee-rotating-mechanical.manual-control" => "manual, control, manual control, operator, push, pull",
+        "ee-rotating-mechanical.blocking-device" => "blocking, device, interlock, stop",
+        "ee-rotating-mechanical.latching-device" => "latching, device, latch",
+        "ee-rotating-mechanical.mechanical-interlock" => "mechanical, interlock",
+        "ee-rotating-mechanical.automatic-return" => "automatic, return, automatic return, spring return",
+        "ee-rotating-mechanical.detent" => "detent, maintained",
+        "ee-telecom.frequency-band" => "frequency, band, frequency band, spectrum, group",
+        "ee-telecom.frequency-spectrum-element" => "frequency, spectrum, element, carrier",
+        "ee-telecom.connecting-stage" => "connecting, stage, switching stage, connecting stage, exchange",
+        "ee-telecom.marking-stage" => "marking, stage, marking stage",
+        "ee-telecom.switching-stage" => "switching, stage, switching stage",
+        "ee-telecom.switching-equipment-1" => "switching, equipment, switching equipment, exchange",
+        "ee-telecom.switching-equipment-2" => "switching, equipment, switching equipment",
+        "ee-telecom.transducer-head" => "transducer, head, transducer head, tape head",
+        "ee-telecom.reproducing" => "reproducing, playback",
+        "ee-telecom.recording-reproducing" => "recording, reproducing",
+        "ee-telecom.erasing" => "erasing, erase",
+        "ee-telecom.magnetic-type" => "magnetic, type, qualifier",
+        "ee-telecom.moving-coil-type" => "moving, coil, type, moving coil, qualifier",
+        "ee-telecom.moving-iron-type" => "moving, iron, type, moving iron, qualifier",
+        "ee-telecom.stereo-type" => "stereo, type, qualifier",
+        "ee-telecom.disc-type" => "disc, type, record, qualifier",
+        "ee-telecom.tape-film-type" => "tape, film, type, qualifier, tape/film type",
+        "ee-telecom.drum-type" => "drum, type, qualifier",
+        "ee-telecom.recorder-reproducer" => "recorder, reproducer",
+        "ee-telecom.amplified-circuit" => "amplified, circuit, repeater",
+        "ee-telecom.pulse-modulation" => "pulse, modulation, pulse modulation, pcm, ppm",
+        "ee-telecom.changer" => "changer, frequency changer, converter",
+        "ee-telecom.filter" => "filter, high pass, low pass, band pass",
+        "ee-telecom.networks" => "networks, network, emphasis, equalizer",
+        "ee-telecom.terminating-sets" => "terminating, sets, terminating set, hybrid, balancing network",
+        "ee-telecom.modulator" => "modulator",
+        "ee-telecom.concentrating" => "concentrating, concentrator, expander",
+        "ee-telecom.guided-light-transmitter" => "guided, light, transmitter, optical transmitter, light guide, fibre",
+        "ee-terminals-connectors.circuit-terminal" => "circuit, terminal, connection point",
+        "ee-terminals-connectors.terminal-board" => "terminal, board, terminal board, terminal strip, block",
+        "ee-terminals-connectors.cable-termination" => "cable, termination, cable termination, sealing end, pothead",
+        "ee-terminals-connectors.m-f-contact" => "m, f, contact, plug, socket",
+        "ee-terminals-connectors.m-f-contact-2" => "m, f, contact, plug, socket",
+        "ee-terminals-connectors.adapter" => "adapter, connector",
+        "ee-terminals-connectors.2-conductor-jack" => "2-conductor, jack, socket, two conductor",
+        "ee-terminals-connectors.3-conductor-jack" => "3-conductor, jack, socket, three conductor, trs",
+        "ee-terminals-connectors.2-conductor-plug" => "2-conductor, plug, two conductor",
+        "ee-terminals-connectors.3-conductor-plug" => "3-conductor, plug, three conductor, trs",
+        "ee-terminals-connectors.normalled-jack" => "normalled, jack, normalled jack, break jack",
+        "ee-terminals-connectors.normalled-jacks" => "normalled, jacks, normalled jacks, patch",
+        "ee-terminals-connectors.coaxial-jack-plug" => "coaxial, jack, plug",
+        "ee-terminals-connectors.shielded-jack-plug" => "shielded, jack, plug",
+        "ee-terminals-connectors.coaxial-outside-conductor" => "coaxial, outside, conductor, shield, outer conductor",
+        "ee-terminals-connectors.coaxial-center-conductor" => "coaxial, center, conductor, centre conductor, pin",
+        "ee-terminals-connectors.large-d-connector" => "large, d, connector, d connector, d sub, multipin",
+        "ee-terminals-connectors.small-d-connector" => "small, d, connector, d connector, d sub",
+        "ee-terminals-connectors.c-header-connector" => "c, header, connector, pin header",
+        "ee-terminals-connectors.ac-out" => "ac, out, outlet, socket, mains",
+        "ee-terminals-connectors.f-m-2-conductor-1" => "f, m, 2-conductor, connector, two conductor",
+        "ee-terminals-connectors.f-m-2-conductor-2" => "f, m, 2-conductor, connector, two conductor",
+        "ee-terminals-connectors.f-m-2-conductor-3" => "f, m, 2-conductor, connector, two conductor",
+        "ee-terminals-connectors.f-m-3-conductor-1" => "f, m, 3-conductor, connector, three conductor",
+        "ee-terminals-connectors.f-m-3-conductor-2" => "f, m, 3-conductor, connector, three conductor",
+        "ee-terminals-connectors.f-m-3-conductor-3" => "f, m, 3-conductor, connector, three conductor",
+        "ee-terminals-connectors.f-m-3-conductor-4" => "f, m, 3-conductor, connector, three conductor",
+        "ee-terminals-connectors.f-m-3-conductor-5" => "f, m, 3-conductor, connector, three conductor",
+        "ee-transformers-windings.transformer" => "transformer, windings",
+        "ee-transformers-windings.transformer-2" => "transformer, circles",
+        "ee-transformers-windings.adjustable-transformer" => "adjustable, transformer, adjustable transformer, autotransformer",
+        "ee-transformers-windings.saturating-transformer" => "saturating, transformer, saturable",
+        "ee-transformers-windings.current-transformer-1" => "current, transformer, current transformer, ct",
+        "ee-transformers-windings.current-transformer-2" => "current, transformer, current transformer, ct",
+        "ee-transformers-windings.current-transformer-3" => "current, transformer, current transformer, ct",
+        "ee-transformers-windings.potential-transformer" => "potential, transformer, potential transformer, voltage transformer, pt, vt",
+        "ee-transformers-windings.potential-transformer-2" => "potential, transformer, potential transformer",
+        "ee-transformers-windings.potential-transformer-3-windings" => {
+            "potential, transformer, windings, potential transformer, three winding, pot. trans. 3 windings"
+        }
+        "ee-transformers-windings.outdoor-metering-device" => "outdoor, metering, device",
+        "ee-transformers-windings.linear-coupler" => "linear, coupler, linear coupler, rogowski",
+        "ee-transformers-windings.inductor" => "inductor, coil, choke",
+        "ee-transformers-windings.choke" => "choke, reactor",
+        "ee-transformers-windings.coaxial-choke" => "coaxial, choke, coaxial choke",
+        "ee-transformers-windings.magnetic-core" => "magnetic, core, iron core",
+        "ee-transformers-windings.variometer" => "variometer, variable inductor",
+        "ee-transformers-windings.transductor" => "transductor, saturable reactor",
+        "ee-transformers-windings.1-phase-induction-voltage-regulator" => {
+            "1-phase, induction, voltage, regulator, induction regulator, voltage regulator, 1-phase induction volt. reg"
+        }
+        "ee-transformers-windings.triplex-induction-voltage-regulator" => {
+            "triplex, induction, voltage, regulator, induction regulator, three phase, triplex induction volt. reg"
+        }
+        "ee-transformers-windings.induction-voltage-regulator" => "induction, voltage, regulator, induction regulator",
+        "ee-vhf-uhf-shf.discontinuity" => "discontinuity, transmission line",
+        "ee-vhf-uhf-shf.equivalent-series" => "equivalent, series, series element",
+        "ee-vhf-uhf-shf.capacitive-reactance" => "capacitive, reactance, capacitive reactance",
+        "ee-vhf-uhf-shf.inductive-reactance" => "inductive, reactance, inductive reactance",
+        "ee-vhf-uhf-shf.resistance" => "resistance",
+        "ee-vhf-uhf-shf.inductance-capacitance" => "inductance, capacitance, lc, resonant, reactance",
+        "ee-vhf-uhf-shf.equivalent-shunt" => "equivalent, shunt, shunt element",
+        "ee-vhf-uhf-shf.capacitive-susceptance" => "capacitive, susceptance, capacitive susceptance",
+        "ee-vhf-uhf-shf.inductive-susceptance" => "inductive, susceptance, inductive susceptance",
+        "ee-vhf-uhf-shf.conductance" => "conductance",
+        "ee-vhf-uhf-shf.slide-screw-tuner" => "slide, screw, tuner, slide screw, matching",
+        "ee-vhf-uhf-shf.e-h-tuner" => "e-h, tuner, e h tee",
+        "ee-vhf-uhf-shf.multistub-tuner" => "multistub, tuner, stub",
+        "ee-vhf-uhf-shf.directional-coupler" => "directional, coupler, directional coupler",
+        "ee-vhf-uhf-shf.balun" => "balun, balanced, unbalanced",
+        "ee-vhf-uhf-shf.line-stretcher" => "line, stretcher, line stretcher, trombone",
+        "ee-vhf-uhf-shf.isolator" => "isolator, one way, ferrite",
+        "ee-vhf-uhf-shf.gyrator" => "gyrator, nonreciprocal",
+        "ee-vhf-uhf-shf.circulator-fixed" => "circulator, fixed",
+        "ee-vhf-uhf-shf.circulator-reversible" => "circulator, reversible",
+        "ee-vhf-uhf-shf.phase-shifter" => "phase, shifter, phase shifter",
+        "ee-vhf-uhf-shf.phase-shifter-matched" => "phase, shifter, matched, phase shifter",
+        "ee-vhf-uhf-shf.field-polarization-rotator" => "field, polarization, rotator, polarization rotator",
+        "ee-vhf-uhf-shf.field-polarization-amplitude-modulator" => "field, polarization, amplitude, modulator",
+        "ee-vhf-uhf-shf.rotary-joint" => "rotary, joint, rotary joint, waveguide joint",
+        "ee-vhf-uhf-shf.mode-suppressor" => "mode, suppressor, mode suppressor, mode filter",
+        "ee-vhf-uhf-shf.mode-filter" => "mode, filter, mode filter",
+        "ee-vhf-uhf-shf.frequency-filter" => "frequency, filter, rf filter",
+        "ee-vhf-uhf-shf.resonator" => "resonator, cavity",
+        "ee-vhf-uhf-shf.ferrite-bead-ring" => "ferrite, bead, ring, ferrite bead",
+        "ee-vhf-uhf-shf.laser-maser" => "laser, maser",
+        "ee-vhf-uhf-shf.ruby-laser" => "ruby, laser, ruby laser",
+        _ => "",
+    }
+}
+
+/// The tips of master `id`'s control handles, in the order of its `Control` rows (each spec's M8).
+pub(in crate::stencil) fn tips(id: &str) -> &'static [&'static str] {
+    match id {
+        "ee-fundamental-items.resistor" => &["Reposition Text"],
+        "ee-fundamental-items.capacitor" => &["Reposition Text"],
+        "ee-fundamental-items.inductor" => &["Reposition Inductor Leg", "Reposition Inductor Leg", "Reposition Text"],
+        "ee-fundamental-items.half-inductor" => &["Reposition Text"],
+        "ee-fundamental-items.crystal" => &["Reposition Text"],
+        "ee-fundamental-items.attenuator" => &["Reposition Text"],
+        "ee-fundamental-items.delay-element" => &["Reposition Text"],
+        "ee-fundamental-items.generic-component" => &["Reposition Text"],
+        "ee-fundamental-items.ac-source" => &["Reposition Text"],
+        "ee-fundamental-items.dc-source" => &["Reposition Text"],
+        "ee-fundamental-items.ideal-source" => &["Reposition Text"],
+        "ee-fundamental-items.battery" => &["Reposition Text"],
+        "ee-fundamental-items.multicell-battery" => &["Reposition Text"],
+        "ee-fundamental-items.multicell-battery-with-taps" => &["Reposition Text"],
+        "ee-fundamental-items.accumulator" => &["Reposition Text"],
+        "ee-fundamental-items.current-controlled-current-source" => &["Reposition Text"],
+        "ee-fundamental-items.voltage-controlled-current-source" => &["Reposition Text"],
+        "ee-fundamental-items.current-controlled-voltage-source" => &["Reposition Text"],
+        "ee-fundamental-items.voltage-controlled-voltage-source" => &["Reposition Text"],
+        "ee-fundamental-items.pulse" => &["Reposition Text"],
+        "ee-fundamental-items.alternating-pulse" => &["Reposition Text"],
+        "ee-fundamental-items.saw-tooth" => &["Reposition Text"],
+        "ee-fundamental-items.step-function" => &["Reposition Text"],
+        "ee-fundamental-items.oscillator" => &["Reposition Text"],
+        "ee-fundamental-items.ground" => &["Reposition Text"],
+        "ee-fundamental-items.chassis" => &["Reposition Text"],
+        "ee-fundamental-items.equipotentiality" => &["Reposition Text"],
+        "ee-fundamental-items.permanent-magnet" => &["Reposition Text"],
+        "ee-fundamental-items.magnet-core" => &["Reposition Text"],
+        "ee-fundamental-items.ferrite-core" => &["Reposition Text"],
+        "ee-fundamental-items.fuse" => &["Reposition Text"],
+        "ee-fundamental-items.circuit-breaker" => &["Reposition Text"],
+        "ee-fundamental-items.surge-protectors" => &["Reposition Text"],
+        "ee-fundamental-items.surge-protectors-2" => &["Reposition Text"],
+        "ee-fundamental-items.thermal-element" => &["Reposition Text"],
+        "ee-fundamental-items.thermocouple" => &["Reposition Text"],
+        "ee-fundamental-items.thermopile" => &["Reposition Text"],
+        "ee-fundamental-items.lamp" => &["Reposition Text"],
+        "ee-fundamental-items.lamp-2" => &["Reposition Text"],
+        "ee-fundamental-items.fluorescent-lamp" => &["Reposition Text"],
+        "ee-fundamental-items.indicator" => &["Reposition Text"],
+        "ee-fundamental-items.bell" => &["Reposition Text"],
+        "ee-fundamental-items.buzzer" => &["Reposition Text"],
+        "ee-fundamental-items.speaker" => &["Reposition Text"],
+        "ee-fundamental-items.microphone" => &["Reposition Text"],
+        "ee-fundamental-items.microphone-2" => &["Reposition Text"],
+        "ee-fundamental-items.transducer" => &["Reposition Text"],
+        "ee-fundamental-items.transducer-2" => &["Reposition Text"],
+        "ee-fundamental-items.pickup-head" => &["Reposition Text"],
+        "ee-fundamental-items.material" => &["Reposition Text"],
+        "ee-fundamental-items.antenna" => &["Reposition Text"],
+        "ee-fundamental-items.loop-antenna" => &["Reposition Text"],
+        "ee-fundamental-items.explosive-squib" => &["Reposition Text"],
+        "ee-fundamental-items.squib-ignitor" => &["Reposition Text"],
+        "ee-fundamental-items.sensing-link-squib" => &["Reposition Text"],
+        "ee-fundamental-items.igniter-plug" => &["Reposition Text"],
+        "ee-fundamental-items-classic.resistor" => &["Reposition Text"],
+        "ee-fundamental-items-classic.capacitor" => &["Reposition Text"],
+        "ee-fundamental-items-classic.inductor" => &["Reposition Inductor Leg", "Reposition Inductor Leg", "Reposition Text"],
+        "ee-fundamental-items-classic.half-inductor" => &["Reposition Text"],
+        "ee-fundamental-items-classic.crystal" => &["Reposition Text"],
+        "ee-fundamental-items-classic.attenuator" => &["Reposition Text"],
+        "ee-fundamental-items-classic.delay-element" => &["Reposition Text"],
+        "ee-fundamental-items-classic.ac-source" => &["Reposition Text"],
+        "ee-fundamental-items-classic.dc-source" => &["Reposition Text"],
+        "ee-fundamental-items-classic.ideal-source" => &["Reposition Text"],
+        "ee-fundamental-items-classic.battery" => &["Reposition Text"],
+        "ee-fundamental-items-classic.accumulator" => &["Reposition Text"],
+        "ee-fundamental-items-classic.pulse" => &["Reposition Text"],
+        "ee-fundamental-items-classic.alternating-pulse" => &["Reposition Text"],
+        "ee-fundamental-items-classic.saw-tooth" => &["Reposition Text"],
+        "ee-fundamental-items-classic.step-function" => &["Reposition Text"],
+        "ee-fundamental-items-classic.oscillator" => &["Reposition Text"],
+        "ee-fundamental-items-classic.ground" => &["Reposition Text"],
+        "ee-fundamental-items-classic.chassis" => &["Reposition Text"],
+        "ee-fundamental-items-classic.equipotentiality" => &["Reposition Text"],
+        "ee-fundamental-items-classic.permanent-magnet" => &["Reposition Text"],
+        "ee-fundamental-items-classic.magnet-core" => &["Reposition Text"],
+        "ee-fundamental-items-classic.ferrite-core" => &["Reposition Text"],
+        "ee-fundamental-items-classic.fuse" => &["Reposition Text"],
+        "ee-fundamental-items-classic.circuit-breaker" => &["Reposition Text"],
+        "ee-fundamental-items-classic.surge-protectors" => &["Reposition Text"],
+        "ee-fundamental-items-classic.surge-protectors-2" => &["Reposition Text"],
+        "ee-fundamental-items-classic.thermal-element" => &["Reposition Text"],
+        "ee-fundamental-items-classic.thermocouple" => &["Reposition Text"],
+        "ee-fundamental-items-classic.thermopile" => &["Reposition Text"],
+        "ee-fundamental-items-classic.lamp" => &["Reposition Text"],
+        "ee-fundamental-items-classic.lamp-2" => &["Reposition Text"],
+        "ee-fundamental-items-classic.fluorescent-lamp" => &["Reposition Text"],
+        "ee-fundamental-items-classic.indicator" => &["Reposition Text"],
+        "ee-fundamental-items-classic.bell" => &["Reposition Text"],
+        "ee-fundamental-items-classic.buzzer" => &["Reposition Text"],
+        "ee-fundamental-items-classic.speaker" => &["Reposition Text"],
+        "ee-fundamental-items-classic.microphone" => &["Reposition Text"],
+        "ee-fundamental-items-classic.microphone-2" => &["Reposition Text"],
+        "ee-fundamental-items-classic.transducer" => &["Reposition Text"],
+        "ee-fundamental-items-classic.transducer-2" => &["Reposition Text"],
+        "ee-fundamental-items-classic.pickup-head" => &["Reposition Text"],
+        "ee-fundamental-items-classic.material" => &["Reposition Text"],
+        "ee-fundamental-items-classic.antenna" => &["Reposition Text"],
+        "ee-fundamental-items-classic.loop-antenna" => &["Reposition Text"],
+        "ee-fundamental-items-classic.explosive-squib" => &["Reposition Text"],
+        "ee-fundamental-items-classic.squib-ignitor" => &["Reposition Text"],
+        "ee-fundamental-items-classic.sensing-link-squib" => &["Reposition Text"],
+        "ee-fundamental-items-classic.igniter-plug" => &["Reposition Text"],
+        "ee-semiconductors.diode" => &["Reposition Text"],
+        "ee-semiconductors.photodiode" => &["Reposition Text"],
+        "ee-semiconductors.breakdown-diode" => &["Reposition Text"],
+        "ee-semiconductors.tunnel-diode" => &["Reposition Text"],
+        "ee-semiconductors.backward-diode" => &["Reposition Text"],
+        "ee-semiconductors.varactor" => &["Reposition Text"],
+        "ee-semiconductors.schottky-diode" => &["Reposition Text"],
+        "ee-semiconductors.constant-current-diode" => &["Reposition Text"],
+        "ee-semiconductors.step-recovery-diode" => &["Reposition Text"],
+        "ee-semiconductors.pin-diode" => &["Reposition Text"],
+        "ee-semiconductors.four-layer-diode" => &["Reposition Text"],
+        "ee-semiconductors.diac" => &["Reposition Text"],
+        "ee-semiconductors.bipolar" => &["Reposition Text"],
+        "ee-semiconductors.darlington" => &["Reposition Text"],
+        "ee-semiconductors.dual-emitter-transistor" => &["Reposition Text"],
+        "ee-semiconductors.transverse" => &["Reposition Text"],
+        "ee-semiconductors.ohmic" => &["Reposition Text"],
+        "ee-semiconductors.unijunction" => &["Reposition Text"],
+        "ee-semiconductors.junction" => &["Reposition Text"],
+        "ee-semiconductors.mosfet-n-type" => &["Reposition Text"],
+        "ee-semiconductors.mosfet-p-type" => &["Reposition Text"],
+        "ee-semiconductors.igbt" => &["Reposition Text"],
+        "ee-semiconductors.controlled-rectifier" => &["Reposition Text"],
+        "ee-semiconductors.light-activated-controlled-rectifier" => &["Reposition Text"],
+        "ee-semiconductors.turn-off-rectifier" => &["Reposition Text"],
+        "ee-semiconductors.turn-off-triode" => &["Reposition Text"],
+        "ee-semiconductors.controlled-switch" => &["Reposition Text"],
+        "ee-semiconductors.latch" => &["Reposition Text"],
+        "ee-semiconductors.triac" => &["Reposition Text"],
+        "ee-semiconductors.opto-triac" => &["Reposition Text"],
+        "ee-semiconductors-classic.diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.photodiode" => &["Reposition Text"],
+        "ee-semiconductors-classic.breakdown-diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.tunnel-diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.backward-diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.varactor" => &["Reposition Text"],
+        "ee-semiconductors-classic.four-layer-diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.diac" => &["Reposition Text"],
+        "ee-semiconductors-classic.bipolar" => &["Reposition Text"],
+        "ee-semiconductors-classic.darlington" => &["Reposition Text"],
+        "ee-semiconductors-classic.transverse" => &["Reposition Text"],
+        "ee-semiconductors-classic.ohmic" => &["Reposition Text"],
+        "ee-semiconductors-classic.unijunction" => &["Reposition Text"],
+        "ee-semiconductors-classic.junction" => &["Reposition Text"],
+        "ee-semiconductors-classic.mosfet" => &["Reposition Text"],
+        "ee-semiconductors-classic.igfet-n-type" => &["Reposition Text"],
+        "ee-semiconductors-classic.igfet-p-type" => &["Reposition Text"],
+        "ee-semiconductors-classic.controlled-rectifier" => &["Reposition Text"],
+        "ee-semiconductors-classic.turn-off-rectifier" => &["Reposition Text"],
+        "ee-semiconductors-classic.turn-off-triode" => &["Reposition Text"],
+        "ee-semiconductors-classic.controlled-switch" => &["Reposition Text"],
+        "ee-semiconductors-classic.latch" => &["Reposition Text"],
+        "ee-semiconductors-classic.triac" => &["Reposition Text"],
+        "ee-semiconductors-classic.tube-diode" => &["Reposition Text"],
+        "ee-semiconductors-classic.tube-triode" => &["Reposition Text"],
+        "ee-semiconductors-classic.tube-tetrode" => &["Reposition Text"],
+        "ee-semiconductors-classic.tube-pentode" => &["Reposition Text"],
+        "ee-switches-relays.relay" => &["Reposition Text"],
+        "ee-switches-relays.relay-coil" => &["Reposition Text"],
+        "ee-switches-relays.relay-contacts" => &["Reposition Text"],
+        "ee-switches-relays.make-contact" => &["Reposition Text"],
+        "ee-switches-relays.break-contact" => &["Reposition Text"],
+        "ee-switches-relays.two-way-contact" => &["Reposition Text"],
+        "ee-switches-relays.change-over-contact" => &["Reposition Text"],
+        "ee-switches-relays.passing-make-contact" => &["Reposition Text"],
+        "ee-switches-relays.spst" => &["Reposition Text"],
+        "ee-switches-relays.spdt" => &["Reposition Text"],
+        "ee-switches-relays.dpst" => &["Reposition Text"],
+        "ee-switches-relays.dpdt" => &["Reposition Text"],
+        "ee-switches-relays.manual-switch" => &["Reposition Text"],
+        "ee-switches-relays.selector-switch" => &["Reposition Text"],
+        "ee-switches-relays.shorting-selector" => &["Reposition Text"],
+        "ee-switches-relays.2-position-switch" => &["Reposition Text"],
+        "ee-switches-relays.3-position-switch" => &["Reposition Text"],
+        "ee-switches-relays.4-position-switch" => &["Reposition Text"],
+        "ee-switches-relays.stay-put" => &["Reposition Text"],
+        "ee-switches-relays.spring-return" => &["Reposition Text"],
+        "ee-switches-relays.spring-return-2" => &["Reposition Text"],
+        "ee-switches-relays.spring-return-3" => &["Reposition Text"],
+        "ee-switches-relays.pushbutton-make" => &["Reposition Text"],
+        "ee-switches-relays.pushbutton-break" => &["Reposition Text"],
+        "ee-switches-relays.pushbutton-2-circuit" => &["Reposition Text"],
+        "ee-switches-relays.limit-switch" => &["Reposition Text"],
+        "ee-switches-relays.limit-switch-n-o" => &["Reposition Text"],
+        "ee-switches-relays.limit-switch-n-c" => &["Reposition Text"],
+        "ee-switches-relays.proximity-limit-switch" => &["Reposition Text"],
+        "ee-switches-relays.inertia-switch" => &["Reposition Text"],
+        "ee-switches-relays.mercury-switch" => &["Reposition Text"],
+        "ee-switches-relays.mercury-switch-2" => &["Reposition Text"],
+        "ee-switches-relays.pressure-actuated" => &["Reposition Text"],
+        "ee-switches-relays.temperature-actuated" => &["Reposition Text"],
+        "ee-switches-relays.temperature-switch" => &["Reposition Text"],
+        "ee-switches-relays.thermostat" => &["Reposition Text"],
+        "ee-switches-relays.flow-actuated" => &["Reposition Text"],
+        "ee-switches-relays.gas-flow-actuated" => &["Reposition Text"],
+        "ee-switches-relays.liquid-level-actuated" => &["Reposition Text"],
+        "ee-switches-relays.liquid-level-actuated-2" => &["Reposition Text"],
+        "ee-switches-relays.safety-interlock" => &["Reposition Text"],
+        "ee-switches-relays.time-delay-make" => &["Reposition Text"],
+        "ee-switches-relays.time-delay-break" => &["Reposition Text"],
+        "ee-switches-relays.time-delay-make-2" => &["Reposition Text"],
+        "ee-switches-relays.time-delay-break-2" => &["Reposition Text"],
+        "ee-switches-relays.fuse" => &["Reposition Text"],
+        "ee-switches-relays.circuit-breaker" => &["Reposition Text"],
+        "ee-switches-relays.switch-disconnector" => &["Reposition Text"],
+        "ee-switches-relays.isolator" => &["Reposition Text"],
+        "ee-switches-relays.pilot-light" => &["Reposition Text"],
+        "ee-switches-relays-classic.relay" => &["Reposition Text"],
+        "ee-switches-relays-classic.relay-coil" => &["Reposition Text"],
+        "ee-switches-relays-classic.relay-contacts" => &["Reposition Text"],
+        "ee-switches-relays-classic.make-contact" => &["Reposition Text"],
+        "ee-switches-relays-classic.break-contact" => &["Reposition Text"],
+        "ee-switches-relays-classic.two-way-contact" => &["Reposition Text"],
+        "ee-switches-relays-classic.change-over-contact" => &["Reposition Text"],
+        "ee-switches-relays-classic.passing-make-contact" => &["Reposition Text"],
+        "ee-switches-relays-classic.spst" => &["Reposition Text"],
+        "ee-switches-relays-classic.spdt" => &["Reposition Text"],
+        "ee-switches-relays-classic.dpst" => &["Reposition Text"],
+        "ee-switches-relays-classic.dpdt" => &["Reposition Text"],
+        "ee-switches-relays-classic.manual-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.selector-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.shorting-selector" => &["Reposition Text"],
+        "ee-switches-relays-classic.2-position-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.3-position-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.4-position-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.stay-put" => &["Reposition Text"],
+        "ee-switches-relays-classic.spring-return" => &["Reposition Text"],
+        "ee-switches-relays-classic.spring-return-2" => &["Reposition Text"],
+        "ee-switches-relays-classic.spring-return-3" => &["Reposition Text"],
+        "ee-switches-relays-classic.pushbutton-make" => &["Reposition Text"],
+        "ee-switches-relays-classic.pushbutton-break" => &["Reposition Text"],
+        "ee-switches-relays-classic.pushbutton-2-circuit" => &["Reposition Text"],
+        "ee-switches-relays-classic.limit-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.limit-switch-n-o" => &["Reposition Text"],
+        "ee-switches-relays-classic.limit-switch-n-c" => &["Reposition Text"],
+        "ee-switches-relays-classic.proximity-limit-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.inertia-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.mercury-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.mercury-switch-2" => &["Reposition Text"],
+        "ee-switches-relays-classic.pressure-actuated" => &["Reposition Text"],
+        "ee-switches-relays-classic.temperature-actuated" => &["Reposition Text"],
+        "ee-switches-relays-classic.temperature-switch" => &["Reposition Text"],
+        "ee-switches-relays-classic.thermostat" => &["Reposition Text"],
+        "ee-switches-relays-classic.flow-actuated" => &["Reposition Text"],
+        "ee-switches-relays-classic.gas-flow-actuated" => &["Reposition Text"],
+        "ee-switches-relays-classic.liquid-level-actuated" => &["Reposition Text"],
+        "ee-switches-relays-classic.liquid-level-actuated-2" => &["Reposition Text"],
+        "ee-switches-relays-classic.safety-interlock" => &["Reposition Text"],
+        "ee-switches-relays-classic.time-delay-make" => &["Reposition Text"],
+        "ee-switches-relays-classic.time-delay-break" => &["Reposition Text"],
+        "ee-switches-relays-classic.time-delay-make-2" => &["Reposition Text"],
+        "ee-switches-relays-classic.time-delay-break-2" => &["Reposition Text"],
+        "ee-switches-relays-classic.fuse" => &["Reposition Text"],
+        "ee-switches-relays-classic.circuit-breaker" => &["Reposition Text"],
+        "ee-switches-relays-classic.switch-disconnector" => &["Reposition Text"],
+        "ee-switches-relays-classic.isolator" => &["Reposition Text"],
+        "ee-switches-relays-classic.pilot-light" => &["Reposition Text"],
+        "ee-transmission-paths.transmission-path" => &["Reposition Text"],
+        "ee-transmission-paths.line-cable" => &["Slide Optical Qualifier", "Reposition Text"],
+        "ee-transmission-paths.optical-fiber" => &["Slide Optical Qualifier", "Reposition Text"],
+        "ee-transmission-paths.cable-group" => &["Reposition Text"],
+        "ee-transmission-paths.lead-group" => {
+            &["Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Text"]
+        }
+        "ee-transmission-paths.line-concentrator" => &["Reposition Text"],
+        "ee-transmission-paths.elbow-bus-1" => &["Change Arrow Size"],
+        "ee-transmission-paths.elbow-bus-2" => &["Change Arrow Size"],
+        "ee-transmission-paths.bus-width" => &["Reposition Text"],
+        "ee-transmission-paths.2-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.3-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.4-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.8-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.2-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.3-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.4-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.8-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths.terminal" => &["Reposition Text"],
+        "ee-transmission-paths.terminal-3-phase" => &[""],
+        "ee-transmission-paths.test-point" => &["Reposition Text"],
+        "ee-transmission-paths.label" => &["Resize Label"],
+        "ee-transmission-paths.direction-of-flow" => &["Reposition Arrow Offset", "Slide Arrow", "Reposition Text"],
+        "ee-transmission-paths.anticreepage-device" => &["Reposition Text"],
+        "ee-transmission-paths.overground-enclosure" => &["Reposition Text"],
+        "ee-transmission-paths-classic.transmission-path" => &["Reposition Text"],
+        "ee-transmission-paths-classic.line-cable" => &["Slide Optical Qualifier", "Reposition Text"],
+        "ee-transmission-paths-classic.optical-fiber" => &["Slide Optical Qualifier", "Reposition Text"],
+        "ee-transmission-paths-classic.cable-group" => &["Reposition Text"],
+        "ee-transmission-paths-classic.lead-group" => {
+            &["Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Arm", "Reposition Text"]
+        }
+        "ee-transmission-paths-classic.line-concentrator" => &["Reposition Text"],
+        "ee-transmission-paths-classic.elbow-bus-1" => &["Change Arrow Size"],
+        "ee-transmission-paths-classic.elbow-bus-2" => &["Change Arrow Size"],
+        "ee-transmission-paths-classic.bus-width" => &["Reposition Text"],
+        "ee-transmission-paths-classic.2-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths-classic.3-line-bus" => &["Reposition Text"],
+        "ee-transmission-paths-classic.4-line-bus" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths-classic.2-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths-classic.3-line-bus-elbow" => &["Reposition Text"],
+        "ee-transmission-paths-classic.4-line-bus-elbow" => &["Reposition Text", "Change Line Spacing"],
+        "ee-transmission-paths-classic.terminal" => &["Reposition Text"],
+        "ee-transmission-paths-classic.test-point" => &["Reposition Text"],
+        "ee-transmission-paths-classic.junction" => &["Resize Junction", "Reposition Text"],
+        "ee-transmission-paths-classic.junction-crossing" => &["Connect To Shape", "Connect To Shape", "Reposition Text"],
+        "ee-transmission-paths-classic.label" => &["Resize Label"],
+        "ee-transmission-paths-classic.direction-of-flow" => &["Reposition Arrow Offset", "Slide Arrow", "Reposition Text"],
+        "ee-transmission-paths-classic.anticreepage-device" => &["Reposition Text"],
+        "ee-transmission-paths-classic.overground-enclosure" => &["Reposition Text"],
+        "ee-qualifying-symbols.positive-polarity" => &["Reposition Text"],
+        "ee-qualifying-symbols.negative-polarity" => &["Reposition Text"],
+        "ee-qualifying-symbols.neutral-symbol" => &["Reposition Text"],
+        "ee-qualifying-symbols.multiple-phase" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-separate-windings" => &["Reposition Text"],
+        "ee-qualifying-symbols.2-phase-3-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols.2-phase-4-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-v" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-t" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-delta-1" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-delta-2" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-delta-3" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-delta-4" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-star" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-4-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols.3-phase-zigzag" => &["Reposition Text"],
+        "ee-qualifying-symbols.4-phase" => &["Reposition Text"],
+        "ee-qualifying-symbols.6-phase-double-star" => &["Reposition Text"],
+        "ee-qualifying-symbols.6-phase-double-delta" => &["Reposition Text"],
+        "ee-qualifying-symbols.6-phase-hexagonal" => &["Reposition Text"],
+        "ee-qualifying-symbols.6-phase-fork" => &["Reposition Text"],
+        "ee-qualifying-symbols.radiation" => &["Reposition Text"],
+        "ee-qualifying-symbols.special-connector" => &["Reposition Text"],
+        "ee-qualifying-symbols.coaxial-symbol" => &["Reposition Text"],
+        "ee-qualifying-symbols.electret" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.positive-polarity" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.negative-polarity" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.neutral-symbol" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.multiple-phase" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-separate-windings" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.2-phase-3-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.2-phase-4-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-v" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-t" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-delta-1" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-delta-2" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-delta-3" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-delta-4" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-star" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-4-wire" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.3-phase-zigzag" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.4-phase" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.6-phase-double-star" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.6-phase-double-delta" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.6-phase-hexagonal" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.6-phase-fork" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.radiation" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.special-connector" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.coaxial-symbol" => &["Reposition Text"],
+        "ee-qualifying-symbols-classic.electret" => &["Reposition Text"],
+        "ee-ic-components.4x-building-block-complete" => &["Reposition Text"],
+        "ee-ic-components.4x-building-block-top" => &["Reposition Text"],
+        "ee-ic-components.4x-building-block-middle" => &["Reposition Text"],
+        "ee-ic-components.4x-building-block-base" => &["Reposition Text"],
+        "ee-ic-components.1x-building-block-complete" => &["Reposition Text"],
+        "ee-ic-components.1x-building-block-top" => &["Reposition Text"],
+        "ee-ic-components.1x-building-block-middle" => &["Reposition Text"],
+        "ee-ic-components.1x-building-block-base" => &["Reposition Text"],
+        "ee-ic-components.board" => &["Reposition Divider"],
+        "ee-ic-components.switch-point" => &["Resize Arm", "Reposition Text"],
+        "ee-ic-components.ground" => &["Reposition Text"],
+        "ee-ic-components.mux-2" => &["Reposition Text"],
+        "ee-ic-components.mux-4" => &["Reposition Text"],
+        "ee-ic-components.mux-8" => &["Reposition Text"],
+        "ee-ic-components.2-4-decoder" => &["Reposition Text"],
+        "ee-ic-components.3-8-decoder" => &["Reposition Text"],
+        "ee-ic-components.4-bit-register" => &["Reposition Text"],
+        "ee-ic-components.8-bit-register" => &["Reposition Text"],
+        "ee-ic-components.4-bit-counter" => &["Reposition Text"],
+        "ee-ic-components.8-bit-counter" => &["Reposition Text"],
+        "ee-ic-components.preload-counter-4" => &["Reposition Text"],
+        "ee-ic-components.preload-counter-8" => &["Reposition Text"],
+        "ee-ic-components.4-bit-a-d-converter" => &["Reposition Text"],
+        "ee-ic-components.8-bit-a-d-converter" => &["Reposition Text"],
+        "ee-ic-components.4-bit-d-a-converter" => &["Reposition Text"],
+        "ee-ic-components.8-bit-d-a-converter" => &["Reposition Text"],
+        "ee-ic-components.analog-switch-2" => &["Reposition Text"],
+        "ee-ic-components.analog-switch-4" => &["Reposition Text"],
+        "ee-ic-components.one-shot" => &["Reposition Text"],
+        "ee-ic-components.driver" => &["Reposition Text"],
+        "ee-ic-components.voltage-converter" => &["Reposition Text"],
+        "ee-ic-components.pwm" => &["Reposition Text"],
+        "ee-composite-assemblies.amplifier" => &["Reposition Text"],
+        "ee-composite-assemblies.magnetic-amplifier" => &["Reposition Text"],
+        "ee-composite-assemblies.amplifier-with-bypass" => &["Reposition Text"],
+        "ee-composite-assemblies.amplifier-external-dc-control" => &["Reposition Text"],
+        "ee-composite-assemblies.negative-impedance-both-way-amp" => &["Reposition Text"],
+        "ee-composite-assemblies.1-way-repeater" => &["Reposition Text"],
+        "ee-composite-assemblies.2-way-repeater" => &["Reposition Text"],
+        "ee-composite-assemblies.2-way-repeater-bypass" => &["Reposition Text"],
+        "ee-composite-assemblies.2-way-repeater-4-wire" => &["Reposition Text"],
+        "ee-composite-assemblies.rectifier" => &["Reposition Text"],
+        "ee-composite-assemblies.controlled-rectifier" => &["Reposition Text"],
+        "ee-composite-assemblies.bridge-rectifier" => &["Reposition Text"],
+        "ee-composite-assemblies.rectifier-bridge" => &["Reposition Text"],
+        "ee-composite-assemblies.converter" => &["Reposition Text"],
+        "ee-composite-assemblies.demodulator" => &["Reposition Text"],
+        "ee-composite-assemblies.phase-shifter" => &["Reposition Text"],
+        "ee-composite-assemblies.chopper" => &["Reposition Text"],
+        "ee-composite-assemblies.network-low-voltage" => &["Reposition Text"],
+        "ee-composite-assemblies.gyro" => &["Reposition Text"],
+        "ee-composite-assemblies.gyro-2" => &["Reposition Text"],
+        "ee-composite-assemblies.position-indicator-synchro" => &["Reposition Text"],
+        "ee-composite-assemblies.position-indicator-inductor" => &["Reposition Text"],
+        "ee-composite-assemblies.position-transmitter-dc-resistive" => &["Reposition Text"],
+        "ee-composite-assemblies.position-transmitter-inductor" => &["Reposition Text"],
+        "ee-composite-assemblies.fire-extinguisher-actuator" => &["Reposition Text"],
+        "ee-composite-assemblies.fire-extinguisher-double" => &["Reposition Text"],
+        "ee-composite-assemblies.heat-source" => &["Reposition Text"],
+        "ee-composite-assemblies.proximity-sensor" => &["Reposition Text"],
+        "ee-analog-digital-logic.logic-gate-1" => &["Reposition Text"],
+        "ee-analog-digital-logic.logic-gate-2" => &["Reposition Text"],
+        "ee-analog-digital-logic.inverter" => &["Reposition Text"],
+        "ee-analog-digital-logic.buffer" => &["Reposition Text"],
+        "ee-analog-digital-logic.three-state-buffer" => &["Reposition Text"],
+        "ee-analog-digital-logic.flip-flop" => &["Reposition Text"],
+        "ee-analog-digital-logic.clock" => &["Reposition Text"],
+        "ee-analog-digital-logic.i-o-port" => &["Reposition Text"],
+        "ee-analog-digital-logic.signal-waveforms" => &["Reposition Text"],
+        "ee-analog-digital-logic.amplifier" => &["Reposition Text"],
+        "ee-analog-digital-logic.operational-amplifier" => &["Reposition Text"],
+        "ee-analog-digital-logic.operational-amplifier-2" => &["Reposition Text"],
+        "ee-analog-digital-logic.summing-amplifier" => &["Reposition Text"],
+        "ee-analog-digital-logic.integrator" => &["Reposition Text"],
+        "ee-analog-digital-logic.generalized-integrator" => &["Reposition Text"],
+        "ee-analog-digital-logic.function-generator" => &["Reposition Text"],
+        "ee-analog-digital-logic.function-generator-2" => &["Reposition Text"],
+        "ee-analog-digital-logic.multiplier" => &["Reposition Text"],
+        "ee-analog-digital-logic.divider" => &["Reposition Text"],
+        "ee-analog-digital-logic.converter" => &["Reposition Text"],
+        "ee-analog-digital-logic.function-potentiometer" => &["Reposition Text"],
+        "ee-analog-digital-logic.positional-servo" => &["Reposition Text"],
+        "ee-analog-digital-logic.delay-element" => &["Reposition Text"],
+        "ee-maintenance-symbols.signal-generator" => &["Reposition Text"],
+        "ee-maintenance-symbols.reference-signal" => &["Reposition Text"],
+        "ee-maintenance-symbols.test-signal" => &["Reposition Text"],
+        "ee-maintenance-symbols.transmitter-pulse" => &["Reposition Text"],
+        "ee-maintenance-symbols.energize-relay-signal" => &["Reposition Text"],
+        "ee-maintenance-symbols.signal-code" => &["Reposition Text"],
+        "ee-maintenance-symbols.feedback" => &["Reposition Text"],
+        "ee-maintenance-symbols.linear-element" => &["Reposition Text"],
+        "ee-maintenance-symbols.composite-circuit" => &["Reposition Text"],
+        "ee-maintenance-symbols.amplifier" => &["Reposition Text"],
+        "ee-maintenance-symbols.switch" => &["Reposition Text"],
+        "ee-maintenance-symbols.relay-contacts" => &["Reposition Text"],
+        "ee-maintenance-symbols.relay-coil" => &["Reposition Text"],
+        "ee-maps-charts.radio-station-1" => &["Reposition Text"],
+        "ee-maps-charts.radio-station-2" => &["Reposition Text"],
+        "ee-maps-charts.portable-station" => &["Reposition Text"],
+        "ee-maps-charts.mobile-station" => &["Reposition Text"],
+        "ee-maps-charts.controlling-station" => &["Reposition Text"],
+        "ee-maps-charts.direction-finding" => &["Reposition Text"],
+        "ee-maps-charts.end-station" => &["Reposition Text"],
+        "ee-maps-charts.radio-relay-station" => &["Reposition Text"],
+        "ee-maps-charts.passive-relay" => &["Reposition Text"],
+        "ee-maps-charts.space-station" => &["Reposition Text", "Reposition Shape"],
+        "ee-maps-charts.earth-tracking-station" => &["Reposition Text"],
+        "ee-maps-charts.subscriber-equipment" => &["Reposition Text"],
+        "ee-maps-charts.telegraph-repeater" => &["Reposition Text"],
+        "ee-maps-charts.telegraph-equipment" => &["Reposition Text"],
+        "ee-maps-charts.telephone" => &["Reposition Text"],
+        "ee-maps-charts.generating-station" => &["Reposition Text"],
+        "ee-maps-charts.elec-heat-station" => &["Reposition Text"],
+        "ee-maps-charts.hydroelectric-station-1" => &["Reposition Text"],
+        "ee-maps-charts.hydroelectric-station-2" => &["Reposition Text"],
+        "ee-maps-charts.hydroelectric-station-3" => &["Reposition Text"],
+        "ee-maps-charts.hydroelectric-station-4" => &["Reposition Text"],
+        "ee-maps-charts.thermoelectric-station" => &["Reposition Text"],
+        "ee-maps-charts.coal-fueled-station" => &["Reposition Text"],
+        "ee-maps-charts.oil-gas-fueled-station" => &["Reposition Text"],
+        "ee-maps-charts.nuclear-station" => &["Reposition Text"],
+        "ee-maps-charts.geothermic-station" => &["Reposition Text"],
+        "ee-maps-charts.solar-station" => &["Reposition Text"],
+        "ee-maps-charts.wind-station" => &["Reposition Text"],
+        "ee-maps-charts.plasma-station-mhd" => &["Reposition Text"],
+        "ee-maps-charts.substation" => &["Reposition Text"],
+        "ee-maps-charts.converting-station" => &["Reposition Text"],
+        "ee-maps-charts.switching-station" => &["Reposition Text"],
+        "ee-maps-charts.rectifier-substation" => &["Reposition Text"],
+        "ee-rotating-mechanical.rotating-machine" => &["Reposition Text"],
+        "ee-rotating-mechanical.field" => &["Reposition Text"],
+        "ee-rotating-mechanical.permanent-magnet" => &["Reposition Text"],
+        "ee-rotating-mechanical.winding-connection" => &["Reposition Text"],
+        "ee-rotating-mechanical.synchro" => &["Reposition Text"],
+        "ee-rotating-mechanical.rotation" => &["Reposition Text"],
+        "ee-rotating-mechanical.gearing" => &["Reposition Text"],
+        "ee-rotating-mechanical.brake" => &["Reposition Text"],
+        "ee-rotating-mechanical.clutch" => &["Reposition Text"],
+        "ee-rotating-mechanical.clutch-2" => &["Reposition Text"],
+        "ee-rotating-mechanical.delayed-action" => &["Reposition Text"],
+        "ee-rotating-mechanical.manual-control" => &["Reposition Text"],
+        "ee-rotating-mechanical.blocking-device" => &["Reposition Text"],
+        "ee-rotating-mechanical.latching-device" => &["Reposition Text"],
+        "ee-rotating-mechanical.mechanical-interlock" => &["Reposition Text"],
+        "ee-rotating-mechanical.automatic-return" => &["Reposition Text"],
+        "ee-rotating-mechanical.detent" => &["Reposition Text"],
+        "ee-telecom.frequency-band" => &["Reposition Text"],
+        "ee-telecom.frequency-spectrum-element" => &["Reposition Text"],
+        "ee-telecom.connecting-stage" => &[
+            "Reposition Inlet",
+            "Reposition Outlet 1",
+            "Reposition Outlet 2",
+            "Reposition Outlet 3",
+            "Reposition Outlet 4",
+            "Reposition Outlet 5",
+            "Reposition Text",
+        ],
+        "ee-telecom.switching-stage" => &["Reposition Text"],
+        "ee-telecom.switching-equipment-1" => &["Reposition Text"],
+        "ee-telecom.switching-equipment-2" => &["Reposition Text"],
+        "ee-telecom.transducer-head" => &["Reposition Text"],
+        "ee-telecom.recorder-reproducer" => &["Reposition Text"],
+        "ee-telecom.amplified-circuit" => &["Reposition Text"],
+        "ee-telecom.pulse-modulation" => &["Reposition Text"],
+        "ee-telecom.changer" => &["Reposition Text"],
+        "ee-telecom.filter" => &["Reposition Text"],
+        "ee-telecom.networks" => &["Reposition Text"],
+        "ee-telecom.terminating-sets" => &["Reposition Text"],
+        "ee-telecom.modulator" => &["Reposition Text"],
+        "ee-telecom.guided-light-transmitter" => &["Reposition Text"],
+        "ee-terminals-connectors.circuit-terminal" => &["Reposition Text"],
+        "ee-terminals-connectors.terminal-board" => &["Reposition Text"],
+        "ee-terminals-connectors.cable-termination" => &["Reposition Text"],
+        "ee-terminals-connectors.m-f-contact" => &["Reposition Text"],
+        "ee-terminals-connectors.m-f-contact-2" => &["Reposition Text"],
+        "ee-terminals-connectors.adapter" => &["Reposition Text"],
+        "ee-terminals-connectors.2-conductor-jack" => &["Reposition Text"],
+        "ee-terminals-connectors.3-conductor-jack" => &["Reposition Text"],
+        "ee-terminals-connectors.2-conductor-plug" => &["Reposition Text"],
+        "ee-terminals-connectors.3-conductor-plug" => &["Reposition Text"],
+        "ee-terminals-connectors.normalled-jack" => &["Reposition Text"],
+        "ee-terminals-connectors.normalled-jacks" => &["Reposition Text"],
+        "ee-terminals-connectors.coaxial-jack-plug" => &["Reposition Text"],
+        "ee-terminals-connectors.shielded-jack-plug" => &["Reposition Text"],
+        "ee-terminals-connectors.coaxial-outside-conductor" => &["Reposition Text"],
+        "ee-terminals-connectors.coaxial-center-conductor" => &["Reposition Text"],
+        "ee-terminals-connectors.large-d-connector" => &["Reposition Text"],
+        "ee-terminals-connectors.small-d-connector" => &["Reposition Text"],
+        "ee-terminals-connectors.c-header-connector" => &["Reposition Text"],
+        "ee-terminals-connectors.ac-out" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-2-conductor-1" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-2-conductor-2" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-2-conductor-3" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-3-conductor-1" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-3-conductor-2" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-3-conductor-3" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-3-conductor-4" => &["Reposition Text"],
+        "ee-terminals-connectors.f-m-3-conductor-5" => &["Reposition Text"],
+        "ee-transformers-windings.transformer" => &["Reposition Text"],
+        "ee-transformers-windings.transformer-2" => &["Reposition Text"],
+        "ee-transformers-windings.adjustable-transformer" => &["Reposition Text"],
+        "ee-transformers-windings.saturating-transformer" => &["Reposition Text"],
+        "ee-transformers-windings.current-transformer-1" => &["Reposition Text"],
+        "ee-transformers-windings.current-transformer-2" => &["Reposition Text"],
+        "ee-transformers-windings.current-transformer-3" => &["Reposition Text"],
+        "ee-transformers-windings.potential-transformer" => &["Reposition Text"],
+        "ee-transformers-windings.potential-transformer-2" => &["Reposition Text"],
+        "ee-transformers-windings.potential-transformer-3-windings" => &["Reposition Text"],
+        "ee-transformers-windings.outdoor-metering-device" => &["Reposition Text"],
+        "ee-transformers-windings.linear-coupler" => &["Reposition Text"],
+        "ee-transformers-windings.inductor" => &["Reposition Inductor Leg", "Reposition Inductor Leg", "Reposition Text"],
+        "ee-transformers-windings.choke" => &["Reposition Text"],
+        "ee-transformers-windings.coaxial-choke" => &["Reposition Text"],
+        "ee-transformers-windings.variometer" => &["Reposition Text"],
+        "ee-transformers-windings.transductor" => &["Reposition Text"],
+        "ee-transformers-windings.1-phase-induction-voltage-regulator" => &["Reposition Text"],
+        "ee-transformers-windings.triplex-induction-voltage-regulator" => &["Reposition Text"],
+        "ee-transformers-windings.induction-voltage-regulator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.discontinuity" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.equivalent-series" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.capacitive-reactance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.inductive-reactance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.resistance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.inductance-capacitance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.equivalent-shunt" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.capacitive-susceptance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.inductive-susceptance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.conductance" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.slide-screw-tuner" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.e-h-tuner" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.multistub-tuner" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.directional-coupler" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.balun" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.line-stretcher" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.isolator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.gyrator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.circulator-fixed" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.circulator-reversible" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.phase-shifter" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.phase-shifter-matched" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.field-polarization-rotator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.field-polarization-amplitude-modulator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.rotary-joint" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.mode-suppressor" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.mode-filter" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.frequency-filter" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.resonator" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.ferrite-bead-ring" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.laser-maser" => &["Reposition Text"],
+        "ee-vhf-uhf-shf.ruby-laser" => &["Reposition Text"],
+        _ => &[],
+    }
+}

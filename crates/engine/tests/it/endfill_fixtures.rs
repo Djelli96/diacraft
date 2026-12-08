@@ -119,7 +119,7 @@ fn write() {
     // The scripts of the website's pictures, command by command.
     for name in ["integration-architecture", "org-chart"] {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/website-pictures").join(format!("{name}.jsonl"));
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         for line in std::fs::read_to_string(&path).expect("the script").lines().filter(|l| !l.trim().is_empty()) {
             let step: Value = serde_json::from_str(line).expect("a line of JSON");
             let params = step.get("params").cloned().unwrap_or_else(|| json!({}));

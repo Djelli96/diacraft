@@ -273,12 +273,13 @@ fn fill_options_and_line_options_open_the_format_shape_pane() {
     assert!(w.state().element("pane.format.effects.0").is_none());
 }
 
-/// The rows act on the selection: with nothing selected the Fill and Line buttons stay quiet (their option rows do not wake them), and the command says why.
+/// The rows act on the selection: with nothing selected the option rows wait, and the command says why. (The Fill and Line buttons are live with nothing selected since
+/// Their colours set the next shapes drawn, `next_shape.rs`.)
 #[test]
 fn the_option_rows_wait_for_a_selection() {
     let mut w = edit_window(WIDE);
-    assert!(!w.state().element("ribbon.Home.FillColorGallery").unwrap().enabled);
-    assert!(!w.state().element("ribbon.Home.LineColorGallery").unwrap().enabled);
+    assert!(w.state().element("ribbon.Home.FillColorGallery").unwrap().enabled);
+    assert!(w.state().element("ribbon.Home.LineColorGallery").unwrap().enabled);
     assert_eq!(w.state().command_enabled("format.options"), Err("nothing is selected".to_owned()));
     let refused = w.state_mut().execute("format.options", &json!({})).unwrap_err().to_string();
     assert!(refused.contains("nothing is selected"), "{refused}");

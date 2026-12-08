@@ -1,0 +1,62 @@
+//! The builder of each master, written by `work/emit.txt` from the builders `draw.rs` holds: a
+//! classic master whose look the spec words as its current namesake's is drawn by that builder, and a master with none yet by the placeholder.
+
+use super::super::kit::Cv;
+use super::draw;
+
+/// The builder of master `id`, `None` for a master the family does not draw yet.
+pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
+    Some(match id {
+        "ee-switches-relays.relay" => draw::relay,
+        "ee-switches-relays.relay-coil" => draw::relay_coil,
+        "ee-switches-relays.relay-contacts" => draw::relay_contacts,
+        "ee-switches-relays.make-contact" => draw::make_contact,
+        "ee-switches-relays.break-contact" => draw::break_contact,
+        "ee-switches-relays.two-way-contact" => draw::two_way_contact,
+        "ee-switches-relays.change-over-contact" => draw::change_over_contact,
+        "ee-switches-relays.passing-make-contact" => draw::passing_make_contact,
+        "ee-switches-relays.spst" => draw::spst,
+        "ee-switches-relays.spdt" => draw::spdt,
+        "ee-switches-relays.dpst" => draw::dpst,
+        "ee-switches-relays.dpdt" => draw::dpdt,
+        "ee-switches-relays.manual-switch" => draw::manual_switch,
+        "ee-switches-relays.selector-switch" => draw::selector_switch,
+        "ee-switches-relays.shorting-selector" => draw::shorting_selector,
+        "ee-switches-relays.2-position-switch" => draw::m_2_position_switch,
+        "ee-switches-relays.3-position-switch" => draw::m_3_position_switch,
+        "ee-switches-relays.4-position-switch" => draw::m_4_position_switch,
+        "ee-switches-relays.stay-put" => draw::stay_put,
+        "ee-switches-relays.spring-return" => draw::spring_return,
+        "ee-switches-relays.spring-return-2" => draw::spring_return_2,
+        "ee-switches-relays.spring-return-3" => draw::spring_return_3,
+        "ee-switches-relays.pushbutton-make" => draw::pushbutton_make,
+        "ee-switches-relays.pushbutton-break" => draw::pushbutton_break,
+        "ee-switches-relays.pushbutton-2-circuit" => draw::pushbutton_2_circuit,
+        "ee-switches-relays.limit-switch" => draw::limit_switch,
+        "ee-switches-relays.limit-switch-n-o" => draw::limit_switch_n_o,
+        "ee-switches-relays.limit-switch-n-c" => draw::limit_switch_n_c,
+        "ee-switches-relays.proximity-limit-switch" => draw::proximity_limit_switch,
+        "ee-switches-relays.inertia-switch" => draw::inertia_switch,
+        "ee-switches-relays.mercury-switch" => draw::mercury_switch,
+        "ee-switches-relays.mercury-switch-2" => draw::mercury_switch_2,
+        "ee-switches-relays.pressure-actuated" => draw::pressure_actuated,
+        "ee-switches-relays.temperature-actuated" => draw::temperature_actuated,
+        "ee-switches-relays.temperature-switch" => draw::temperature_switch,
+        "ee-switches-relays.thermostat" => draw::thermostat,
+        "ee-switches-relays.flow-actuated" => draw::flow_actuated,
+        "ee-switches-relays.gas-flow-actuated" => draw::gas_flow_actuated,
+        "ee-switches-relays.liquid-level-actuated" => draw::liquid_level_actuated,
+        "ee-switches-relays.liquid-level-actuated-2" => draw::liquid_level_actuated_2,
+        "ee-switches-relays.safety-interlock" => draw::safety_interlock,
+        "ee-switches-relays.time-delay-make" => draw::time_delay_make,
+        "ee-switches-relays.time-delay-break" => draw::time_delay_break,
+        "ee-switches-relays.time-delay-make-2" => draw::time_delay_make_2,
+        "ee-switches-relays.time-delay-break-2" => draw::time_delay_break_2,
+        "ee-switches-relays.fuse" => draw::fuse,
+        "ee-switches-relays.circuit-breaker" => draw::circuit_breaker,
+        "ee-switches-relays.switch-disconnector" => draw::switch_disconnector,
+        "ee-switches-relays.isolator" => draw::isolator,
+        "ee-switches-relays.pilot-light" => draw::pilot_light,
+        _ => return None,
+    })
+}

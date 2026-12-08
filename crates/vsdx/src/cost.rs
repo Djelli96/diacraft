@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use diacraft_doc::{Connect, ContentTypeRow, CustomProp, ExtData, ForeignData, Kept, Master, Media, Page, Part, Rel, Shape, Style, Text, TextPart};
 use diacraft_opc::xml::ParseSize;
-use diacraft_sheetxml::model::cost::{chunk, push_bytes};
-use diacraft_sheetxml::price::{PAIR_BYTES, POINTER_BYTES, SHEET_BYTES, arc_str, block, heap, raw_attr_bytes};
+use diacraft_sheetxml::model::cost::{PAGE_ELEMENT_BYTES, SHEET_ELEMENT_BYTES, chunk, push_bytes};
+use diacraft_sheetxml::price::{PAIR_BYTES, POINTER_BYTES, SHEET_BYTES, arc_str, block, heap, priced_for, raw_attr_bytes};
 
 /// What a list that grows holds beside itself while it grows: the allocator makes the new list, copies the old into it and frees the old, so for a moment both are
 /// there, and the price of a push is the growth and not the two. The old list is at most the 32 MiB the allocator serves from its arenas (a larger one is moved by
@@ -71,8 +71,13 @@ pub const STYLE_BYTES: u64 = chunk(16 + size_of::<Style>()) as u64 + SHEET_BYTES
 /// An `Arc<Master>`, its sheet and its place in the list, and what the read notes of it: its place by `ID`, its `UniqueID`, and the part it parsed.
 pub const MASTER_BYTES: u64 = chunk(16 + size_of::<Master>()) as u64 + SHEET_BYTES + 8 + 256;
 
-/// An `Arc<Page>`, its sheet and its place in the list, and the `ID` noted of it and the count of its shapes.
-pub const PAGE_BYTES: u64 = chunk(16 + size_of::<Page>()) as u64 + SHEET_BYTES + 8 + 64;
+/// An `Arc<Page>`, its sheet and its place in the list, and the `ID` noted of it and the count of its shapes: **at least what the engine's count gives a page and its sheet**
+/// ([`PAGE_ELEMENT_BYTES`] and [`SHEET_ELEMENT_BYTES`]), which is over the bytes the page holds (a page row with no part was charged three quarters of the count).
+pub const PAGE_BYTES: u64 = {
+    let held = chunk(16 + size_of::<Page>()) as u64 + SHEET_BYTES + 8 + 64;
+    let counted = priced_for(PAGE_ELEMENT_BYTES + SHEET_ELEMENT_BYTES);
+    if held > counted { held } else { counted }
+};
 
 /// A part parsed once however many rows name it: its entry in the table of the parts (a key and the lists it shares), and its relationships' map.
 pub const PARSED_BYTES: u64 = 256;

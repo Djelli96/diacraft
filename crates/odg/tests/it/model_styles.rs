@@ -103,9 +103,11 @@ fn a_style_sheet_whose_id_is_not_its_place_is_written_and_two_of_one_id_are_refu
 }
 
 /// The root style of a new drawing states the text cells the renderer assumes (a `Paragraph` row 0, the rest of the text block, the cells of the first run), which a VSDX file needs
-/// and an OpenDocument drawing says nothing of: **every part LibreOffice reads of the package the model writer makes of a new drawing is the same bytes with them and without them**, so that it
-/// draws the text of a drawing DiaCraft saved as an `.odg` as it did. The one part that differs is DiaCraft's own, which for a drawing whose root lacks the cells records them as gone from the
-/// root the reader makes (`gone`), and which holds no root at all for a new drawing as it is (the reader's root is its own).
+/// and an OpenDocument drawing says nothing of: **every part LibreOffice reads of the package the model writer makes of a new drawing is the same bytes with them and without them but `styles.xml`,
+/// and there only the default graphic style differs** (re-pinned: before, `styles.xml` was the same bytes too, so that LibreOffice drew the text of a drawing DiaCraft saved as an
+/// `.odg` left-aligned and at a single line, where DiaCraft centres it: the root's alignment and line spacing are now said on the default graphic style, which LibreOffice
+/// applies to the text of every shape and the reader makes the root from). The one other part that differs is DiaCraft's own, which for a drawing whose root lacks the cells records them as gone
+/// from the root the reader makes (`gone`), and which holds no root at all for a new drawing as it is (the reader's root is its own).
 #[test]
 fn the_text_cells_a_new_drawings_root_states_change_no_part_of_the_odg_written_of_it_that_another_program_reads() {
     let doc = blank(2);
@@ -116,9 +118,15 @@ fn the_text_cells_a_new_drawings_root_states_change_no_part_of_the_odg_written_o
     let (pw, po) = (Package::read(&with, &Limits::default()).unwrap(), Package::read(&without, &Limits::default()).unwrap());
     let names: Vec<String> = pw.entries().map(|e| e.name.clone()).collect();
     assert_eq!(names, po.entries().map(|e| e.name.clone()).collect::<Vec<_>>(), "the same entries");
-    for name in names.iter().filter(|name| name.as_str() != "DiaCraft/document.xml") {
+    for name in names.iter().filter(|name| !matches!(name.as_str(), "DiaCraft/document.xml" | "styles.xml")) {
         assert!(pw.part(name) == po.part(name), "{name} is the same bytes with the cells and without them");
     }
+    // `styles.xml` differs by the default graphic style the root's paragraph defaults make, and by nothing else.
+    const ROOT_DEFAULTS: &str = r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/></style:default-style>"#;
+    let styles = |p: &Package| String::from_utf8_lossy(p.part("styles.xml").unwrap()).into_owned();
+    assert!(styles(&pw).contains(ROOT_DEFAULTS), "the root's alignment and line spacing are said on the default graphic style: {}", styles(&pw));
+    assert!(!styles(&po).contains("<style:default-style"), "a root that states none says none: {}", styles(&po));
+    assert_eq!(styles(&pw).replace(ROOT_DEFAULTS, ""), styles(&po), "nothing else of styles.xml differs");
     let carrier = |p: &Package| String::from_utf8_lossy(p.part("DiaCraft/document.xml").unwrap()).into_owned();
     assert!(!carrier(&pw).contains("<diacraft:style"), "a new drawing's root is the reader's own: DiaCraft's part holds none: {}", carrier(&pw));
     assert!(carrier(&po).contains("<diacraft:style"), "a root that lacks the cells is told apart from the reader's");

@@ -151,6 +151,8 @@ pub struct Picked {
     pub unread: usize,
     /// How many shapes the query would have taken but for a locked layer.
     pub locked: usize,
+    /// How many shapes the query would have taken but for their `LockSelect`, while the drawing protects shapes.
+    pub protected: usize,
     /// By region: how many shapes were taken by their box alone because their paths could not be paid for.
     pub coarse: usize,
     /// By region: the tests of a point or a segment against the polygon's edges that were made.
@@ -274,6 +276,8 @@ pub fn by_type(doc: &Document, page: u32, query: &TypeQuery) -> Result<Picked, P
     let needs_lists = layers.iter().any(|l| l.lock || !l.visible);
     let mut out = Picked { page, unread: part.shapes.len().saturating_sub(MAX_SELECT_TYPE_SHAPES), ..Picked::default() };
     let mut tally = MemberBudget::default();
+    // A shape whose `LockSelect` is on is not taken while the drawing protects shapes: the engine's one answer, which the window's pointer reads too.
+    let protected = super::protect::unselectable(doc, page)?;
     for (index, shape) in part.shapes.iter().enumerate().take(MAX_SELECT_TYPE_SHAPES) {
         out.looked_at += 1;
         if shape.del {
@@ -301,6 +305,10 @@ pub fn by_type(doc: &Document, page: u32, query: &TypeQuery) -> Result<Picked, P
             continue;
         }
         if standing.hidden {
+            continue;
+        }
+        if protected.contains(&shape.id) {
+            out.protected += 1;
             continue;
         }
         out.ids.push(shape.id);
@@ -629,6 +637,8 @@ pub fn by_region(doc: &Document, page: u32, polygon: &[P], partial: bool) -> Res
     let mut budget = Budget::page();
     let mut tally = MemberBudget::default();
     let mut out = Picked { page, unread: part.shapes.len().saturating_sub(MAX_SELECT_REGION_SHAPES), ..Picked::default() };
+    // A shape whose `LockSelect` is on is not taken while the drawing protects shapes.
+    let protected = super::protect::unselectable(doc, page)?;
     for (index, shape) in part.shapes.iter().enumerate().take(MAX_SELECT_REGION_SHAPES) {
         out.looked_at += 1;
         if shape.del || shape.kind == ShapeType::Guide {
@@ -656,6 +666,10 @@ pub fn by_region(doc: &Document, page: u32, polygon: &[P], partial: bool) -> Res
             if standing.hidden {
                 continue;
             }
+        }
+        if protected.contains(&shape.id) {
+            out.protected += 1;
+            continue;
         }
         let built = outline_for(&reader, &at, k, &mut budget, Purpose::Box);
         // Whether the shape is taken by less than all it draws: a path the budget could not pay for, or paths that came to too many pieces.

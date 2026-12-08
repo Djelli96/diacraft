@@ -20,7 +20,7 @@ use crate::{blank_session, check_session, run, snapshot};
 
 /// The Rectangle master resized to `w` by `h` with its lower left corner at the page's origin: its frame is the page's.
 pub(crate) fn rect(s: &mut Session, w: f64, h: f64) -> u32 {
-    let id = drop_shape(s, "rectangle", w / 2.0, h / 2.0);
+    let id = drop_shape(s, "legacy.rectangle", w / 2.0, h / 2.0);
     run(s, "shape.resize", json!({"id": id, "x": 0.0, "y": 0.0, "width": w, "height": h}));
     id
 }
@@ -379,7 +379,7 @@ fn an_empty_closed_curve_gets_two_points_then_four_then_eight_and_halves_back_to
 fn diacrafts_ellipse_goes_from_four_points_to_eight_at_the_eighths_and_back() {
     // Its four points at a quarter, a half, three quarters and the start; rows 4 to 7 at the eighths. The ellipse is resized to a circle of radius 1.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 1.0, 1.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 1.0, 1.0);
     run(&mut s, "shape.resize", json!({"id": id, "x": 0.0, "y": 0.0, "width": 2.0, "height": 2.0}));
     let old = points(&s, id);
     assert_eq!(old.len(), 4);
@@ -1036,7 +1036,7 @@ fn a_path_form_points_value_is_calcs_own_and_within_a_millionth_of_the_curve() {
 fn a_resize_keeps_a_curves_points_on_the_curve_at_the_same_share() {
     // The Ellipse resized to 3 by 1: every path-form point within 1E-9 of POINTALONGPATH's place for its share.
     let mut s = blank_session();
-    let id = drop_shape(&mut s, "ellipse", 1.0, 1.0);
+    let id = drop_shape(&mut s, "legacy.ellipse", 1.0, 1.0);
     act(&mut s, id, "double", json!({}));
     run(&mut s, "shape.resize", json!({"id": id, "x": 0.0, "y": 0.0, "width": 3.0, "height": 1.0}));
     for p in &points(&s, id)[4..] {
@@ -1266,7 +1266,7 @@ fn a_connector_is_skipped_by_its_words_beside_a_rectangle_and_refused_alone() {
     // V2.
     let mut s = blank_session();
     let a = rect(&mut s, 2.0, 1.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     let connector = crate::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     let steps = undo_steps(&s);
     let answer = run(&mut s, "shape.connection_points", json!({"ids": [connector, a], "action": "double"}));
@@ -1284,7 +1284,7 @@ fn a_connector_is_skipped_by_its_words_beside_a_rectangle_and_refused_alone() {
 fn a_group_and_a_text_box_are_refused_in_words() {
     let mut s = blank_session();
     let a = rect(&mut s, 2.0, 1.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     let group = crate::edit::id_of(&run(&mut s, "shape.group", json!({"ids": [a, b]})));
     let words = refused(&mut s, &params(group, "double", json!({})));
     assert!(words.ends_with(&format!("shape {group} is a group: select a shape inside it to change its connection points")), "{words}");
@@ -1318,7 +1318,7 @@ fn the_same_shape_named_twice_is_counted_once() {
 fn halving_a_shape_with_nothing_to_halve_beside_one_with_something_is_told_and_changes_the_other() {
     let mut s = blank_session();
     let a = rect(&mut s, 2.0, 1.0);
-    let b = drop_shape(&mut s, "rectangle", 6.0, 6.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 6.0);
     act(&mut s, a, "double", json!({}));
     let answer = run(&mut s, "shape.connection_points", json!({"ids": [a, b], "action": "halve"}));
     assert_eq!(answer["shapes"][0]["points_after"], 4);

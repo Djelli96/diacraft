@@ -16,6 +16,7 @@ use super::{CommandSpec, has_document, optional_text, required_text, required_u3
 use crate::Session;
 use crate::draw::comments::{self as marker};
 use crate::error::{Result, bad, failed};
+use crate::undo_label;
 
 /// The most comments one `comment.list` answers: the default and the highest `limit`.
 pub const DEFAULT_LIST: usize = 1_000;
@@ -227,7 +228,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let (name, initials) = s.comment_author();
     let date = date_text(s.now(), None);
-    s.edit("New Comment", |doc| {
+    s.edit(undo_label::MODIFY_COMMENT_TEXT, |doc| {
         let author = doc.comments.author_for(&name, &initials).map_err(|e| refuse(ID, e))?;
         let id = doc.comments.add(NewComment { parent: None, page, shape, author, text: Arc::from(text), date }).map_err(|e| refuse(ID, e))?;
         // Comments show only while the markers are on, which adding one turns on (inventory-review: "Comment markers on the page").
@@ -265,7 +266,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "comment", ID)?;
     let text = required_text(p, "text", ID)?.to_owned();
     let now = s.now();
-    s.edit_if("Edit Comment", |doc| {
+    s.edit_if(undo_label::MODIFY_COMMENT_TEXT, |doc| {
         let written = doc.comments.get(id).ok_or_else(|| refuse(ID, CommentError::NoSuchComment(id)))?.date.clone();
         // The same text is no edit: no undo step, and the edit date stays.
         let same = doc.comments.get(id).is_some_and(|c| *c.text == *text.replace("\r\n", "\n").replace('\r', "\n"));
@@ -380,10 +381,11 @@ fn add_details(doc: &Document, picked: &[&Arc<Comment>], out: &mut [Value], cmd:
     Ok(())
 }
 
-/// The threads' first comments in the order a person steps through them: the pages' order in the drawing, then the comments' numbers.
+/// The threads' first comments in the order a person steps through them: the pages' order in the drawing, then the comments' numbers. The pages' order is the order
+/// they are numbered: the foreground pages, then the background pages, as the tabs show them, and not the file's, which lists the background pages first.
 fn stops(doc: &Document) -> Vec<&Arc<Comment>> {
     let mut place: HashMap<u32, usize> = HashMap::with_capacity(doc.pages.len());
-    for (at, page) in doc.pages.iter().enumerate() {
+    for (at, page) in doc.numbered_pages().enumerate() {
         place.entry(page.id).or_insert(at);
     }
     let mut roots: Vec<&Arc<Comment>> = doc.comments.iter().filter(|c| c.parent.is_none()).collect();

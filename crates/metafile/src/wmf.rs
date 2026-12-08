@@ -408,7 +408,7 @@ fn dib_blit(g: &mut Gdi, cv: &mut Canvas, r: Bytes, stretch: bool) {
         cv.note(Detail::BitmapUndecodable, || "a WMF bitmap whose header does not read".to_owned());
         return;
     };
-    let (info, bits) = packed.split_at(info_len.min(packed.len()));
+    let (info, bits) = packed.split_at(dib::rows_start(packed, info_len).min(packed.len()));
     let mut img = match dib::decode(info, bits, false, cv.budget) {
         Ok(i) => i,
         Err(Refusal::TooBig) => {

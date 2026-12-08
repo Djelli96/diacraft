@@ -457,6 +457,29 @@ impl Comments {
         self.drop_where(|c| c.page == page && c.shape.is_some_and(|s| shapes.contains(&s)))
     }
 
+    /// Puts each comment on a shape of the page `page` that `moved` names, replies included, on the shape `moved` gives for it, and says how many moved (Change Shape gives the shape
+    /// it changes a new id, and its comments go with it). One pass of the list; a chunk is copied only when it holds such a comment.
+    pub fn move_shapes(&mut self, page: u32, moved: &HashMap<u32, u32>) -> usize {
+        if moved.is_empty() {
+            return 0;
+        }
+        let places: Vec<(usize, u32)> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.page == page)
+            .filter_map(|(at, c)| c.shape.and_then(|s| moved.get(&s)).map(|now| (at, *now)))
+            .collect();
+        for (at, now) in &places {
+            if let Some(slot) = self.items.get_mut(*at) {
+                let mut next = Comment::clone(slot);
+                next.shape = Some(*now);
+                *slot = Arc::new(next);
+            }
+        }
+        places.len()
+    }
+
     /// Takes out every comment `gone` says, and says how many went. A few comments of a long list are taken out one at a time from the end, each
     /// rebuilding only the chunks from its place on; many are taken out by one rebuild of the list from the first of them on.
     fn drop_where(&mut self, gone: impl Fn(&Comment) -> bool) -> usize {

@@ -1,8 +1,9 @@
 //! A new group saved to an `.odg` through the commands. **A member turned by any angle** used to refuse the save, even straight after `shape.group`: the
 //! writer held the group's frame to the box of its members at 1E-12 inch, while a drawing handed to it has every frame cell at nine places (the copy of a save, `flatten.rs`), so
 //! a turned member's box (its corners worked from a pin, a size and an angle each rounded) never matched the group's exactly. And **a group whose frame is not the box of its
-//! members** (a `LockCalcWH` group after a member moved out, a frame wider than its members, a pin set elsewhere) was refused: it is written as its members now, with a note
-//! that its own frame is not kept, since a `draw:g` has no frame of its own, and the file read again gives the box of the members.
+//! members** (a `LockCalcWH` group after a member moved out, a frame wider than its members, a pin set elsewhere) was refused: it is written as its members now, since a
+//! `draw:g` has no frame of its own, and **DiaCraft's document file keeps its frame** (the save names the group and its entry holds the frame, so the
+//! file read again has it; until then the save said in a note that the frame was not kept, and the file gave the box of the members). A connector glued to the group itself keeps the note.
 //!
 //! The groups are made by commands (`shape.drop`, `shape.resize`, `shape.rotate`, `shape.flip`, `shape.group`); the one cell no command writes (`LockCalcWH`, a frame wider
 //! than its members) is written by an edit of the session. None of it depends on the refit of a group's frame after an edit of its members: a group whose own cells were
@@ -14,7 +15,7 @@ use diacraft_render::{Renderer, View};
 use serde_json::{Value as Json, json};
 
 use crate::odg_build::{Dir, Drawing, open_bytes_in, open_drawing, rect, same_frame};
-use crate::odg_file::{assert_saves_again_as_no_edit, four, frame_at, refused, save};
+use crate::odg_file::{assert_saves_again_as_no_edit, four, frame_at, save};
 use crate::run;
 
 /// The first page drawn at 50 pixels to the inch, on white paper: its size and its premultiplied pixels.
@@ -39,7 +40,7 @@ fn assert_draws_alike(made: &Document, read: &Document, what: &str) {
 
 /// The file `a.odg` read into a session of its own.
 fn reopened(dir: &Dir) -> Session {
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     again
 }
@@ -87,7 +88,9 @@ fn assert_reads_back_as_made(dir: &Dir, s: &mut Session, at: usize, what: &str) 
     let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{what}: the save was refused: {e}"));
     assert_eq!(saved["edited"], true, "{what}: {saved}");
     assert_eq!(saved["warning_count"], 0, "{what}: the save says nothing: {saved}");
-    assert_eq!(saved["notes"].as_array().map(Vec::len), Some(0), "{what}: {saved}");
+    // The note of what a LibreOffice save drops names the members' formulas of the group; no other note is given.
+    let others = saved["notes"].as_array().map(|list| list.iter().filter(|n| n["class"] != "libreoffice_would_drop").count());
+    assert_eq!(others, Some(0), "{what}: {saved}");
     let again = reopened(dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
     same_frame(frame_at(made, 0, at), frame_at(read, 0, at), &format!("{what}: the group's frame"));
@@ -179,22 +182,49 @@ fn two_groups_of_turned_members_are_saved_together_and_a_second_is_saved_after_t
     same_frame(frame_at(s.document().unwrap(), 0, 5), frame_at(again.document().unwrap(), 0, 5), "the second group's frame");
 }
 
-/// A group that is itself turned is still refused in words (its angle is kept in DiaCraft's document file with its members written turned, which is not written yet),
-/// with nothing written and the undo as the way out, however its members are turned; and a turn of the members that is undone and made again saves.
+/// A group that is itself turned or flipped is written: the members at their page pose, the group's turn in its entry, and the file read back holds the
+/// session's frame, turn and flips with its members where the session has them. (Until then the save was refused in words.)
 #[test]
-fn a_new_group_that_is_itself_turned_is_refused_in_words_and_the_members_turned_inside_it_do_not_change_that() {
-    let dir = Dir::new();
-    let mut s = open_drawing(&dir, &four());
-    let before = dir.read("a.odg");
-    let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
-    let b = rectangle(&mut s, (8.4, 7.1), (1.7, 1.3), "", 133.0);
-    let g = group(&mut s, &[a, b]);
-    run(&mut s, "shape.rotate", json!({ "ids": [g], "angle": 45 }));
-    let words = refused(&mut s);
-    assert!(words.contains("a group that is turned or flipped") && words.contains("Undo the change (edit.undo)"), "{words}");
-    assert_eq!(dir.read("a.odg"), before, "nothing was written");
-    run(&mut s, "edit.undo", json!({}));
-    assert_reads_back_as_made(&dir, &mut s, 4, "the group, no longer turned");
+fn a_new_group_that_is_itself_turned_or_flipped_saves_and_reads_back_with_its_members_turned_inside_it() {
+    for (what, turn, flips) in
+        [("turned", 45.0, ""), ("flipped across", 0.0, "h"), ("flipped down", 0.0, "v"), ("flipped both ways and turned", 30.0, "hv")]
+    {
+        let dir = Dir::new();
+        let mut s = open_drawing(&dir, &four());
+        let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
+        let b = rectangle(&mut s, (8.4, 7.1), (1.7, 1.3), "h", 133.0);
+        let g = group(&mut s, &[a, b]);
+        for flip in flips.chars() {
+            run(&mut s, "shape.flip", json!({ "ids": [g], "axis": if flip == 'h' { "horizontal" } else { "vertical" } }));
+        }
+        if turn != 0.0 {
+            run(&mut s, "shape.rotate", json!({ "ids": [g], "angle": turn }));
+        }
+        let saved = save(&mut s);
+        assert_eq!((saved["edited"].clone(), saved["warning_count"].clone()), (json!(true), json!(0)), "{what}: {saved}");
+        let again = reopened(&dir);
+        let (made, read) = (s.document().unwrap(), again.document().unwrap());
+        same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), &format!("{what}: the group's frame"));
+        for flip in ["FlipX", "FlipY"] {
+            let of = |d: &Document| {
+                d.pages.get(0).unwrap().shapes.get(4).unwrap().sheet.cell(flip).and_then(|c| c.value.as_ref()?.number()).unwrap_or(0.0) == 1.0
+            };
+            assert_eq!(of(made), of(read), "{what}: {flip}");
+        }
+        let (was, now) = (members_on_the_page(made, 4), members_on_the_page(read, 4));
+        for (k, ((_, a), (_, b))) in was.iter().zip(&now).enumerate() {
+            for (c, (p, q)) in a.iter().zip(b).enumerate() {
+                assert!(
+                    (p.0 - q.0).abs() < 1e-6 && (p.1 - q.1).abs() < 1e-6,
+                    "{what}: member {k}, corner {c}: the session has {p:?} and the file {q:?}"
+                );
+            }
+        }
+        assert_draws_alike(made, read, what);
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+        let mut other = reopened(&dir);
+        assert_eq!(save(&mut other)["edited"], false, "{what}: a save of what was read is no edit");
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ a frame that is not the box of the members
@@ -220,11 +250,11 @@ fn frame_notes(saved: &Json) -> Vec<String> {
     warnings(saved).into_iter().filter(|w| w.contains("frame") && w.contains("not kept")).collect()
 }
 
-/// A group whose frame is not the box of its members (here `LockCalcWH` on it, and a member moved out of the frame) is saved as its members and the save says
-/// in one note, naming the group and its page, that its frame is not kept; the file read again holds the group as the box of its members, and the members are where they
+/// A group whose frame is not the box of its members (here `LockCalcWH` on it, and a member moved out of the frame) is saved as its members, and
+/// its frame is kept in DiaCraft's document file: the save says nothing of it, the file read again holds the group's frame as the session has it, and the members are where they
 /// were on the page.
 #[test]
-fn a_lockcalcwh_group_with_a_member_moved_out_saves_as_its_members_with_one_note_and_reads_back_as_their_box() {
+fn a_lockcalcwh_group_with_a_member_moved_out_saves_as_its_members_and_reads_back_with_its_frame() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -234,13 +264,11 @@ fn a_lockcalcwh_group_with_a_member_moved_out_saves_as_its_members_with_one_note
     run(&mut s, "shape.move", json!({ "ids": [b], "dx": 3.0, "dy": -1.5 }));
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
-    let said = frame_notes(&saved);
-    assert_eq!(said.len(), 1, "one note for the one group: {saved}");
-    assert!(said[0].contains(&format!("group {g} on page 0")), "it names the group and its page: {}", said[0]);
+    assert_eq!(frame_notes(&saved), Vec::<String>::new(), "the frame of group {g} is kept: {saved}");
     let again = reopened(&dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
     let members = members_on_the_page(made, 4);
-    same_frame(frame_at(read, 0, 4), box_frame(&members), "the reopened group is the box of its members");
+    same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), "the reopened group has the session's frame");
     let moved_out = frame_at(made, 0, 4);
     assert!(
         (moved_out[2] - box_frame(&members)[2]).abs() > 1.0,
@@ -253,14 +281,14 @@ fn a_lockcalcwh_group_with_a_member_moved_out_saves_as_its_members_with_one_note
         }
     }
     assert_draws_alike(made, read, "the members are drawn where they were");
-    // The save said it once: the file's group is the box, the same save again is no edit and says nothing.
+    // The same save again is no edit and says nothing.
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
 /// A frame wider than its members (a margin someone gave the group: the cells of its width and height and its pin written, so that the members stay where they are) is
-/// written as its members too, with one note; and the file read again holds the box of the members.
+/// written as its members too, and the file read again holds the frame with its margin.
 #[test]
-fn a_group_with_a_margin_saves_as_its_members_with_one_note_and_reads_back_as_their_box() {
+fn a_group_with_a_margin_saves_as_its_members_and_reads_back_with_its_margin() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -273,20 +301,20 @@ fn a_group_with_a_margin_saves_as_its_members_with_one_note_and_reads_back_as_th
     set_cell(&mut s, g, "PinX", frame[0] + 0.25);
     set_cell(&mut s, g, "PinY", frame[1] + 0.25);
     let saved = save(&mut s);
-    let said = frame_notes(&saved);
-    assert_eq!(said.len(), 1, "one note for the one group: {saved}");
-    assert!(said[0].contains(&format!("group {g} on page 0")), "{}", said[0]);
+    assert_eq!(frame_notes(&saved), Vec::<String>::new(), "the frame of group {g} is kept: {saved}");
     let again = reopened(&dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
     let members = members_on_the_page(made, 4);
-    same_frame(frame_at(read, 0, 4), box_frame(&members), "the reopened group is the box of its members, with no margin");
+    assert!((frame_at(made, 0, 4)[2] - box_frame(&members)[2] - 0.5).abs() < 1e-6, "the session's group has its margin");
+    same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), "the reopened group has its margin");
     assert_draws_alike(made, read, "the members are drawn where they were");
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// A pin put elsewhere than the middle of the box (`shape.pin`) is part of the frame a group cannot keep in the file: the reader puts the pin at the middle. One note; the
-/// members and the box are where they were.
+/// A pin put elsewhere than the middle of the box (`shape.pin`) is part of the frame the markup cannot say, and DiaCraft's document file keeps it: no note, and
+/// the file read again has the pin where the session has it, the members and the box where they were.
 #[test]
-fn a_group_whose_pin_is_set_elsewhere_saves_as_its_members_with_one_note() {
+fn a_group_whose_pin_is_set_elsewhere_saves_as_its_members_and_reads_back_with_its_pin() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -294,20 +322,23 @@ fn a_group_whose_pin_is_set_elsewhere_saves_as_its_members_with_one_note() {
     let g = group(&mut s, &[a, b]);
     run(&mut s, "shape.pin", json!({ "ids": [g], "at": "top-left" }));
     let saved = save(&mut s);
-    let said = frame_notes(&saved);
-    assert_eq!(said.len(), 1, "one note for the one group: {saved}");
-    assert!(said[0].contains(&format!("group {g} on page 0")), "{}", said[0]);
+    assert_eq!(frame_notes(&saved), Vec::<String>::new(), "the frame of group {g} is kept: {saved}");
     let again = reopened(&dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
-    let members = members_on_the_page(made, 4);
-    same_frame(frame_at(read, 0, 4), box_frame(&members), "the reopened group is the box of its members, its pin at the middle");
+    same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), "the reopened group has its pin where the session has it");
+    let local = |doc: &Document, name: &str| {
+        doc.pages.get(0).unwrap().shapes.get(4).unwrap().sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap()
+    };
+    for name in ["LocPinX", "LocPinY"] {
+        assert!((local(made, name) - local(read, name)).abs() < 1e-6, "{name}: {} against {}", local(made, name), local(read, name));
+    }
     assert_draws_alike(made, read, "the members are drawn where they were");
 }
 
 /// A group in a group, the inner one with `LockCalcWH` and a member moved out of it: the inner group's frame is not the box of its members, and so the outer's, which was made
-/// from the inner's frame, is not the box of the members it will be read as either. One note for each of the two, each naming its group; the file read again has both as boxes.
+/// from the inner's frame, is not the box of the leaves either. DiaCraft's document file keeps both frames: no note, and the file read again has both as the session has them.
 #[test]
-fn nested_groups_that_are_not_the_box_of_their_members_have_a_note_each_and_read_back_as_boxes() {
+fn nested_groups_that_are_not_the_box_of_their_members_keep_their_frames_and_read_back_as_the_session_has_them() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -318,29 +349,25 @@ fn nested_groups_that_are_not_the_box_of_their_members_have_a_note_each_and_read
     set_cell(&mut s, inner, "LockCalcWH", 1.0);
     run(&mut s, "shape.move", json!({ "ids": [b], "dx": 4.0, "dy": 0.0 }));
     let saved = save(&mut s);
-    let said = frame_notes(&saved);
-    assert_eq!(said.len(), 2, "one note for each of the two groups: {saved}");
-    assert!(said.iter().any(|w| w.contains(&format!("group {inner} on page 0"))), "the inner group is named: {said:?}");
-    assert!(said.iter().any(|w| w.contains(&format!("group {outer} on page 0"))), "the outer group is named: {said:?}");
+    assert_eq!(frame_notes(&saved), Vec::<String>::new(), "the frames of groups {inner} and {outer} are kept: {saved}");
     let again = reopened(&dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
-    // The page's boxes of the members: the outer group is the box of all three leaves, the inner one the box of the two.
+    // The session's outer group is not the box of its three leaves, and the file's is the session's.
     let leaf = |doc: &Document, id: u32| (id, diacraft_engine::draw::shape_corners(doc, 0, id).unwrap());
     let all = box_frame(&[leaf(made, a), leaf(made, b), leaf(made, c)]);
-    same_frame(frame_at(read, 0, 4), all, "the reopened outer group is the box of the three");
-    let page = read.pages.get(0).unwrap();
-    let outer_read = page.shapes.get(4).unwrap();
-    let inner_read = outer_read.children.iter().find(|m| !m.children.is_empty()).unwrap();
-    let inner_frame = diacraft_engine::draw::shape_frame(read, page.id, inner_read.id).unwrap();
-    let two = box_frame(&[leaf(made, a), leaf(made, b)]);
-    // The inner group's frame is in the outer's: its page place is the outer's lower-left corner moved by its own pin less its local pin.
-    let (ox, oy) = (all[0] - all[2] / 2.0, all[1] - all[3] / 2.0);
-    let page_pin = (ox + inner_frame.pin_x, oy + inner_frame.pin_y);
     assert!(
-        (page_pin.0 - two[0]).abs() < 1e-6 && (page_pin.1 - two[1]).abs() < 1e-6,
-        "the inner group's pin is the middle of the box of its two: {page_pin:?} against {two:?}"
+        (frame_at(made, 0, 4)[2] - all[2]).abs() > 1e-3 || (frame_at(made, 0, 4)[3] - all[3]).abs() > 1e-3,
+        "the outer group is not the box of its leaves"
     );
-    assert!((inner_frame.width - two[2]).abs() < 1e-6 && (inner_frame.height - two[3]).abs() < 1e-6, "and its size is that box's");
+    same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), "the reopened outer group");
+    let inner_of = |doc: &Document| {
+        let page = doc.pages.get(0).unwrap();
+        let outer = page.shapes.get(4).unwrap();
+        let inner = outer.children.iter().find(|m| !m.children.is_empty()).unwrap();
+        let f = diacraft_engine::draw::shape_frame(doc, page.id, inner.id).unwrap();
+        [f.pin_x, f.pin_y, f.width, f.height, f.angle]
+    };
+    same_frame(inner_of(made), inner_of(read), "the reopened inner group, in the outer's frame");
     assert_draws_alike(made, read, "the members are drawn where they were");
 }
 
@@ -431,11 +458,11 @@ fn give_a_connection_point(s: &mut Session, group: u32) {
     .unwrap();
 }
 
-/// MEDIUM of the review: a connector glued to a group's own connection point when the group's frame is not kept. The reopened group has its points on the box, and the
-/// connector's end stays where it was in the file, so the save names the connector. With a group that is the box, nothing is said.
+/// MEDIUM of the review: a connector glued to a group's own connection point when the group's frame is not the box of its members. **Since the owner's ruling Q36 (a), 2026-12-05, 17:12 UTC, the
+/// group's entry keeps its frame**, glued or not: the reopened group has its connection points on the kept frame, as the session has them, and the save says nothing (before, it named the connector).
 #[test]
-fn a_connector_glued_to_a_group_whose_frame_is_not_kept_is_named_in_the_note() {
-    for (margin, expected) in [(true, 1usize), (false, 0)] {
+fn a_connector_glued_to_a_group_whose_frame_is_not_the_box_keeps_its_frame_and_says_nothing() {
+    for (margin, expected) in [(true, 0usize), (false, 0)] {
         let dir = Dir::new();
         let mut s = open_drawing(&dir, &four());
         let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -455,23 +482,22 @@ fn a_connector_glued_to_a_group_whose_frame_is_not_kept_is_named_in_the_note() {
         let saved = save(&mut s);
         let said = frame_notes(&saved);
         assert_eq!(said.len(), expected, "margin {margin}: {saved}");
+        assert_eq!(saved["warning_count"], 0, "{saved}");
+        let _ = wire;
         if margin {
-            assert!(
-                said[0].contains(&format!("the connector glued to the group itself ({wire}) keeps its end where it was in the file")),
-                "{}",
-                said[0]
-            );
-        } else {
-            assert_eq!(saved["warning_count"], 0, "{saved}");
+            let kept = crate::odg_build::part_of(&dir.read("a.odg"), "DiaCraft/document.xml");
+            assert!(kept.contains(" box=\"") && kept.contains(" frame=\""), "the entry keeps the frame: {kept}");
+            let again = reopened(&dir);
+            same_frame(frame_at(s.document().unwrap(), 0, 4), frame_at(again.document().unwrap(), 0, 4), "the kept frame, read back");
         }
     }
 }
 
 /// MEDIUM of the review: a `LockCalcWH` group that was saved (so a group of the file) and whose member then turned was saved with no note, and read back as the box with the
-/// frame off by 0.033 inch in the review's drawing. A group of the file that a save changed something under is told as a new one is; one that nothing under it changed is not,
-/// and a group that the refit keeps the box of (no lock) is never told.
+/// frame off by 0.033 inch in the review's drawing. The review's answer was a note; **keeps the frame**: each save keeps it in DiaCraft's document file, says
+/// nothing, and the file read again holds the frame the session holds after the turn; and a group that the refit keeps the box of (no lock) is never told.
 #[test]
-fn a_lockcalcwh_group_that_was_saved_and_whose_member_then_turns_is_noted_again() {
+fn a_lockcalcwh_group_that_was_saved_and_whose_member_then_turns_keeps_its_frame() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = rectangle(&mut s, (6.0, 6.0), (2.31, 0.97), "", 30.0);
@@ -480,7 +506,7 @@ fn a_lockcalcwh_group_that_was_saved_and_whose_member_then_turns_is_noted_again(
     set_cell(&mut s, g, "LockCalcWH", 1.0);
     run(&mut s, "shape.move", json!({ "ids": [b], "dx": 3.0, "dy": -1.5 }));
     let first = save(&mut s);
-    assert_eq!(frame_notes(&first).len(), 1, "{first}");
+    assert_eq!(frame_notes(&first), Vec::<String>::new(), "{first}");
     // A shape beside the group moves: the group was not touched, and the page says nothing of it.
     crate::odg_file::shift(&mut s, "D", 1.0, 0.0);
     let beside = save(&mut s);
@@ -489,13 +515,11 @@ fn a_lockcalcwh_group_that_was_saved_and_whose_member_then_turns_is_noted_again(
     // A member of it turns: the box of the members is another, and the frame the session holds is not it.
     run(&mut s, "shape.rotate", json!({ "ids": [a], "angle": 70 }));
     let turned = save(&mut s);
-    let said = frame_notes(&turned);
-    assert_eq!(said.len(), 1, "{turned}");
-    assert!(said[0].contains(&format!("group {g} on page 0")), "{}", said[0]);
+    assert_eq!(frame_notes(&turned), Vec::<String>::new(), "the frame of group {g} is kept: {turned}");
     let again = reopened(&dir);
     let (made, read) = (s.document().unwrap(), again.document().unwrap());
     let box_now = box_frame(&members_on_the_page(made, 4));
-    same_frame(frame_at(read, 0, 4), box_now, "the reopened group is the box of its members");
+    same_frame(frame_at(made, 0, 4), frame_at(read, 0, 4), "the reopened group has the frame the session holds");
     let held = frame_at(made, 0, 4);
     assert!(
         (held[2] - box_now[2]).abs() > 0.01 || (held[3] - box_now[3]).abs() > 0.01,

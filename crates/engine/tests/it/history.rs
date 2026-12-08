@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use diacraft_engine::cmd::always;
 use diacraft_engine::{CommandSpec, EngineError, History, JOURNAL_LIMIT, Result, Run, Session};
+use diacraft_testkit::fixtures::blank_session;
 use serde_json::{Value, json};
 
-use crate::{bad_params_msg, blank_session, check_session, page_names, run, session_with_history, snapshot};
+use crate::{bad_params_msg, check_session, page_names, run, session_with_history, snapshot};
 
 fn failed(msg: &str) -> EngineError {
     EngineError::Failed { cmd: "test".into(), msg: msg.into() }
@@ -71,7 +72,7 @@ fn undo_and_redo_are_disabled_when_there_is_nothing_to_do() {
         let info = s.commands().into_iter().find(|c| c.id == id).unwrap();
         assert_eq!((info.enabled, info.disabled_reason.as_deref()), (false, Some(reason)));
     }
-    let mut none = Session::new();
+    let mut none = Session::isolated();
     let e = none.execute("edit.undo", &json!({})).unwrap_err();
     assert!(matches!(&e, EngineError::Disabled { reason, .. } if reason == "no document open"), "{e:?}");
 }
@@ -122,7 +123,8 @@ fn edit_does_not_audit_the_whole_document() {
         ("too many pages", |d| d.pages = (1..=1001).map(|id| Arc::new(diacraft_doc::Page::new(id, "p"))).collect()),
     ];
     for (what, make_it) in built_by_hand {
-        let mut s = session_with_history();
+        // Past the cap of pages no `.diacraft` save writes the drawing, and an edit of one that saves so is refused (below): that case stands in a `.vsdx` drawing.
+        let mut s = if what == "too many pages" { crate::model_guard::foreign_session("audit") } else { session_with_history() };
         s.edit("Bring it in", |d| {
             make_it(d);
             Ok(())
@@ -138,6 +140,19 @@ fn edit_does_not_audit_the_whole_document() {
         })
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
     }
+    // The same pages made in a drawing that saves as `.diacraft` are refused in words, and nothing changes.
+    let mut native = session_with_history();
+    let unchanged = snapshot(&native);
+    let too_many = built_by_hand[2].1;
+    let refused = native
+        .edit("Bring it in", |d| {
+            too_many(d);
+            Ok(())
+        })
+        .expect_err("more pages than a `.diacraft` file holds")
+        .to_string();
+    assert!(refused.contains("1000 pages") && refused.contains("Nothing was changed"), "{refused}");
+    assert_eq!(snapshot(&native), unchanged);
     // A write that sets a name still checks it, and a refused write changes nothing.
     let before = snapshot(&s);
     for params in [json!({"id": 1, "name": "  "}), json!({"id": 1, "name": "two\nlines"}), json!({"id": 1, "name": "x".repeat(300)})] {
@@ -163,7 +178,7 @@ fn a_page_cannot_be_added_past_the_limit_or_without_an_id() {
 
 #[test]
 fn edit_without_a_document_is_an_error() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let e = s.edit("Nothing to edit", |_| Ok(())).unwrap_err();
     assert!(matches!(&e, EngineError::Failed { msg, .. } if msg == "no document open"), "{e:?}");
     assert_eq!(s.revision(), 0);

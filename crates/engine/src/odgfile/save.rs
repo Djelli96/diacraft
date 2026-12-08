@@ -21,11 +21,74 @@ use crate::error::{EngineError, failed};
 use crate::file::OpenFile;
 use crate::history::History;
 
+/// Test seams of a save (CodeRabbit s3-04 #7): how many fill tiles it drew, and a smaller memory it may hold than the writer's.
+#[cfg(test)]
+pub(crate) mod seam {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(crate) static TILES_DRAWN: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static MEMORY: Cell<Option<u64>> = const { Cell::new(None) };
+    }
+}
+
+/// The memory a save may hold: the writer's.
+fn save_memory(options: &WriteOptions) -> u64 {
+    #[cfg(test)]
+    if let Some(less) = seam::MEMORY.get() {
+        return less;
+    }
+    options.limits.max_write_memory
+}
+
+/// The most fill pattern masters whose tiles a save draws (the writer takes as many, `diacraft_odg::write::tiles::MOST_TILES`).
+const MOST_PATTERN_TILES: usize = 256;
+
+/// The most pixels a tile's picture has on its long side.
+const TILE_PX: u32 = 256;
+
+/// The tiles of the drawing's fill pattern masters: each master whose `PatternFlags` make it a fill pattern, drawn by the renderer as a picture, under its `NameU` and its
+/// `UniqueID` (the names a `USE` finds it by). A master that cannot be drawn has none, and a fill that names it keeps its cells in DiaCraft's data alone.
+pub(crate) fn pattern_tiles(doc: &Document) -> Vec<diacraft_odg::PatternTile> {
+    let mut out = Vec::new();
+    for master in doc.masters.iter().filter(|m| m.pattern_flags.is_some_and(|f| f & 4 != 0)).take(MOST_PATTERN_TILES) {
+        let names: Vec<&str> = [master.name_u.as_deref(), master.unique_id.as_deref()].into_iter().flatten().collect();
+        let Some(first) = names.first() else { continue };
+        #[cfg(test)]
+        seam::TILES_DRAWN.set(seam::TILES_DRAWN.get().saturating_add(1));
+        let Some(picture) = diacraft_render::fill_tile_picture(doc, first, TILE_PX) else { continue };
+        let png: Arc<[u8]> = Arc::from(picture.png);
+        let repeat = match picture.repeat {
+            diacraft_render::TileRepeat::Repeat => diacraft_odg::TileRepeat::Repeat,
+            diacraft_render::TileRepeat::Centre => diacraft_odg::TileRepeat::Centre,
+            diacraft_render::TileRepeat::Stretch => diacraft_odg::TileRepeat::Stretch,
+        };
+        for name in names {
+            out.push(diacraft_odg::PatternTile {
+                name: name.to_owned(),
+                png: Arc::clone(&png),
+                repeat,
+                width: picture.width,
+                height: picture.height,
+            });
+        }
+    }
+    out
+}
+
 /// The most pixels the thumbnail has on its long side (`WriteOptions::thumbnail`: a PNG of at most 256 pixels on its long side).
 const THUMBNAIL_PIXELS: f64 = 256.0;
 
 /// The longest message of the writer's the save repeats, in characters: its refusals are a sentence or two, with numbers, and no name from the file.
 const MOST_SHOWN: usize = 600;
+
+/// What the engine holds beside the drawing a save is given: the undo history, whose earlier versions of the drawing the writer's gate cannot see, and the drawing as the file was last read or saved
+/// (the check after the save asks it which shapes the save rewrote).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Beside<'a> {
+    pub history: Option<&'a History>,
+    pub baseline: Option<&'a Document>,
+}
 
 /// What a save made.
 pub(crate) struct Saved {
@@ -45,8 +108,8 @@ pub(crate) struct Saved {
     pub carried: Carried,
     /// How many parts of the macro project the caller chose to leave out (`drop_macros`): none for a save into a file.
     pub macros_dropped: usize,
-    /// What the check after the save found: the file read back and compared with the drawing, for a save from the model. `None` for a save into a file the drawing stands on,
-    /// which is not checked in 0.2.
+    /// What the check after the save found: the file read back and compared with the drawing, for a save from the model and for a save into the file the drawing
+    /// stands on. `None` for no save that is made here.
     pub checked: Option<crate::check::Outcome>,
 }
 
@@ -103,7 +166,7 @@ pub(crate) fn refused_words(cause: &str, flat: bool) -> String {
 /// cannot see: what the engine holds beside `doc` (those versions, the pages the last save gave the writer and the shapes it flattened) is measured and taken
 /// from the memory the save may hold (`hold.rs`). A change the writer cannot write is `Err` with its words, and nothing is made.
 ///
-/// `ask` is the kind of document the save is to write when it is not the kind the package says it is (an `.otg` saved as a drawing is `Some(Variant::Drawing)`, and a
+/// `beside` is what the engine holds beside the drawing. `ask` is the kind of document the save is to write when it is not the kind the package says it is (an `.otg` saved as a drawing is `Some(Variant::Drawing)`, and a
 /// drawing saved as a template is `Some(Variant::Template)`): the writer changes the media type in the two places it is stated, and nothing else of the package. `None` keeps the kind
 /// the package has, as every save did.
 pub(crate) fn save(
@@ -111,10 +174,11 @@ pub(crate) fn save(
     doc: &Arc<Document>,
     source: &OpenFile,
     dirty: bool,
-    history: Option<&History>,
+    beside: Beside<'_>,
     ask: Option<Variant>,
     choice: Options,
 ) -> Result<Saved, EngineError> {
+    let Beside { history, baseline } = beside;
     // A drawing that came from a flat file is saved as one: the writer keeps the form of the original (`WriteOptions::form: None`), a flat
     // file has no thumbnail to write, and a refusal says the way out of a flat file.
     let flat_file = source.is_flat();
@@ -123,7 +187,7 @@ pub(crate) fn save(
         .ok_or_else(|| failed(cmd, "this drawing was not opened from an .odg, and an .odg is written from the file it was opened from"))?;
     let mut options = WriteOptions::default();
     // What the engine holds beside the drawing is memory the save may not use: the writer's gate counts the model and the file, and not that.
-    let max = options.limits.max_write_memory;
+    let max = save_memory(&options);
     let sources = state.flattened().sources();
     let mut walked = 0;
     // Before the copy is made: what the engine holds beside the model, which bounds what the copy may take (it does not know yet which of the shapes the last save
@@ -167,13 +231,19 @@ pub(crate) fn save(
     // After it: what the engine holds beside the drawing the writer is given, which the writer's gate does not see: the shapes of the model that the copy replaced,
     // the versions undo keeps, the pages the last save was given and its shapes, **each shape counted once** wherever it is held (the writer counts the copy).
     let to_write = flat.doc.as_ref().unwrap_or(base);
+    // The PNG that stands for each SVG and WebP picture, which the writer writes beside it.
+    let drawn = crate::picture_standin::for_writer(to_write);
+    let to_write = drawn.as_ref().map_or(to_write, |(drawn, _)| drawn);
     // (When no shape needed flattening and nothing was left out, the drawing given is the model, and what was counted before is what is held.)
     let held =
         if flat.doc.is_none() && !copied { before } else { held_beside(to_write, doc, history, state.saved_pages(), &sources, max, &mut walked) };
     if held >= max {
         return Err(failed(cmd, memory_words(held, max)));
     }
+    // The tiles are drawn once the save has room to hold what it must (CodeRabbit s3-04 #7): a save refused for memory draws none.
+    options.pattern_tiles = pattern_tiles(doc);
     let mut warnings = flat.notes;
+    warnings.extend(drawn.iter().flat_map(|(_, failed)| crate::picture_standin::odg_words(failed)));
     // A drawing with no file yet is saved for the first time (`OpenFile::is_named`), and R25 lists the thumbnail among the parts of a new drawing: its package, made
     // by DiaCraft or taken from a template, has none, so the picture is rendered and written even when nothing was changed. A drawing that has a file is
     // not: its save that is no edit is the file's own bytes, whatever the session says of changes.
@@ -195,20 +265,28 @@ pub(crate) fn save(
     options.variant = ask;
     options.drop_macros = left_out.asked.drop_macros;
     options.limits.max_write_memory = max.saturating_sub(held);
+    options.group_figures = std::sync::Arc::clone(&flat.figures);
+    options.hidden_text = std::sync::Arc::clone(&flat.hidden_text);
+    options.group_sides = std::sync::Arc::clone(&flat.group_sides);
     let written = write_with(to_write, Some(&original), &options).map_err(|e| refusal(cmd, &e, held, max, flat_file))?;
+    // **The check after the save**: the file is read back as an Open reads it and compared with the drawing the save was made from, as a save from the model is.
+    // What the splice carries from the file byte for byte reads back as it was read, so it is no difference; a macro project left out at this save or an earlier one is the person's choice.
+    let said = what_the_save_said(&written, to_write);
+    let (checked, rewritten) = crate::check::check_odg_splice(base, baseline, (state.rewritten(), &said), &written.bytes, left_out.asked.drop_macros);
+    let checked = Some(checked);
     warnings.extend(written.notes.iter().map(ToString::to_string));
     let pages: Vec<Arc<diacraft_doc::Page>> = to_write.pages.iter().cloned().collect();
     // What a LibreOffice save would drop of the drawing as the file now holds it (the copy the writer was given), which a person is told once and a program is told always.
     let notes: Vec<serde_json::Value> = note::note(&note::find(to_write)).into_iter().collect();
     Ok(Saved {
         bytes: written.bytes,
-        state: OdgState::saved(written.index, flat.made, pages, left_out),
+        state: OdgState::saved(written.index, flat.made, pages, left_out, rewritten),
         warnings,
         notes,
         edited: written.edited,
         carried: Carried::none(),
         macros_dropped: 0,
-        checked: None,
+        checked,
     })
 }
 
@@ -249,7 +327,7 @@ const COPY_SHARE: u64 = 3;
 pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: Variant, choice: Options) -> Result<Saved, EngineError> {
     let content_unchanged = s.content_unchanged() == Some(true);
     let mut options = WriteOptions::default();
-    let max = options.limits.max_write_memory;
+    let max = save_memory(&options);
     let history = s.history();
     let mut walked = 0;
     // What the engine holds beside the drawing (the undo and redo steps): memory the save may not use, as for a save into a file. No earlier save of this drawing as an `.odg` stands behind
@@ -274,6 +352,9 @@ pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: V
     let room = max.saturating_sub(before) / COPY_SHARE;
     let flat = flatten_model(base, &Flattened::default(), room).map_err(|words| failed(cmd, model_refused_words(&words)))?;
     let to_write = flat.doc.as_ref().unwrap_or(base);
+    // The PNG that stands for each SVG and WebP picture, which the writer writes beside it.
+    let drawn = crate::picture_standin::for_writer(to_write);
+    let to_write = drawn.as_ref().map_or(to_write, |(drawn, _)| drawn);
     let held = if flat.doc.is_none() && bare.is_none() && without.is_none() {
         before
     } else {
@@ -282,7 +363,9 @@ pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: V
     if held >= max {
         return Err(failed(cmd, memory_words(held, max)));
     }
+    options.pattern_tiles = pattern_tiles(doc);
     let mut warnings = flat.notes;
+    warnings.extend(drawn.iter().flat_map(|(_, failed)| crate::picture_standin::odg_words(failed)));
     warnings.extend(across::onto::left_out_words(&given));
     warnings.extend(across::style_link_words(base).map_err(|why| failed(cmd, why))?);
     // The thumbnail is rendered when the content is not what a file held (or no file did): the stamp decides, never the dirty flag.
@@ -302,6 +385,9 @@ pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: V
     options.variant = Some(variant);
     options.drop_macros = choice.drop_macros;
     options.limits.max_write_memory = max.saturating_sub(held);
+    options.group_figures = std::sync::Arc::clone(&flat.figures);
+    options.hidden_text = std::sync::Arc::clone(&flat.hidden_text);
+    options.group_sides = std::sync::Arc::clone(&flat.group_sides);
     let written = write_with(to_write, None, &options).map_err(|e| model_refusal(cmd, &e, held, max))?;
     // What the file carries is the save result's `carried` field, never a warning (the design's 5.6; ODF decision 8): the writer's notes of it, and of the signatures, are the field's.
     let is_carried = |note: &&diacraft_odg::SaveNote| matches!(note, diacraft_odg::SaveNote::Carried { .. } | diacraft_odg::SaveNote::SignatureStale);
@@ -342,6 +428,7 @@ pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: V
             flat.made,
             pages,
             super::LeftOut { skeleton: bare.is_some(), asked: choice, carried_objects, from_model: true },
+            crate::check::Rewritten::default(),
         ),
         warnings,
         notes,
@@ -351,6 +438,52 @@ pub(crate) fn save_model(cmd: &str, s: &Session, doc: &Arc<Document>, variant: V
         checked,
     })
 }
+
+/// What the save said of its file that the check after it does not name again (`check::Said`): the connectors whose route it kept as the file has it (the index holds them, said by the save that kept them
+/// or an earlier one) or wrote no path for, the groups whose frame it did not keep, the shapes whose outline it approximated, whose shear it dropped, whose fields and text elements it wrote as plain text
+/// and whose line pattern it wrote solid, and the new shapes whose markup it did not write: each with the classes its words leave alone (`SaveNote`).
+fn what_the_save_said(written: &diacraft_odg::Written, given: &Document) -> crate::check::Said {
+    use crate::check::Class;
+    use diacraft_odg::SaveNote;
+    let mut said = crate::check::Said::default();
+    let page_id = |at: usize| given.pages.get(at).map(|page| page.id);
+    for at in 0..written.index.pages() {
+        if let (Some(id), Some(page)) = (page_id(at), written.index.page(at)) {
+            for shape in page.kept_route_ids() {
+                *said.muted.entry((id, shape)).or_default() |= ROUTE;
+            }
+        }
+    }
+    let mute = |said: &mut crate::check::Said, page: usize, shape: u32, bits: u32| {
+        if let Some(id) = page_id(page) {
+            *said.muted.entry((id, shape)).or_default() |= bits;
+        }
+    };
+    for note in &written.notes {
+        match note {
+            SaveNote::RouteNotWritten { page, shape } | SaveNote::RouteDroppedForVersion { page, shape } => mute(&mut said, *page, *shape, ROUTE),
+            SaveNote::GroupFrameNotKept { page, shape, .. } => mute(&mut said, *page, *shape, Class::Connections.bit() | Class::Geometry.bit()),
+            SaveNote::OutlineApproximated { page, shape } | SaveNote::ShearDropped { page, shape } => {
+                mute(&mut said, *page, *shape, Class::Geometry.bit())
+            }
+            SaveNote::LinePatternSolid { page, shape } => mute(&mut said, *page, *shape, Class::StyleContent.bit()),
+            SaveNote::FieldWritten { page, shape, .. }
+            | SaveNote::FieldAsText { page, shape, .. }
+            | SaveNote::TextElementsNotWritten { page, shape, .. }
+            | SaveNote::TextMarkupUnbound { page, shape, .. } => {
+                mute(&mut said, *page, *shape, Class::Fields.bit() | Class::Pictures.bit() | Class::KeptData.bit() | Class::Hyperlinks.bit());
+            }
+            SaveNote::NewShapeUnwritten { page, shape, .. } => {
+                said.unwritten.extend(page_id(*page).map(|id| (id, *shape)));
+            }
+            _ => {}
+        }
+    }
+    said
+}
+
+/// The classes a route the save kept or wrote no path for leaves alone: the connector's geometry, its connection points and the formulas that follow from them.
+const ROUTE: u32 = crate::check::Class::Geometry.bit() | crate::check::Class::Connections.bit() | crate::check::Class::Formulas.bit();
 
 /// Whether a save renders the picture of the first page: an edited save does, and the first save of a drawing with no file yet does, and **a flat file has no
 /// thumbnail to write**, so none is rendered for it, whatever else is true.
@@ -717,7 +850,7 @@ mod tests {
         let (doc, report) = diacraft_odg::read(FLAT.as_bytes(), &diacraft_odg::Limits::default()).unwrap();
         let source = OpenFile::new(std::path::Path::new("/x/a.fodg"), FLAT.as_bytes().to_vec()).with_odg(OdgState::new(report.index));
         for dirty in [false, true] {
-            let saved = save("file.save", &Arc::new(doc.clone()), &source, dirty, None, None, Options::default()).unwrap();
+            let saved = save("file.save", &Arc::new(doc.clone()), &source, dirty, Beside::default(), None, Options::default()).unwrap();
             assert_eq!(saved.bytes, FLAT.as_bytes(), "dirty {dirty}: the file's own bytes");
             assert!(!saved.edited && saved.warnings.is_empty(), "dirty {dirty}: {:?}", saved.warnings);
         }

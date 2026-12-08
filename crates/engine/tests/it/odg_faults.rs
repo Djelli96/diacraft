@@ -14,7 +14,7 @@ use diacraft_engine::Session;
 use serde_json::json;
 
 use crate::odg_build::{DRAWING, Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing, package, part_bytes, part_of, read_back, rect};
-use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, edit_cases, four, refused, save, shift};
+use crate::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, edit_cases, four, refused, save, save_loose, shift};
 use crate::{check_session, run};
 
 // ---- helpers ------------------------------------------------------------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ fn corners(doc: &Document, name: &str) -> Vec<(f64, f64)> {
 /// The session saved, and the file read again as a session: `(the drawing as saved, the drawing as read)`.
 fn saved_and_read(dir: &Dir, s: &mut Session) -> (Document, Document) {
     save(s);
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
     (s.document().unwrap().clone(), again.document().unwrap().clone())
 }
@@ -237,6 +237,7 @@ fn every_kind_of_edit_in_an_odf_1_0_or_1_1_document_writes_what_that_version_has
             edit(&mut s, &doc);
             let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(saved["edited"], true, "{what}");
+            crate::odg_file::assert_clean(&saved, &what);
             let content = content_of(&dir.read("a.odg"));
             assert!(content.contains(&format!("office:version=\"{version}\"")), "{what}: {content}");
             assert!(!content.contains("xml:id="), "{what}: {content}");
@@ -428,7 +429,7 @@ fn a_solid_fill_set_on_a_gradient_hatch_or_bitmap_writes_draw_fill_solid() {
     let mut s = open_bytes_in(&dir, "a.odg", &filled("draw:fill=\"gradient\" draw:fill-gradient-name=\"g1\""));
     let id = id_of(s.document().unwrap(), 0, "G");
     run(&mut s, "shape.format", json!({ "ids": [id], "fill": "none" }));
-    save(&mut s);
+    save_loose(&mut s);
     let style = style_of_shape(&content_of(&dir.read("a.odg")), "G");
     assert!(style.contains("draw:fill=\"none\"") && !style.contains("draw:fill-gradient-name"), "{style}");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
@@ -509,23 +510,27 @@ fn a_turn_of_a_shape_with_any_flips_reads_back_as_the_session_holds_it_at_every_
     }
 }
 
-/// A flip that the transform holds (a negative scale) is not the mirrors of the geometry: a turn of such a shape would drop it, and the save refuses in words.
+/// A flip that the transform holds (a negative scale) is not the mirrors of the geometry: a turn writes the frame whole with the mirrors carrying the flip, and no term that flips it
+/// (the bullet on flips, item 1), so nothing is lost.
 #[test]
-fn a_flip_that_the_transform_holds_is_not_dropped_by_a_turn() {
+fn a_flip_that_the_transform_holds_is_kept_by_a_turn_in_the_mirrors() {
     let shape = "<draw:custom-shape draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"F\" svg:width=\"4cm\" svg:height=\"2cm\" draw:transform=\"scale (1 -1) translate (8cm 6cm)\"><text:p/><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"non-primitive\" draw:enhanced-path=\"M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N\"/></draw:custom-shape>";
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &Drawing::new().page(shape));
     let id = id_of(s.document().unwrap(), 0, "F");
     assert_eq!(flips(s.document().unwrap(), "F"), (false, true), "the negative scale reads as FlipY");
     run(&mut s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
-    let said = refused(&mut s);
-    assert!(said.contains("flip"), "{said}");
+    let (made, read) = saved_and_read(&dir, &mut s);
+    assert_eq!(flips(&read, "F"), (false, true));
+    crate::odg_build::same_frame(crate::odg_build::frame_of(&made, 0, "F"), crate::odg_build::frame_of(&read, 0, "F"), "the turned frame");
+    let content = content_of(&dir.read("a.odg"));
+    assert!(content.contains("draw:mirror-vertical=\"true\"") && !content.contains("scale (1 -1)"), "{content}");
 }
 
-/// Two flips, one on each axis (two `shape.flip` calls), of a shape that has both mirrors and of one that has none: the frame's linear part is then a turn of half a
-/// turn, which the file's mirrors would not follow, so the save refuses it in words and writes nothing (the reader would give the other angle with the old mirrors).
+/// Two flips, one on each axis (two `shape.flip` calls), of a shape that has both mirrors and of one that has none: the frame's linear part is then a turn of half a turn, and the file's mirrors
+/// are written with it; the undo of both saves as the flips there were.
 #[test]
-fn a_change_of_both_flips_is_refused_in_words_and_the_undo_saves() {
+fn a_change_of_both_flips_is_written_and_the_undo_saves_them_back() {
     for (horizontal, vertical) in [(true, true), (false, false)] {
         let what = format!("mirrors {horizontal} and {vertical}, flipped on both axes");
         let dir = Dir::new();
@@ -534,11 +539,13 @@ fn a_change_of_both_flips_is_refused_in_words_and_the_undo_saves() {
         run(&mut s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
         run(&mut s, "shape.flip", json!({ "ids": [id], "axis": "vertical" }));
         assert_eq!(flips(s.document().unwrap(), "F"), (!horizontal, !vertical), "{what}: the session's flips");
-        let said = refused(&mut s);
-        assert!(said.contains("flip"), "{what}: {said}");
+        let (made, read) = saved_and_read(&dir, &mut s);
+        assert_eq!(flips(&read, "F"), (!horizontal, !vertical), "{what}: the file's flips");
+        crate::odg_build::same_frame(crate::odg_build::frame_of(&made, 0, "F"), crate::odg_build::frame_of(&read, 0, "F"), &what);
         run(&mut s, "edit.undo", json!({}));
         run(&mut s, "edit.undo", json!({}));
-        assert_eq!(save(&mut s)["edited"], false, "{what}: the flips as they were is no edit");
+        let (_, read) = saved_and_read(&dir, &mut s);
+        assert_eq!(flips(&read, "F"), (horizontal, vertical), "{what}: the flips as they were");
     }
 }
 
@@ -787,6 +794,6 @@ fn an_edit_of_a_package_with_the_old_manifest_and_no_thumbnail_adds_its_row() {
 fn a_manifest_with_an_internal_subset_is_still_refused_by_the_reader() {
     let dir = Dir::new();
     dir.write("a.odg", &old_manifest_with(true, "<!DOCTYPE manifest:manifest [<!ENTITY x \"y\">]>"));
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     assert!(s.execute("file.open", &json!({ "path": dir.path("a.odg") })).is_err());
 }

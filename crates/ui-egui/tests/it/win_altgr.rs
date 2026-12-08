@@ -7,7 +7,7 @@
 //!   `get_agnostic_mods`: `filter_out_altgr`). The character's key then arrives with **no modifier at all**, and its text is the character (`keyboard.rs`: `ctrl_on` is off for a layout with
 //!   AltGr while Alt is down). egui-winit turns that into a press of the key's own letter (the Windows virtual-key letter) and an `Event::Text`.
 //! * **Ctrl and the left Alt key** types the same character on a layout with AltGr (Windows reads Ctrl+Alt as AltGr when it turns a key into a character), and winit reports it with Ctrl and Alt
-//!   held. The egui-winit of the pin keeps its text on Windows (`typed_text_event`, the one-bit fork's; upstream's `is_cmd` drops the text of every press with Ctrl held, and
+//!   held. The egui-winit of the pin keeps its text on Windows (`typed_text_event`, the `intergrado` egui fork's change; upstream's `is_cmd` drops the text of every press with Ctrl held, and
 //!   the pin did until then). The key press and the text come in one frame, and Ctrl and Alt held in the frames before. These tests feed egui the events that conversion gives: winit's key
 //!   event cannot be built outside winit, so the rule itself is held by the fork's unit test `typed_text_is_text_and_a_chord_is_not`.
 //!

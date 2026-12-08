@@ -2,7 +2,10 @@
 //! document they changed through `shape.draw`, which is one undo step each.
 
 use diacraft_doc::{CellAddr, Owner, Resolver, SectionKey, SheetRef};
+use diacraft_ui_egui::ribbon::spec::{Kind, all_tabs};
+use egui::accesskit::Role;
 use egui::{Key, Modifiers};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::editing::{at, drag_with, edit_window, frame_of, hold, key, shape_ids};
@@ -107,7 +110,8 @@ fn the_drawing_tools_menu_lists_the_six_tools_and_its_button_shows_the_last_one_
     let mut w = edit_window([1600.0, 900.0]);
     assert_eq!(w.state().last_drawing_tool(), None);
     assert!(w.state().element("ribbon.Home.DrawingToolsMenu").is_some_and(|e| e.enabled), "the menu works");
-    press(&mut w, "ribbon.Home.DrawingToolsMenu");
+    // The button is a split button: its arrow opens the menu.
+    press(&mut w, "ribbon.Home.DrawingToolsMenu.menu");
     w.rest();
     for name in ["RectangleTool", "EllipseTool", "LineTool", "FreeformTool", "ArcTool", "PencilTool"] {
         assert!(w.state().element(&format!("menu.{name}")).is_some_and(|e| e.enabled), "{name} is a row of the menu and works");
@@ -119,6 +123,174 @@ fn the_drawing_tools_menu_lists_the_six_tools_and_its_button_shows_the_last_one_
     // The Pointer Tool is back, and the menu's button still shows the last drawing tool.
     run_command(&mut w, "tool.pointer", json!({}));
     assert_eq!(w.state().last_drawing_tool(), Some(diacraft_engine::draw::pen::Tool::Ellipse));
+}
+
+// ---- the split button: its own part is the tool picked last (ribbon map) -------------------------------------
+
+/// What the part `part` (`main` or `menu`) of the split button `name` is called to assistive technology: the caption it shows.
+fn part_caption(w: &Window, name: &str, part: &str) -> Option<String> {
+    let rect = w.state().element(&format!("{name}.{part}"))?.rect;
+    w.query_all(By::new().role(Role::Button))
+        .filter(|n| rect.contains(n.rect().center()))
+        .find_map(|n| n.accesskit_node().label().map(|l| l.to_string()))
+}
+
+/// Picks `row` (`EllipseTool`) from the menu of the Drawing Tools button `name`.
+fn pick(w: &mut Window, name: &str, row: &str) {
+    press(w, &format!("{name}.menu"));
+    w.rest();
+    press(w, &format!("menu.{row}"));
+    w.rest();
+}
+
+const HOME: &str = "ribbon.Home.DrawingToolsMenu";
+const DEVELOPER: &str = "ribbon.Developer.DeveloperDrawingTools";
+
+/// The ribbon's table: on Home and on Developer, Drawing Tools is a split button whose own part runs the Rectangle tool until another is picked, over the
+/// menu of the six tools in their order.
+#[test]
+fn both_drawing_tools_buttons_are_split_buttons_over_the_six_tools() {
+    let mut seen = Vec::new();
+    for tab in all_tabs() {
+        for group in tab.groups {
+            for ctl in group.top_level() {
+                if matches!(ctl.id, "DrawingToolsMenu" | "DeveloperDrawingTools") {
+                    assert_eq!(ctl.kind, Kind::Split, "{}", ctl.id);
+                    assert_eq!(ctl.command, Some("tool.rectangle"), "{}: the own part starts at Rectangle", ctl.id);
+                    assert_eq!(ctl.label, "Drawing Tools", "{}: the menu's name", ctl.id);
+                    let rows: Vec<_> = ctl.items.iter().map(|i| (i.id, i.label, i.command)).collect();
+                    assert_eq!(
+                        rows,
+                        [
+                            ("RectangleTool", "Rectangle", Some("tool.rectangle")),
+                            ("EllipseTool", "Ellipse", Some("tool.ellipse")),
+                            ("LineTool", "Line", Some("tool.line")),
+                            ("FreeformTool", "Freeform", Some("tool.freeform")),
+                            ("ArcTool", "Arc", Some("tool.arc")),
+                            ("PencilTool", "Pencil", Some("tool.pencil")),
+                        ],
+                        "{}: the menu is unchanged",
+                        ctl.id
+                    );
+                    seen.push(ctl.id);
+                }
+            }
+        }
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, ["DeveloperDrawingTools", "DrawingToolsMenu"]);
+}
+
+/// Choosing Ellipse from the menu makes the own part read Ellipse and run the Ellipse tool. Choosing is the window's state: the drawing does not change
+/// and no undo step is taken.
+#[test]
+fn choosing_ellipse_makes_the_own_part_read_ellipse_and_run_the_ellipse_tool() {
+    let mut w = edit_window([1600.0, 900.0]);
+    assert!(w.state().element(&format!("{HOME}.main")).is_some_and(|e| e.enabled), "the own part works in a drawing");
+    assert!(w.state().element(&format!("{HOME}.menu")).is_some_and(|e| e.enabled), "and so does its arrow");
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Rectangle"), "a new window's own part is Rectangle");
+    assert_eq!(part_caption(&w, HOME, "menu").as_deref(), Some("Drawing Tools"), "the arrow is the menu, Drawing Tools");
+    assert_eq!(w.state().window_state()["drawingTool"], json!("rectangle"));
+    let revision = w.state().session().revision();
+    pick(&mut w, HOME, "EllipseTool");
+    assert_eq!(tool(&w), "ellipse", "the row runs its tool");
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Ellipse"), "the own part follows the tool picked");
+    assert_eq!(w.state().window_state()["drawingTool"], json!("ellipse"));
+    // The own part runs the tool it shows, and goes on showing it after the Pointer Tool.
+    run_command(&mut w, "tool.pointer", json!({}));
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Ellipse"));
+    press(&mut w, &format!("{HOME}.main"));
+    w.rest();
+    assert_eq!(tool(&w), "ellipse", "the own part runs the Ellipse tool");
+    assert_eq!(w.state().session().revision(), revision, "choosing and running a tool change nothing in the drawing");
+    assert!(w.state().command_enabled("edit.undo").is_err(), "and take no undo step");
+    // Every other row moves it too.
+    for (row, caption, name) in [
+        ("LineTool", "Line", "line"),
+        ("FreeformTool", "Freeform", "freeform"),
+        ("ArcTool", "Arc", "arc"),
+        ("PencilTool", "Pencil", "pencil"),
+        ("RectangleTool", "Rectangle", "rectangle"),
+    ] {
+        pick(&mut w, HOME, row);
+        run_command(&mut w, "tool.pointer", json!({}));
+        assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some(caption), "{row}");
+        press(&mut w, &format!("{HOME}.main"));
+        w.rest();
+        assert_eq!(tool(&w), name, "{row}");
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A new window starts at Rectangle, whatever another window picked; and the tool picked is the window's, so a new drawing in the same window keeps it.
+#[test]
+fn a_new_window_starts_at_rectangle_and_the_last_tool_is_the_windows() {
+    let mut first = edit_window([1600.0, 900.0]);
+    pick(&mut first, HOME, "EllipseTool");
+    assert_eq!(part_caption(&first, HOME, "main").as_deref(), Some("Ellipse"));
+    let mut second = edit_window([1600.0, 900.0]);
+    assert_eq!(part_caption(&second, HOME, "main").as_deref(), Some("Rectangle"), "another window is not changed");
+    assert_eq!(second.state().window_state()["drawingTool"], json!("rectangle"));
+    press(&mut second, &format!("{HOME}.main"));
+    second.rest();
+    assert_eq!(tool(&second), "rectangle", "a new window's own part runs the Rectangle tool");
+    // A new drawing in the first window: the window keeps the tool it picked.
+    run_command(&mut first, "file.new", json!({"units": "us"}));
+    assert_eq!(part_caption(&first, HOME, "main").as_deref(), Some("Ellipse"), "the last tool is the window's, not the drawing's");
+    assert_eq!(first.state().window_state()["drawingTool"], json!("ellipse"));
+}
+
+/// Developer's Drawing Tools shares the window's last tool with Home's: each follows a tool picked from the other.
+#[test]
+fn developers_drawing_tools_button_follows_homes() {
+    let mut w = edit_window([1600.0, 900.0]);
+    run_command(&mut w, "window.developer", json!({"on": true}));
+    run_command(&mut w, "window.tab", json!({"tab": "Developer"}));
+    assert_eq!(part_caption(&w, DEVELOPER, "main").as_deref(), Some("Rectangle"));
+    run_command(&mut w, "window.tab", json!({"tab": "Home"}));
+    pick(&mut w, HOME, "EllipseTool");
+    run_command(&mut w, "tool.pointer", json!({}));
+    run_command(&mut w, "window.tab", json!({"tab": "Developer"}));
+    assert_eq!(part_caption(&w, DEVELOPER, "main").as_deref(), Some("Ellipse"), "Developer's follows Home's");
+    press(&mut w, &format!("{DEVELOPER}.main"));
+    w.rest();
+    assert_eq!(tool(&w), "ellipse");
+    // And the other way round.
+    pick(&mut w, DEVELOPER, "ArcTool");
+    assert_eq!(tool(&w), "arc");
+    run_command(&mut w, "window.tab", json!({"tab": "Home"}));
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Arc"), "Home's follows Developer's");
+}
+
+/// The keys choose a drawing tool too, and the own part shows the tool used last however it was chosen ("the button face shows the
+/// last tool used").
+#[test]
+fn a_tool_chosen_by_its_key_moves_the_own_part_too() {
+    let mut w = edit_window([1600.0, 900.0]);
+    key(&mut w, Key::Num7, ctrl());
+    assert_eq!(tool(&w), "arc");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Arc"));
+    press(&mut w, &format!("{HOME}.main"));
+    w.rest();
+    assert_eq!(tool(&w), "arc");
+}
+
+/// In a window too narrow for the labels (900 points wide: the Tools group is drawn as icons, and it does not fold), the own part and its arrow are still two
+/// parts: the own part, an icon only, is still named after the tool picked last and runs it.
+#[test]
+fn the_split_works_as_an_icon_in_a_narrow_window() {
+    let mut w = edit_window([900.0, 700.0]);
+    let (main, menu) = (w.state().element(&format!("{HOME}.main")).unwrap(), w.state().element(&format!("{HOME}.menu")).unwrap());
+    assert!(main.enabled && menu.enabled, "both parts work");
+    assert!(main.rect.width() < 40.0, "an icon, not a labelled button: {:?}", main.rect);
+    pick(&mut w, HOME, "PencilTool");
+    assert_eq!(tool(&w), "pencil");
+    run_command(&mut w, "tool.pointer", json!({}));
+    assert_eq!(part_caption(&w, HOME, "main").as_deref(), Some("Pencil"));
+    press(&mut w, &format!("{HOME}.main"));
+    w.rest();
+    assert_eq!(tool(&w), "pencil");
 }
 
 // ---- the tools that read the two ends of a drag --------------------------------------------------------------------------------------------
@@ -280,7 +452,7 @@ fn the_pencil_makes_lines_and_arcs_from_the_stroke() {
     assert!(w.state().window_state()["drawing"].is_null());
 }
 
-/// Freeform: a wavy stroke is one smooth curve, a NURBS row; its smoothing is a window setting, refused in words when it is out of range.
+/// Freeform: a wavy stroke is one smooth curve, a NURBS row; its smoothing is a window setting on the 0 to 10 scale, refused in words when it is out of range.
 #[test]
 fn the_freeform_tool_makes_a_smooth_curve_and_its_smoothing_is_a_window_setting() {
     let mut w = edit_window([1600.0, 900.0]);
@@ -289,13 +461,35 @@ fn the_freeform_tool_makes_a_smooth_curve_and_its_smoothing_is_a_window_setting(
     stroke(&mut w, &wave, Modifiers::NONE);
     let id = shape_ids(&w)[0];
     assert_eq!(kinds(&w, id), ["MoveTo", "NURBSTo"]);
-    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(40.0), "40 percent at first");
-    run_command(&mut w, "window.freeformSmoothing", json!({"percent": 80}));
-    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(80.0));
+    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(5.0), "5 at first");
+    run_command(&mut w, "window.freeformSmoothing", json!({"smoothing": 8}));
+    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(8.0));
     assert!(near(w.state().freeform_smoothing(), 0.8));
+    for value in [-1.0, 11.0] {
+        let e = w.state_mut().execute("window.freeformSmoothing", &json!({"smoothing": value})).unwrap_err();
+        assert!(e.to_string().contains("0 to 10"), "{value}: {e}");
+        assert!(near(w.state().freeform_smoothing(), 0.8), "a refusal changes nothing");
+    }
+    for (value, want) in [(0.0, 0.0), (10.0, 1.0)] {
+        run_command(&mut w, "window.freeformSmoothing", json!({"smoothing": value}));
+        assert!(near(w.state().freeform_smoothing(), want), "smoothing {value}");
+        assert_eq!(w.state().window_state()["freeformSmoothing"], json!(value));
+    }
+}
+
+/// The old `percent`, 0 to 100, stays an alias of the smoothing, and a call that gives both is refused.
+#[test]
+fn the_freeform_smoothing_still_takes_the_old_percent_and_refuses_both() {
+    let mut w = edit_window([1600.0, 900.0]);
+    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(5.0), "a new window reads 5");
+    run_command(&mut w, "window.freeformSmoothing", json!({"percent": 40}));
+    assert!(near(w.state().freeform_smoothing(), 0.4));
+    assert_eq!(w.state().window_state()["freeformSmoothing"], json!(4.0));
+    let e = w.state_mut().execute("window.freeformSmoothing", &json!({"percent": 40, "smoothing": 5})).unwrap_err();
+    assert!(e.to_string().contains("percent") && e.to_string().contains("smoothing"), "{e}");
+    assert!(near(w.state().freeform_smoothing(), 0.4), "a refusal changes nothing");
     let e = w.state_mut().execute("window.freeformSmoothing", &json!({"percent": 150})).unwrap_err();
     assert!(e.to_string().contains("from 0 to 100"), "{e}");
-    assert!(near(w.state().freeform_smoothing(), 0.8), "a refusal changes nothing");
 }
 
 /// A stroke of the Pencil that comes back to where it began closes: the shape is filled.

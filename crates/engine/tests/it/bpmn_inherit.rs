@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
-use diacraft_engine::stencil::all_masters;
 use diacraft_opc::{Limits, Package};
 use serde_json::{Value, json};
 
@@ -41,7 +40,7 @@ enum Route {
 const ROUTES: [Route; 3] = [Route::New, Route::Vsdx, Route::Native];
 
 fn opened(path: &str) -> Session {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     s
 }
@@ -498,16 +497,38 @@ fn flows_on_a_themed_page_and_beside_one_on_a_locked_layer_come_back_from_an_odg
     }
 }
 
-#[test]
-fn every_connector_master_comes_back_from_an_odg_taking_its_look_from_its_master() {
-    let masters: Vec<&str> = all_masters().filter(|m| m.is_connector()).map(|m| m.id).collect();
-    assert!(masters.len() >= 28, "{masters:?}");
+/// **Every connector master of the stencil `stencil` comes back from an `.odg` taking its look from its master**. The connectors: the one-dimensional masters that
+/// drop as a routed connector. 0.2.6's stencils add one-dimensional groups, which an `.odg` refuses to write as a line, and figures of a fixed geometry that no one routes; the sweeps of those
+/// stencils hold them (`odg_poly1d` and the stencil sweeps). The expanded timeline refuses a bare page. One stencil at a time ([`sweep_per_stencil`]): 0.2.6's connectors on one page
+/// take the test past its limit.
+/// The connector masters of `stencil` that this sweep drops: a one-dimensional master whose drop is a routed connector of its own (not a group, and with a path).
+fn swept_connectors(stencil: &str) -> Vec<&'static str> {
+    let spec = diacraft_engine::stencil::stencils().iter().find(|st| st.id == stencil).unwrap_or_else(|| panic!("{stencil} is shipped"));
+    let mut probe = blank_session();
+    spec.masters()
+        .iter()
+        .filter(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id))
+        .filter(|m| {
+            let id = id_of(&run(&mut probe, "shape.drop", json!({"master": m.id, "stencil": stencil, "page": 1, "x": 4.0, "y": 4.0})));
+            let d = doc(&probe);
+            let group = d.page(1).unwrap().shapes.iter().any(|shape| shape.id == id && !shape.children.is_empty());
+            !group && diacraft_engine::draw::connector_path(d, 1, id).is_some()
+        })
+        .map(|m| m.id)
+        .collect()
+}
+
+fn sweep_connectors_from_odg(stencil: &str) {
+    let masters = swept_connectors(stencil);
+    if masters.is_empty() {
+        return;
+    }
     let ids = std::cell::RefCell::new(Vec::new());
     let drop_all = |s: &mut Session| {
         ids.borrow_mut().clear();
         for (i, master) in masters.iter().enumerate() {
             let (x, y) = (1.5 + (i % 4) as f64 * 2.0, 1.0 + (i / 4) as f64 * 1.0);
-            let id = id_of(&run(s, "shape.drop", json!({"master": master, "page": 1, "x": x, "y": y})));
+            let id = id_of(&run(s, "shape.drop", json!({"master": master, "stencil": stencil, "page": 1, "x": x, "y": y})));
             ids.borrow_mut().push((*master, id));
         }
         ids.borrow().first().unwrap().1
@@ -519,5 +540,312 @@ fn every_connector_master_comes_back_from_an_odg_taking_its_look_from_its_master
     for &(master, id) in ids.borrow().iter() {
         bad.extend(differs_from_control(master, (&control, &trip.vsdx), id));
     }
-    assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    assert!(bad.is_empty(), "{stencil}: {} problems:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// One test for each shipped stencil, so that nextest runs the sweep in parallel and each test stays well under the 120-second limit (as the stencil sweeps of 0.2.6 do).
+/// The guard holds the list to the catalogue.
+macro_rules! sweep_per_stencil {
+    ($($test:ident => $stencil:literal),* $(,)?) => {
+        $(
+            mod $test {
+                #[test]
+                fn connectors_come_back_from_an_odg_taking_their_look_from_their_master() {
+                    super::sweep_connectors_from_odg($stencil);
+                }
+            }
+        )*
+
+        /// The stencils the sweep covers: today's shipped catalogue, one line each.
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+
+        #[test]
+        fn the_odg_connector_sweep_covers_every_shipped_stencil() {
+            let listed: std::collections::BTreeSet<&str> = SWEPT_STENCILS.iter().copied().collect();
+            let shipped: std::collections::BTreeSet<&str> = diacraft_engine::stencil::stencils().iter().map(|s| s.id).collect();
+            let missing: Vec<&str> = shipped.difference(&listed).copied().collect();
+            assert!(missing.is_empty(), "stencils with no .odg connector sweep test: {missing:?}; add each to sweep_per_stencil!");
+            let stale: Vec<&str> = listed.difference(&shipped).copied().collect();
+            assert!(stale.is_empty(), "the .odg connector sweep names stencils the catalogue does not ship: {stale:?}");
+            let walked: usize = SWEPT_STENCILS.iter().map(|stencil| swept_connectors(stencil).len()).sum();
+            assert!(walked >= 28, "the odg connector sweep walks the catalogue's routed connectors: {walked}");
+        }
+    };
+}
+
+sweep_per_stencil! {
+    sweep_basic => "basic",
+    sweep_flowchart => "flowchart",
+    sweep_decorative => "decorative",
+    sweep_arrows => "arrows",
+    sweep_gane_sarson => "gane-sarson",
+    sweep_cross_functional => "cross-functional",
+    sweep_orgchart => "orgchart",
+    sweep_uml_class => "uml-class",
+    sweep_uml_usecase => "uml-usecase",
+    sweep_uml_sequence => "uml-sequence",
+    sweep_bpmn => "bpmn",
+    sweep_c4 => "c4",
+    sweep_network => "network",
+    sweep_computers => "computers",
+    sweep_crows_foot => "crows-foot",
+    sweep_chen => "chen",
+    sweep_embellishments => "embellishments",
+    sweep_flowchart_misc => "flowchart-misc",
+    sweep_idef0 => "idef0",
+    sweep_sdl => "sdl",
+    sweep_pin_marking => "pin-marking",
+    sweep_process_steps => "process-steps",
+    sweep_workflow_departments => "workflow-departments",
+    sweep_workflow_departments_3d => "workflow-departments-3d",
+    sweep_workflow_objects => "workflow-objects",
+    sweep_workflow_objects_3d => "workflow-objects-3d",
+    sweep_workflow_steps => "workflow-steps",
+    sweep_workflow_steps_3d => "workflow-steps-3d",
+    sweep_workflow_actions => "workflow-actions",
+    sweep_workflow_actions_classic => "workflow-actions-classic",
+    sweep_workflow_conditions => "workflow-conditions",
+    sweep_workflow_conditions_classic => "workflow-conditions-classic",
+    sweep_workflow_stages_steps => "workflow-stages-steps",
+    sweep_workflow_terminators_classic => "workflow-terminators-classic",
+    sweep_connectors => "connectors",
+    sweep_callouts => "callouts",
+    sweep_blocks => "blocks",
+    sweep_blocks_raised => "blocks-raised",
+    sweep_blocks_perspective => "blocks-perspective",
+    sweep_graph_math => "graph-math",
+    sweep_venn => "venn",
+    sweep_uml_activity => "uml-activity",
+    sweep_uml_state => "uml-state",
+    sweep_uml_component => "uml-component",
+    sweep_compliance => "compliance",
+    sweep_epc => "epc",
+    sweep_fault_tree => "fault-tree",
+    sweep_cause_effect => "cause-effect",
+    sweep_audit => "audit",
+    sweep_it_service => "it-service",
+    sweep_process_improvement => "process-improvement",
+    sweep_house_of_quality => "house-of-quality",
+    sweep_tqm => "tqm",
+    sweep_value_stream => "value-stream",
+    sweep_work_flow_diagram => "work-flow-diagram",
+    sweep_drill_down => "drill-down",
+    sweep_com_ole => "com-ole",
+    sweep_enterprise_application => "enterprise-application",
+    sweep_language_level => "language-level",
+    sweep_memory_objects => "memory-objects",
+    sweep_conceptual_web_site => "conceptual-web-site",
+    sweep_web_site_map => "web-site-map",
+    sweep_uml_deployment => "uml-deployment",
+    sweep_uml_communication => "uml-communication",
+    sweep_uml_database => "uml-database",
+    sweep_idef1x => "idef1x",
+    sweep_entity_relationship => "entity-relationship",
+    sweep_object_relational => "object-relational",
+    sweep_data_flow => "data-flow",
+    sweep_yourdon_coad => "yourdon-coad",
+    sweep_brainstorming => "brainstorming",
+    sweep_legend => "legend",
+    sweep_business_frameworks => "business-frameworks",
+    sweep_sticky_notes => "sticky-notes",
+    sweep_charting => "charting",
+    sweep_marketing => "marketing",
+    sweep_cycle => "cycle",
+    sweep_matrix => "matrix",
+    sweep_pyramid => "pyramid",
+    sweep_calendar => "calendar",
+    sweep_gantt => "gantt",
+    sweep_pert => "pert",
+    sweep_timeline => "timeline",
+    sweep_network_3d => "network-3d",
+    sweep_computers_3d => "computers-3d",
+    sweep_network_symbols => "network-symbols",
+    sweep_network_symbols_3d => "network-symbols-3d",
+    sweep_network_locations => "network-locations",
+    sweep_network_locations_3d => "network-locations-3d",
+    sweep_servers => "servers",
+    sweep_servers_3d => "servers-3d",
+    sweep_detailed_network => "detailed-network",
+    sweep_detailed_network_3d => "detailed-network-3d",
+    sweep_rack_servers => "rack-servers",
+    sweep_rack_servers_3d => "rack-servers-3d",
+    sweep_rack_equipment => "rack-equipment",
+    sweep_free_standing_equipment => "free-standing-equipment",
+    sweep_network_room => "network-room",
+    sweep_ldap => "ldap",
+    sweep_space_plan_resources => "space-plan-resources",
+    sweep_walls_doors_windows => "walls-doors-windows",
+    sweep_walls_shell_structure => "walls-shell-structure",
+    sweep_building_core => "building-core",
+    sweep_electrical_telecom => "electrical-telecom",
+    sweep_office_furniture => "office-furniture",
+    sweep_office_accessories => "office-accessories",
+    sweep_office_equipment => "office-equipment",
+    sweep_cubicles => "cubicles",
+    sweep_furniture => "furniture",
+    sweep_appliances => "appliances",
+    sweep_bath_kitchen => "bath-kitchen",
+    sweep_cabinets => "cabinets",
+    sweep_crime_scene_evidence => "crime-scene-evidence",
+    sweep_crime_scene_indoor => "crime-scene-indoor",
+    sweep_crime_scene_outdoor => "crime-scene-outdoor",
+    sweep_building_core_classic => "building-core-classic",
+    sweep_office_furniture_classic => "office-furniture-classic",
+    sweep_office_accessories_classic => "office-accessories-classic",
+    sweep_office_equipment_classic => "office-equipment-classic",
+    sweep_cubicles_classic => "cubicles-classic",
+    sweep_furniture_classic => "furniture-classic",
+    sweep_appliances_classic => "appliances-classic",
+    sweep_bath_kitchen_classic => "bath-kitchen-classic",
+    sweep_cabinets_classic => "cabinets-classic",
+    sweep_me_fluid_power_valve_assembly => "me-fluid-power-valve-assembly",
+    sweep_me_fluid_power_equipment => "me-fluid-power-equipment",
+    sweep_me_fluid_power_valves => "me-fluid-power-valves",
+    sweep_me_fasteners_1 => "me-fasteners-1",
+    sweep_me_fasteners_2 => "me-fasteners-2",
+    sweep_me_springs_bearings => "me-springs-bearings",
+    sweep_me_welding_symbols => "me-welding-symbols",
+    sweep_me_gdt => "me-gdt",
+    sweep_pe_equipment_general => "pe-equipment-general",
+    sweep_pe_heat_exchangers => "pe-heat-exchangers",
+    sweep_pe_pumps => "pe-pumps",
+    sweep_pe_vessels => "pe-vessels",
+    sweep_pe_instruments => "pe-instruments",
+    sweep_pe_pipelines => "pe-pipelines",
+    sweep_pe_valves_fittings => "pe-valves-fittings",
+    sweep_pe_annotations => "pe-annotations",
+    sweep_ee_fundamental_items => "ee-fundamental-items",
+    sweep_ee_fundamental_items_classic => "ee-fundamental-items-classic",
+    sweep_ee_semiconductors => "ee-semiconductors",
+    sweep_ee_semiconductors_classic => "ee-semiconductors-classic",
+    sweep_ee_switches_relays => "ee-switches-relays",
+    sweep_ee_switches_relays_classic => "ee-switches-relays-classic",
+    sweep_ee_transmission_paths => "ee-transmission-paths",
+    sweep_ee_transmission_paths_classic => "ee-transmission-paths-classic",
+    sweep_ee_qualifying_symbols => "ee-qualifying-symbols",
+    sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
+    sweep_ee_ic_components => "ee-ic-components",
+    sweep_ee_composite_assemblies => "ee-composite-assemblies",
+    sweep_ee_analog_digital_logic => "ee-analog-digital-logic",
+    sweep_ee_maintenance_symbols => "ee-maintenance-symbols",
+    sweep_ee_maps_charts => "ee-maps-charts",
+    sweep_ee_rotating_mechanical => "ee-rotating-mechanical",
+    sweep_ee_telecom => "ee-telecom",
+    sweep_ee_terminals_connectors => "ee-terminals-connectors",
+    sweep_ee_transformers_windings => "ee-transformers-windings",
+    sweep_ee_vhf_uhf_shf => "ee-vhf-uhf-shf",
+    sweep_icons_accessibility => "icons-accessibility",
+    sweep_icons_body_parts => "icons-body-parts",
+    sweep_icons_bugs => "icons-bugs",
+    sweep_icons_holidays => "icons-holidays",
+    sweep_icons_landscape => "icons-landscape",
+    sweep_icons_process => "icons-process",
+    sweep_icons_games => "icons-games",
+    sweep_ui_dialogs => "ui-dialogs",
+    sweep_ui_toolbars => "ui-toolbars",
+    sweep_ui_controls => "ui-controls",
+    sweep_wireframe_web_containers => "wireframe-web-containers",
+    sweep_wireframe_web_controls => "wireframe-web-controls",
+    sweep_wireframe_web_media => "wireframe-web-media",
+    sweep_wireframe_web_navigation => "wireframe-web-navigation",
+    sweep_wireframe_web_text_and_annotations => "wireframe-web-text-and-annotations",
+    sweep_wireframe_mobile_cards_and_containers => "wireframe-mobile-cards-and-containers",
+    sweep_wireframe_mobile_controls => "wireframe-mobile-controls",
+    sweep_wireframe_mobile_media => "wireframe-mobile-media",
+    sweep_wireframe_mobile_navigation => "wireframe-mobile-navigation",
+    sweep_wireframe_mobile_text_and_annotations => "wireframe-mobile-text-and-annotations",
+    sweep_metro_shapes => "metro-shapes",
+    sweep_irrigation => "irrigation",
+    sweep_road_shapes => "road-shapes",
+    sweep_parking_roads => "parking-roads",
+    sweep_vehicles => "vehicles",
+    sweep_site_accessories => "site-accessories",
+    sweep_planting => "planting",
+    sweep_garden_accessories => "garden-accessories",
+    sweep_sport_fields_recreation => "sport-fields-recreation",
+    sweep_points_of_interest => "points-of-interest",
+    sweep_landmark_shapes => "landmark-shapes",
+    sweep_recreation_shapes => "recreation-shapes",
+    sweep_transportation_shapes => "transportation-shapes",
+    sweep_directional_map_3d => "directional-map-3d",
+    sweep_parking_roads_classic => "parking-roads-classic",
+    sweep_vehicles_classic => "vehicles-classic",
+    sweep_site_accessories_classic => "site-accessories-classic",
+    sweep_planting_classic => "planting-classic",
+    sweep_garden_accessories_classic => "garden-accessories-classic",
+    sweep_sport_fields_recreation_classic => "sport-fields-recreation-classic",
+    sweep_points_of_interest_classic => "points-of-interest-classic",
+    sweep_hvac_ductwork => "hvac-ductwork",
+    sweep_hvac_equipment => "hvac-equipment",
+    sweep_registers_grills_diffusers => "registers-grills-diffusers",
+    sweep_hvac_controls => "hvac-controls",
+    sweep_hvac_controls_equipment => "hvac-controls-equipment",
+    sweep_plumbing => "plumbing",
+    sweep_pipes_1 => "pipes-1",
+    sweep_pipes_2 => "pipes-2",
+    sweep_valves_1 => "valves-1",
+    sweep_valves_2 => "valves-2",
+    sweep_shop_floor_machines => "shop-floor-machines",
+    sweep_warehouse_shipping => "warehouse-shipping",
+    sweep_shop_floor_storage => "shop-floor-storage",
+    sweep_alarm_access_control => "alarm-access-control",
+    sweep_initiation_annunciation => "initiation-annunciation",
+    sweep_video_surveillance => "video-surveillance",
+    sweep_data_legend => "data-legend",
+    sweep_cloud => "cloud",
+    sweep_ui_cursors => "ui-cursors",
+    sweep_ui_common_icons => "ui-common-icons",
+    sweep_ui_web_media_icons => "ui-web-media-icons",
+    sweep_wireframe_common_icons => "wireframe-common-icons",
+    sweep_wireframe_web_media_icons => "wireframe-web-media-icons",
+    sweep_wireframe_cursors_gestures => "wireframe-cursors-gestures",
+    sweep_cloud_ai => "cloud-ai",
+    sweep_cloud_analytics => "cloud-analytics",
+    sweep_cloud_apps_media => "cloud-apps-media",
+    sweep_cloud_compute => "cloud-compute",
+    sweep_cloud_containers => "cloud-containers",
+    sweep_cloud_databases => "cloud-databases",
+    sweep_cloud_devtools => "cloud-devtools",
+    sweep_cloud_groups => "cloud-groups",
+    sweep_cloud_integration => "cloud-integration",
+    sweep_cloud_iot => "cloud-iot",
+    sweep_cloud_management => "cloud-management",
+    sweep_cloud_migration => "cloud-migration",
+    sweep_cloud_networking => "cloud-networking",
+    sweep_cloud_security => "cloud-security",
+    sweep_cloud_specialised => "cloud-specialised",
+    sweep_cloud_status => "cloud-status",
+    sweep_cloud_storage => "cloud-storage",
+    // The Drawing Aids stencils.
+    sweep_annotations => "annotations",
+    sweep_banners => "banners",
+    sweep_line_patterns => "line-patterns",
+    sweep_fill_patterns_scaled => "fill-patterns-scaled",
+    sweep_fill_patterns_unscaled => "fill-patterns-unscaled",
+    sweep_dimensioning_engineering => "dimensioning-engineering",
+    sweep_drawing_tools => "drawing-tools",
+    sweep_icon_sets => "icon-sets",
+    sweep_symbols => "symbols",
+    sweep_title_blocks => "title-blocks",
+    sweep_dimensioning_architectural => "dimensioning-architectural",
+    // The Infographics stencils.
+    sweep_pictogram => "pictogram",
+    sweep_statistical_infographic => "statistical-infographic",
+    sweep_step_infographic => "step-infographic",
+    sweep_todo_list => "todo-list",
+    // Icons for Kubernetes.
+    sweep_kubernetes => "kubernetes",
+    sweep_residential_equipment => "residential-equipment",
+    // The org chart family stencils.
+    sweep_orgchart_compact => "orgchart-compact",
+    sweep_orgchart_raised => "orgchart-raised",
+    sweep_orgchart_round => "orgchart-round",
+    sweep_orgchart_shaded => "orgchart-shaded",
+    sweep_orgchart_side_bar => "orgchart-side-bar",
+    sweep_orgchart_spacious => "orgchart-spacious",
+    sweep_orgchart_split => "orgchart-split",
+    sweep_orgchart_stack => "orgchart-stack",
+    sweep_orgchart_tab => "orgchart-tab",
+    sweep_orgchart_underline => "orgchart-underline",
+    sweep_garden_planning => "garden-planning",
 }

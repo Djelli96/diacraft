@@ -33,6 +33,10 @@ pub mod warn {
     pub const SWIMLANE_FILL_DROPPED: &str = "drawio_swimlane_fill_dropped";
     /// A cell that turns on an effect the model draws plain: `glass`, `sketch`, `comic` or `rough`, counted once for each it turns on.
     pub const EFFECT_DROPPED: &str = "drawio_effect_dropped";
+    /// A shape drawn from an inline stencil that sets colours, line styles, text, pictures or other shapes of its own inside, which are lost (M-STENCIL).
+    pub const STENCIL_STYLE_DROPPED: &str = "drawio_stencil_style_dropped";
+    /// A shape whose inline stencil is past the budget of its XML or of the model, drawn as a rectangle (S-R16).
+    pub const STENCIL_TOO_LARGE: &str = "drawio_stencil_too_large";
     /// A collapsed container, opened expanded.
     pub const CONTAINER_EXPANDED: &str = "drawio_container_expanded";
     /// A mark at the end of a connector that the model draws as something near (a filled diamond, a dash, a cross and the rest), counted for each end that shows one.
@@ -45,9 +49,18 @@ pub mod warn {
     pub const LABEL_NOT_TIED: &str = "drawio_label_not_tied";
     /// A fixed end of a connector on a shape that holds as many connection points as a section holds rows, glued to the whole shape instead.
     pub const TOO_MANY_CONNECTIONS: &str = "drawio_too_many_connections";
-    /// **Temporary** (checks that it is gone): what a stub of a task that has not been built leaves out of the drawing, counted by the construct it is: `text`,
-    /// `data`, `images` and `stencil` (`edges` was ', and is gone). The task that fills a stub removes its count.
-    pub const NOT_READ_YET: &str = "drawio_not_read_yet";
+    /// A picture named by an address that is not a data address: it is not fetched, and the shape is a placeholder.
+    pub const PICTURE_NOT_EMBEDDED: &str = "drawio_picture_not_embedded";
+    /// A data picture past the cap of one, of all the pictures of the file, or of the pixels a picture may have: a placeholder (S-R37).
+    pub const PICTURE_TOO_LARGE: &str = "drawio_picture_too_large";
+    /// A data picture of no kind DiaCraft keeps, or that does not decode, or whose first bytes are not its type's: a placeholder (S-R37).
+    pub const PICTURE_UNREADABLE: &str = "drawio_picture_unreadable";
+    /// A page's colour that is not kept: the page has a background page of its own, or no page can be added for it.
+    pub const PAGE_COLOUR_DROPPED: &str = "drawio_page_colour_dropped";
+    /// A page's background that is a picture, not a page: nothing is fetched and it is lost.
+    pub const PAGE_PICTURE_DROPPED: &str = "drawio_page_picture_dropped";
+    /// A background page link that names no page of the file, the page itself, or a chain that loops: no background page.
+    pub const BACKGROUND_LINK_DROPPED: &str = "drawio_background_link_dropped";
 }
 
 /// How the drawing was stored in the file it was read from.
@@ -109,6 +122,18 @@ pub struct ToRoute {
     pub label: Option<Anchor>,
 }
 
+/// A connector with an end on another connector. The list is in the order the ends were placed: a connector ends only on connectors that are listed before it or on
+/// ones that end on none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OnConnector {
+    /// The page, by its position in the drawing (from 0, which is not the model's page `id`).
+    pub page: u32,
+    /// The connector's shape id on that page.
+    pub id: u32,
+    /// The ids of the connectors its begin and its end are on.
+    pub targets: [Option<u32>; 2],
+}
+
 /// The work a read did, in the units each of its loops walks. Every field only grows; [`ReadWork::default`] is all zeros.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ReadWork {
@@ -147,6 +172,9 @@ pub struct ReadWork {
     pub model_items: u64,
     /// The names tried when a page or a layer is given a name of its own: the name itself, and each `name (2)`, `name (3)` after it that was looked at (`model`).
     pub name_tries: u64,
+    /// Bytes of an image that the unwrapping walked (`embed`): the prolog and the root's start tag of an SVG, the bytes its `content` made, the headers of a PNG's chunks and the
+    /// text of the chunk that holds the diagram, and the prolog of the text found.
+    pub image_bytes: u64,
 }
 
 impl ReadWork {
@@ -170,6 +198,7 @@ impl ReadWork {
             self.model_cells,
             self.model_items,
             self.name_tries,
+            self.image_bytes,
         ]
         .iter()
         .fold(0u64, |sum, n| sum.saturating_add(*n))
@@ -213,6 +242,8 @@ pub enum Unit {
     ModelItems,
     /// A name tried for a page or a layer.
     NameTries,
+    /// A byte of an image the unwrapping walks.
+    ImageBytes,
 }
 
 /// What a read tells beside the drawing it makes.
@@ -226,16 +257,39 @@ pub struct Report {
     pub warnings: BTreeMap<&'static str, Noted>,
     /// The connectors the engine is to route.
     pub to_route: Vec<ToRoute>,
+    /// The connectors that end on connectors, for the engine to route after those they end on.
+    pub on_connectors: Vec<OnConnector>,
     /// What the read cost.
     pub work: ReadWork,
     /// The bytes the model holds of what was read.
     pub model_bytes: u64,
+    /// What each page of the drawing says of its units, one entry a page, in the drawing's page order.
+    pub page_units: Vec<PageUnits>,
 }
 
 impl Report {
     fn new() -> Report {
-        Report { form: Form::Plain, pages: 0, warnings: BTreeMap::new(), to_route: Vec::new(), work: ReadWork::default(), model_bytes: 0 }
+        Report {
+            form: Form::Plain,
+            pages: 0,
+            warnings: BTreeMap::new(),
+            to_route: Vec::new(),
+            on_connectors: Vec::new(),
+            work: ReadWork::default(),
+            model_bytes: 0,
+            page_units: Vec::new(),
+        }
     }
+}
+
+/// What the file says of one page's measurement units, for the engine, which decides them (`drawiofile::show_in`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PageUnits {
+    /// The code of DiaCraft's units attribute, one of [`crate::file::PAGE_UNIT_CODES`]; `None` when the page has none or its value is no code.
+    pub units: Option<&'static str>,
+    /// The paper: `pageWidth` and `pageHeight` in px as the file gives them, when it gives both and both were read with no repair. A page the mapping adds (the colour page)
+    /// has the entry of the first page that takes it as its background page.
+    pub paper: Option<(f64, f64)>,
 }
 
 /// A budget: `charge` keeps what fits and refuses what does not. It never wraps, once it has refused it refuses everything after (even a charge of nothing), and the sum it
@@ -328,6 +382,7 @@ impl<'l> Reading<'l> {
             Unit::ModelCells => &mut work.model_cells,
             Unit::ModelItems => &mut work.model_items,
             Unit::NameTries => &mut work.name_tries,
+            Unit::ImageBytes => &mut work.image_bytes,
         };
         *slot = slot.saturating_add(n);
         Ok(())
@@ -429,8 +484,9 @@ mod tests {
             model_cells: 15,
             model_items: 16,
             name_tries: 17,
+            image_bytes: 18,
         };
-        assert_eq!(work.total(), 153);
+        assert_eq!(work.total(), 171);
         let big = ReadWork { inflated: u64::MAX, pages: 5, ..ReadWork::default() };
         assert_eq!(big.total(), u64::MAX);
     }

@@ -1,0 +1,27 @@
+[package]
+name = "diacraft-emf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft EMF: a part of a page written as an Enhanced Metafile of plain EMF records (paths, pens, brushes, clips, pictures and text), within caps"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+diacraft-color = { workspace = true }
+diacraft-doc = { workspace = true }
+diacraft-render = { workspace = true }
+# Stroke expansion and dashing, for the lines a GDI pen cannot draw.
+kurbo = { workspace = true }
+# The intersections and differences that cut a see-through fill into opaque pieces over what lies under it (as amends
+# it): the engine's path library, already in the lock.
+craft-pathops = { workspace = true }
+
+[dev-dependencies]
+# Reads the EMF back in the tests: DiaCraft's own metafile reader, which knows nothing of the writer.
+diacraft-metafile = { workspace = true }
+diacraft-fonts = { workspace = true, features = ["test-support"] }
+diacraft-text = { workspace = true }

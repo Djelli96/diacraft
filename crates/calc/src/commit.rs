@@ -55,28 +55,106 @@
 //! **A write through a formula** ([`write_value`]): the cell with `BOUND` keeps the call and takes the written number as its first argument;
 //! the cell with `SETATREF` keeps its formula and the number goes to the cell the call names, up to ten calls deep.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    CellAddr, CellEdit, CellWrite, DocError, Document, FormulaSlot, Lookup, Owner, ShapeRef, SheetRef, Value as DocValue, WriteOrigin, WriteOutcome,
+    CellAddr, CellEdit, CellWrite, DocError, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, Owner, Shape, ShapeList, ShapeRef, SheetRef, Text,
+    TextPart, Value as DocValue, WriteOrigin, WriteOutcome,
 };
 use diacraft_formula::{Call, Expr, Number};
 use diacraft_units::{Quantity, Unit, parse_unit};
 
 use crate::affected::Affected;
-use crate::cells::{CellEval, CellKind};
+use crate::cells::{CellEval, CellKind, MAX_MEMO_ENTRIES};
 use crate::changes::Changes;
 use crate::eval::{Budget, CellAddress, EvalCtx, EvalOptions, EvalStats, Evaluator, OperandMode, SetfMode};
 use crate::index::ReaderIndex;
-use crate::recalc::{for_each_formula_cell, walk_page, walk_sheets};
-use crate::rules::{COMMIT_ADDS_DIFFERING_INHERITED_CELLS, KEY_BYTES, MAX_SETATREF_CHAIN};
+use crate::recalc::{for_each_formula_cell, for_each_formula_slot, walk_page, walk_sheets};
+use crate::rules::{
+    CHARACTER_ROW_MEMO_ENTRIES, COMMIT_ADDS_DIFFERING_INHERITED_CELLS, KEY_BYTES, MAX_SETATREF_CHAIN, MEASURE_MEMO_ENTRIES, MEMO_ENTRY_BYTES,
+    PARAGRAPH_ROW_MEMO_ENTRIES,
+};
 use crate::setf::SetfEffect;
 use crate::store::{decode, encode, number_text};
 use crate::value::Value;
 
 /// How many writes go in one batch.
 const CHUNK: usize = 4096;
+
+/// What the evaluator's memo holds, as accounted ([`EvalStats::bytes_peak`]), while [`commit_in`] works out `scope`, found **before** the commit from the formulas the scope holds, so that a
+/// caller that must leave room for the commit can refuse a document that would not fit and not find it out half way (the draw.io import's finish, `drawiofile`).
+///
+/// Every cell with a formula of its own or `Inh` is worked out and kept in the memo until the commit ends: an entry of [`KEY_BYTES`] and [`MEMO_ENTRY_BYTES`]. A `TEXTWIDTH` or a `TEXTHEIGHT`
+/// reads the shape's format cells too, and each of those is an entry of the memo as well: [`MEASURE_MEMO_ENTRIES`] of them at the least for a text of one run, and **the cells of each further
+/// `Character` row and `Paragraph` row the text's characters use** ([`CHARACTER_ROW_MEMO_ENTRIES`], [`PARAGRAPH_ROW_MEMO_ENTRIES`]: a text of five runs held 54 more than one of one). The
+/// memo holds a cell once, so a shape's formats are counted once however many of its formulas measure its text. **It is an estimate, kept under the commit's
+/// measure, not over it**: the cells a formula reads that hold no formula (the `Width` an outline's formulas read), the text of a value and the writes a commit makes are not in it, nor are
+/// the `Tabs` rows a text names, nor the text a shape takes from its master. A commit holds at most `MAX_MEMO_ENTRIES` entries and works out at most [`Budget::DEFAULT_STEPS`] cells, and the
+/// estimate is held to both. The walk reads each formula cell and each text once and never works one out.
+pub fn commit_scratch_estimate(doc: &Document, scope: Scope) -> u64 {
+    let mut entries: u64 = 0;
+    // A formula is shared by every cell the reader made it for: it is read once for each.
+    let mut measuring: HashMap<usize, bool> = HashMap::new();
+    walk_scope_shapes(doc, scope, &mut |sheet, shape| {
+        let mut measures = false;
+        for_each_formula_slot(sheet, &mut |slot| {
+            entries = entries.saturating_add(1);
+            if let FormulaSlot::Local(formula) = slot {
+                let key = Arc::as_ptr(formula) as usize;
+                if *measuring.entry(key).or_insert_with(|| calls_a_text_measure(&formula.source)) {
+                    measures = true;
+                }
+            }
+        });
+        if measures {
+            entries = entries.saturating_add(measure_entries(shape.and_then(|s| s.text.as_deref())));
+        }
+    });
+    let most = u64::try_from(MAX_MEMO_ENTRIES).unwrap_or(u64::MAX).min(Budget::DEFAULT_STEPS);
+    entries.min(most).saturating_mul(KEY_BYTES.saturating_add(MEMO_ENTRY_BYTES))
+}
+
+/// Whether the text of a formula names `TEXTWIDTH` or `TEXTHEIGHT`, in any case.
+fn calls_a_text_measure(source: &str) -> bool {
+    let has = |name: &[u8]| source.as_bytes().windows(name.len()).any(|at| at.eq_ignore_ascii_case(name));
+    has(b"TEXTWIDTH") || has(b"TEXTHEIGHT")
+}
+
+/// The memoised cells the measures of one shape's formulas hold for its formats, found from its text (`fn_measure.rs`, `build_runs_in`): [`MEASURE_MEMO_ENTRIES`] for the block and the first
+/// `Character` and `Paragraph` rows, and for each further row **a run's characters use**, the cells of its row. A row is read for the characters that follow its marker (a stretch of the file's
+/// own indentation, which draws nothing, and an empty piece read none), and once however many runs use it; the text before a shape's first marker uses the first marker's row, or row 0.
+fn measure_entries(text: Option<&Text>) -> u64 {
+    let Some(text) = text else { return MEASURE_MEMO_ENTRIES };
+    let first = |pick: fn(&TextPart) -> Option<u32>| text.parts.iter().find_map(pick);
+    let first_cp = first(|p| if let TextPart::Cp(i) = p { Some(*i) } else { None });
+    let first_pp = first(|p| if let TextPart::Pp(i) = p { Some(*i) } else { None });
+    let (mut cp, mut pp) = (None::<u32>, None::<u32>);
+    let (mut characters, mut paragraphs): (HashSet<u32>, HashSet<u32>) = (HashSet::new(), HashSet::new());
+    for part in &text.parts {
+        let body: &str = match part {
+            TextPart::Cp(ix) => {
+                cp = Some(*ix);
+                continue;
+            }
+            TextPart::Pp(ix) => {
+                pp = Some(*ix);
+                continue;
+            }
+            TextPart::Chars(s) => s,
+            TextPart::Fld { text, .. } => text,
+            _ => continue,
+        };
+        // As the measure reads them: a stretch of indentation between markers draws nothing, and an empty piece is not a run.
+        if body.is_empty() || (body.contains('\n') && body.contains(' ') && body.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))) {
+            continue;
+        }
+        characters.insert(cp.or(first_cp).unwrap_or(0));
+        paragraphs.insert(pp.or(first_pp).unwrap_or(0));
+    }
+    let more = |rows: &HashSet<u32>, each: u64| u64::try_from(rows.len().saturating_sub(1)).unwrap_or(u64::MAX).saturating_mul(each);
+    MEASURE_MEMO_ENTRIES.saturating_add(more(&characters, CHARACTER_ROW_MEMO_ENTRIES)).saturating_add(more(&paragraphs, PARAGRAPH_ROW_MEMO_ENTRIES))
+}
 
 /// What a commit did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -160,6 +238,47 @@ fn walk_scope(doc: &Document, scope: Scope, f: &mut dyn FnMut(&SheetRef, &diacra
     match scope {
         Scope::Document => walk_sheets(doc, f),
         Scope::Page(id) => walk_page(doc, id, f),
+    }
+}
+
+/// Calls `f` with each sheet of `scope` that [`walk_scope`] names, and with the shape that holds it where it is a shape's: no path is made for each shape, for the estimate reads a shape's text
+/// and nothing of where the shape is.
+fn walk_scope_shapes(doc: &Document, scope: Scope, f: &mut dyn FnMut(&diacraft_doc::Sheet, Option<&Shape>)) {
+    fn part(top: &ShapeList, f: &mut dyn FnMut(&diacraft_doc::Sheet, Option<&Shape>)) {
+        let mut stack: Vec<(&ShapeList, usize)> = vec![(top, 0)];
+        while let Some((list, next)) = stack.last_mut() {
+            let Some(shape) = list.get(*next) else {
+                stack.pop();
+                continue;
+            };
+            *next += 1;
+            f(&shape.sheet, Some(&**shape));
+            if stack.len() < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
+                stack.push((&shape.children, 0));
+            }
+        }
+    }
+    match scope {
+        Scope::Document => {
+            f(&doc.sheet, None);
+            for style in doc.styles.iter() {
+                f(&style.sheet, None);
+            }
+            for page in doc.pages.iter() {
+                f(&page.sheet, None);
+                part(&page.shapes, f);
+            }
+            for master in doc.masters.iter() {
+                f(&master.sheet, None);
+                part(&master.shapes, f);
+            }
+        }
+        Scope::Page(id) => {
+            if let Some(page) = doc.page(id) {
+                f(&page.sheet, None);
+                part(&page.shapes, f);
+            }
+        }
     }
 }
 

@@ -19,6 +19,11 @@ fn number(v: &Value) -> f64 {
     v.as_f64().unwrap()
 }
 
+/// The ids of the drawing's pages, in the order the file lists them.
+fn page_ids(w: &Window) -> Vec<u32> {
+    w.state().session().document().unwrap().pages.iter().map(|p| p.id).collect()
+}
+
 fn undo(w: &mut Window) {
     run_command(w, "edit.undo", json!({}));
 }
@@ -111,6 +116,14 @@ fn ok(w: &mut Window) {
     w.rest();
 }
 
+/// Chooses the family `slug` in the Page Size tab's family box, which fills the size list with that family's sizes.
+fn size_family(w: &mut Window, slug: &str) {
+    press(w, "pagesetup.size.family");
+    w.rest();
+    press(w, &format!("pagesetup.size.family.{slug}"));
+    w.rest();
+}
+
 // ---- the Design tab's Page Setup group -------------------------------------------------------------------------------------------------------
 
 /// Orientation turns the page and the printer paper; the way the page is held is marked in its menu; the whole page is put in view; one undo step.
@@ -149,7 +162,7 @@ fn size_lists_the_named_sizes_and_sets_one() {
     for preset in SIZES {
         assert!(w.state().element(&format!("size.item.{}", preset.id)).is_some(), "{} is listed", preset.id);
     }
-    assert!(!is_enabled(&w, "menu.PageFitToDrawing"), "Fit to Drawing has no command yet");
+    assert!(is_enabled(&w, "menu.PageFitToDrawing"), "Fit to Drawing works (fit_to_drawing.rs)");
     assert!(is_enabled(&w, "menu.MorePageSizes"));
     let revision = w.state().session().revision();
     click_on(&mut w, "size.item.legal");
@@ -163,7 +176,7 @@ fn size_lists_the_named_sizes_and_sets_one() {
     press(&mut w, "ribbon.Design.PageSize");
     assert_eq!(toggled(&w, "Legal"), Some(Toggled::True), "the size the page has is marked");
     assert_ne!(toggled(&w, "Letter"), Some(Toggled::True));
-    // More Page Sizes is the dialog's Page Size tab.
+    // More Page Sizes... is the dialog's Page Size tab.
     click_on(&mut w, "menu.MorePageSizes");
     w.rest();
     assert_eq!(w.state().window_state()["pageSetup"], "Page Size");
@@ -239,6 +252,81 @@ fn the_dialog_has_the_six_tabs_of_the_spec_and_all_work() {
     assert_eq!(w.state().window_state()["pageSetup"], "Page Properties");
 }
 
+/// Shift+F5 opens the dialog on its Page Size tab and changes nothing, and it stands
+/// aside while a shape's text box is open, so no dialog opens there.
+#[test]
+fn shift_f5_opens_the_page_setup_dialog_on_page_size() {
+    let mut w = edit_window([1280.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 3.0, 6.0);
+    let before = setup(&mut w);
+    let revision = w.state().session().revision();
+    let shapes = shape_ids(&w);
+    key(&mut w, Key::F5, Modifiers::SHIFT);
+    assert_eq!(w.state().window_state()["pageSetup"], "Page Size", "Shift+F5 opens Page Setup on Page Size");
+    assert_eq!(w.state().session().revision(), revision, "opening the dialog changes nothing");
+    assert_eq!(setup(&mut w), before, "and the page is as it was");
+    assert_eq!(shape_ids(&w), shapes);
+    run_command(&mut w, "window.pageSetup", json!({"close": true}));
+    assert!(w.state().window_state()["pageSetup"].is_null());
+    // The key stands aside while a text box is open.
+    click_at(&mut w, 3.0, 6.0);
+    key(&mut w, Key::F2, Modifiers::NONE);
+    assert!(w.state().window_state()["editingText"].as_bool().unwrap(), "the text box is open");
+    key(&mut w, Key::F5, Modifiers::SHIFT);
+    assert!(w.state().window_state()["pageSetup"].is_null(), "Shift+F5 stands aside while a text box is open");
+    assert!(w.state().window_state()["editingText"].as_bool().unwrap(), "the box is still open");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Shift+F11 adds a foreground page at the end, like the page on view in its
+/// setup, and shows it; the selection plays no part, and one Undo takes it away and leaves the others in their order.
+#[test]
+fn shift_f11_adds_a_page_at_the_end_and_shows_it() {
+    let mut w = design_window();
+    run_command(&mut w, "page.add", json!({"name": "Second"}));
+    run_command(&mut w, "page.add", json!({"name": "Third"}));
+    let before = page_ids(&w);
+    assert_eq!(before.len(), 3);
+    run_command(&mut w, "page.select", json!({"id": before[0]}));
+    run_command(&mut w, "page.size", json!({"preset": "a4"}));
+    drag_tile_to(&mut w, "Rectangle", 3.0, 6.0);
+    assert!(!shape_ids(&w).is_empty(), "a shape is selected");
+    key(&mut w, Key::F11, Modifiers::SHIFT);
+    let after = page_ids(&w);
+    assert_eq!(after.len(), 4, "Shift+F11 appends one page");
+    assert_eq!(after[..3], before[..], "the new page is at the end, after the others in their order");
+    let made = after[3];
+    assert_eq!(w.state().window_state()["page"], made, "the new page is shown");
+    assert!(w.state().window_state()["textDialog"].is_null(), "Shift+F11 opens no Text dialog");
+    assert_eq!(setup_of(&mut w, made)["size"]["id"], "a4", "the new page copies the setup of the page on view");
+    undo(&mut w);
+    assert_eq!(page_ids(&w), before, "one Undo takes the page away and keeps the others in their order");
+    assert_eq!(w.state().window_state()["page"], before[0], "the first page is shown again");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The trap: F11 alone is the Text dialog and adds no page, Shift+F11 runs only the new command and opens no Text dialog,
+/// and Shift+F5 still opens Page Setup on Page Size.
+#[test]
+fn f11_alone_opens_the_text_dialog_and_shift_f11_does_not() {
+    let mut w = design_window();
+    run_command(&mut w, "page.add", json!({"name": "Second"}));
+    run_command(&mut w, "page.add", json!({"name": "Third"}));
+    drag_tile_to(&mut w, "Rectangle", 3.0, 6.0);
+    let before = page_ids(&w);
+    key(&mut w, Key::F11, Modifiers::NONE);
+    assert!(!w.state().window_state()["textDialog"].is_null(), "F11 alone opens the Text dialog");
+    assert_eq!(page_ids(&w), before, "F11 alone adds no page");
+    run_command(&mut w, "window.textDialog", json!({"close": true}));
+    key(&mut w, Key::F11, Modifiers::SHIFT);
+    assert!(w.state().window_state()["textDialog"].is_null(), "Shift+F11 opens no Text dialog");
+    assert_eq!(page_ids(&w).len(), before.len() + 1, "Shift+F11 adds its page");
+    key(&mut w, Key::F5, Modifiers::SHIFT);
+    assert_eq!(w.state().window_state()["pageSetup"], "Page Size", "Shift+F5 still opens Page Setup on Page Size");
+    run_command(&mut w, "window.pageSetup", json!({"close": true}));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// A size and an orientation chosen in the dialog go on OK as one undo step; nothing goes before.
 #[test]
 fn ok_sends_the_size_and_the_orientation_as_one_undo_step_and_nothing_goes_before() {
@@ -246,7 +334,9 @@ fn ok_sends_the_size_and_the_orientation_as_one_undo_step_and_nothing_goes_befor
     let before = setup(&mut w);
     open_dialog(&mut w, "Page Size");
     let revision = w.state().session().revision();
-    bring_into_list(&mut w, "pagesetup.size.a4", "pagesetup.size.list");
+    size_family(&mut w, "metric_iso");
+    press(&mut w, "pagesetup.size.preset");
+    w.rest();
     click_on(&mut w, "pagesetup.size.a4");
     w.rest();
     press(&mut w, "pagesetup.orientation.portrait");
@@ -268,11 +358,13 @@ fn cancel_and_escape_send_nothing() {
     let mut w = design_window();
     let revision = w.state().session().revision();
     open_dialog(&mut w, "Page Size");
+    press(&mut w, "pagesetup.size.preset");
     press(&mut w, "pagesetup.size.legal");
     press(&mut w, "pagesetup.cancel");
     w.rest();
     assert!(w.state().window_state()["pageSetup"].is_null());
     open_dialog(&mut w, "Page Size");
+    press(&mut w, "pagesetup.size.preset");
     press(&mut w, "pagesetup.size.legal");
     key(&mut w, Key::Escape, Modifiers::NONE);
     assert!(w.state().window_state()["pageSetup"].is_null(), "Escape is Cancel");
@@ -329,7 +421,15 @@ fn the_orientation_swaps_the_typed_size() {
 fn the_drawing_scale_tab_sets_a_listed_scale_and_a_custom_one() {
     let mut w = design_window();
     open_dialog(&mut w, "Drawing Scale");
-    bring_into_list(&mut w, "pagesetup.scale.arch_1_4", "pagesetup.scale.list");
+    // Pre-defined scale, the Architectural family, then 1/4" = 1' 0" in the scale box.
+    press(&mut w, "pagesetup.scale.predefined");
+    w.rest();
+    press(&mut w, "pagesetup.scale.family");
+    w.rest();
+    press(&mut w, "pagesetup.scale.family.architectural");
+    w.rest();
+    press(&mut w, "pagesetup.scale.preset");
+    w.rest();
     click_on(&mut w, "pagesetup.scale.arch_1_4");
     w.rest();
     ok(&mut w);
@@ -472,7 +572,7 @@ fn a_tab_menu_has_the_rows_of_the_spec_and_only_what_works_is_enabled() {
     let mut rows = elements_named(&w, "page-menu.");
     rows.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y));
     let names: Vec<&str> = rows.iter().map(|(n, ..)| n.strip_prefix("page-menu.").unwrap()).collect();
-    assert_eq!(names, ["Insert", "Delete", "Rename", "Duplicate", "Page Setup", "Reorder Pages"]);
+    assert_eq!(names, ["Insert", "Delete", "Rename", "Duplicate", "Page Setup...", "Reorder Pages..."]);
     let enabled: Vec<bool> = rows.iter().map(|(.., e)| *e).collect();
     assert_eq!(enabled, [true, false, true, true, true, false], "one page: nothing to delete or to put in order");
 }
@@ -710,6 +810,7 @@ fn the_page_setup_commands_refuse_hostile_input_and_a_page_taken_away_under_a_di
     // A dialog over a page that is taken away: OK says why and nothing breaks.
     run_command(&mut w, "page.add", json!({"name": "Second"}));
     run_command(&mut w, "window.pageSetup", json!({"tab": "Page Size", "page": 2}));
+    press(&mut w, "pagesetup.size.preset");
     press(&mut w, "pagesetup.size.legal");
     w.state_mut().execute("page.delete", &json!({"id": 2})).unwrap();
     w.rest();
@@ -726,5 +827,191 @@ fn the_page_setup_commands_refuse_hostile_input_and_a_page_taken_away_under_a_di
     w.state_mut().execute("edit.undo", &json!({})).unwrap();
     w.rest();
     assert!(w.state().element("page-tab.rename").is_none(), "no box is left over a tab that is gone");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: the Page Size tab's four family names ------------------
+
+/// The families are the rows of the family box.
+#[test]
+fn the_page_size_tab_shows_the_four_family_headings() {
+    let mut w = design_window();
+    open_dialog(&mut w, "Page Size");
+    press(&mut w, "pagesetup.size.family");
+    w.rest();
+    for heading in ["Standard", "Metric (ISO)", "ANSI Engineering", "ANSI Architectural"] {
+        w.get_by_label(heading);
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: the Page Size tab's entries as the census writes them ------
+
+/// Each entry is its name, a colon and two spaces, then its size with a unit on each side; the architectural entries are the size alone.
+/// The JIS group is metric too. The page is upright, so each size is written width first (since
+/// a page on its side writes it height first), and each family is chosen in the family box first.
+#[test]
+fn the_page_size_tab_writes_the_entries_as_the_census_does() {
+    let mut w = design_window();
+    open_dialog(&mut w, "Page Size");
+    press(&mut w, "pagesetup.orientation.portrait");
+    for (row, family) in [
+        ("pagesetup.size.a4", "metric_iso"),
+        ("pagesetup.size.b4_jis", "jis"),
+        ("pagesetup.size.ansi_c", "ansi_engineering"),
+        ("pagesetup.size.arch_d", "ansi_architectural"),
+    ] {
+        size_family(&mut w, family);
+        press(&mut w, "pagesetup.size.preset");
+        w.rest();
+        assert!(w.state().element(row).is_some(), "{row} is in the size box");
+        let words = match row {
+            "pagesetup.size.a4" => "A4:  210 mm x 297 mm",
+            "pagesetup.size.b4_jis" => "B4 (JIS):  257 mm x 364 mm",
+            "pagesetup.size.ansi_c" => "C:  17 in x 22 in",
+            _ => "24 in x 36 in",
+        };
+        w.get_by_label(words);
+        press(&mut w, "pagesetup.size.preset");
+        w.rest();
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: choosing ANSI B -------------------------------------------
+
+/// ANSI B is 11 by 17 inches, and its paper is Tabloid's, paper code 3.
+#[test]
+fn choosing_ansi_b_in_the_page_size_tab_sets_the_page_to_eleven_by_seventeen() {
+    let mut w = design_window();
+    open_dialog(&mut w, "Page Size");
+    press(&mut w, "pagesetup.orientation.portrait");
+    size_family(&mut w, "ansi_engineering");
+    press(&mut w, "pagesetup.size.preset");
+    w.rest();
+    click_on(&mut w, "pagesetup.size.ansi_b");
+    w.rest();
+    ok(&mut w);
+    let now = setup(&mut w);
+    assert!(near(number(&now["width"]), 11.0) && near(number(&now["height"]), 17.0), "the page is 11 by 17 in: {now}");
+    assert_eq!(now["paper"]["kind"], 3, "ANSI B prints on Tabloid's paper");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: the scales' names and headings as the census writes them -----
+
+/// Each scale is written as the census writes it, and the civil and mechanical families capitalise each word. The
+/// families are the rows of the family box and each family's scales the rows of the scale box.
+#[test]
+fn the_drawing_scale_tab_writes_the_scales_as_the_census_does() {
+    let mut w = design_window();
+    open_dialog(&mut w, "Drawing Scale");
+    press(&mut w, "pagesetup.scale.predefined");
+    w.rest();
+    press(&mut w, "pagesetup.scale.family");
+    w.rest();
+    for heading in ["Civil Engineering", "Mechanical Engineering"] {
+        w.get_by_label(heading);
+    }
+    // (The open list is closed by the click on its own row.)
+    press(&mut w, "pagesetup.scale.family.architectural");
+    w.rest();
+    for (family, scales) in [
+        ("architectural", &["1/4\" = 1' 0\"", "1½\" = 1' 0\""][..]),
+        ("civil engineering", &["1\" = 10' 0\""][..]),
+        ("metric", &["1 : 100"][..]),
+        ("mechanical engineering", &["1/2 : 1"][..]),
+    ] {
+        press(&mut w, "pagesetup.scale.family");
+        w.rest();
+        press(&mut w, &format!("pagesetup.scale.family.{family}"));
+        w.rest();
+        press(&mut w, "pagesetup.scale.preset");
+        w.rest();
+        for words in scales {
+            w.get_by_label(words);
+        }
+        key(&mut w, Key::Escape, Modifiers::NONE);
+        w.rest();
+        assert_eq!(w.state().window_state()["pageSetup"], "Drawing Scale", "Escape closed the open list, not the dialog");
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: a page at 1/16 in = 1 ft opens on Custom scale ---------------
+
+/// The removed architectural scale is no listed one, so the page's scale is read as a custom scale.
+#[test]
+fn a_page_at_the_removed_sixteenth_scale_opens_on_custom_scale() {
+    let mut w = design_window();
+    run_command(&mut w, "page.scale", json!({"paper": 1.0 / 16.0, "drawing": 1, "drawing_unit": "ft"}));
+    open_dialog(&mut w, "Drawing Scale");
+    assert_eq!(toggled(&w, "Custom scale"), Some(Toggled::True), "1/16 in = 1 ft is no listed scale");
+    assert_ne!(toggled(&w, "Pre-defined scale"), Some(Toggled::True));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: the Reorder Pages check box's caption ------------------------
+
+/// The check box is named "Update page names", as the census reads it.
+#[test]
+fn the_reorder_pages_check_box_is_named_update_page_names() {
+    let mut w = design_window();
+    run_command(&mut w, "page.add", json!({}));
+    run_command(&mut w, "window.reorderPages", json!({}));
+    assert!(w.state().window_state()["reorderPages"].as_bool().unwrap(), "the dialog is open on a two-page drawing");
+    w.get_by_label("Update page names");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ----: Simple Horizontal-Vertical and Simple Vertical-Horizontal are styles ----
+
+/// The page's `RouteStyle` code (a query).
+fn route_style_code(w: &mut Window, page: u32) -> u64 {
+    w.state_mut().execute("page.routing", &json!({"page": page})).unwrap()["style_code"].as_u64().unwrap()
+}
+
+/// The two Simple variants are entries of the Routing style list with no Direction. Each writes the `RouteStyle` that
+/// Level First and Upright First wrote before, and a page holding either value opens on its style with Direction greyed.
+#[test]
+fn the_two_simple_variants_are_styles_with_no_direction() {
+    let mut w = design_window();
+    let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    open_dialog(&mut w, "Layout and Routing");
+    press(&mut w, "pagesetup.routing.style");
+    w.rest();
+    for word in ["simple_horizontal_vertical", "simple_vertical_horizontal"] {
+        assert!(w.state().element(&format!("pagesetup.routing.style.{word}")).is_some(), "{word} is in the Routing style list");
+    }
+    press(&mut w, "pagesetup.routing.style.simple_horizontal_vertical");
+    w.rest();
+    assert_eq!(w.state().window_state()["pageSetupRouting"]["style"], "simple_horizontal_vertical");
+    assert!(!is_enabled(&w, "pagesetup.routing.direction"), "Direction is greyed for Simple Horizontal-Vertical");
+    assert_eq!(w.state().window_state()["pageSetupRouting"]["directionEnabled"], false);
+    ok(&mut w);
+    assert_eq!(route_style_code(&mut w, page), 21, "Simple Horizontal-Vertical writes level first's 21");
+    // A page that holds the value opens on the style, with Direction greyed.
+    open_dialog(&mut w, "Layout and Routing");
+    assert_eq!(w.state().window_state()["pageSetupRouting"]["style"], "simple_horizontal_vertical");
+    assert!(!is_enabled(&w, "pagesetup.routing.direction"));
+    press(&mut w, "pagesetup.cancel");
+    w.rest();
+    // A page holding upright first's value opens on the other style.
+    run_command(&mut w, "sheet.set_cell", json!({"page": page, "cell": "RouteStyle", "formula": "22"}));
+    open_dialog(&mut w, "Layout and Routing");
+    assert_eq!(w.state().window_state()["pageSetupRouting"]["style"], "simple_vertical_horizontal");
+    assert!(!is_enabled(&w, "pagesetup.routing.direction"), "Direction is greyed for Simple Vertical-Horizontal");
+    press(&mut w, "pagesetup.cancel");
+    w.rest();
+    // Picking it writes the same value.
+    run_command(&mut w, "sheet.set_cell", json!({"page": page, "cell": "RouteStyle", "formula": "1"}));
+    open_dialog(&mut w, "Layout and Routing");
+    press(&mut w, "pagesetup.routing.style");
+    w.rest();
+    press(&mut w, "pagesetup.routing.style.simple_vertical_horizontal");
+    w.rest();
+    assert!(!is_enabled(&w, "pagesetup.routing.direction"));
+    ok(&mut w);
+    assert_eq!(route_style_code(&mut w, page), 22, "Simple Vertical-Horizontal writes upright first's 22");
     assert_eq!(w.state().ui_panics(), 0);
 }

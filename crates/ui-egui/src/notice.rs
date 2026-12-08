@@ -130,12 +130,12 @@ impl DiacraftApp {
 
     /// After a frame is drawn: a frame is asked for at the moment the notice's time is up, so that it goes with no input, and none sooner. A notice set
     /// after the status bar was drawn in this frame is shown by the next frame, asked for at once (once: that frame draws it and starts its time). While
-    /// the File view covers the status bar nothing is asked for, and the notice's time has not started.
+    /// the File view covers the status bar, or Presentation Mode takes it away, nothing is asked for, and the notice's time has not started.
     pub(crate) fn time_notice(&mut self, ctx: &egui::Context) {
         let Some(notice) = self.notice.as_ref().filter(|n| n.kind != Kind::Work) else { return };
         match notice.shown_at {
             Some(at) => ctx.request_repaint_after(ends_at(at).saturating_sub(self.clock.now())),
-            None if self.ui.backstage.is_none() => ctx.request_repaint(),
+            None if self.ui.backstage.is_none() && !self.presenting() => ctx.request_repaint(),
             None => {}
         }
     }

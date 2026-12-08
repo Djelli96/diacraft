@@ -276,9 +276,10 @@ fn edit(rng: &mut Rng, doc: &mut Document, n: u32, history: &[Document]) {
                 let _ = doc.write_cell(&SheetRef::Shape(at), &addr, edit, WriteOrigin::Evaluation);
             }
         }
-        // A shape added: at the end of the page or among the others, or in a group.
+        // A shape added: at the end of the page or among the others, or in a group; now and then with an `ID` that a reference or a `Connect` row names and found no shape of
+        // (`formula` names up to `n + 3` and 9999, a `Connect` row `n + 1`), which it then finds (a shape added at the end is put in the graph kept).
         10 | 11 => {
-            let id = n + 10 + u32::try_from(rng.below(1000)).unwrap_or(0);
+            let id = if rng.below(3) == 0 { *rng.pick(&[n + 1, n + 2, n + 3, 9999]) } else { n + 10 + u32::try_from(rng.below(1000)).unwrap_or(0) };
             let mut ids = id..=id;
             let donor =
                 DocBuilder::new().page(1, PageBuilder::new().shape(shape(rng, &mut ids, n, 3).unwrap_or_else(|| ShapeBuilder::new(id)))).build();
@@ -328,7 +329,10 @@ fn edit(rng: &mut Rng, doc: &mut Document, n: u32, history: &[Document]) {
                 if rng.below(3) == 0 {
                     page.connects = Connects::new();
                 } else {
+                    // Now and then to a shape the page may not hold.
+                    let to_none = rng.below(4) == 0;
                     let (from, to) = (1 + u32::try_from(rng.below(n as usize)).unwrap_or(0), 1 + u32::try_from(rng.below(n as usize)).unwrap_or(0));
+                    let to = if to_none { n + 1 } else { to };
                     page.connects.push(Connect {
                         from_sheet: from,
                         from_cell: Some(Arc::from("EndX")),
@@ -455,6 +459,9 @@ fn graph_matches_the_walk(index: &mut ReaderIndex, doc: &Document) -> Result<(),
     let mut ctx = EvalCtx::new(options(), Budget::default());
     let mut ev = Evaluator::new(doc, &mut ctx);
     let kept = index.sync(&mut ev, doc, 1).ok_or("no graph")?;
+    if !kept.targets_agree() {
+        return Err("the places of the keys by sheet are not the keys of the graph".into());
+    }
     let mut walked = oracle::Graph::default();
     let mut ctx2 = EvalCtx::new(options(), Budget::default());
     let mut ev2 = Evaluator::new(doc, &mut ctx2);
@@ -627,6 +634,7 @@ fn the_generated_edits_go_down_every_path_of_the_index() {
         ("kept as it was", tally::get(&tally::SAME_PAGE)),
         ("put right", tally::get(&tally::PUT_RIGHT)),
         ("given up", tally::get(&tally::GIVEN_UP)),
+        ("put right with shapes added at the end", tally::get(&tally::APPENDED)),
         ("classified again", tally::get(&tally::RECLASSIFIED)),
         ("values only", tally::get(&tally::VALUES_ONLY)),
         ("rows changed", tally::get(&tally::ROWS_CHANGED)),
@@ -890,4 +898,136 @@ fn written_pins(doc: &Document, n: u32, value: &str) -> Document {
         out.write_cell(&sheet, &CellAddr::direct("PinX"), CellEdit::Value(DocValue::from_text(value)), WriteOrigin::Drawing).unwrap();
     }
     out
+}
+
+/// A group master whose members read rows of the group's own sheet (`Sheet.1!User.Flag`, `Sheet.1!Prop.Name`), as the members of a position of an organization chart read their group's
+/// And a shape the master does not hold (`Sheet.9`, which an instance's members never answer, whatever the page holds), and a page of `n` instances of it.
+fn instances_reading_their_group(n: u32) -> Document {
+    let member = |id: u32| {
+        ShapeBuilder::new(id)
+            .formula("Width", "Sheet.1!Width*0.5", "1")
+            .formula("Height", "Sheet.9!Height", "1")
+            .formula("TxtWidth", "IF(Sheet.1!User.Flag=1,Sheet.1!Width,Width)", "1")
+            .row_formula("User", None, RowKey::name("Shown"), "Value", "Sheet.1!Prop.Name+1", "2")
+    };
+    let group = ShapeBuilder::new(1)
+        .group()
+        .cell("Width", "2")
+        .cell("Height", "1")
+        .row_cell("User", None, RowKey::name("Flag"), "Value", "0")
+        .row_cell("Prop", None, RowKey::name("Name"), "Value", "1")
+        .child(member(2))
+        .child(member(3));
+    let mut page = PageBuilder::new();
+    for k in 0..n {
+        page = page.shape(instance_of_the_group(k));
+    }
+    DocBuilder::new().master(10, MasterBuilder::new().name("Position").shape(group)).page(1, page).build()
+}
+
+/// The instance of place `k` of [`instances_reading_their_group`]: `ID` `3k + 1`, with a member for each member of the master, the two `ID`s after it.
+fn instance_of_the_group(k: u32) -> ShapeBuilder {
+    let id = 3 * k + 1;
+    ShapeBuilder::new(id)
+        .group()
+        .master(10)
+        .cell("PinX", &k.to_string())
+        .cell("PinY", "1")
+        .child(ShapeBuilder::new(id + 1).master_shape(2))
+        .child(ShapeBuilder::new(id + 2).master_shape(3))
+}
+
+/// The work of the commit that follows one more instance put at the end of a page of `n` instances of [`instances_reading_their_group`], as a drop puts it, with the index kept from the commit
+/// before: (formulas asked whether they read beyond their sheet, steps, cells walked). The commit and the graph are held to the ones with no index kept.
+fn work_of_one_more(n: u32) -> (u64, u64, u64) {
+    let doc = instances_reading_their_group(n);
+    let mut index = ReaderIndex::new();
+    // A first commit makes the graph of the page.
+    let mut first = written_pins(&doc, 1, "7");
+    let changes = changes_between(&doc, &first, 1);
+    commit_changed_with(&mut index, &mut first, &Budget::default(), EvalOptions::default(), 1, &changes);
+    let donor = DocBuilder::new().page(1, PageBuilder::new().shape(instance_of_the_group(n))).build();
+    let added = Arc::clone(donor.page(1).unwrap().shapes.get(0).unwrap());
+    let mut after = first.clone();
+    Arc::make_mut(after.pages.get_mut(0).unwrap()).shapes.push(added);
+    let changes = changes_between(&first, &after, 1);
+    crate::work::reset();
+    let mut committed = after.clone();
+    let report = commit_changed_with(&mut index, &mut committed, &Budget::default(), EvalOptions::default(), 1, &changes);
+    let work = (crate::work::formulas_asked(), report.stats.steps, crate::work::cells_walked());
+    let mut plain = after.clone();
+    let expected = commit_changed(&mut plain, &Budget::default(), EvalOptions::default(), 1, &changes);
+    assert_eq!(committed, plain, "the commit with the index kept is the commit with none");
+    assert_eq!(
+        (report.written, report.added, report.unchanged, report.skipped),
+        (expected.written, expected.added, expected.unchanged, expected.skipped)
+    );
+    graph_matches_the_walk(&mut index, &committed).unwrap();
+    let unfound = index.graph_of(1).unwrap().dangling.len();
+    assert_eq!(unfound, 2 * (n as usize + 1), "each member's `Sheet.9` finds no shape");
+    work
+}
+
+/// **A shape added at the end of a page** (a drop) puts the graph that is kept right by what it holds, and the commit that follows costs the same on a page of 400 shapes as on
+/// one of 40: the graph used to be given up for a list that grew and made again by a walk of every formula of the page, so that each drop of a group whose members read rows of the
+/// group's sheet cost more than the one before. Counted, not timed.
+#[test]
+fn a_shape_added_at_the_end_of_a_page_costs_its_commit_the_same_whatever_the_page_holds() {
+    let (small, big) = (work_of_one_more(40), work_of_one_more(400));
+    assert_eq!(small, big, "(formulas asked, steps, cells walked) of the commit of one more instance, on a page of 40 and of 400");
+    assert!(small.0 > 0 && small.0 < 40, "the formulas of the instance added are asked, and no more: {small:?}");
+}
+
+/// A shape added at the end of a page with the `ID` a reference found no shape of: the reference finds it, as a walk of the page finds it, and a change to the shape reaches the cell.
+#[test]
+fn a_reference_that_found_no_shape_finds_the_one_added_at_the_end_of_the_page() {
+    let page = PageBuilder::new()
+        .shape(ShapeBuilder::new(1).cell("PinX", "1").formula("Width", "Sheet.7!PinX*2", "1"))
+        .shape(ShapeBuilder::new(2).cell("PinX", "2"));
+    let doc = DocBuilder::new().page(1, page).build();
+    let mut index = ReaderIndex::new();
+    graph_matches_the_walk(&mut index, &doc).unwrap();
+    assert_eq!(index.graph_of(1).unwrap().dangling.len(), 1, "the reference finds no shape");
+    let donor = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(7).cell("PinX", "3"))).build();
+    let mut after = doc.clone();
+    Arc::make_mut(after.pages.get_mut(0).unwrap()).shapes.push(Arc::clone(donor.page(1).unwrap().shapes.get(0).unwrap()));
+    let appended = crate::index::tally::get(&crate::index::tally::APPENDED);
+    graph_matches_the_walk(&mut index, &after).unwrap();
+    assert_eq!(crate::index::tally::get(&crate::index::tally::APPENDED), appended + 1, "the graph was put right, not made again");
+    assert!(index.graph_of(1).unwrap().dangling.is_empty(), "the reference finds the shape added");
+    let moved = written_pins(&after, 3, "5");
+    let changes = changes_between(&after, &moved, 1);
+    let reached = reached_by_index(&mut index, &moved, &changes, 1);
+    assert_eq!(reached, reached_by_walk(&moved, &changes, 1));
+    let reader: Reader = (SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path: vec![0] }), CellAddr::direct("Width"));
+    assert!(reached.contains(&reader), "the pin of the shape added reaches the cell that names it: {reached:?}");
+}
+
+/// A `Connect` row that names a shape the page does not hold makes no entry; a shape added at the end with that `ID` gives it its entries, and the graph is made again whole for it, as a walk
+/// makes it. A shape added with another `ID` is put in the graph kept.
+#[test]
+fn a_connect_row_that_named_no_shape_reads_the_one_added_at_the_end_with_its_id() {
+    let page = PageBuilder::new().shape(ShapeBuilder::new(1).cell("BeginX", "1").cell("EndX", "2")).shape(ShapeBuilder::new(2).cell("PinX", "2"));
+    let mut doc = DocBuilder::new().page(1, page).build();
+    let row = Connect { from_sheet: 1, from_cell: Some(Arc::from("EndX")), to_sheet: 9, to_cell: Some(Arc::from("PinX")), ..Connect::default() };
+    Arc::make_mut(doc.pages.get_mut(0).unwrap()).connects = Connects::from_vec(vec![row]);
+    let mut index = ReaderIndex::new();
+    graph_matches_the_walk(&mut index, &doc).unwrap();
+    let push = |doc: &Document, id: u32| {
+        let donor = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(id).cell("PinX", "3"))).build();
+        let mut after = doc.clone();
+        Arc::make_mut(after.pages.get_mut(0).unwrap()).shapes.push(Arc::clone(donor.page(1).unwrap().shapes.get(0).unwrap()));
+        after
+    };
+    let other = push(&doc, 8);
+    let (appended, made) = (crate::index::tally::get(&crate::index::tally::APPENDED), crate::index::tally::get(&crate::index::tally::MADE));
+    graph_matches_the_walk(&mut index, &other).unwrap();
+    assert_eq!(crate::index::tally::get(&crate::index::tally::APPENDED), appended + 1, "a shape of another ID is put in the graph kept");
+    assert_eq!(crate::index::tally::get(&crate::index::tally::MADE), made);
+    let named = push(&other, 9);
+    graph_matches_the_walk(&mut index, &named).unwrap();
+    assert_eq!(crate::index::tally::get(&crate::index::tally::MADE), made + 1, "the shape the row names makes the graph again");
+    // The row's end reads the frame of the shape it names, listed under the name the seven pose cells share (`POSE_GROUP`).
+    let pose = (SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path: vec![3] }), (None, None, diacraft_doc::CellName::new(super::POSE_GROUP)));
+    assert!(index.graph_of(1).unwrap().cross.contains_key(&pose), "the row's end reads the pose of the shape added");
 }

@@ -9,17 +9,25 @@
 //!   selected are;
 //! * **left where they are**: a shape on a locked layer (the rule, applied to the shapes a layout does not name: the layers' Lock "stops shapes on the
 //!   layer from being selected, moved or edited"), and a shape that **moves with another** of the scope (a member of a container and a callout tied to a shape: the
-//!   shape they follow is the one laid out, and they go along, `callouts::followers`). Neither is in the graph, and the locked ones are listed in the answer.
+//!   shape they follow is the one laid out, and they go along, `callouts::followers`; a data graphic follows the shape it shows by its own place formulas).
+//!   None of these is in the graph, and the locked ones are listed in the answer;
+//! * **Auto Space** ([`read_autospace`]): with nothing selected it keeps only the shapes that a connector joins to another shape (the owner's ruling of 2026-11-29 on Q10), so a
+//!   page of loose shapes has none. A selection that holds a joined shape is read as **the chains of its joined shapes**: those shapes and every shape joined to them through
+//!   connectors, directly or through other shapes, selected or not, and the loose shapes selected with them are left out ((ii), the owner's ruling of 2026-11-29 on Q30). A
+//!   selection that holds no joined shape is read as it is named (iii). Auto Space measures each shape **together with its data graphic** (the owner's
+//!   ruling of 2026-11-29 on Q14, [`Piece::extent`]), and says how the gaps close ([`Closing`]). Re-Layout Page and Move off Page Breaks read the whole page and each shape's own box as before.
 //!
 //! **What it costs.** One pass over the page's top list (at most [`MAX_PAGE_SHAPES`] shapes) and one over its `Connect` rows (at most [`MAX_GLUE_ROWS`]), one walk of the
 //! page for the shapes it must find by `ID` (a selection, the connectors of a selection, the shapes inside groups that a connector is glued to), and the callouts'
-//! and containers' one walk. A page over a count is **refused in words** before any list of it is made.
+//! and containers' one walk. Auto Space on a selection reads the page's top list once more, for the connectors that join the chains, and walks the chains once (each joined pair
+//! once). A page over a count is **refused in words** before any list of it is made.
 
 use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, Owner, ShapeRef, ShapeType, SheetRef};
 
 use super::super::callouts;
+use super::super::data_graphic;
 use super::super::layers;
 use super::super::read::Reader;
 use super::super::route::P;
@@ -49,12 +57,19 @@ pub(super) struct Piece {
     /// The middle of the box that holds the shape's four corners, and the size of that box.
     pub centre: P,
     pub size: P,
+    /// The box of the shape joined with the box of its data graphic, as `(x0, y0, x1, y1)`, where Auto Space reads it and the shape has one; `None` otherwise.
+    pub with_graphic: Option<(f64, f64, f64, f64)>,
 }
 
 impl Piece {
     /// The box as `(x0, y0, x1, y1)`.
     pub(super) fn bounds(&self) -> (f64, f64, f64, f64) {
         (self.centre.0 - self.size.0 / 2.0, self.centre.1 - self.size.1 / 2.0, self.centre.0 + self.size.0 / 2.0, self.centre.1 + self.size.1 / 2.0)
+    }
+
+    /// The box Auto Space keeps its gaps from: the shape's own box joined with its data graphic's, or its own box when it has none.
+    pub(super) fn extent(&self) -> (f64, f64, f64, f64) {
+        self.with_graphic.unwrap_or_else(|| self.bounds())
     }
 }
 
@@ -82,8 +97,77 @@ pub(super) struct Scope {
     pub followers: usize,
 }
 
+/// How Auto Space closes the gaps between the groups of its scope (the owner's ruling of 2026-11-29 on Q30). The first group stays in every case.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Closing {
+    /// (i) Nothing selected: a gap of at most [`LINE`](super::spacing::LINE) times the spacing closes, the boundary included, and a wider gap is kept.
+    UpToLine,
+    /// (ii) A selection that holds a joined shape: a group that holds one of these shapes (the shapes selected) closes, however wide its gap, and any other keeps its gap.
+    Around(HashSet<u32>),
+    /// (iii) A selection that holds no joined shape: every gap closes.
+    Every,
+}
+
+/// The shapes a scope is read from: those at the top of the page that were named (or the whole top list), how many named are inside a group, and whether they are the whole page.
+struct Tops {
+    list: Vec<(u32, ShapeRef)>,
+    inside_groups: usize,
+    whole_page: bool,
+}
+
+/// Which of the shapes read a scope keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keep {
+    /// Every one.
+    All,
+    /// Only the shapes a connector joins to another shape ([`joined`]).
+    Joined,
+}
+
 /// Reads the scope: the shapes `ids` of page `page`, or every shape of the page when `ids` is `None`.
 pub(super) fn read(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Scope, Problem> {
+    check_glue_rows(doc, page)?;
+    let (list, inside_groups) = match ids {
+        None => (top_of_page(doc, page)?, 0),
+        Some(ids) => named_tops(doc, page, ids)?,
+    };
+    let ends = glue_ends(doc, page);
+    read_with(doc, page, &ends, Tops { list, inside_groups, whole_page: ids.is_none() }, Keep::All, false)
+}
+
+/// Reads the scope of Auto Space and how its gaps close (the owner's ruling of 2026-11-29 on Q30):
+///
+/// * `ids` `None`: only the shapes of the page that a connector **joins to another shape** ([`joined`]), so a page of loose shapes gives an empty scope, which moves
+///   nothing; the gaps close up to the line ([`Closing::UpToLine`], (i));
+/// * a selection that holds a shape joined to another: **the chains** of its joined shapes ([`chains`]), every shape joined to them through connectors, directly or through other
+///   shapes, selected or not; the loose shapes selected with them are left where they are; a group that holds a selected shape closes ([`Closing::Around`], (ii));
+/// * a selection that holds no joined shape: the shapes as they are named, connected or not; every gap closes ([`Closing::Every`], (iii)).
+///
+/// Each shape that has a data graphic is measured **together with it** ([`join_graphics`]). A shape named that is inside a group is left to it and counted, in every case.
+pub(super) fn read_autospace(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<(Scope, Closing), Problem> {
+    check_glue_rows(doc, page)?;
+    let ends = glue_ends(doc, page);
+    let Some(ids) = ids else {
+        let tops = Tops { list: top_of_page(doc, page)?, inside_groups: 0, whole_page: true };
+        let scope = read_with(doc, page, &ends, tops, Keep::Joined, true)?;
+        return Ok((scope, Closing::UpToLine));
+    };
+    let (tops, inside_groups) = named_tops(doc, page, ids)?;
+    let (page_tops, page_wires) = tops_and_wires(doc, page, &ends)?;
+    let pairs = join_pairs(doc, page, &page_wires, &ends)?;
+    let named: HashSet<u32> = tops.iter().map(|(id, _)| *id).collect();
+    let chained = chains(&pairs, &named);
+    if chained.is_empty() {
+        let scope = read_with(doc, page, &ends, Tops { list: tops, inside_groups, whole_page: false }, Keep::All, true)?;
+        return Ok((scope, Closing::Every));
+    }
+    let list: Vec<(u32, ShapeRef)> = page_tops.into_iter().filter(|(id, _)| chained.contains(id)).collect();
+    let scope = read_with(doc, page, &ends, Tops { list, inside_groups, whole_page: false }, Keep::All, true)?;
+    Ok((scope, Closing::Around(named)))
+}
+
+/// Refuses in words a page with more `Connect` rows than a layout reads, before any list of it is made.
+fn check_glue_rows(doc: &Document, page: u32) -> Result<(), Problem> {
     let p = doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
     if p.connects.len() > MAX_GLUE_ROWS {
         return Err(Problem::failed(format!(
@@ -91,18 +175,33 @@ pub(super) fn read(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Sco
             p.connects.len()
         )));
     }
-    let (tops, inside_groups) = match ids {
-        None => (top_of_page(doc, page)?, 0),
-        Some(ids) => named_tops(doc, page, ids)?,
-    };
-    let ends = glue_ends(doc, page);
-    let mut scope = Scope { inside_groups, ..Scope::default() };
-    let (candidates, wires) = classify(doc, tops, &ends)?;
+    Ok(())
+}
+
+/// The scope of the shapes `tops`, keeping those `keep` says, and joining each shape's data graphic to its box when `with_graphics` is set. A locked shape is listed only when it is
+/// kept, and a shape that follows another (a container's member, a callout) goes with it and is not spaced on its own, kept or not. The connectors routed again are every one of the
+/// page when the tops are the whole page, else those with an end at a shape of the scope.
+fn read_with(
+    doc: &Document,
+    page: u32,
+    ends: &HashMap<u32, [Option<u32>; 2]>,
+    tops: Tops,
+    keep: Keep,
+    with_graphics: bool,
+) -> Result<Scope, Problem> {
+    let mut scope = Scope { inside_groups: tops.inside_groups, ..Scope::default() };
+    // The shapes kept are known before the others are told apart, so that only they count against the most a layout places.
+    let joined = if keep == Keep::Joined { Some(joined(doc, page, &wires_among(doc, &tops.list, ends), ends)?) } else { None };
+    let kept = |id: u32| joined.as_ref().is_none_or(|j| j.contains(&id));
+    let (candidates, wires) = classify(doc, tops.list, ends, &kept)?;
     let standing = layers::page_standing(doc, page)?;
     let (unlocked, locked): (Vec<Piece>, Vec<Piece>) = candidates.into_iter().partition(|c| !standing.get(&c.id).is_some_and(|s| s.locked));
-    scope.locked = locked.iter().take(MAX_LISTED).map(|c| c.id).collect();
-    scope.nodes = without_followers(doc, unlocked, &mut scope.followers)?;
-    scope.wires = wires_of(doc, page, ids.is_none(), &scope.nodes, &ends, wires)?;
+    scope.locked = locked.iter().filter(|c| kept(c.id)).take(MAX_LISTED).map(|c| c.id).collect();
+    scope.nodes = without_followers(doc, page, unlocked, &mut scope.followers)?.into_iter().filter(|n| kept(n.id)).collect();
+    if with_graphics {
+        join_graphics(doc, page, &mut scope.nodes)?;
+    }
+    scope.wires = wires_of(doc, page, tops.whole_page, &scope.nodes, ends, wires)?;
     if scope.wires.len() > MAX_CONNECTORS {
         return Err(too_many_connectors());
     }
@@ -112,15 +211,29 @@ pub(super) fn read(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Sco
 /// What [`classify`] found: the shapes to lay out, with their boxes, and the connectors with their places.
 type Classified = (Vec<Piece>, Vec<(u32, ShapeRef)>);
 
-/// The shapes of `tops` told apart: those that can be laid out, with their boxes, and the connectors (one-dimensional shapes with a glued end). A guide is neither. **The counts are
-/// checked as each is found**, so a page of too many is refused before the list of them is any longer than the limit.
-fn classify(doc: &Document, tops: Vec<(u32, ShapeRef)>, ends: &HashMap<u32, [Option<u32>; 2]>) -> Result<Classified, Problem> {
+/// What [`tops_and_wires`] found: every shape at the top of the page, and the connectors among them.
+type TopsAndWires = (Vec<(u32, ShapeRef)>, Vec<(u32, ShapeRef)>);
+
+/// The shapes of `tops` told apart: those that can be laid out, with their boxes, and the connectors (one-dimensional shapes with a glued end). A guide is neither, and
+/// neither is a data graphic (it follows its shape by its formulas). **The counts are checked as each is found**: of the shapes that can be laid out, only those `kept` says count
+/// against [`MAX_NODES`], so a page of too many is refused as soon as the kept ones pass it; the list holds at most the shapes of the page ([`MAX_PAGE_SHAPES`]).
+fn classify(
+    doc: &Document,
+    tops: Vec<(u32, ShapeRef)>,
+    ends: &HashMap<u32, [Option<u32>; 2]>,
+    kept: &dyn Fn(u32) -> bool,
+) -> Result<Classified, Problem> {
     let reader = Reader::new(doc);
     let mut candidates: Vec<Piece> = Vec::new();
+    let mut counted = 0_usize;
     let mut wires: Vec<(u32, ShapeRef)> = Vec::new();
     for (id, at) in tops {
         let Some(shape) = doc.shape(&at) else { continue };
         if shape.kind == ShapeType::Guide {
+            continue;
+        }
+        // A data graphic is no shape of the scope: it follows the shape it shows by its own place formulas, and those are left untouched.
+        if data_graphic::is_graphic(shape) {
             continue;
         }
         if reader.is_one_d(&SheetRef::Shape(at.clone())) {
@@ -134,8 +247,11 @@ fn classify(doc: &Document, tops: Vec<(u32, ShapeRef)>, ends: &HashMap<u32, [Opt
         }
         if let Some(piece) = piece_of(&reader, id, at) {
             candidates.push(piece);
-            if candidates.len() > MAX_NODES {
-                return Err(too_many_shapes());
+            if kept(id) {
+                counted += 1;
+                if counted > MAX_NODES {
+                    return Err(too_many_shapes());
+                }
             }
         }
     }
@@ -195,10 +311,91 @@ pub(super) fn glue_ends(doc: &Document, page: u32) -> HashMap<u32, [Option<u32>;
     ends
 }
 
-/// The shape as the layout sees it: the box that holds its four corners.
-fn piece_of(reader: &Reader<'_>, id: u32, at: ShapeRef) -> Option<Piece> {
-    let corners = reader.corners(&at);
-    if corners.iter().any(|(x, y)| !(x.is_finite() && y.is_finite())) {
+/// The shapes at the top of the page that a connector **joins to another shape** (the scope with nothing selected): those of [`join_pairs`].
+fn joined(doc: &Document, page: u32, wires: &[(u32, ShapeRef)], ends: &HashMap<u32, [Option<u32>; 2]>) -> Result<HashSet<u32>, Problem> {
+    Ok(join_pairs(doc, page, wires, ends)?.into_iter().flat_map(|(a, b)| [a, b]).collect())
+}
+
+/// The pairs of shapes at the top of the page that a connector joins, each pair once per connector. For each connector of `wires` (one-dimensional, at the top of the page, with an end
+/// glued: [`classify`]'s or [`tops_and_wires`]'), `ends` names what its two ends are glued to, and each is taken as the top shape that holds it (the shape itself, or the group it is
+/// inside). A connector whose two ends are glued to two different top shapes joins them. One with an end free, or with both ends on one shape or inside one group, joins none. The
+/// ends inside groups are found with one walk of the page, which stops at the last of them; there is at most one pair a connector, and the connectors come from the page's capped lists.
+fn join_pairs(doc: &Document, page: u32, wires: &[(u32, ShapeRef)], ends: &HashMap<u32, [Option<u32>; 2]>) -> Result<Vec<(u32, u32)>, Problem> {
+    let Some(p) = doc.page(page) else { return Ok(Vec::new()) };
+    let top_ids: Vec<u32> = p.shapes.iter().map(|s| s.id).collect();
+    let tops: HashSet<u32> = top_ids.iter().copied().collect();
+    let pairs: Vec<(u32, u32)> = wires
+        .iter()
+        .filter_map(|(id, _)| match ends.get(id) {
+            Some([Some(a), Some(b)]) => Some((*a, *b)),
+            _ => None,
+        })
+        .collect();
+    let inside: HashSet<u32> = pairs.iter().flat_map(|(a, b)| [*a, *b]).filter(|t| !tops.contains(t)).collect();
+    let found = scan::find_named(doc, page, &inside)?;
+    let top_of = |target: u32| -> Option<u32> {
+        if tops.contains(&target) {
+            return Some(target);
+        }
+        let first = found.get(&target)?.path.first()?;
+        top_ids.get(usize::try_from(*first).ok()?).copied()
+    };
+    Ok(pairs
+        .into_iter()
+        .filter_map(|(a, b)| match (top_of(a), top_of(b)) {
+            (Some(a), Some(b)) if a != b => Some((a, b)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The connectors among `tops`: one-dimensional, not a guide, with an end that a `Connect` row glues.
+fn wires_among(doc: &Document, tops: &[(u32, ShapeRef)], ends: &HashMap<u32, [Option<u32>; 2]>) -> Vec<(u32, ShapeRef)> {
+    let reader = Reader::new(doc);
+    tops.iter()
+        .filter(|(id, at)| {
+            ends.contains_key(id)
+                && doc.shape(at).is_some_and(|shape| shape.kind != ShapeType::Guide)
+                && reader.is_one_d(&SheetRef::Shape((*at).clone()))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Every shape at the top of the page with its place, and the connectors among them (one-dimensional, not a guide, with an end that a `Connect` row glues): what Auto Space on a
+/// selection reads to find the chains of the shapes selected. One pass over the page's top list (refused in words past [`MAX_PAGE_SHAPES`]); the connectors are at most the page's
+/// glued ends, which [`check_glue_rows`] caps.
+fn tops_and_wires(doc: &Document, page: u32, ends: &HashMap<u32, [Option<u32>; 2]>) -> Result<TopsAndWires, Problem> {
+    let tops = top_of_page(doc, page)?;
+    let wires = wires_among(doc, &tops, ends);
+    Ok((tops, wires))
+}
+
+/// The chains of the shapes `named`: each shape of `named` that a pair of `pairs` joins, and every shape joined to it through the pairs, directly or through other shapes. Empty when no
+/// shape of `named` is joined. Each pair is gone through once from each end, so the walk is bounded by twice the pairs.
+fn chains(pairs: &[(u32, u32)], named: &HashSet<u32>) -> HashSet<u32> {
+    let mut next: HashMap<u32, Vec<u32>> = HashMap::new();
+    for &(a, b) in pairs {
+        next.entry(a).or_default().push(b);
+        next.entry(b).or_default().push(a);
+    }
+    let mut seen: HashSet<u32> = HashSet::new();
+    let mut todo: Vec<u32> = named.iter().copied().filter(|id| next.contains_key(id)).collect();
+    while let Some(id) = todo.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(others) = next.get(&id) {
+            todo.extend(others.iter().copied().filter(|o| !seen.contains(o)));
+        }
+    }
+    seen
+}
+
+/// The box that holds a shape's four corners on the page, as its lowest and its highest corner; `None` for a shape whose corners are not numbers.
+fn box_of(reader: &Reader<'_>, at: &ShapeRef) -> Option<(P, P)> {
+    let corners = reader.corners(at);
+    if corners.is_empty() || corners.iter().any(|(x, y)| !(x.is_finite() && y.is_finite())) {
         return None;
     }
     let (mut lo, mut hi) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY));
@@ -206,16 +403,67 @@ fn piece_of(reader: &Reader<'_>, id: u32, at: ShapeRef) -> Option<Piece> {
         lo = (lo.0.min(x), lo.1.min(y));
         hi = (hi.0.max(x), hi.1.max(y));
     }
-    Some(Piece { id, at, centre: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), size: (hi.0 - lo.0, hi.1 - lo.1) })
+    Some((lo, hi))
 }
 
-/// The shapes that do not move along with another of them: each shape says which shapes go with it (`callouts::follow_of`: its callouts, and its members if it is a container), and what
-/// those name that is also a shape of the list is dropped from it. `followers` counts them. A walk of the page is not made.
-fn without_followers(doc: &Document, nodes: Vec<Piece>, followers: &mut usize) -> Result<Vec<Piece>, Problem> {
+/// The shape as the layout sees it: the box that holds its four corners.
+fn piece_of(reader: &Reader<'_>, id: u32, at: ShapeRef) -> Option<Piece> {
+    let (lo, hi) = box_of(reader, &at)?;
+    Some(Piece { id, at, centre: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), size: (hi.0 - lo.0, hi.1 - lo.1), with_graphic: None })
+}
+
+/// Joins to the box of each shape of `nodes` the box of its data graphic (the owner's ruling of 2026-11-29 on Q14), into [`Piece::with_graphic`]. A graphic is a
+/// group at the top of the page that says it is one (`data_graphic::is_graphic`), tied to the shape its `User.DiaCraftDataHost` names; a graphic of a shape inside
+/// a group gives its box to that group. The graphic stays out of the scope and follows its shape by its own formulas: only the box measured grows. A graphic whose box is not a
+/// number, or that names no shape of the scope, is left out. **What it costs**: one pass over the page's top list and, for graphics of shapes inside groups, one walk of the page
+/// that stops at the last of them.
+fn join_graphics(doc: &Document, page: u32, nodes: &mut [Piece]) -> Result<(), Problem> {
+    let Some(p) = doc.page(page) else { return Ok(()) };
+    if nodes.is_empty() {
+        return Ok(());
+    }
+    let reader = Reader::new(doc);
+    let mut shown: Vec<(u32, (P, P))> = Vec::new();
+    for (i, shape) in p.shapes.iter().enumerate() {
+        if !data_graphic::is_graphic(shape) {
+            continue;
+        }
+        let Some(host) = data_graphic::host_of(shape) else { continue };
+        let at = ShapeRef { owner: Owner::Page(page), path: vec![u32::try_from(i).unwrap_or(u32::MAX)] };
+        if let Some(b) = box_of(&reader, &at) {
+            shown.push((host, b));
+        }
+    }
+    if shown.is_empty() {
+        return Ok(());
+    }
+    let index: HashMap<u32, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
+    let top_ids: Vec<u32> = p.shapes.iter().map(|s| s.id).collect();
+    let tops: HashSet<u32> = top_ids.iter().copied().collect();
+    let inside: HashSet<u32> = shown.iter().map(|(host, _)| *host).filter(|host| !tops.contains(host)).collect();
+    let found = scan::find_named(doc, page, &inside)?;
+    let top_of = |host: u32| -> Option<u32> {
+        if tops.contains(&host) {
+            return Some(host);
+        }
+        let first = found.get(&host)?.path.first()?;
+        top_ids.get(usize::try_from(*first).ok()?).copied()
+    };
+    for (host, (lo, hi)) in shown {
+        let Some(piece) = top_of(host).and_then(|top| index.get(&top)).and_then(|i| nodes.get_mut(*i)) else { continue };
+        let (x0, y0, x1, y1) = piece.extent();
+        piece.with_graphic = Some((x0.min(lo.0), y0.min(lo.1), x1.max(hi.0), y1.max(hi.1)));
+    }
+    Ok(())
+}
+
+/// The shapes that do not move along with another of them: each shape says which shapes go with it (`callouts::follow_of`: its callouts, and its members if it is a container, and its list's items tied
+/// both ways), and what those name that is also a shape of the list is dropped from it. `followers` counts them. A walk of the page is not made.
+fn without_followers(doc: &Document, page: u32, nodes: Vec<Piece>, followers: &mut usize) -> Result<Vec<Piece>, Problem> {
     let mut follow: HashSet<u32> = HashSet::new();
     for node in &nodes {
         if let Some(shape) = doc.shape(&node.at) {
-            follow.extend(callouts::follow_of(shape)?.into_iter().filter(|id| *id != node.id));
+            follow.extend(callouts::follow_of(doc, page, shape)?.into_iter().filter(|id| *id != node.id));
         }
     }
     if follow.is_empty() {
@@ -291,4 +539,26 @@ fn inside_groups(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    fn set(ids: &[u32]) -> HashSet<u32> {
+        ids.iter().copied().collect()
+    }
+
+    #[test]
+    fn the_chains_of_a_selection_are_every_shape_joined_to_it_directly_or_through_others() {
+        // 1-2-3 and 4-5 are two chains, 6 is joined to nothing; 3 is joined to 1 too, so the walk meets a shape it has seen.
+        let pairs = [(1, 2), (2, 3), (3, 1), (4, 5)];
+        assert_eq!(chains(&pairs, &set(&[2])), set(&[1, 2, 3]));
+        assert_eq!(chains(&pairs, &set(&[2, 5])), set(&[1, 2, 3, 4, 5]));
+        assert_eq!(chains(&pairs, &set(&[5, 6])), set(&[4, 5]), "a loose shape selected is not part of a chain");
+        assert!(chains(&pairs, &set(&[6, 7])).is_empty(), "no shape selected is joined");
+        assert!(chains(&[], &set(&[1])).is_empty());
+    }
 }

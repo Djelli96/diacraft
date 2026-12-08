@@ -31,6 +31,7 @@ use diacraft_engine::Session;
 use serde_json::{Value, json};
 
 use crate::odg_build::Dir;
+use crate::save_check_splice::names_nothing;
 use crate::sheet_files_world as world;
 use crate::sheet_files_world::{changed_parts, only_within, parts_of, read_all, sheets_differ};
 
@@ -641,7 +642,7 @@ fn all_edits() -> Vec<Edit> {
 
 /// Opens the file at `path`, a template as the file itself.
 fn open(path: &str, ext: &str) -> Result<Session, String> {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let mut params = json!({ "path": path });
     if matches!(ext, "vstx" | "vstm" | "diacraft-template") {
         params["edit_template"] = json!(true);
@@ -804,7 +805,7 @@ fn trip_vsdx_in(original: &[u8], ext: &str, edit: &Edit) -> Result<(), String> {
         return Err("the edit changed no sheet of the drawing".into());
     }
     let reads = reads_of(&mut s, edit);
-    s.execute("file.save", &json!({})).map_err(|e| format!("the save: {e}"))?;
+    names_nothing(&s.execute("file.save", &json!({})).map_err(|e| format!("the save: {e}"))?)?;
     let saved = dir.read(&format!("world.{ext}"));
     // 1. The parts: only those the edit reaches differ, and inside them only the elements it reaches.
     let held = s.document().unwrap().clone();
@@ -832,7 +833,7 @@ fn trip_vsdx_in(original: &[u8], ext: &str, edit: &Edit) -> Result<(), String> {
     agrees(ext, &mut s, &mut back, edit, &reads, false)?;
 
     // 5. A plain save is no edit.
-    back.execute("file.save", &json!({})).map_err(|e| format!("the second save: {e}"))?;
+    names_nothing(&back.execute("file.save", &json!({})).map_err(|e| format!("the second save: {e}"))?)?;
     if dir.read(&format!("world.{ext}")) != saved {
         return Err("a second save with no edit wrote other bytes".into());
     }
@@ -846,12 +847,18 @@ fn trip_twice(original: &[u8], ext: &str, edit: &Edit) -> Result<(), String> {
     let path = dir.write(&format!("world.{ext}"), original);
     let mut s = open(&path, ext)?;
     edited(&mut s, edit)?;
-    s.execute("file.save", &json!({})).map_err(|e| format!("the first save: {e}"))?;
+    let first = s.execute("file.save", &json!({})).map_err(|e| format!("the first save: {e}"))?;
+    if ext.starts_with("vs") {
+        names_nothing(&first)?;
+    }
     // A second edit of another sheet, which no part of the first reaches but the page's own.
     set(&mut s, PAGE2, "PageHeight", "12");
     set(&mut s, SH40, "Width", "5");
     let reads: Vec<Value> = Vec::new();
-    s.execute("file.save", &json!({})).map_err(|e| format!("the second save: {e}"))?;
+    let again = s.execute("file.save", &json!({})).map_err(|e| format!("the second save: {e}"))?;
+    if ext.starts_with("vs") {
+        names_nothing(&again)?;
+    }
     let mut back = open(&path, ext)?;
     let second = Edit { name: edit.name, run: edit.run, reads: Vec::new(), vsdx: Vec::new(), native: Vec::new(), places: edit.places };
     agrees(ext, &mut s, &mut back, &second, &reads, ext.starts_with("diacraft"))
@@ -1085,7 +1092,7 @@ fn a_section_a_sheet_edit_reaches_loses_its_ix_but_a_geometry_section_and_a_sect
     let path = dir.write("world.vsdx", &original);
     let mut s = open(&path, "vsdx").unwrap();
     add_row(&mut s, SH11, "Connections", json!({}));
-    s.execute("file.save", &json!({})).unwrap();
+    names_nothing(&s.execute("file.save", &json!({})).unwrap()).unwrap();
     let saved = dir.read("world.vsdx");
     let after = text_of(&saved, P1);
     assert_eq!(count(&after, connection), 0, "the section the edit reached has no IX");
@@ -1096,7 +1103,7 @@ fn a_section_a_sheet_edit_reaches_loses_its_ix_but_a_geometry_section_and_a_sect
     assert!(sheets_differ(s.document().unwrap(), back.document().unwrap(), false).is_empty());
     // An edit that reaches the User section of shape 10 takes its number off too, and keeps the other as it was.
     set(&mut back, SH10, "User.Rate", "9");
-    back.execute("file.save", &json!({})).unwrap();
+    names_nothing(&back.execute("file.save", &json!({})).unwrap()).unwrap();
     let last = text_of(&dir.read("world.vsdx"), P1);
     assert_eq!((count(&last, connection), count(&last, user)), (0, 0));
     assert_eq!(count(&last, geometry), count(&before, geometry));

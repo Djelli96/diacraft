@@ -3,9 +3,11 @@
 //!
 //! **What this module decides**, each of it a rule of the save and tested as such:
 //!
-//! * **The type is told by the bytes**, as the reader judges a picture: PNG, JPEG, GIF and BMP, and EMF. The manifest's media type and the
-//!   name's extension follow from it. A picture of another format (WMF, SVG, anything) is refused in words and nothing is written: R51 names the bitmap and the
-//!   metafile of the kinds DiaCraft draws, and no rule gives a media type or an extension to the others.
+//! * **The type is told by the bytes**, as the reader judges a picture: PNG, JPEG, GIF and BMP, EMF, and SVG and WebP. The manifest's media type
+//!   and the name's extension follow from it. A picture of another format (WMF, TIFF, anything) is refused in words and nothing is written: R51 names no media type
+//!   for the others.
+//! * **SVG and WebP are two images** (the SVG and WebP bullet): the original first, then the PNG that stands for it (the drawing's stand-in,
+//!   `diacraft_doc::standin`), each an entry of its own.
 //! * **The same bytes are one entry.** A picture that two new frames show (the same bytes, whether the model holds them once or twice) is written once and
 //!   named by both frames, as the reader reads a part that many frames name as one copy (the media budget) and as a `draw:image` of a
 //!   package is meant to be shared. Bytes are told equal by their length and a hash and then by a comparison of the bytes themselves, each pass charged; a
@@ -28,25 +30,90 @@ use std::hash::Hasher;
 use std::sync::Arc;
 
 use diacraft_container::zip::Method;
+use diacraft_doc::{Cell, CellAddr, Shape, Sheet};
 
 use super::archive::Changes;
+use super::own::{PageTurn, wrap_turn};
 use super::scan::{Holder, PartKind, scan_part};
+use super::stylemap::{GRAPHIC, Op, Val};
 use super::{WriteError, WriteWork};
 use crate::limits::Limits;
 use crate::package::Opened;
+use crate::read::cells;
+use crate::read::names::Ns;
 
 /// The words of a refusal of a picture whose bytes are in none of the formats the reader draws.
 pub(crate) const WORDS_NOT_DRAWN: &str = "a new picture in a format the reader does not draw (PNG, JPEG, GIF, BMP and EMF are)";
 
+/// The words of a refusal of an SVG or WebP picture the drawing holds no PNG stand-in for: the engine makes one before every save.
+pub(crate) const WORDS_NO_STANDIN: &str = "a new SVG or WebP picture with no PNG replacement (DiaCraft draws one before it saves)";
+
 /// The words of a refusal of a connector glued to a connection point of a new picture that a frame does not have in ODF.
 pub(crate) const WORDS_GLUE: &str = "a new connector glued to a connection point of a new picture past the four a frame has in ODF (the file has no place for another point of a frame)";
-
-/// The words of a refusal of a flipped new picture: a frame has no mirror the reader reads (the mirrors are those of a custom shape's geometry).
-pub(crate) const WORDS_PICTURE_FLIP: &str = "a new picture that is flipped (a frame has no mirror the file's readers know: the picture would be drawn the right way up by every program but DiaCraft)";
 
 /// The words of a refusal of a picture that deflates past the ratio the package layer reads.
 pub(crate) const WORDS_RATIO: &str =
     "a new picture that deflates past the compression ratio the package layer reads (the entry is deflated, and a package with it would not open)";
+
+// ---- a flipped picture (the bullet on flips, item 3) ---------------------------------------------------------------
+//
+// **The one place of the choice of how a flipped picture is written** (the owner's choice, pending): its own style mirrors it horizontally, and a vertical flip is that mirror and a half turn more.
+// LibreOffice draws only `style:mirror="horizontal"` (measured on 26.8.3.1).
+
+/// How a picture with the page flips `flips` (`FlipX`, `FlipY`) is written: whether its own style says `style:mirror="horizontal"`, and whether its frame is turned a half turn more.
+pub(crate) fn mirrored_and_half_turned((flip_x, flip_y): (bool, bool)) -> (bool, bool) {
+    (flip_x != flip_y, flip_y)
+}
+
+/// The turn the frame of a picture is written with, `angle` being its turn on the page.
+pub(crate) fn written_turn(angle: f64, flips: (bool, bool)) -> f64 {
+    wrap_turn(if mirrored_and_half_turned(flips).1 { angle + std::f64::consts::PI } else { angle })
+}
+
+/// What a read of the file gives of such a picture, in the axes of the frame round it (`parent`, its pose on the page; the page's own for a shape at the top): its turn and its flips.
+pub(crate) fn reading(angle: f64, flips: (bool, bool), parent: PageTurn) -> (f64, (bool, bool)) {
+    let (mirror, _) = mirrored_and_half_turned(flips);
+    let handed = parent.flips.0 * parent.flips.1;
+    let (group_x, group_y) = parent.mirrors();
+    (wrap_turn(handed * (written_turn(angle, flips) - parent.angle)), (mirror != group_x, group_y))
+}
+
+/// **The turn and flips a read gives such a picture and the model lacks**, for a member of a turned or flipped group: each is carried at 0. DiaCraft's data says a member's turn and flips as the
+/// page shows them, so a cell said to be gone would be the page's 0, which in a flipped group is a flip of the member's own.
+pub(crate) fn unsaid_by_the_model(sheet: &Sheet, (turn, flips): (f64, (bool, bool))) -> Vec<(&'static str, Cell)> {
+    [("Angle", turn != 0.0, cells::angle(0.0)), ("FlipX", flips.0, cells::plain(0.0)), ("FlipY", flips.1, cells::plain(0.0))]
+        .into_iter()
+        .filter(|(name, read, _)| *read && sheet.cell(name).is_none())
+        .map(|(name, _, zero)| (name, zero))
+        .collect()
+}
+
+/// `shape` with those cells, from which a new member picture's data is made; `None` when its sheet lacks none.
+pub(crate) fn with_unsaid_cells(shape: &Shape, read: (f64, (bool, bool))) -> Option<Shape> {
+    let unsaid = unsaid_by_the_model(&shape.sheet, read);
+    if unsaid.is_empty() {
+        return None;
+    }
+    let mut copy = shape.clone();
+    let sheet = Arc::make_mut(&mut copy.sheet);
+    for (name, zero) in unsaid {
+        sheet.set_cell(&CellAddr::direct(name), zero).ok()?;
+    }
+    Some(copy)
+}
+
+/// What the style says of the mirror of a picture whose page flips are `flips`: `style:mirror="horizontal"` or none; `None` when the style keeps what it holds, which is the case of a
+/// picture with no flip whose style says none (`held` says whether the style the file had mirrors it).
+pub(crate) fn mirror_op(flips: (bool, bool), held: bool) -> Option<Op> {
+    let val = if mirrored_and_half_turned(flips).0 {
+        Val::Text("horizontal".to_owned())
+    } else if flips != (false, false) || held {
+        Val::Remove
+    } else {
+        return None;
+    };
+    Some(Op { prop: GRAPHIC, ns: Ns::Style, local: "mirror", val })
+}
 
 /// The words of a limit passed by the hashes of the pictures (bytes charged to the save's scan).
 const HASH_WORDS: &str = "bytes of pictures looked at to tell the same picture twice";
@@ -80,9 +147,15 @@ pub(crate) struct PictureType {
 }
 
 /// The type of a picture by its first bytes, as the reader judges it: never by a name or a type a model says. `None` for a format the reader
-/// does not draw.
+/// does not hold. SVG and WebP are written with a PNG replacement.
 pub(crate) fn picture_type(bytes: &[u8]) -> Option<PictureType> {
-    crate::picturetype::picture_kind(bytes).map(|kind| PictureType { media: kind.media, ext: kind.ext })
+    crate::picturetype::held_kind(bytes).map(|kind| PictureType { media: kind.media, ext: kind.ext })
+}
+
+/// The type a new picture is written as: [`picture_type`], or an SVG by its given type when its bytes are XML text (an SVG whose root is not
+/// `svg`, V116, which is carried with a placeholder replacement).
+pub(crate) fn media_type_of(media: &diacraft_doc::Media) -> Option<PictureType> {
+    crate::picturetype::media_kind(media).map(|kind| PictureType { media: kind.media, ext: kind.ext })
 }
 
 /// Whether the picture link `href` is broken: a path in the package, and no entry of it is the one it names. What is not a path in the package is no broken link of the package's: an IRI
@@ -446,8 +519,10 @@ mod tests {
         let mut emf = vec![0u8; 40];
         emf.extend_from_slice(b" EMF");
         assert_eq!(t(&emf), Some(("image/emf", "emf")));
-        // Near misses and other formats are none: too short, the wrong byte, the signature at another place, WMF, SVG.
-        for none in [&b""[..], b"GIF", b"B", &[0xFF, 0xD7], &[0x89, b'P', b'N'], b"<svg xmlns=", &[0xD7, 0xCD, 0xC6, 0x9A, 0, 0]] {
+        assert_eq!(t(br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#), Some(("image/svg+xml", "svg")));
+        assert_eq!(t(b"RIFF\0\0\0\0WEBPVP8L"), Some(("image/webp", "webp")));
+        // Near misses and other formats are none: too short, the wrong byte, the signature at another place, WMF, a cut SVG, another XML.
+        for none in [&b""[..], b"GIF", b"B", &[0xFF, 0xD7], &[0x89, b'P', b'N'], b"<svg xmlns=", &[0xD7, 0xCD, 0xC6, 0x9A, 0, 0], b"<html/>"] {
             assert_eq!(t(none), None, "{none:?}");
         }
         let mut late = vec![0u8; 41];

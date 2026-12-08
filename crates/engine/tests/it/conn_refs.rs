@@ -36,8 +36,8 @@ struct Scene {
 /// The session the scene is made in, and the shapes.
 fn scene_in() -> (Session, Scene) {
     let mut s = blank_session();
-    let a = drop_shape(&mut s, "rectangle", 3.0, 4.0);
-    let b = drop_shape(&mut s, "rectangle", 9.0, 6.0);
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let join = |s: &mut Session, from: u32, to: u32| {
         id_of(&run(s, "connector.add", json!({"from": {"id": a, "point": from}, "to": {"id": b, "point": to}})))
     };
@@ -1103,7 +1103,7 @@ fn the_marker_survives_a_save_and_a_reopen_in_diacraft_and_vsdx() {
         let dir = crate::odg_build::Dir::new();
         let path = dir.path(&format!("marked.{ext}"));
         run(&mut s, "file.save_as", json!({ "path": path }));
-        let mut back = Session::new();
+        let mut back = Session::isolated();
         run(&mut back, "file.open", json!({ "path": path }));
         let after = marked_shapes(back.document().unwrap());
         assert_eq!(after.len(), 1, "{ext}: the marker is still on one shape");

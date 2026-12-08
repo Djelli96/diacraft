@@ -29,7 +29,7 @@ pub(crate) fn two_pages() -> Drawing {
 /// A session that has opened `bytes` as `name` in `dir`.
 fn opened(dir: &Dir, name: &str, bytes: &[u8]) -> (Session, Value) {
     let path = dir.write(name, bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     let result = run(&mut s, "file.open", json!({ "path": path }));
     (s, result)
 }
@@ -381,7 +381,7 @@ fn odg_package_save_as_fodg_of_a_flat_drawing_is_refused_in_words_and_writes_not
 fn odg_package_a_save_as_fodg_is_refused_in_words_for_every_other_drawing() {
     let dir = Dir::new();
     let (mut package, _) = opened(&dir, "a.odg", &four().bytes());
-    let mut blank = Session::new();
+    let mut blank = Session::isolated();
     run(&mut blank, "file.new", json!({}));
     for (what, s) in [("an .odg", &mut package), ("a new drawing", &mut blank)] {
         shift_if_odg(s);
@@ -528,7 +528,7 @@ fn listed(s: &Session, id: &str) -> diacraft_engine::CommandInfo {
 #[test]
 fn odg_package_file_save_as_is_enabled_for_a_flat_drawing_as_for_any_other() {
     let dir = Dir::new();
-    let mut none = Session::new();
+    let mut none = Session::isolated();
     let (info, none_info) = (listed(&none, "file.save_as"), listed(&none, "file.save"));
     assert_eq!((info.enabled, info.disabled_reason.as_deref()), (false, Some("no document open")), "no document: as before");
     assert_eq!((none_info.enabled, none_info.disabled_reason.as_deref()), (false, Some("no document open")));

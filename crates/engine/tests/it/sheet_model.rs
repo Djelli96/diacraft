@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_calc::{Budget, recalc_all};
 use diacraft_doc::Document;
+use diacraft_engine::file::FileFormat;
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
 use proptest::prelude::*;
@@ -34,6 +35,7 @@ use serde_json::{Value, json};
 
 use crate::blank_session;
 use crate::native_common::Dir;
+use crate::save_check_splice::names_nothing;
 
 // ---- the sheets of a generated drawing ---------------------------------------------------------------------------------------------------
 
@@ -1059,8 +1061,13 @@ impl Run {
         self.saved += 1;
         let ext = if vsdx { "vsdx" } else { "diacraft" };
         let path = self.dir.path(&format!("sheets-{}.{ext}", self.saved));
-        self.query("file.save_as", json!({"path": path}))?;
-        let mut reopened = Session::new();
+        // A drawing read from a VSDX file and saved as one is spliced into that file's bytes, and the check after the save names nothing.
+        let splices = vsdx && self.s.source().and_then(|file| file.format()) == Some(FileFormat::Vsdx);
+        let written = self.query("file.save_as", json!({"path": path}))?;
+        if splices {
+            names_nothing(&written)?;
+        }
+        let mut reopened = Session::isolated();
         reopened.execute("file.open", &json!({"path": path})).map_err(|e| format!("the {ext} file just saved does not open: {e}"))?;
         let sheets = self.sheets.clone();
         let (mine, theirs) = (Run::reads(&mut self.s, &sheets)?, Run::reads(&mut reopened, &sheets)?);
@@ -1169,7 +1176,7 @@ fn a_section_with_no_rows_is_still_there_after_a_save_and_an_open_in_each_format
         assert_eq!(run.model.held(w).user, Some(Vec::new()), "the model holds the empty section");
         let path = run.dir.path(&format!("empty.{ext}"));
         run.query("file.save_as", json!({"path": path})).unwrap();
-        let mut reopened = Session::new();
+        let mut reopened = Session::isolated();
         reopened.execute("file.open", &json!({"path": path})).unwrap();
         let added = reopened.execute("sheet.add_row", &w.with(json!({"section": "User", "name": "Alpha"})));
         assert!(added.is_ok(), "{ext}: a row added to the empty section of the file that was read: {added:?}");

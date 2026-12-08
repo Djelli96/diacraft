@@ -486,8 +486,8 @@ fn a_style_sheet_s_cells_are_each_charged_once() {
     for section in ["Paragraph", "Character", "FillGradient", "Tabs"] {
         assert!(s.sections.iter().any(|x| x.name.as_str() == section), "{section}");
     }
-    // The page sheet's 9 cells and the style sheet's, each charged once.
-    assert_eq!(report.stats.cells, 9 + s.cells.len() + in_sections);
+    // The page sheet's 9 cells, the root's alignment (1: a file whose default styles say none reads a root that aligns left) and the style sheet's, each charged once.
+    assert_eq!(report.stats.cells, 9 + 1 + s.cells.len() + in_sections);
 }
 
 #[test]

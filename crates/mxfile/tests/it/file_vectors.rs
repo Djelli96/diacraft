@@ -1431,3 +1431,116 @@ fn r16_the_background_image_keeps_the_last_member_named_src_and_nothing_else() {
     assert_eq!(src(r#"{"src":true}"#), None);
     assert_eq!(src(r#"{}"#), None);
 }
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------ units
+
+/// The page as an element, a `diagram` of the file with `attrs`.
+fn units_page(attrs: &str) -> String {
+    format!("<diagram {attrs}>{V1_XML}</diagram>")
+}
+
+/// The units the reader gives to the mapping for each page of `file`.
+fn units_read(file: &str) -> (Vec<Option<&'static str>>, diacraft_mxfile::Report) {
+    let read = read(file.as_bytes(), limits()).unwrap_or_else(|e| panic!("{e}"));
+    (read.report.page_units.iter().map(|p| p.units).collect(), read.report)
+}
+
+#[test]
+fn v33_the_units_attribute_is_read_in_any_case_and_a_value_that_is_no_code_is_counted() {
+    let pages = [
+        units_page(r#"id="a" name="A" diacraftUnits=" cm ""#),
+        units_page(r#"id="b" name="B" diacraftUnits="F_I""#),
+        units_page(r#"id="c" name="C" diacraftUnits="furlong""#),
+        units_page(r#"id="d" name="D" diacraftUnits="""#),
+    ];
+    let (units, report) = units_read(&format!("<mxfile>{}</mxfile>", pages.concat()));
+    assert_eq!(report.pages, 4, "all four open");
+    assert_eq!(units, [Some("CM"), Some("F_I"), None, None]);
+    assert_eq!(noted(&report, "drawio_attribute_unreadable"), (2, vec!["C: diacraftUnits".to_owned(), "D: diacraftUnits".to_owned()]));
+    // A bare model has no `diagram` and so no attribute, and says nothing.
+    let (units, report) = units_read(V1_XML);
+    assert_eq!(units, [None]);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    // A lone `diagram` root has one, and so does a compressed page.
+    let (units, _) = units_read(&units_page(r#"diacraftUnits="mm""#));
+    assert_eq!(units, [Some("MM")]);
+    let (units, _) = units_read(&format!("<mxfile><diagram diacraftUnits=\"KM\">{V1_TEXT}</diagram></mxfile>"));
+    assert_eq!(units, [Some("KM")]);
+}
+
+#[test]
+fn r41_every_code_of_a_unit_a_page_measures_in_is_read_and_nothing_else_is() {
+    // The owner's ruling of 2026-12-06 (Q-DRAWIOUNITS2): besides Page Properties' twenty, the codes of the other units a page can hold.
+    let others = ["P_PT", "C_D", "NM", "DL", "DP", "DT", "DE"];
+    for code in file::PAGE_UNIT_CODES.into_iter().chain(others) {
+        let (units, report) = units_read(&format!("<mxfile>{}</mxfile>", units_page(&format!("diacraftUnits=\"{}\"", code.to_ascii_lowercase()))));
+        assert_eq!(units, [Some(code)], "{code}");
+        assert!(report.warnings.is_empty(), "{code}: {:?}", report.warnings);
+    }
+    // The words of the list, a code inside a longer text, a very long value, a spelling that is no code and the codes of an angle, an area or a percentage are no code.
+    for other in [
+        "Millimeters",
+        "IN_Fx",
+        "I N",
+        "MM,",
+        "PICAPOINTS",
+        "DEG",
+        "DA",
+        "PER",
+        "AC",
+        "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    ] {
+        let (units, report) = units_read(&format!("<mxfile>{}</mxfile>", units_page(&format!("diacraftUnits=\"{other}\""))));
+        assert_eq!(units, [None], "{other}");
+        assert_eq!(noted(&report, "drawio_attribute_unreadable").0, 1, "{other}");
+    }
+}
+
+#[test]
+fn m_unit_r3_the_paper_is_kept_when_both_sizes_are_given_and_read_with_no_repair() {
+    let paper = |attrs: &str| {
+        let file = format!("<mxfile><diagram name=\"P\"><mxGraphModel {attrs}><root><mxCell id=\"0\"/></root></mxGraphModel></diagram></mxfile>");
+        read(file.as_bytes(), limits()).unwrap().report.page_units[0].paper
+    };
+    assert_eq!(paper(r#"pageWidth="827" pageHeight="1169""#), Some((827.0, 1169.0)));
+    assert_eq!(paper(r#"pageHeight="1169.29" pageWidth="826.77" pageScale="3""#), Some((826.77, 1169.29)));
+    for attrs in [
+        "",
+        r#"pageWidth="827""#,
+        r#"pageHeight="1169""#,
+        r#"pageWidth="abc" pageHeight="1169""#,
+        r#"pageWidth="827" pageHeight="abc""#,
+        r#"pageWidth="0.5" pageHeight="1169""#,
+        r#"pageWidth="827" pageHeight="2000000""#,
+        r#"pageWidth="827" pageHeight="""#,
+    ] {
+        assert_eq!(paper(attrs), None, "{attrs:?}");
+    }
+    // An empty page has no model, and no paper.
+    assert_eq!(read(b"<mxfile><diagram name=\"E\"/></mxfile>", limits()).unwrap().report.page_units[0], diacraft_mxfile::PageUnits::default());
+}
+
+#[test]
+fn m_unit_r3_the_page_a_colour_adds_has_the_entry_of_the_first_page_that_takes_it() {
+    let model = |extra: &str| {
+        format!(
+            "<mxGraphModel pageWidth=\"850\" pageHeight=\"1100\" {extra}><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/></root></mxGraphModel>"
+        )
+    };
+    let page = |attrs: &str, extra: &str| format!("<diagram {attrs}>{}</diagram>", model(extra));
+    let file = format!(
+        "<mxfile>{}{}{}{}</mxfile>",
+        page(r#"name="A" diacraftUnits="MM""#, ""),
+        page(r#"name="B" diacraftUnits="F_I""#, r##"background="#FFCC00""##),
+        page(r#"name="C" diacraftUnits="CM""#, r##"background="#FFCC00""##),
+        page(r#"name="D""#, r##"background="#00FF00""##),
+    );
+    let (units, report) = units_read(&file);
+    assert_eq!(report.pages, 6, "two colours, two pages");
+    assert_eq!(units, [Some("MM"), Some("F_I"), Some("CM"), None, Some("F_I"), None]);
+    assert_eq!(report.page_units[4], report.page_units[1]);
+    assert_eq!(report.page_units[5], report.page_units[3]);
+    // A counting read says the same of the pages as a read does.
+    let counted = diacraft_mxfile::count(file.as_bytes(), limits()).unwrap();
+    assert_eq!(counted.report.page_units, report.page_units);
+}

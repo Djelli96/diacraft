@@ -396,6 +396,24 @@ impl<'a> ModelRows<'a> {
         self.rows.iter().filter(|(_, row)| !row.cells.is_empty()).map(|(ix, _)| *ix)
     }
 
+    /// Give a fitted block's text span its resolved size when its row has no explicit size. Only the display row
+    /// used to make an ODF style changes. The original row and its formula remain on the model and in tier 2.
+    pub(crate) fn supply_run_size(&mut self, ix: u32, resolve: impl FnOnce() -> Option<Cell>) -> Result<(), diacraft_doc::DocError> {
+        if self.kept.contains_key(&ix) {
+            return Ok(());
+        }
+        let row = self.row(ix);
+        let (mut kept, mut lossy) = row.map(|r| lenient(r, false, self.palette, self.fonts)).unwrap_or_default();
+        if !kept.cells.contains_key("Size")
+            && let Some(cell) = resolve()
+        {
+            kept.put_cell(&CellName::new("Size"), cell)?;
+            lossy = true;
+        }
+        self.kept.insert(ix, (kept, lossy));
+        Ok(())
+    }
+
     /// What row `ix` comes to for text of the Latin type (a paragraph's row, or a run's where only its faces are asked) and whether it left a cell out: `None` for a row the sheet does not
     /// have or one with no cell.
     pub(crate) fn props(&mut self, ix: u32) -> Option<(Arc<Props>, bool)> {
@@ -408,18 +426,15 @@ impl<'a> ModelRows<'a> {
         if let Some(done) = self.done.get(&at) {
             return done.clone();
         }
-        let made = match self.rows.get(&ix) {
-            Some(row) => {
-                if !self.kept.contains_key(&ix) {
-                    let made = lenient(row, self.paragraph, self.palette, self.fonts);
-                    self.kept.insert(ix, made);
-                }
-                self.kept.get(&ix).and_then(|(kept, lossy)| {
-                    row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten().map(|props| (props, *lossy))
-                })
-            }
-            None => None,
-        };
+        if !self.kept.contains_key(&ix)
+            && let Some(row) = self.rows.get(&ix)
+        {
+            self.kept.insert(ix, lenient(row, self.paragraph, self.palette, self.fonts));
+        }
+        let made = self
+            .kept
+            .get(&ix)
+            .and_then(|(kept, lossy)| row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten().map(|props| (props, *lossy)));
         self.done.insert(at, made.clone());
         made
     }

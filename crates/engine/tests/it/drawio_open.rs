@@ -107,7 +107,7 @@ fn open_as(session: &mut Session, dir: &Dir, name: &str, bytes: &[u8]) -> Value 
 /// A new session that has opened `bytes` as `name`: the session, the folder it was written in and the result.
 fn imported(name: &str, bytes: &[u8]) -> (Session, Dir, Value) {
     let dir = Dir::new();
-    let mut session = Session::new();
+    let mut session = Session::isolated();
     let result = open_as(&mut session, &dir, name, bytes);
     (session, dir, result)
 }
@@ -292,7 +292,7 @@ fn another_format_is_never_read_as_a_drawing_and_a_png_and_a_library_are_refused
     let files =
         [("a.odg", odg, "odg"), ("a.vsdx", crate::native_common::vsdx_drawing(), "vsdx"), ("a.diacraft", dir.read("made.diacraft"), "diacraft")];
     for (name, bytes, variant) in files {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         let result = open_as(&mut s, &dir, name, &bytes);
         assert_eq!(result["file"]["variant"], variant, "{name}");
         assert!(result.get("imported").is_none() && result["file"].get("new_from_import").is_none(), "{name} is no import");
@@ -652,7 +652,7 @@ fn an_import_with_text_and_data_saved_in_three_formats_reads_back_the_same() {
         let saved = run(&mut s, "file.save_as", json!({ "path": dir.path(file) }));
         assert_eq!(saved["variant"], variant, "{file}");
         let written = written_by_the_save(&s, &model, file);
-        let mut reader = Session::new();
+        let mut reader = Session::isolated();
         run(&mut reader, "file.open", json!({ "path": dir.path(file) }));
         let back = reader.document().unwrap();
         assert_eq!(back.pages.len(), model.pages.len(), "{file}: the pages");
@@ -740,7 +740,7 @@ fn paragraphs_of_both_directions_keep_their_cells_through_a_recalculation_and_a_
     assert_eq!(opened[3].parts.len(), 6, "a marker and a stretch of characters for each of the three paragraphs: {:?}", opened[3].parts);
     assert_nothing_left_out(&doc, "after the open of both directions");
     run(&mut s, "file.save_as", json!({ "path": dir.path("direction.diacraft") }));
-    let mut reader = Session::new();
+    let mut reader = Session::isolated();
     run(&mut reader, "file.open", json!({ "path": dir.path("direction.diacraft") }));
     let back = reader.document().unwrap();
     assert_eq!(paragraphs_of(back), opened, "the file reads back with the text, the rows and every cell of them");
@@ -816,6 +816,195 @@ fn a_routed_connectors_label_stays_at_its_anchor_along_the_new_route() {
     assert!((place.0 - 3.5).abs() > 0.5, "{place:?}");
 }
 
+fn assert_label_point(actual: (f64, f64), expected: (f64, f64)) {
+    assert!((actual.0 - expected.0).abs() < 1e-6 && (actual.1 - expected.1).abs() < 1e-6, "expected {expected:?}, got {actual:?}");
+}
+
+/// An east-then-north route. Its own label sits a quarter of the total length along the first leg,
+/// 15 px to the left, then 10 px right and 5 px down. Both ends are glued to named sides.
+#[test]
+fn an_authored_connector_label_follows_edits_and_a_native_reopen() {
+    for fixed in [false, true] {
+        check_bent_label(fixed);
+    }
+}
+
+/// An authored label's anchor is measured from the begin, so Reverse Ends turns it over with the ends: the label stays where it is, and the next reroute puts
+/// it where it would be without the reversal. The label is a quarter of the route from the begin and 15 px to the left of the way, then 10 px right and 5 px down on the page: that
+/// move on the page is no part of the way and stays.
+#[test]
+fn an_authored_connector_label_keeps_its_place_through_reverse_ends_and_a_reroute() {
+    let edited = |reverse: bool| {
+        let style = format!("{RIGHT_ANGLE}exitX=1;exitY=0.5;entryX=0.5;entryY=1;");
+        let cells = [
+            vtx("a", "", 100.0, 600.0, 100.0, 50.0),
+            vtx("b", "", 500.0, 300.0, 100.0, 50.0),
+            edge_labelled("e", &style, "a", "b", (-0.5, 15.0), (10.0, 5.0)),
+        ]
+        .concat();
+        let (mut session, _dir, _) = imported("reversed.drawio", &file_of(&cells));
+        let id = connectors(session.document().unwrap())[0].id;
+        let pin = |s: &Session| diacraft_engine::draw::text_block_place(s.document().unwrap(), 1, id).unwrap().pin;
+        if reverse {
+            let was = pin(&session);
+            run(&mut session, "connector.reverse_ends", json!({"id": id}));
+            assert_label_point(pin(&session), was);
+        }
+        run(&mut session, "shape.move", json!({"ids": [2], "dx": 2.0, "dy": 1.0}));
+        assert_eq!(check_session(&session), Ok(()));
+        (route_of(&connectors(session.document().unwrap())[0]), pin(&session))
+    };
+    let (route_as_was, place_as_was) = edited(false);
+    let (mut route, place) = edited(true);
+    route.reverse();
+    assert_eq!(route.len(), route_as_was.len(), "{route:?} against {route_as_was:?}");
+    for (point, was) in route.iter().zip(&route_as_was) {
+        assert_label_point(*point, *was);
+    }
+    assert_label_point(place_as_was, (4.41, 4.85));
+    assert_label_point(place, place_as_was);
+}
+
+fn check_bent_label(fixed: bool) {
+    let style = format!("{RIGHT_ANGLE}exitX=1;exitY=0.5;entryX=0.5;entryY=1;");
+    let mut edge = edge_labelled("e", &style, "a", "b", (-0.5, 15.0), (10.0, 5.0));
+    if fixed {
+        edge = edge.replace("</mxGeometry>", &format!("{}</mxGeometry>", way(&[(550.0, 625.0)])));
+    }
+    let cells = [vtx("a", "", 100.0, 600.0, 100.0, 50.0), vtx("b", "", 500.0, 300.0, 100.0, 50.0), edge].concat();
+    let (mut session, dir, result) = imported("quarter.drawio", &file_of(&cells));
+    assert_eq!(result["imported"]["routed"], usize::from(!fixed));
+    let check = |session: &Session, end: (f64, f64), x: f64| {
+        let doc = session.document().unwrap();
+        let edge = &connectors(doc)[0];
+        let route = route_of(edge);
+        assert_eq!(route.len(), 3, "{route:?}");
+        assert_label_point(route[0], (2.0, 4.75));
+        assert_label_point(route[1], (end.0, 4.75));
+        assert_label_point(route[2], end);
+        let glue: Vec<_> =
+            doc.page(1).unwrap().connects.iter().filter(|c| c.from_sheet == edge.id).map(|c| (c.from_cell.as_deref(), c.to_sheet)).collect();
+        assert!(glue.contains(&(Some("BeginX"), 1)) && glue.contains(&(Some("EndX"), 2)), "{glue:?}");
+        assert_label_point(diacraft_engine::draw::text_block_place(doc, 1, edge.id).unwrap().pin, (x, 4.85));
+    };
+    check(&session, (5.5, 7.5), 3.66); // 625 px long, quarter rounds to 156 px.
+    run(&mut session, "shape.move", json!({"ids": [2], "dx": 2.0, "dy": 1.0}));
+    check(&session, (7.5, 8.5), 4.41); // 925 px long, quarter rounds to 231 px.
+    let path = dir.path("quarter.diacraft");
+    run(&mut session, "file.save_as", json!({"path": path}));
+    let mut reopened = Session::isolated();
+    run(&mut reopened, "file.open", json!({"path": path}));
+    check(&reopened, (7.5, 8.5), 4.41);
+    run(&mut reopened, "shape.move", json!({"ids": [2], "dx": -1.0, "dy": 0.0}));
+    check(&reopened, (6.5, 8.5), 4.16); // 825 px long, quarter rounds to 206 px.
+    run(&mut reopened, "shape.move", json!({"ids": [2], "dx": -1.0, "dy": -1.0}));
+    check(&reopened, (5.5, 7.5), 3.66);
+    run(&mut reopened, "connector.reset", json!({"ids": [3]}));
+    check(&reopened, (5.5, 7.5), 3.66);
+}
+
+#[test]
+fn a_default_imported_connector_label_still_centres_on_the_middle_leg_at_reroute() {
+    let style = format!("{RIGHT_ANGLE}exitX=1;exitY=0.5;entryX=0.5;entryY=1;");
+    let cells = [
+        vtx("a", "", 100.0, 600.0, 100.0, 50.0),
+        vtx("b", "", 500.0, 300.0, 100.0, 50.0),
+        edge_labelled("e", &style, "a", "b", (0.0, 0.0), (0.0, 0.0)),
+    ]
+    .concat();
+    let (mut session, _dir, _) = imported("centred.drawio", &file_of(&cells));
+    run(&mut session, "shape.move", json!({"ids": [2], "dx": 2.0, "dy": 1.0}));
+    let doc = session.document().unwrap();
+    let edge = &connectors(doc)[0];
+    assert_label_point(diacraft_engine::draw::text_block_place(doc, 1, edge.id).unwrap().pin, (4.75, 4.75));
+}
+
+/// Turning a straight connector rotates its signed normal, while its x/y offset stays in the page axes.
+#[test]
+fn an_authored_connector_label_turns_its_side_and_keeps_its_page_offset() {
+    let style = "exitX=1;exitY=0.5;entryX=0;entryY=0.5;";
+    let cells = [
+        vtx("a", "", 100.0, 300.0, 100.0, 50.0),
+        vtx("b", "", 500.0, 300.0, 100.0, 50.0),
+        edge_labelled("e", style, "a", "b", (-0.5, 15.0), (10.0, 5.0)),
+    ]
+    .concat();
+    let (mut session, _dir, result) = imported("straight.drawio", &file_of(&cells));
+    assert_eq!(result["imported"]["routed"], 0);
+    let check = |session: &Session, end: (f64, f64), label: (f64, f64)| {
+        let doc = session.document().unwrap();
+        let edge = &connectors(doc)[0];
+        let route = route_of(edge);
+        assert_eq!(route.len(), 2, "{route:?}");
+        let actual = diacraft_engine::draw::text_block_place(doc, 1, edge.id).unwrap().pin;
+        assert_label_point(route[0], (2.0, 7.75));
+        assert_label_point(route[1], end);
+        assert_label_point(actual, label);
+    };
+    check(&session, (5.0, 7.75), (2.85, 7.85));
+    run(&mut session, "shape.move", json!({"ids": [2], "dx": -3.0, "dy": 4.0}));
+    check(&session, (2.0, 11.75), (1.95, 8.70));
+}
+
+#[test]
+fn imported_connector_label_baselines_keep_their_page_orientation() {
+    use diacraft_render::Renderer;
+
+    let mut mismatches = Vec::new();
+    // Draw.io measures clockwise from the screen's x axis. The renderer's paper y axis points up.
+    let labels = [
+        ("direct", "", "", 0.0_f64),
+        ("child", "text;", "", 0.0),
+        ("shaped child", "shape=ellipse;rotation=30;", r#"width="80" height="24""#, -30.0),
+        ("plain child, +75°", "text;rotation=75;", "", -75.0),
+        ("plain child, +40°", "text;rotation=40;", "", -40.0),
+        ("plain child, -32.5°", "text;rotation=-32.5;inheritText=1;", "", 32.5),
+    ];
+    for (label_kind, child_style, size, expected_degrees) in labels {
+        for (route, edge_style) in [("straight", ""), ("waypoints", RIGHT_ANGLE), ("automatic route", RIGHT_ANGLE)] {
+            let waypoints = if route == "waypoints" { way(&[(350.0, 325.0), (350.0, 625.0)]) } else { String::new() };
+            let mut connector = edge("e", edge_style, "a", "b", &waypoints);
+            let child = if child_style.is_empty() {
+                connector = connector.replace("value=\"\"", "value=\"Direct label\"");
+                String::new()
+            } else {
+                format!(
+                    r#"<mxCell id="label" value="Child label" style="{child_style}" vertex="1" connectable="0" parent="e"><mxGeometry {size} relative="1" as="geometry"/></mxCell>"#
+                )
+            };
+            let cells = [vtx("a", "", 100.0, 300.0, 100.0, 50.0), vtx("b", "", 500.0, 600.0, 100.0, 50.0), connector, child].concat();
+            let (mut session, _dir, result) = imported("label-orientation.drawio", &file_of(&cells));
+            assert_eq!(result["imported"]["routed"], usize::from(route == "automatic route"));
+            let mut renderer = Renderer::new();
+            let mut original_angle: Option<f64> = None;
+            for stage in ["after import", "after moving the target"] {
+                let doc = session.document().unwrap();
+                let connector = &connectors(doc)[0];
+                let angle = number(connector, "Angle");
+                if let Some(original) = original_angle {
+                    assert!((angle - original).abs() > 0.1, "the connector direction changed from {original} to {angle}");
+                } else {
+                    assert!(angle.sin().abs() > 0.1 && angle.cos().abs() > 0.1, "the endpoints are diagonal: {angle}");
+                    assert_eq!(route_of(connector).len() > 2, route != "straight", "{route}");
+                    original_angle = Some(angle);
+                }
+                // The renderer uses the same block-to-page transform when painting the label.
+                let label = renderer.shape_text(doc, 1, connector.id).expect("the connector text lays out");
+                assert!(label.chars.len() > 1, "the connector has label text");
+                let [x, y, ..] = label.to_paper.as_coeffs();
+                let actual = y.atan2(x).to_degrees();
+                if (actual - expected_degrees).abs() > 1e-6 {
+                    mismatches.push(format!("{label_kind}, {route}, {stage}: expected {expected_degrees}°, got {actual:.6}°"));
+                }
+                if stage == "after import" {
+                    run(&mut session, "shape.move", json!({"ids": [2], "dx": 1.0, "dy": 5.0}));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
 #[test]
 fn a_tied_label_follows_its_connector_when_a_shape_moves_and_stays_where_it_was_when_the_connector_is_deleted() {
     let cells = [
@@ -841,7 +1030,7 @@ fn a_tied_label_follows_its_connector_when_a_shape_moves_and_stays_where_it_was_
     assert!((moved.0 - first.0).abs() > 0.05 || (moved.1 - first.1).abs() > 0.05, "the label went with the route: {first:?} then {moved:?}");
     assert_the_evaluators(s.document().unwrap(), "after the move");
     // The connector is deleted: the label stays where it was. **The desired deletion contract** (drawio-import design 1.6.2) is that a label's references to the connector freeze into their
-    // cached values (`remap::freeze_refs`), so the pin formulas no longer name it and no reference error is left. **The old gap** (gaps.md F56) is that `shape.delete` freezes no such
+    // cached values (`remap::freeze_refs`), so the pin formulas no longer name it and no reference error is left. **The old gap** (gaps.md F221) is that `shape.delete` freezes no such
     // reference yet: today both pins still name the connector and read `#REF!`, while their cached positions stay. This test holds the position, and holds a pin to one of those two states:
     // the known error of the old gap, or the frozen, error-free cell of the contract. It does not require the gap, so a delete that freezes the references passes too; and it checks both pins.
     run(&mut s, "shape.delete", json!({"ids": [connector]}));
@@ -891,7 +1080,7 @@ fn an_import_saved_in_three_formats_reads_back_the_same() {
         let saved = run(&mut s, "file.save_as", json!({ "path": dir.path(file) }));
         assert_eq!(saved["variant"], variant, "{file}");
         let written = written_by_the_save(&s, &model, file);
-        let mut reader = Session::new();
+        let mut reader = Session::isolated();
         run(&mut reader, "file.open", json!({ "path": dir.path(file) }));
         let back = reader.document().unwrap();
         assert_eq!(back.pages.len(), model.pages.len(), "{file}: the pages");
@@ -1056,7 +1245,7 @@ fn the_sentences_are_in_the_order_of_m_warn_and_say_what_was_routed_and_what_was
         2,
     ));
     // `from_json` keeps the order it is given: the order of the sentences is the order the reader's report is made in (`from_report` sorts), so the words follow the notes.
-    assert_eq!(said[0], "flow.drawio was opened as a new drawing. Saving it writes a DiaCraft file; flow.drawio is not changed.");
+    assert_eq!(said[0], "flow.drawio was opened as a new drawing. Save asks before it replaces flow.drawio.");
     assert!(
         said.contains(
             &"12 shapes from shape libraries DiaCraft does not have are shown as rectangles (aws4.resourceIcon 8, kubernetes.icon 4).".to_owned()
@@ -1341,7 +1530,7 @@ fn child() {
     };
     let path = dir.write("hostile.drawio", &bytes);
     drop(bytes);
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     match s.execute("file.open", &json!({ "path": path })) {
         Ok(result) => println!("RESULT opened {} {}", result["imported"]["routed"], result["imported"]["left_unrouted"]),
         Err(EngineError::CannotOpen { problem, msg, .. }) => println!("RESULT refused {} {msg}", problem.word()),
@@ -1431,7 +1620,7 @@ fn timed_open(bytes: &[u8], times: usize) -> (f64, Value) {
     let start = std::time::Instant::now();
     let mut last = Value::Null;
     for _ in 0..times {
-        let mut s = Session::new();
+        let mut s = Session::isolated();
         last = match s.execute("file.open", &json!({ "path": path })) {
             Ok(result) => result,
             Err(e) => json!({ "refused": e.to_string() }),
@@ -1692,7 +1881,7 @@ fn a_plain_and_a_compressed_page_keep_their_names_fields_string_units_style_zero
     // A save across to VSDX writes the whole-shape glue as the application keeps it, and the reopened drawing holds it.
     let saved = dir.path("release.vsdx");
     run(&mut session, "file.save_as", json!({ "path": saved }));
-    let mut again = Session::new();
+    let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": saved }));
     let back = again.document().unwrap().clone();
     assert_eq!(page_names_of(&back), ["Alpha", "Beta"]);
@@ -1728,7 +1917,7 @@ fn a_save_after_save_as_of_an_import_changes_no_byte_in_any_format() {
         let first = dir.read(file);
         run(&mut session, "file.save", json!({}));
         assert_eq!(dir.read(file), first, "{file}: Save after Save As");
-        let mut reader = Session::new();
+        let mut reader = Session::isolated();
         run(&mut reader, "file.open", json!({ "path": dir.path(file) }));
         run(&mut reader, "file.save", json!({}));
         assert_eq!(dir.read(file), first, "{file}: Save after a reopen");
@@ -1742,4 +1931,261 @@ fn two_pages_whose_names_differ_only_in_case_are_given_two_names() {
     let (session, _dir, _) = imported("names.drawio", &bytes);
     let doc = session.document().unwrap();
     assert_eq!(page_names_of(doc), ["Plan", "PLAN (2)", "plan (2) (2)"]);
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------ pictures, backgrounds and page colours
+
+/// The pictures of one drawing: `(the id of the cell, the data address, the type it is held under, the bytes)`, one of each type draw.io's styles hold.
+fn picture_set() -> Vec<(&'static str, String, &'static str, Vec<u8>)> {
+    use diacraft_testkit::mxfile::base64;
+    let png = crate::external_paste::png_bytes(4, 2);
+    let gif = b"GIF89a\x02\0\x01\0\0\0\0;".to_vec();
+    let jpeg = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x02, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xD9];
+    let mut bmp = b"BM".to_vec();
+    bmp.extend_from_slice(&[0; 12]);
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&2i32.to_le_bytes());
+    bmp.extend_from_slice(&1i32.to_le_bytes());
+    bmp.extend_from_slice(&[0; 28]);
+    let webp = b"RIFF\x16\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0\x01\0\0\0\0\0".to_vec();
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\"/>".to_vec();
+    [
+        ("png", "image/png", png),
+        ("jpeg", "image/jpeg", jpeg),
+        ("gif", "image/gif", gif),
+        ("bmp", "image/bmp", bmp),
+        ("webp", "image/webp", webp),
+        ("svg+xml", "image/svg+xml", svg),
+    ]
+    .into_iter()
+    .map(|(kind, media, bytes)| (kind, format!("data:image/{kind},{}", base64(&bytes)), media, bytes))
+    .collect()
+}
+
+/// A drawing of three pages: a picture of each type, a label with an icon, a picture named by address, a page that puts another page behind it and a page with a colour.
+fn pictures_file() -> Vec<u8> {
+    use diacraft_testkit::mxfile::escape_attr;
+    let mut cells = String::new();
+    for (i, (_, address, ..)) in picture_set().iter().enumerate() {
+        let x = 100.0 + 120.0 * i as f64;
+        cells.push_str(&vtx(&format!("p{i}"), &escape_attr(&format!("shape=image;image={address};")), x, 100.0, 80.0, 80.0));
+    }
+    let png = &picture_set()[0].1;
+    cells.push_str(&vtx("icon", &escape_attr(&format!("label;image={png};")), 100.0, 300.0, 160.0, 60.0));
+    cells.push_str(&vtx("far", "shape=image;image=https://example.com/a.png;", 300.0, 300.0, 40.0, 40.0));
+    let page = |id: &str, name: &str, settings: &str, cells: &str| {
+        format!(
+            "<diagram id=\"{id}\" name=\"{name}\"><mxGraphModel pageWidth=\"850\" pageHeight=\"1100\" {settings}><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>{cells}</root></mxGraphModel></diagram>"
+        )
+    };
+    let behind = "backgroundImage=\"{&quot;src&quot;:&quot;data:page/id,b&quot;}\"";
+    format!(
+        "<mxfile>{}{}{}</mxfile>",
+        page("a", "Art", behind, &cells),
+        page("b", "Behind", "", &vtx("k", "", 10.0, 10.0, 40.0, 20.0)),
+        page("c", "Tinted", "background=\"#dae8fc\"", &vtx("t", "", 100.0, 100.0, 40.0, 20.0)),
+    )
+    .into_bytes()
+}
+
+/// Every shape of every page, depth first, with the picture it shows.
+fn pictures_of(doc: &Document) -> Vec<(String, String, Vec<u8>)> {
+    let mut out = Vec::new();
+    for page in doc.pages.iter() {
+        let mut stack: Vec<Arc<Shape>> = page.shapes.iter().rev().cloned().collect();
+        while let Some(shape) = stack.pop() {
+            stack.extend(shape.children.iter().rev().cloned());
+            if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) {
+                out.push((page.name.to_string(), media.content_type.to_string(), media.bytes.to_vec()));
+            }
+        }
+    }
+    out
+}
+
+/// `(name, is a background, the name of the page behind it)` of each page, in order.
+fn backgrounds_of(doc: &Document) -> Vec<(String, bool, Option<String>)> {
+    doc.pages
+        .iter()
+        .map(|p| {
+            let behind = p.back_page.and_then(|id| doc.pages.iter().find(|q| q.id == id)).map(|q| q.name.to_string());
+            (p.name.to_string(), p.background, behind)
+        })
+        .collect()
+}
+
+#[test]
+fn a_drawing_with_pictures_and_backgrounds_opens_and_is_the_evaluators() {
+    let (s, _dir, result) = imported("art.drawio", &pictures_file());
+    let doc = s.document().unwrap();
+    let shown = pictures_of(doc);
+    let mut want: Vec<(String, String, Vec<u8>)> =
+        picture_set().into_iter().map(|(_, _, media, bytes)| ("Art".to_owned(), media.to_owned(), bytes)).collect();
+    want.push(want[0].clone());
+    assert_eq!(shown, want, "each type with its bytes, and the icon's");
+    assert_eq!(
+        backgrounds_of(doc),
+        [
+            ("Art".to_owned(), false, Some("Behind".to_owned())),
+            ("Behind".to_owned(), true, None),
+            ("Tinted".to_owned(), false, Some("Background colour".to_owned())),
+            ("Background colour".to_owned(), true, None),
+        ]
+    );
+    assert_the_evaluators(doc, "pictures and backgrounds");
+    assert_nothing_left_out(doc, "pictures and backgrounds");
+    let said = words(&Imported::from_json(&result["imported"]).expect("the field"));
+    assert!(said.iter().any(|w| w == "1 picture named by a web address is not shown; each address is kept as the shape's link."), "{said:#?}");
+}
+
+fn reopened(dir: &Dir, file: &str) -> Document {
+    let mut reader = Session::isolated();
+    run(&mut reader, "file.open", json!({ "path": dir.path(file) }));
+    reader.document().unwrap().clone()
+}
+
+/// A drawing keeps its backgrounds whatever order a format lists its pages in (VSDX lists the background pages first).
+fn assert_the_same_backgrounds(back: &Document, model: &Document, file: &str) {
+    let (mut got, mut wanted) = (backgrounds_of(back), backgrounds_of(model));
+    got.sort();
+    wanted.sort();
+    assert_eq!(got, wanted, "{file}: the backgrounds");
+}
+
+#[test]
+fn every_picture_and_background_of_an_import_is_kept_by_a_diacraft_save() {
+    let (mut s, dir, _) = imported("art.drawio", &pictures_file());
+    let model = s.document().unwrap().clone();
+    assert_eq!(
+        (pictures_of(&model).len(), model.pages.len()),
+        (picture_set().len() + 1, 4),
+        "what there is to keep: each type, the icon's, the colour page"
+    );
+    run(&mut s, "file.save_as", json!({ "path": dir.path("art.diacraft") }));
+    let back = reopened(&dir, "art.diacraft");
+    assert_eq!(pictures_of(&back), pictures_of(&model), "every picture and its bytes");
+    assert_the_same_backgrounds(&back, &model, "art.diacraft");
+    assert_the_evaluators(&back, "art.diacraft");
+}
+
+/// What a save says of the WebP of [`picture_set`], which is a header with no picture data and so cannot be drawn.
+fn said_of_the_undrawn(saved: &serde_json::Value, format: &str) {
+    let warnings: Vec<&str> = saved["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str()).collect();
+    let undrawn: Vec<&&str> = warnings.iter().filter(|w| w.contains("could not be drawn")).collect();
+    assert_eq!(undrawn.len(), 1, "{format}: the WebP and not the SVG: {warnings:?}");
+    assert!(undrawn[0].contains(format) && undrawn[0].contains("WebP"), "{warnings:?}");
+}
+
+/// A VSDX drawing holds the four bitmap types, and carries SVG and WebP as DiaCraft's own parts beside a PNG: every picture comes back.
+#[test]
+fn a_vsdx_save_of_an_import_keeps_every_picture_and_says_which_it_could_not_draw() {
+    let (mut s, dir, _) = imported("art.drawio", &pictures_file());
+    let model = s.document().unwrap().clone();
+    let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("art.vsdx") }));
+    let said = saved["checked"]["classes"].as_array().expect("the read-back").clone();
+    assert!(said.iter().all(|c| c["class"] != "pictures"), "no picture is missing: {said:?}");
+    said_of_the_undrawn(&saved, "VSDX");
+    let back = reopened(&dir, "art.vsdx");
+    assert_eq!(pictures_of(&back), pictures_of(&model), "every picture and its bytes");
+    assert_the_same_backgrounds(&back, &model, "art.vsdx");
+    assert_the_evaluators_but_for(&back, &["_WALKGLUE", "_XFTRIGGER"], "art.vsdx");
+}
+
+/// An `.odg` holds each picture, SVG and WebP with a PNG after it.
+#[test]
+fn an_odg_save_of_an_import_keeps_every_picture() {
+    use diacraft_testkit::mxfile::escape_attr;
+    let cells: String = picture_set()
+        .iter()
+        .enumerate()
+        .map(|(i, (_, address, ..))| {
+            vtx(&format!("p{i}"), &escape_attr(&format!("shape=image;image={address};")), 100.0 + 120.0 * i as f64, 100.0, 80.0, 80.0)
+        })
+        .collect();
+    let (mut s, dir, _) = imported("pictures.drawio", &file_of(&cells));
+    let model = s.document().unwrap().clone();
+    let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("pictures.odg") }));
+    said_of_the_undrawn(&saved, ".odg");
+    let back = reopened(&dir, "pictures.odg");
+    assert_eq!(pictures_of(&back), pictures_of(&model), "every picture and its bytes");
+}
+
+/// Two pages with a background colour and a third that puts the first behind it: the first is a background page of its own behind a background page.
+fn colours_and_a_page_behind() -> Vec<u8> {
+    let page = |id: &str, name: &str, settings: &str| {
+        format!(
+            "<diagram id=\"{id}\" name=\"{name}\"><mxGraphModel pageWidth=\"850\" pageHeight=\"1100\" {settings}><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>{}</root></mxGraphModel></diagram>",
+            vtx(id, "", 100.0, 100.0, 80.0, 40.0)
+        )
+    };
+    let behind = "backgroundImage=\"{&quot;src&quot;:&quot;data:page/id,a&quot;}\"";
+    format!(
+        "<mxfile>{}{}{}</mxfile>",
+        page("a", "One", "background=\"#dae8fc\""),
+        page("b", "Two", "background=\"#dae8fc\""),
+        page("c", "Three", behind),
+    )
+    .into_bytes()
+}
+
+/// A draw.io drawing with background pages, a page background colour among them, is saved as `.odg` by Save As, and reads back with every page
+/// naming the background it named. A save with no edit after it is no edit.
+#[test]
+fn an_odg_save_of_an_import_keeps_its_background_pages() {
+    for (file, bytes) in [("art.drawio", pictures_file()), ("colours.drawio", colours_and_a_page_behind())] {
+        let (mut s, dir, _) = imported(file, &bytes);
+        let model = s.document().unwrap().clone();
+        assert!(model.pages.iter().any(|p| p.background), "{file}: a drawing with background pages");
+        let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("out.odg") }));
+        let classes: Vec<&str> = saved["checked"]["classes"].as_array().expect("the read-back").iter().filter_map(|c| c["class"].as_str()).collect();
+        assert!(classes.iter().all(|c| *c == "pictures"), "{file}: the read-back: {}", saved["checked"]);
+        let back = reopened(&dir, "out.odg");
+        assert_the_same_backgrounds(&back, &model, file);
+        assert_eq!(back.pages.len(), model.pages.len(), "{file}: no page is added");
+        for page in model.pages.iter() {
+            let read = back.pages.iter().find(|p| p.name == page.name).unwrap_or_else(|| panic!("{file}: no page {}", page.name));
+            assert_eq!(read.shapes.len(), page.shapes.len(), "{file}: the shapes of {}", page.name);
+        }
+        let again = run(&mut s, "file.save", json!({}));
+        assert_eq!(again["edited"], false, "{file}: {again}");
+    }
+}
+
+#[test]
+fn a_picture_that_cannot_be_read_and_a_background_that_is_lost_are_said_in_words() {
+    let bad = vtx("a", "shape=image;image=data:image/png,AAAA;", 0.0, 0.0, 40.0, 40.0);
+    let page = |id: &str, settings: &str, cells: &str| {
+        format!(
+            "<diagram id=\"{id}\" name=\"{id}\"><mxGraphModel {settings}><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>{cells}</root></mxGraphModel></diagram>"
+        )
+    };
+    let behind = |src: &str| format!("backgroundImage=\"{{&quot;src&quot;:&quot;{src}&quot;}}\"");
+    let bytes = format!("<mxfile>{}{}</mxfile>", page("a", &behind("data:page/id,zz"), &bad), page("b", &behind("https://example.com/x.png"), ""))
+        .into_bytes();
+    let (_s, _dir, result) = imported("lost.drawio", &bytes);
+    let said = words(&Imported::from_json(&result["imported"]).expect("the field"));
+    assert!(said.iter().any(|w| w == "1 picture that could not be read is shown as a placeholder."), "{said:#?}");
+    assert!(said.iter().any(|w| w == "1 page named a background page that is not there, or one that loops back, and has none."), "{said:#?}");
+    assert!(said.iter().any(|w| w == "1 background picture of a page is not kept."), "{said:#?}");
+}
+
+/// A page count and a page number are the evaluator's after the open whatever the pages are: a page behind another is neither numbered nor counted, and each field
+/// shows what it holds.
+#[test]
+fn a_page_number_and_count_beside_a_background_page_are_the_evaluators() {
+    let behind = "backgroundImage=\"{&quot;src&quot;:&quot;data:page/id,b&quot;}\"";
+    let label = object("f", "label=\"%pagenumber%/%pagecount%\" placeholders=\"1\"", "", 20.0, 20.0, 100.0, 40.0);
+    let page = |id: &str, settings: &str, cells: &str| {
+        format!(
+            "<diagram id=\"{id}\" name=\"{id}\"><mxGraphModel {settings}><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>{cells}</root></mxGraphModel></diagram>"
+        )
+    };
+    let bytes = format!("<mxfile>{}{}{}</mxfile>", page("a", behind, &label), page("b", "", ""), page("c", "", &label)).into_bytes();
+    let (s, _dir, _) = imported("count.drawio", &bytes);
+    let doc = s.document().unwrap();
+    for (at, want) in [(0, ["1", "2"]), (2, ["2", "2"])] {
+        let fields = shapes_on(doc, at).into_iter().find(|shape| !field_rows(shape).is_empty()).expect("the fields");
+        assert_eq!(shown_fields(&fields), want, "page {at}: the page behind is neither numbered nor counted");
+    }
+    assert_nothing_left_out(doc, "page fields beside a background page");
 }

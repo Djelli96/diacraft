@@ -97,7 +97,7 @@ fn at(s: &mut Session, x: f64, y: f64, zoom: f64) -> (f64, f64, Value) {
 /// A new drawing has the six strengths at the defaults of R80, in the answer of `snap.settings`, and they are not in the file's words.
 #[test]
 fn a_new_drawing_has_the_six_strengths_at_their_defaults() {
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     let r = run(&mut s, "snap.settings", json!({}));
     for (name, default) in STRENGTHS {
@@ -417,6 +417,8 @@ fn stretched_right(s: &mut Session, ids: &[u32], right: f64) -> f64 {
 #[test]
 fn a_set_resize_pulls_its_moved_side_within_the_grids_strength_as_a_resize_of_one_shape_does() {
     let mut s = alone(&["grid"]);
+    // The distances below are to the lines of a page in decimal inches, 0.2 inch apart at 100% (a new drawing is in fractional inches).
+    run(&mut s, "page.units", json!({"units": "IN"}));
     // Two rectangles of 1.5 by 1 put down with no snap: their joint box is 1.25 to 5.75 across and 1.5 to 3.5 up.
     let (a, b) = (crate::edit::drop_shape(&mut s, "rectangle", 2.0, 2.0), crate::edit::drop_shape(&mut s, "rectangle", 5.0, 3.0));
     let (set, one) = (vec![a, b], vec![b]);
@@ -466,7 +468,7 @@ fn a_saved_vsdx_keeps_the_strengths_and_reads_them_back() {
     assert!(!solution.contains("strength_guides") && !solution.contains("strength_points"), "only the values that are not the defaults: {solution}");
     // The words of DocumentSettings are the file's own and say nothing of it.
     assert!(!part_text(&path, "/visio/document.xml").contains("strength"));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     assert_eq!(run(&mut t, "snap.settings", json!({})), want, "a new session reads the same strengths");
     // A switch changed beside them keeps them, and a strength changed keeps the switch.
@@ -478,7 +480,7 @@ fn a_saved_vsdx_keeps_the_strengths_and_reads_them_back() {
     );
     run(&mut t, "snap.set", json!({"strength_guides": 11}));
     run(&mut t, "file.save", json!({}));
-    let mut u = Session::new();
+    let mut u = Session::isolated();
     run(&mut u, "file.open", json!({"path": path}));
     let r = run(&mut u, "snap.settings", json!({}));
     assert_eq!(
@@ -496,7 +498,7 @@ fn a_saved_vsdx_keeps_the_strengths_and_reads_them_back() {
     let bytes = std::fs::read(&path).unwrap();
     let pkg = diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap();
     assert!(pkg.parts().all(|p| !p.contains("solution")), "the defaults need no part: {:?}", pkg.parts().collect::<Vec<_>>());
-    let mut v = Session::new();
+    let mut v = Session::isolated();
     run(&mut v, "file.open", json!({"path": path}));
     for (name, default) in STRENGTHS {
         assert_eq!(run(&mut v, "snap.settings", json!({}))[name], json!(default), "{name}");
@@ -512,7 +514,7 @@ fn the_native_format_keeps_the_strengths_too() {
     let mut s = blank_session();
     run(&mut s, "snap.set", json!({"strength_grid": 17, "strength_points": 3, "grid": false}));
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::new();
+    let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     let r = run(&mut t, "snap.settings", json!({}));
     assert_eq!(
@@ -536,7 +538,7 @@ fn a_file_with_odd_strength_attributes_reads_the_defaults_for_them() {
     let bytes =
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).solution("DiaCraft", solution).build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let r = run(&mut s, "snap.settings", json!({}));
     assert_eq!(
@@ -563,7 +565,7 @@ fn data_of_another_version_refuses_a_change_of_strength_in_words() {
     let bytes =
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).solution("DiaCraft", solution).build();
     std::fs::write(&path, bytes).unwrap();
-    let mut s = Session::new();
+    let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(run(&mut s, "snap.settings", json!({}))["strength_grid"], json!(5), "not interpreted");
     let before = snapshot(&s);

@@ -628,11 +628,13 @@ fn a_new_drawing_starts_with_the_view_toggles_of_a_new_drawing() {
     run_command(&mut w, "window.backstage", json!({"page": "New"}));
     press(&mut w, "backstage.tile.blank");
     w.rest();
+    press(&mut w, "backstage.detail.create");
+    w.rest();
     let state = w.state().window_state();
     assert!(state["backstage"].is_null(), "a new drawing is shown");
     assert_eq!(
         (&state["connectionPoints"], &state["grid"], &state["rulers"], &state["guides"]),
-        (&json!(false), &json!(true), &json!(true), &json!(true))
+        (&json!(false), &json!(false), &json!(true), &json!(true))
     );
     run_command(&mut w, "window.tab", json!({"tab": "View"}));
     assert_eq!(toggled(&w, "Connection Points"), Some(Toggled::False));
