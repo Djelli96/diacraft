@@ -64,7 +64,7 @@ fn converted(input: &Path, out: &Path, extra: &[&str]) -> Value {
 
 #[test]
 fn convert_to_excalidraw_uses_the_requested_page_and_leaves_the_input_alone() {
-    let dir = TempDir::new();
+    let dir = TempDir::new("excalidraw-convert");
     let input = dir.path("scene-source.vsdx");
     let source = vsdx();
     std::fs::write(&input, &source).unwrap();
