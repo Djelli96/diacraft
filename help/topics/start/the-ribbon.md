@@ -10,7 +10,7 @@ The ribbon runs across the top of the window, under the title bar. Each tab open
 ## Open a tab
 Click a tab to show its groups. The tab you open stays until you choose another. If the window is too narrow to show all the tabs, open **More tabs** to choose one of the hidden tabs. A double click on a tab other than File folds the ribbon away to the tab row. Click a tab or **Expand the Ribbon** to show the groups again.
 
-On the desktop, to try the translated tab row, close DiaCraft and set `display_language = "de"` in the `[interface]` section of `config.toml`, then reopen DiaCraft. Use `"auto"` to follow a supported system language or `"en"` for English. This changes only the tab row, not the contents of the tabs or the language of your drawing.
+On the desktop, to try the translated tab row, close DiaCraft and set `display_language` in the `[interface]` section of `config.toml`, then reopen DiaCraft. Choose `"da"` for Danish, `"fr"` for French, `"de"` for German, `"it"` for Italian, `"es"` for Spanish or `"sv"` for Swedish. Use `"auto"` to follow a supported system language or `"en"` for English. This changes only the tab row, not the contents of the tabs or the language of your drawing.
 
 ## Fold the ribbon away {#fold}
 The small control at the lower right of the ribbon body folds the ribbon to the tab row, and the control at the right end of the tab row unfolds it. [Collapse the Ribbon](cmd:window.ribbon) does the same from the ribbon's menu, and the command can also unfold it.

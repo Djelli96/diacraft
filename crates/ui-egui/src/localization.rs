@@ -6,7 +6,14 @@ use craft_i18n::{Embedded, I18n, Lang};
 
 use crate::app::DiacraftApp;
 
-const CATALOGS: &Embedded = &[("de", "", include_str!("../../../i18n/ui/de/ribbon.tsv"))];
+const CATALOGS: &Embedded = &[
+    ("da", "", include_str!("../../../i18n/ui/da/ribbon.tsv")),
+    ("de", "", include_str!("../../../i18n/ui/de/ribbon.tsv")),
+    ("es", "", include_str!("../../../i18n/ui/es/ribbon.tsv")),
+    ("fr", "", include_str!("../../../i18n/ui/fr/ribbon.tsv")),
+    ("it", "", include_str!("../../../i18n/ui/it/ribbon.tsv")),
+    ("sv", "", include_str!("../../../i18n/ui/sv/ribbon.tsv")),
+];
 
 fn catalogs() -> (I18n, Vec<String>) {
     let offered: Vec<_> = CATALOGS.iter().map(|(locale, _, _)| *locale).collect();
