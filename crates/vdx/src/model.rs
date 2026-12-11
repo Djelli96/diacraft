@@ -152,7 +152,7 @@ impl Reader<'_> {
     fn part(&mut self, el: &El) -> Result<(Arc<Sheet>, ShapeList, Connects), Error> {
         let names = self.names;
         let mut sheet = Sheet::default();
-        let mut shapes = ShapeList::new();
+        let mut shapes = None;
         let mut connects = Vec::new();
         let mut ids = BTreeSet::new();
         for child in el.elements() {
@@ -162,7 +162,12 @@ impl Reader<'_> {
             }
             match child.local() {
                 "PageSheet" => sheet = self.sheet(child),
-                "Shapes" => shapes = self.shapes(child, &mut ids)?,
+                "Shapes" => {
+                    if shapes.is_some() {
+                        return Err(Error::Invalid("a legacy page or master cannot contain more than one Shapes element"));
+                    }
+                    shapes = Some(self.shapes(child, &mut ids)?);
+                }
                 "Connects" => {
                     for connect in child.elements() {
                         if !names.matches(connect) || connect.local() != "Connect" {
@@ -195,7 +200,7 @@ impl Reader<'_> {
             }
             exists
         });
-        Ok((Arc::new(sheet), shapes, Connects::from_vec(connects)))
+        Ok((Arc::new(sheet), shapes.unwrap_or_default(), Connects::from_vec(connects)))
     }
 
     fn shapes(&mut self, el: &El, ids: &mut BTreeSet<u32>) -> Result<ShapeList, Error> {
@@ -206,7 +211,12 @@ impl Reader<'_> {
                 continue;
             }
             let id = unique_id(child, ids, "a legacy shape needs a unique numeric ID within its page or master")?;
-            let children = self.names.child(child, "Shapes").map_or_else(|| Ok(ShapeList::new()), |items| self.shapes(items, ids))?;
+            let mut lists = self.names.elements(child).filter(|el| el.local() == "Shapes");
+            let list = lists.next();
+            if lists.next().is_some() {
+                return Err(Error::Invalid("a legacy shape cannot contain more than one Shapes element"));
+            }
+            let children = list.map_or_else(|| Ok(ShapeList::new()), |items| self.shapes(items, ids))?;
             let text = self.names.child(child, "Text").map(|text| Arc::new(self.text(text)));
             shapes.push(Arc::new(Shape {
                 id,

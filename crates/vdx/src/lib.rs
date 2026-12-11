@@ -190,6 +190,19 @@ mod tests {
     }
 
     #[test]
+    fn repeated_shapes_elements_are_refused_instead_of_losing_shapes() {
+        let repeated = r#"<Shapes><Shape ID="2"/></Shapes><Shapes><Shape ID="3"/></Shapes>"#;
+        for body in [
+            format!(r#"{repeated}<Connects><Connect FromSheet="2" ToSheet="3"/></Connects>"#),
+            format!(r#"<Shapes><Shape ID="1" Type="Group">{repeated}</Shape></Shapes>"#),
+        ] {
+            let xml = format!(r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1">{body}</Page></Pages></VisioDocument>"#);
+            let error = read(xml.as_bytes(), u64::MAX).unwrap_err();
+            assert!(error.to_string().contains("more than one Shapes element"), "{error}");
+        }
+    }
+
+    #[test]
     fn an_import_is_refused_before_building_a_tree_when_its_room_is_gone() {
         let xml = format!(r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1"/></Pages></VisioDocument>"#);
         let error = read(xml.as_bytes(), xml.len() as u64).unwrap_err();
