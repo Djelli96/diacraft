@@ -103,7 +103,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Export",
             ["File"],
             None,
-            "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it; \
+            "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it. \
              .excalidraw writes one editable scene, and .excalidraw.svg or .excalidraw.png embeds the scene inside a picture of that page; \
              page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page); \
              dpi: pixels to the inch of a PNG (96 when left out, above 0 and at most 2400, refused for a .drawio file); \
