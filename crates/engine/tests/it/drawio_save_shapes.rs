@@ -1061,11 +1061,17 @@ fn the_flowchart_templates_themed_shapes_and_connector_keep_their_paints() {
     let looks = diacraft_engine::formatting::look_of(doc, 1, &ids).unwrap();
     let (xml, _) = save(doc);
     let round_trip = reopen(&xml);
-    let round_looks = diacraft_engine::formatting::look_of(&round_trip, 1, &ids).unwrap();
-    for ((id, look), round) in ids.into_iter().zip(&looks).zip(&round_looks) {
+    // The writer puts the connector's layer first. A read assigns new IDs in file order.
+    let reopened_ids: Vec<_> = round_trip.page(1).unwrap().shapes.iter().map(|shape| shape.id).collect();
+    let round_looks = diacraft_engine::formatting::look_of(&round_trip, 1, &reopened_ids).unwrap();
+    let paints = |looks: &[diacraft_engine::formatting::ShapeLook]| {
+        let mut pairs: Vec<_> = looks.iter().map(|look| (look.fill.map(|c| c.hex()), look.line.map(|c| c.hex()))).collect();
+        pairs.sort_unstable();
+        pairs
+    };
+    assert_eq!(paints(&looks), paints(&round_looks), "the visible fills and strokes after reopening");
+    for (id, look) in ids.into_iter().zip(&looks) {
         let cell = format!("s{id}");
-        assert_eq!(round.fill, look.fill, "{cell}: fill after reopening");
-        assert_eq!(round.line, look.line, "{cell}: line after reopening");
         for (key, colour) in [("fillColor", look.fill), ("strokeColor", look.line)] {
             if let Some(colour) = colour {
                 let exported = key_of(&xml, &cell, key).unwrap_or_else(|| panic!("{cell}: missing {key}"));
