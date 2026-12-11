@@ -3284,7 +3284,7 @@ those is invented; see the design record's "What is not decided". A person may r
 
 Review, Reports, **Shape Reports** (`ShapeReports`) opens DiaCraft's own Reports dialog, and the report masters of the floor-plan and process stencils run a report when
 they are dropped. A report reads the shapes of a page of one class and lists their text and Shape Data; a run can
-place the list on the page as a table, DiaCraft's own figure. **Bill of materials** is an additional DiaCraft report that groups placed parts by master ID and puts one row per master in the table: part name and quantity. It counts a whole master instance once, walks into groups with no master, and skips report tables. **The nine class-based report definitions, their columns and their order are DiaCraft's provisional targets**: no source gives the
+place the list on the page as a table, DiaCraft's own figure. **Bill of materials** is an additional DiaCraft report that groups placed parts by master ID and puts one row per master in ID order: part name and quantity. It counts a whole master instance once, walks into groups with no master, and skips report tables. **The nine class-based report definitions, their columns and their order are DiaCraft's provisional targets**: no source gives the
 columns of the reference's definitions (PA Q5), what its Move report reports, or how its definitions are held. Nothing is written to a file. Code: `crates/engine/src/report/` (the
 definitions, the scan and the table), `cmd/report.rs` (the commands), the report branch of `cmd/shape.rs` and `crates/ui-egui/src/reports_dialog.rs` (the dialog).
 
@@ -3328,7 +3328,7 @@ definitions, the scan and the table), `cmd/report.rs` (the commands), the report
 * **The Reports dialog.** The reports by name, the description and the columns of the one chosen, **Run** (`report.run` with `place` on the page on view: the table at the page's
   centre, selected, and a notice) and **Close**. A report that matches nothing says so in the dialog, which stays open. Escape is Close and Enter is Run.
 * **Not built.** Report definitions a person makes, changes, removes or browses for (the reference's wizard, New, Modify, Remove and Browse), a report written to a workbook, a web page,
-  an XML file or an embedded workbook, subtotals, grouping, sorting and a scope other than the page.
+  an XML file or an embedded workbook, subtotals, custom grouping or sorting, and a scope other than the page.
 
 ## The Building Plan stencils
 
@@ -6285,7 +6285,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-12-11 | minor | Document the bill of materials grouped by master |
+| 2026-12-11 | minor | Document the bill of materials, grouped and listed by master ID |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |
