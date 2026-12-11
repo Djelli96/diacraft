@@ -103,7 +103,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
 /// The words of the refusal, for a file that is a draw.io file the reader will not open.
 pub fn read_unattended(bytes: &[u8], name: &str) -> std::result::Result<Option<(diacraft_doc::Document, Imported)>, String> {
     let reservation = crate::memory::reserve_read();
-    let converted = mermaid::path_is_mermaid(name).then(|| mermaid::graph(bytes)).transpose()?;
+    let converted = mermaid::file_is_mermaid(name, bytes).then(|| mermaid::graph(bytes)).transpose()?;
     let input = converted.as_ref().map_or(bytes, |graph| graph.as_bytes());
     let held = bytes.len().saturating_add(converted.as_ref().map_or(0, String::len));
     let live_room = reservation.bytes().saturating_sub(u64::try_from(held).unwrap_or(u64::MAX));

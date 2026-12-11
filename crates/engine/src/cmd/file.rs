@@ -1835,7 +1835,7 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
         // An `.odg` is read by its own reader within its own limits; the file it holds is held under the reservation all the same, which is given back after it.
         return open_odg(s, cmd, path, loaded, variant, edit_template);
     }
-    if crate::drawiofile::mermaid::path_is_mermaid(path) {
+    if crate::drawiofile::mermaid::file_is_mermaid(path, &loaded.bytes) {
         let size = loaded.bytes.len();
         let graph = crate::drawiofile::mermaid::graph(&loaded.bytes).map_err(|words| failed(cmd, words))?;
         drop(loaded.bytes);

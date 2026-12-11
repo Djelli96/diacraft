@@ -257,6 +257,20 @@ fn mermaid_import_opens_as_a_new_editable_drawing_and_refusal_keeps_it() {
     assert_eq!(s.document(), Some(&before));
 }
 
+#[test]
+fn existing_drawio_content_opens_by_bytes_with_a_mermaid_suffix() {
+    let dir = Dir::new();
+    let mut s = drawing();
+    let path = dir.path("regular-diagram.mmd");
+    let source = br#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="2" parent="1" vertex="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>"#;
+    std::fs::write(&path, source).unwrap();
+    let opened = run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(opened["file"]["variant"], "drawio");
+    let read = diacraft_engine::drawiofile::read_unattended(source, "regular-diagram.mmd").unwrap().unwrap().0;
+    assert_eq!(read.page(1).unwrap().shapes.len(), 1);
+}
+
 /// A `.drawio` that something else changed on the disk after it was written is saved over only with `force`.
 #[test]
 fn a_drawio_file_changed_on_the_disk_is_saved_over_only_with_force() {

@@ -10,8 +10,13 @@ const MAX_NODES: usize = 64;
 const MAX_LINKS: usize = 128;
 const MAX_LABEL_BYTES: usize = 256;
 
-pub(crate) fn path_is_mermaid(path: &str) -> bool {
-    Path::new(path).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("mmd") || ext.eq_ignore_ascii_case("mermaid"))
+/// A Mermaid suffix selects the parser only when the bytes do not identify an existing format.
+pub(crate) fn file_is_mermaid(path: &str, bytes: &[u8]) -> bool {
+    let named = Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mmd") || ext.eq_ignore_ascii_case("mermaid"));
+    named && !bytes.starts_with(b"PK") && diacraft_mxfile::sniff(bytes).is_none() && !crate::svgfile::is_ours(bytes)
 }
 
 struct Node<'a> {
@@ -163,6 +168,17 @@ mod tests {
         assert_eq!(page.shapes.len(), 4);
         assert!(!page.connects.is_empty());
         assert!(xml.contains("Start &amp; finish"));
+    }
+
+    #[test]
+    fn a_mermaid_suffix_does_not_preempt_recognized_diagrams() {
+        let model = br#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>"#;
+        let picture = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>"#;
+        for known in [model.as_slice(), picture.as_slice(), b"PK\x03\x04"] {
+            assert!(!file_is_mermaid("graph.mmd", known));
+        }
+        assert!(file_is_mermaid("graph.MERMAID", b"flowchart LR\nA --> B"));
+        assert!(!file_is_mermaid("graph.txt", b"flowchart LR\nA --> B"));
     }
 
     #[test]

@@ -55,7 +55,7 @@ pub(super) fn claim(text: &str) -> Option<Form> {
     let head = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}');
     let first_line = head.as_bytes().iter().take(128).position(|byte| *byte == b'\n').or_else(|| (head.len() < 128).then_some(head.len()));
     if let Some(line) = first_line.and_then(|end| head.get(..end)) {
-        let mut words = line.trim_end_matches(';').split_ascii_whitespace();
+        let mut words = line.trim_end().trim_end_matches(';').split_ascii_whitespace();
         if matches!(words.next(), Some("flowchart" | "graph"))
             && matches!(words.next(), Some("TB" | "TD" | "BT" | "LR" | "RL"))
             && words.next().is_none()
