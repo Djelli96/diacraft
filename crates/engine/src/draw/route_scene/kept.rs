@@ -177,14 +177,21 @@ fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
     };
     guard.tick = guard.tick.saturating_add(1);
     let tick = guard.tick;
-    let out = {
+    let (out, populated) = {
         let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::with_caps(page, caps), used: tick });
         if entry.scene.caps != caps {
             entry.scene = Scene::with_caps(page, caps);
         }
         entry.used = tick;
-        f(&mut entry.scene)
+        let out = f(&mut entry.scene);
+        (out, entry.scene.inputs.is_some())
     };
-    guard.trim(page);
+    if populated {
+        guard.trim(page);
+    } else {
+        // A route round can ask for a scene but need no obstacles. In that case
+        // there is nothing to keep or to rebuild on a subsequent undo or rollback.
+        guard.scenes.remove(&page);
+    }
     out
 }
