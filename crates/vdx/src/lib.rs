@@ -203,6 +203,20 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_list_entries_are_counted_without_reading_their_contents() {
+        let xml = format!(
+            r#"<VisioDocument xmlns="{NAMESPACE}" xmlns:other="urn:other">
+            <Pages><other:Page ID="999"/><Page ID="1"/></Pages>
+            <Masters><UnsupportedMaster/></Masters>
+            <StyleSheets><UnsupportedStyle/></StyleSheets></VisioDocument>"#
+        );
+        let imported = read(xml.as_bytes(), u64::MAX).unwrap();
+        assert_eq!(imported.document.pages.len(), 1);
+        assert!(imported.document.masters.is_empty());
+        assert_eq!(imported.skipped, 3);
+    }
+
+    #[test]
     fn an_import_is_refused_before_building_a_tree_when_its_room_is_gone() {
         let xml = format!(r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1"/></Pages></VisioDocument>"#);
         let error = read(xml.as_bytes(), xml.len() as u64).unwrap_err();

@@ -67,21 +67,30 @@ pub(super) fn read(root: &El, names: Names<'_>, formulas: usize) -> Result<(Docu
         }
         match child.local() {
             "Pages" => {
-                for el in names.elements(child).filter(|el| el.local() == "Page") {
+                for el in child.elements() {
+                    if !reader.known_entry(el, "Page") {
+                        continue;
+                    }
                     let id = unique_id(el, &mut pages, "a legacy page needs a unique numeric ID")?;
                     let page = reader.page(el, id)?;
                     document.pages.push(Arc::new(page));
                 }
             }
             "Masters" => {
-                for el in names.elements(child).filter(|el| el.local() == "Master") {
+                for el in child.elements() {
+                    if !reader.known_entry(el, "Master") {
+                        continue;
+                    }
                     let id = unique_id(el, &mut masters, "a legacy master needs a unique numeric ID")?;
                     let master = reader.master(el, id)?;
                     document.masters.push(Arc::new(master));
                 }
             }
             "StyleSheets" => {
-                for el in names.elements(child).filter(|el| el.local() == "StyleSheet") {
+                for el in child.elements() {
+                    if !reader.known_entry(el, "StyleSheet") {
+                        continue;
+                    }
                     let id = unique_id(el, &mut styles, "a legacy style needs a unique numeric ID")?;
                     let style = Arc::new(Style {
                         id,
@@ -119,6 +128,14 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn skip(&mut self) {
         self.skipped = self.skipped.saturating_add(1);
+    }
+
+    fn known_entry(&mut self, el: &El, local: &str) -> bool {
+        let known = self.names.matches(el) && el.local() == local;
+        if !known {
+            self.skip();
+        }
+        known
     }
 
     fn page(&mut self, el: &El, id: u32) -> Result<Page, Error> {
@@ -170,8 +187,7 @@ impl Reader<'_> {
                 }
                 "Connects" => {
                     for connect in child.elements() {
-                        if !names.matches(connect) || connect.local() != "Connect" {
-                            self.skip();
+                        if !self.known_entry(connect, "Connect") {
                             continue;
                         }
                         let (Some(from_sheet), Some(to_sheet)) = (number(connect, "FromSheet"), number(connect, "ToSheet")) else {
@@ -206,8 +222,7 @@ impl Reader<'_> {
     fn shapes(&mut self, el: &El, ids: &mut BTreeSet<u32>) -> Result<ShapeList, Error> {
         let mut shapes = ShapeList::new();
         for child in el.elements() {
-            if !self.names.matches(child) || child.local() != "Shape" {
-                self.skip();
+            if !self.known_entry(child, "Shape") {
                 continue;
             }
             let id = unique_id(child, ids, "a legacy shape needs a unique numeric ID within its page or master")?;
