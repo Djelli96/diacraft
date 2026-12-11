@@ -87,7 +87,7 @@ impl<'a> Names<'a> {
         el.prefix() == self.prefix && el.attr(self.declaration).is_none_or(|uri| uri == NAMESPACE)
     }
 
-    fn elements<'b>(self, el: &'b El) -> impl Iterator<Item = &'b El> {
+    fn elements(self, el: &El) -> impl Iterator<Item = &El> {
         el.elements().filter(move |child| self.matches(child))
     }
 
