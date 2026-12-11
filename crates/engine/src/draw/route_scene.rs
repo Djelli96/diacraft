@@ -64,7 +64,9 @@ use super::obstacle::ObstacleFacts;
 use super::reroute::Reroute;
 use super::style::PathStyle;
 
-pub(crate) use kept::{InUse, KeptScenes, with_scene};
+#[cfg(test)]
+pub(crate) use kept::with_scene;
+pub(crate) use kept::{InUse, KeptScenes, with_obstacle_scene};
 
 /// The most two-dimensional top-level shapes and group members the scene reads as obstacle candidates, in page order (the snap index's `MAX_INDEXED`). A shape past it is no
 /// obstacle, and the first edit that meets the cut says so once.
@@ -83,6 +85,8 @@ pub const MAX_SCENE_CONNECT_ROWS: usize = 400_000;
 /// What a scene reads at most (the numbers above; a test gives smaller ones to see each cap met).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Caps {
+    /// False for a scene that only supplies obstacles.
+    pub read_wires: bool,
     pub shapes: usize,
     pub lines: usize,
     pub route_rows: usize,
@@ -93,6 +97,7 @@ pub(crate) struct Caps {
 impl Default for Caps {
     fn default() -> Caps {
         Caps {
+            read_wires: true,
             shapes: MAX_SCENE_SHAPES,
             lines: MAX_SCENE_LINES,
             route_rows: MAX_SCENE_ROUTE_ROWS,

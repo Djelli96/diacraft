@@ -17,7 +17,7 @@ use super::read::Reader;
 use super::refit::{Left, MAX_LEFT_LISTED};
 use super::reroute::{EndIndex, Fate, connectors_to_route};
 use super::route::P;
-use super::route_scene::{Scene, with_scene};
+use super::route_scene::{Scene, with_obstacle_scene};
 use super::scan::Located;
 use super::shapes::subtree_ids;
 use super::sheet::{changed_pages, comparison_base, moves_shape};
@@ -596,7 +596,7 @@ pub(super) fn route_after_within(
             plan(None)?
         } else {
             let mut work = Work::new(available);
-            let result = with_scene(page, |scene| plan(Some(ObstacleRouting { scene, work: &mut work, refreshed: false })));
+            let result = with_obstacle_scene(page, |scene| plan(Some(ObstacleRouting { scene, work: &mut work, refreshed: false })));
             OBSTACLE_STEPS.with(|left| left.set(work.left()));
             result?
         };
