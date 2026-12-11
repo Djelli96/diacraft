@@ -10,7 +10,7 @@ use crate::{run, snapshot};
 const NAMESPACE: &str = "http://schemas.microsoft.com/visio/2003/core";
 
 const SHAPE: &str = r#"<Shape ID="17" Name="Legacy triangle" Type="Shape">
-<XForm><PinX F="3+2"> 5 </PinX><PinY>4</PinY><Width>3</Width><Height>2</Height><LocPinX>1.5</LocPinX><LocPinY>1</LocPinY></XForm>
+<XForm><PinX F="3+2" Unit="IN"> 5 </PinX><PinY>4</PinY><Width>3</Width><Height>2</Height><LocPinX>1.5</LocPinX><LocPinY>1</LocPinY></XForm>
 <Geom IX="0"><MoveTo IX="1"><X>0</X><Y>0</Y></MoveTo><LineTo IX="2"><X>3</X><Y>0</Y></LineTo>
 <LineTo IX="3"><X>1.5</X><Y>2</Y></LineTo><LineTo IX="4"><X>0</X><Y>0</Y></LineTo></Geom>
 <Text>Legacy &amp; editable</Text></Shape>"#;
@@ -47,6 +47,7 @@ fn legacy_xml_drawings_and_templates_open_as_editable_copies() {
         let pin = shape.sheet.cell("PinX").unwrap();
         assert_eq!(pin.value.as_ref().unwrap().number(), Some(5.0));
         assert!(pin.owns_formula());
+        assert_eq!(pin.unit.as_deref(), Some("IN"));
         let geometry = shape.sheet.sections.first().unwrap();
         assert_eq!(geometry.name.as_str(), "Geometry");
         assert_eq!(geometry.rows.len(), 4);

@@ -337,10 +337,11 @@ impl Reader<'_> {
         let text = el.text();
         // Numeric caches may be indented in legacy XML; the model reads the same
         // number without the indentation. Do not trim strings, including string units.
+        let unit = el.attr("Unit").or_else(|| el.attr("U"));
         let trimmed = text.trim();
-        let value = if el.attr("U") != Some("STR") && trimmed.parse::<f64>().is_ok() { trimmed } else { text.as_str() };
+        let value = if unit != Some("STR") && trimmed.parse::<f64>().is_ok() { trimmed } else { text.as_str() };
         let value = (!value.is_empty()).then_some(value);
-        let cell = Cell::read(el.attr("F"), value, el.attr("U"), el.attr("E"), &mut self.formulas);
+        let cell = Cell::read(el.attr("F"), value, unit, el.attr("E"), &mut self.formulas);
         cells.insert(CellName::new(el.local()), cell);
     }
 }
