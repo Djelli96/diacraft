@@ -195,10 +195,12 @@ fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
         }
         base().root(|r| r.row_cell("Character", None, run, "Font", "Root Face")).page(1, page(2.0, 1.5).shape(label)).build()
     };
-    let zero = drawing(Some("0"));
+    let zeroes = ["0", "-0"].map(|value| drawing(Some(value)));
     let inherited = drawing(None);
     let at = diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(1), 0);
-    assert_eq!(diacraft_render::with_face_reader(&zero, |faces| faces.named_font(&at, 0)), None, "zero names no face");
+    for zero in &zeroes {
+        assert_eq!(diacraft_render::with_face_reader(zero, |faces| faces.named_font(&at, 0)), None, "either sign of zero names no face");
+    }
     assert_eq!(diacraft_render::with_face_reader(&inherited, |faces| faces.named_font(&at, 0)).as_deref(), Some("Root Face"));
 
     let mut db = diacraft_fonts::FontDb::empty();
@@ -206,11 +208,12 @@ fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
     db.add_font_data(diacraft_fonts::synth::SynthFont::new("Root Face").ascii(1000).build());
     assert_eq!(db.default_family().as_deref(), Some("Body Sans"));
     let mut renderer = Renderer::with_fonts(db);
-    let zero = draw_with(&mut renderer, &zero).r.rgba_premul;
     let default = draw_with(&mut renderer, &drawing(Some("Body Sans"))).r.rgba_premul;
     let root = draw_with(&mut renderer, &inherited).r.rgba_premul;
-    assert!(zero == default, "zero draws the application's default face");
-    assert!(zero != root, "the inherited root face is visibly different");
+    assert!(default != root, "the inherited root face is visibly different");
+    for zero in &zeroes {
+        assert!(draw_with(&mut renderer, zero).r.rgba_premul == default, "either sign of zero draws the application's default face");
+    }
 }
 
 // ----------------------------------------------------------------------------------------------------------------------- a row past the first

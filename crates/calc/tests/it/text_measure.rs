@@ -452,11 +452,13 @@ fn an_explicit_zero_font_measures_in_the_default_face_not_the_root_face() {
         q.stored
     };
     for formula in ["TEXTWIDTH(TheText)", "TEXTHEIGHT(TheText,1.1 in)"] {
-        let zero = measure(Some("0"), formula);
         let default = measure(Some("Body Sans"), formula);
         let root = measure(None, formula);
-        assert!(near(zero, default), "{formula}: zero must match the default face, got {zero}, wanted {default}");
-        assert!(!near(zero, root), "{formula}: the inherited root face must measure differently");
+        assert!(!near(default, root), "{formula}: the inherited root face must measure differently");
+        for value in ["0", "-0"] {
+            let zero = measure(Some(value), formula);
+            assert!(near(zero, default), "{formula}: {value} must match the default face, got {zero}, wanted {default}");
+        }
     }
 }
 
