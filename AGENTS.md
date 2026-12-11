@@ -168,8 +168,8 @@ and names no other product but in the exact texts of `PRODUCT_USES`.
 
 ## Contributor credits
 
-`contributors/people.toml` holds names people chose for themselves. Add at most your own entry. Never add, edit, guess or copy anyone
-else's name.
+`contributors/people.toml` lists contributors by their GitHub name (the account's display name, or the login when it has none). The
+maintainers add the entries. Agents add an entry only when the owner asks for it.
 
 ## CI workflows
 
