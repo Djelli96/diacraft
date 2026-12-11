@@ -3,9 +3,9 @@
 //!
 //! **The rule**: the `Font` cell of the run's
 //! `Character` row, found through the shape's own cells, its master and the style chain, the theme's font when the cell holds the marker (`calc`
-//! runs the cell's own `THEMEVAL` call), and for a shape with no style link the root style's cell. A name that is empty or the number 0 says no font
-//! is specified, and the run then takes the **root style's** `Font`, read the same way. When that names none either, the run
-//! names no face: the layout asks the font database for the default of its kind (`FontDb::resolve("")`, `FontDb::default_family`).
+//! runs the cell's own `THEMEVAL` call), and for a shape with no style link the root style's cell. A missing or empty value uses the root style's
+//! `Font`, read the same way. A `Font` of 0 instead names no face: the layout asks the font database for the default of its kind
+//! (`FontDb::resolve("")`, `FontDb::default_family`), just as when the root fallback names none.
 //!
 //! The name is the document's, or the theme's, as it is written: Calibri stays Calibri where Carlito draws it. Which face a name is drawn with is the
 //! font database's (`FontDb::resolve`: the name, then its stand-in, then the default), and not read here.
@@ -25,16 +25,15 @@ pub(crate) fn face_name(cx: &Cx<'_, '_>, at: &SheetRef, addr: &CellAddr) -> Stri
     if name == "0" { String::new() } else { name }
 }
 
-/// The face the run `ix` of the shape `at` names for its text: its `Font` cell, and when that names none the root style's. Empty when no
-/// cell names a face. **The one function the renderer's layout and the readers of [`FaceReader`] both use.**
+/// The face that run `ix` of shape `at` names for its text. A zero value selects the application's default, while a missing or empty
+/// value uses the root style's face when it names one. The renderer's layout and [`FaceReader`] use the same reading.
 pub(crate) fn run_font(cx: &Cx<'_, '_>, at: &SheetRef, ix: u32) -> String {
     let cell = row_cell("Character", ix, "Font");
-    let font = face_name(cx, at, &cell);
-    if font.is_empty() {
-        // `Font` of 0 takes the root style's.
-        return face_name(cx, &SheetRef::Style(0), &cell);
+    match cx.text_at(at, &cell).as_deref() {
+        Some("0") => String::new(),
+        None | Some("") => face_name(cx, &SheetRef::Style(0), &cell),
+        Some(name) => name.to_owned(),
     }
-    font
 }
 
 /// Reads the faces the renderer sets text in, from a document, as the renderer reads them. Made by [`with_face_reader`].
