@@ -268,6 +268,9 @@ pub(crate) enum Chosen {
 }
 
 pub(crate) fn chosen_extension(path: &Path) -> Chosen {
+    if diacraft_engine::file::ExcalidrawExport::of_path(path).is_some() {
+        return Chosen::Kind;
+    }
     let Some(extension) = path.extension() else { return Chosen::None };
     let extension = extension.to_string_lossy();
     let known = EXPORT_EXTENSIONS.iter().any(|k| k.eq_ignore_ascii_case(&extension)) || is_drawio(&extension);
@@ -277,7 +280,7 @@ pub(crate) fn chosen_extension(path: &Path) -> Chosen {
 /// What a person is told when the name they chose ends in something an export is not written as.
 pub(crate) fn other_extension_text(name: &str, extension: &str) -> String {
     format!(
-        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, or a .drawio copy of the drawing, and \".{extension}\" is none of them. Name the file with .png, .svg, .pdf or .drawio."
+        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, or a .drawio copy of the drawing, or an Excalidraw scene. Name the file with .png, .svg, .pdf or .drawio, or with an Excalidraw extension instead of \".{extension}\"."
     )
 }
 
