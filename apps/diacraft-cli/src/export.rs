@@ -121,9 +121,7 @@ fn presentation(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Fail
         .execute("file.open", &json!({"path":args.file,"edit_template":true}))
         .map_err(|why| Failure::Message(format!("cannot open the drawing: {}", crate::convert::engine_words(&why))))?;
     let mut result = session.execute("file.export", &json!({"path":args.out})).map_err(|why| Failure::Message(crate::convert::engine_words(&why)))?;
-    let input = diacraft_vsdx::Variant::from_extension(file["file"]["variant"].as_str().unwrap_or_default())
-        .map(|variant| variant.extension())
-        .or_else(|| ["diacraft", "odg", "drawio", "svg"].into_iter().find(|variant| file["file"]["variant"] == *variant));
+    let input = crate::convert::drawing_types().into_iter().chain(["svg"]).find(|variant| file["file"]["variant"] == *variant);
     result["out"] = json!(args.out);
     Ok((result, input))
 }
