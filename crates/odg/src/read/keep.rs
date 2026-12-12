@@ -445,11 +445,17 @@ fn meta_fields<'t>(r: &mut Reader<'_>, names: &mut Names<'t>, holder: &'t El) ->
             if let Some(slot) = attrs
                 .iter()
                 .find(|attr| attr.ns == Ns::Diacraft && attr.local == "summary-property")
-                .and_then(|attr| match attr.value {
-                    "category" => Some(&mut out.props.category),
-                    "company" => Some(&mut out.props.company),
-                    "manager" => Some(&mut out.props.manager),
-                    _ => None,
+                .and_then(|attr| {
+                    let (name, slot) = match attr.value {
+                        "category" => ("DiaCraft.category", &mut out.props.category),
+                        "company" => ("DiaCraft.company", &mut out.props.company),
+                        "manager" => ("DiaCraft.manager", &mut out.props.manager),
+                        _ => return None,
+                    };
+                    // Only the element our writer makes is a summary slot. Keep other markup
+                    // (including newer attributes on the same marker) as a custom property.
+                    let has = |local, value| attrs.iter().any(|a| a.ns == Ns::Meta && a.local == local && a.value == value);
+                    (child.attrs.len() == 3 && has("name", name) && has("value-type", "string")).then_some(slot)
                 })
                 .filter(|slot| slot.is_none())
             {
