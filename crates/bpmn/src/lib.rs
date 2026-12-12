@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
+use std::sync::Arc;
+
 use diacraft_container::xml::{El, XmlLimits};
 
 const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
@@ -151,11 +153,13 @@ struct Reader {
     points: usize,
     target_namespace: Option<String>,
     definitions: BTreeMap<String, String>,
+    ports: BTreeMap<String, Arc<str>>,
 }
 
 impl Reader {
     fn visit<'a>(&mut self, el: &'a El, names: &mut Names<'a>) -> Result<(), Error> {
         let mark = names.enter(el);
+        let modeled = names.uri(el) == MODEL && is_element(el.local());
         let traverse = matches!(
             (names.uri(el), el.local()),
             (MODEL, "process" | "collaboration" | "subProcess" | "adHocSubProcess" | "transaction" | "laneSet" | "childLaneSet" | "lane")
@@ -176,6 +180,9 @@ impl Reader {
         }
         if traverse {
             for child in el.elements() {
+                if modeled && is_owned_data(child.local()) && names.child_matches(child, MODEL, child.local()) {
+                    continue; // Element reading already handled the visible owner's data.
+                }
                 self.visit(child, names)?;
             }
         }
@@ -194,7 +201,7 @@ impl Reader {
         Ok(Some(id.to_owned()))
     }
 
-    fn element(&mut self, el: &El, names: &Names<'_>, kind: &str) -> Result<(), Error> {
+    fn element<'a>(&mut self, el: &'a El, names: &mut Names<'a>, kind: &str) -> Result<(), Error> {
         if self.result.elements.len() >= MAX_NODE {
             return Err(fail("the model has more than 1024 elements"));
         }
@@ -211,12 +218,13 @@ impl Reader {
             inline.first().map(|child| child.local().to_owned())
         };
         let event_ref = if total == 1 && event.is_none() {
-            let reference = references.first().and_then(|child| self.reference(Some(&child.text()), names));
+            let reference = references.first().and_then(|child| self.child_reference(child, names));
             self.result.omitted += usize::from(reference.is_none());
             reference
         } else {
             None
         };
+        self.owned_data(el, names, &id)?;
         self.result.elements.push(Element {
             id,
             name,
@@ -234,17 +242,52 @@ impl Reader {
         Ok(())
     }
 
-    fn flow(&mut self, el: &El, names: &Names<'_>, kind: &str) -> Result<(), Error> {
+    /// Activity/event ports are logical references; drawn associations attach to their visible owner.
+    fn owned_data<'a>(&mut self, el: &'a El, names: &mut Names<'a>, id: &str) -> Result<(), Error> {
+        let mut owner = None;
+        for child in el.elements() {
+            if !is_owned_data(child.local()) || !names.child_matches(child, MODEL, child.local()) {
+                continue;
+            }
+            let mark = names.enter(child);
+            match child.local() {
+                "dataInputAssociation" | "dataOutputAssociation" => self.flow(child, names, child.local())?,
+                "ioSpecification" => {
+                    for port in child.elements() {
+                        if is_port(port.local()) && names.child_matches(port, MODEL, port.local()) {
+                            self.remember_port(port, id, &mut owner)?;
+                        }
+                    }
+                }
+                _ => self.remember_port(child, id, &mut owner)?,
+            }
+            names.0.truncate(mark);
+        }
+        Ok(())
+    }
+
+    fn remember_port(&mut self, port: &El, id: &str, owner: &mut Option<Arc<str>>) -> Result<(), Error> {
+        if let Some(port_id) = self.unique(port)? {
+            self.ports.insert(port_id, Arc::clone(owner.get_or_insert_with(|| Arc::from(id))));
+        }
+        Ok(())
+    }
+
+    fn flow<'a>(&mut self, el: &'a El, names: &mut Names<'a>, kind: &str) -> Result<(), Error> {
         if self.result.flows.len() >= MAX_FLOW {
             return Err(fail("the model has more than 2048 flows"));
         }
         let Some(id) = self.unique(el)? else { return Ok(()) };
-        let source = self
-            .reference(el.attr("sourceRef"), names)
-            .or_else(|| child_text(el, names, "sourceRef").and_then(|value| self.reference(Some(&value), names)));
-        let target = self
-            .reference(el.attr("targetRef"), names)
-            .or_else(|| child_text(el, names, "targetRef").and_then(|value| self.reference(Some(&value), names)));
+        let mut refs = el.elements().filter(|child| names.child_matches(child, MODEL, "sourceRef"));
+        let source_ref = refs.next();
+        self.result.omitted += refs.count();
+        let target_ref = el.elements().find(|child| names.child_matches(child, MODEL, "targetRef"));
+        self.result.omitted += el
+            .elements()
+            .filter(|child| names.child_matches(child, MODEL, "transformation") || names.child_matches(child, MODEL, "assignment"))
+            .count();
+        let source = self.reference(el.attr("sourceRef"), names).or_else(|| source_ref.and_then(|child| self.child_reference(child, names)));
+        let target = self.reference(el.attr("targetRef"), names).or_else(|| target_ref.and_then(|child| self.child_reference(child, names)));
         let (Some(source), Some(target)) = (source, target) else {
             self.result.omitted += 1;
             return Ok(());
@@ -325,12 +368,26 @@ impl Reader {
             }
         }
         for flow in &mut self.result.flows {
+            if is_data_association(&flow.kind) {
+                for endpoint in [&mut flow.source, &mut flow.target] {
+                    if let Some(owner) = self.ports.get(endpoint.as_str()) {
+                        *endpoint = owner.to_string();
+                    }
+                }
+            }
             if let Some(waypoints) = self.edges.remove(&flow.id) {
                 flow.waypoints = waypoints;
             }
         }
         self.result.omitted += self.shapes.len() + self.edges.len();
         self.result
+    }
+
+    fn child_reference<'a>(&self, el: &'a El, names: &mut Names<'a>) -> Option<String> {
+        let mark = names.enter(el);
+        let reference = self.reference(Some(&el.text()), names);
+        names.0.truncate(mark);
+        reference
     }
 
     fn reference(&self, value: Option<&str>, names: &Names<'_>) -> Option<String> {
@@ -379,8 +436,20 @@ fn word(value: Option<&str>) -> String {
     value.unwrap_or_default().chars().take(MAX_WORDS).collect()
 }
 
+fn is_data_association(name: &str) -> bool {
+    matches!(name, "dataInputAssociation" | "dataOutputAssociation")
+}
+
+fn is_port(name: &str) -> bool {
+    matches!(name, "dataInput" | "dataOutput" | "property")
+}
+
+fn is_owned_data(name: &str) -> bool {
+    name == "ioSpecification" || is_port(name) || is_data_association(name)
+}
+
 fn is_flow(name: &str) -> bool {
-    matches!(name, "sequenceFlow" | "messageFlow" | "association" | "dataInputAssociation" | "dataOutputAssociation")
+    matches!(name, "sequenceFlow" | "messageFlow" | "association") || is_data_association(name)
 }
 
 fn is_element(name: &str) -> bool {
@@ -473,6 +542,30 @@ mod tests {
         assert_eq!(model.flows.len(), 1);
         assert_eq!(model.flows[0].id, "good");
         assert_eq!(model.omitted, 1);
+    }
+
+    #[test]
+    fn activity_io_references_become_associations_to_the_visible_activity() {
+        let input = format!(
+            r#"<definitions xmlns="{MODEL}" targetNamespace="urn:inspection">
+              <process id="p"><dataObjectReference id="sample"/><dataStoreReference id="archive"/>
+              <userTask id="inspect">
+                <ioSpecification><dataInput id="samplePort"/><dataOutput id="reportPort"/></ioSpecification>
+                <dataInputAssociation id="take">
+                  <sourceRef xmlns:q="urn:inspection">q:sample</sourceRef>
+                  <targetRef>samplePort</targetRef>
+                </dataInputAssociation>
+                <dataOutputAssociation id="store">
+                  <sourceRef>reportPort</sourceRef><sourceRef>secondReport</sourceRef><targetRef>archive</targetRef>
+                </dataOutputAssociation>
+              </userTask></process>
+            </definitions>"#,
+        );
+        let model = read(input.as_bytes(), MAX_BYTES).unwrap();
+        assert_eq!(model.elements.len(), 3, "activity ports are not separate shapes");
+        let routes: Vec<_> = model.flows.iter().map(|flow| (flow.id.as_str(), flow.source.as_str(), flow.target.as_str())).collect();
+        assert_eq!(routes, [("take", "sample", "inspect"), ("store", "inspect", "archive")]);
+        assert_eq!(model.omitted, 1, "the additional source must not go unreported");
     }
 
     #[test]
