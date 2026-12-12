@@ -279,12 +279,13 @@ pub(crate) fn other_extension_text(name: &str, extension: &str) -> String {
     format!("{name} was not exported: \".{extension}\" is not an export type. Name the file with .png, .svg, .pdf, .drawio or .pptx.")
 }
 
-/// "Exported plan.png." and, when the page has things DiaCraft left out or drew approximately, how many kinds.
+/// Start with "Exported {name}." so the browser can insert its delivery confirmation before the export details.
 pub(crate) fn exported_text(name: &str, done: &Value) -> String {
     if let Some(slides) = done.get("slides").and_then(Value::as_array) {
         let count = slides.len();
         let incomplete = slides.iter().filter(|slide| skipped_kinds(slide) > 0).count();
-        let mut words = if count == 1 { format!("Exported {name} with 1 slide.") } else { format!("Exported {name} with {count} slides.") };
+        let unit = if count == 1 { "slide" } else { "slides" };
+        let mut words = format!("Exported {name}. The presentation contains {count} {unit}.");
         if incomplete > 0 {
             words.push_str(if incomplete == 1 {
                 " One slide uses approximations or leaves out some content."

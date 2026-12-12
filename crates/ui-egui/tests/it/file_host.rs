@@ -7,8 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
+use diacraft_engine::Session;
+use diacraft_engine::doc::{ForeignData, RawAttrs, ShapeType};
 use diacraft_engine::memfs::{self, Keep};
-use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, SaveRequest, Want, place};
+use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_ui_egui::render_worker::bundled_drawer;
+use diacraft_ui_egui::{Delivered, DiacraftApp, DroppedFile, FileHost, SaveRequest, Want, place};
 use egui::{Context, Event, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
@@ -16,7 +20,7 @@ use serde_json::json;
 use crate::editing::{drag_tile_to, edit_window_with, key, key_without_waiting};
 use crate::fixture;
 use crate::saving::ctrl;
-use crate::support::{Rest, Window, click, press, run_command};
+use crate::support::{Rest, Window, click, fast_window, press, run_command};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod pending_open;
@@ -593,6 +597,34 @@ fn an_export_is_named_by_the_card_and_handed_over_as_the_kind_chosen() {
         assert_eq!(name, format!("Drawing1.{kind}"));
         assert!(bytes.starts_with(magic), "{kind}");
     }
+    assert_eq!(memfs::entries(), 0);
+}
+
+#[test]
+fn a_presentation_download_keeps_the_slide_count_and_render_warning() {
+    let _memory = Memory::on();
+    let page = Page::naming();
+    page.save_names.lock().unwrap().push_back(Some("plan.pptx".to_owned()));
+    // A picture with no image data gives exactly one slide a render warning.
+    let missing_picture = ForeignData { attrs: RawAttrs::from_pairs([("ForeignType", "Bitmap")]), ..ForeignData::default() };
+    let shape = ShapeBuilder::new(1).kind(ShapeType::Foreign).cell("PinX", "2").cell("PinY", "2").cell("Width", "1").cell("Height", "1");
+    let slide_page = || PageBuilder::new().cell("PageWidth", "4").cell("PageHeight", "4");
+    let doc = DocBuilder::new().page(1, slide_page().shape(shape.foreign(missing_picture))).page(2, slide_page()).build();
+    let session = Session::with_test_document(doc).unwrap();
+    let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_file_host(page.clone());
+    let mut w = fast_window(app, [1280.0, 900.0]);
+
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    press(&mut w, "backstage.Export");
+    w.rest();
+    assert_eq!(page.delivered_names(), ["plan.pptx"]);
+    assert!(page.delivered()[0].1.starts_with(b"PK"));
+    assert_eq!(
+        w.state().notice(),
+        Some(
+            "Exported plan.pptx. Your browser has downloaded the file. The presentation contains 2 slides. One slide uses approximations or leaves out some content."
+        )
+    );
     assert_eq!(memfs::entries(), 0);
 }
 

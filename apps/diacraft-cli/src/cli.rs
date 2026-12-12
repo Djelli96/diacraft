@@ -254,7 +254,7 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
                 .arg(bundled_fonts("export")),
         )
         .subcommand(
-            sub("convert", "Write a drawing as another type, or as a picture")
+            sub("convert", "Write a drawing as another type, a picture or a presentation")
                 .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to read")))
                 .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
                 .arg(flag("convert", "drop-macros"))

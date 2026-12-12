@@ -1395,6 +1395,8 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Backstage | Web page navigation controls | P2 | M |
 | Backstage | Web page output format | P2 | M |
 
+Export a page or selection to a graphic remains Partial. DiaCraft also exports a `.pptx` presentation with one aspect-fitted image of each foreground page in order. It does not keep editable drawing shapes, and the inventory has no separate presentation-export row. [Format evidence](file-format-parity.md)
+
 ### Backstage: CAD drawings
 
 | Area | Feature | Priority | Status |
@@ -1510,6 +1512,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | The Backstage export rows note the image-based presentation export; the scores do not change |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |

@@ -303,8 +303,10 @@ prints when it starts, which names its backend. `RUST_LOG` sets the level (`off`
 
 ## Not yet
 
-`file.open` reads, and `file.save`, `file.save_as` and `file.export` (a picture of one page, the first page that is not a background when none is named, `.png`, `.svg` or `.pdf`, which never writes the open drawing's own file) and `file.print` (the PDF a printer would be given, a page for each sheet of paper; it reaches no printer) write, the paths the server may reach: **any path the user can, with no root given, and only the granted folders with one** ([Keeping files to the folders you grant](#keeping-files-to-the-folders-you-grant); gaps A2 and A5). What is refused, whatever the roots, is a link at the path of a save that does not lead to the drawing's own file, a name without a drawing extension, a folder, a device or a pipe (an export has its own extensions, `.png`, `.svg` and `.pdf`). The six tools will grow with the commands, which
+`file.open` reads, and `file.save`, `file.save_as`, `file.export` and `file.print` write, the paths the server may reach: **any path the user can, with no root given, and only the granted folders with one** ([Keeping files to the folders you grant](#keeping-files-to-the-folders-you-grant); gaps A2 and A5). What is refused, whatever the roots, is a link at the path of a save that does not lead to the drawing's own file, a name without a supported extension, a folder, a device or a pipe. The six tools will grow with the commands, which
 `command_list` shows.
+
+`file.export` never writes the open drawing's own file. It writes one page as `.png`, `.svg` or `.pdf` (the first foreground page when none is named), a draw.io copy (`.drawio`, `.dio`, `.drawio.svg` or `.drawio.png`), or a `.pptx` presentation with one widescreen slide image per foreground page in order. `file.print` writes the PDF a printer would be given, a page for each sheet of paper; it reaches no printer.
 
 **The check after a save**. A `file.save_as` through a model writer (a VSDX type or an `.odg` written from the model, a `.diacraft` file written from a drawing of another format or made from a template file of one) reads the file back and compares it with the drawing, and its result has a `checked` field, `{done, classes: [{class, words, count}], as_values, reason}`, next to `carried`: each class that differs with the number of its items, `as_values` for the same content in the forms the format holds, and a formula that does not come back as a formula counted in `formulas`. A save that splices into the drawing's own file (a `file.save`, or a `file.save_as` of that drawing to a VSDX type, or of an `.odg` drawing to an `.odg` or `.otg`) is checked the same way. `null` for the saves that are not checked (a `.diacraft` file written from a `.diacraft` drawing or a new one, and a draw.io file). The agent can say what differs to the person, and the drawing in the session is as it was (`docs/diacraft-format.md`, 7.7).
 
@@ -331,6 +333,7 @@ then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Lists image-based presentation and draw.io export through `file.export` |
 | 2026-12-06 | minor | "The check after a save" covers a save that splices into an `.odg` drawing's own file |
 | 2026-12-05 | minor | "The check after a save" covers a save that splices into a VSDX drawing's own file |
 | 2026-12-03 | minor | A web or mail address of a link opens only by a person's click, and `window.followLink` opens it only in an app started with `--automation-open-links` |

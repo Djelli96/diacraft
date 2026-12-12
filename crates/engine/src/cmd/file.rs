@@ -103,8 +103,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Export",
             ["File"],
             None,
-            "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it; \
-             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page, and the page drawn by a .drawio.svg or .drawio.png). A .pptx presentation exports every foreground page in page order and takes no picture options; \
+            "path: where to write the export. The extension, in any case, chooses a picture (.png, .svg or .pdf), a .pptx presentation with one widescreen slide image per foreground page in order, or a diagram copy. A .drawio or .dio file copies every page, and the `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there). A .drawio.svg or .drawio.png is a picture of one page with that diagram file inside it. A presentation takes no picture or diagram options; \
+             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page, and the page drawn by a .drawio.svg or .drawio.png); \
              dpi: pixels to the inch of a PNG (96 when left out, above 0 and at most 2400, refused for a .drawio file); \
              text: for an SVG or a PDF, `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths), refused for a .drawio file; \
              transparent: true for no white paper under the drawing, refused for a .drawio file; \
