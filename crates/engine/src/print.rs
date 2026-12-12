@@ -12,11 +12,12 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use diacraft_doc::Document;
 use diacraft_render::export::ExportError;
-use diacraft_render::print::{job_of, plan_job, plan_page, plan_view};
+use diacraft_render::print::{PrintFields, job_of, plan_job, plan_page, plan_view};
 use diacraft_render::{Renderer, WorkedCache};
 pub use kurbo::Rect;
 use serde_json::{Map, Value, json};
@@ -56,9 +57,45 @@ pub const MAX_PRINT_SHAPES: usize = 1 << 20;
 /// the shadows and a text that the box does not hold (**ours**).
 const SELECTION_REACH: f64 = 0.5;
 
+/// The original drawing's name and time. A worker keeps this snapshot even if a document is saved
+/// under another name or the window has changed pages before printing finishes.
+#[derive(Clone, Debug, Default)]
+pub struct PrintOrigin {
+    pub source: Option<PathBuf>,
+    pub unix_seconds: Option<i64>,
+}
+
+impl PrintOrigin {
+    pub fn from_session(s: &crate::Session) -> Self {
+        Self { source: s.path().map(Path::to_path_buf), unix_seconds: s.now() }
+    }
+
+    fn fields(&self, doc: &Document) -> PrintFields {
+        let path = self.source.as_deref();
+        let safe_text = |text: &str| text.chars().take(256).filter(|c| !c.is_control()).collect::<String>();
+        let file_stem = path.and_then(Path::file_stem).map(|name| safe_text(&name.to_string_lossy())).unwrap_or_else(|| safe_text(&doc.title));
+        let file_extension = path.and_then(Path::extension).map(|name| format!(".{}", safe_text(&name.to_string_lossy()))).unwrap_or_default();
+        let mut fields = PrintFields { file_stem, file_extension, ..PrintFields::default() };
+        if let Some(instant) = self.unix_seconds.and_then(|seconds| jiff::Timestamp::from_second(seconds).ok()) {
+            let at = jiff::tz::TimeZone::UTC.to_datetime(instant);
+            fields.short_date = at.strftime("%Y-%m-%d").to_string();
+            fields.long_date = at.strftime("%A, %B %d, %Y").to_string();
+            fields.time = at.strftime("%H:%M:%S").to_string();
+        }
+        fields
+    }
+}
+
+pub use crate::cmd::print_snapshot;
+
 /// Plans a print of `pages`.
 pub fn plan(doc: &Document, pages: Pages) -> Result<JobPlan, PrintError> {
-    match pages {
+    plan_with_origin(doc, pages, &PrintOrigin::default())
+}
+
+/// Plans the sheets and attaches the original drawing's field values.
+pub fn plan_with_origin(doc: &Document, pages: Pages, origin: &PrintOrigin) -> Result<JobPlan, PrintError> {
+    let mut plan = match pages {
         Pages::All => plan_job(doc, &printable_pages(doc)),
         Pages::One(id) => plan_job(doc, &[id]),
         Pages::Custom { from, to } => {
@@ -71,7 +108,9 @@ pub fn plan(doc: &Document, pages: Pages) -> Result<JobPlan, PrintError> {
         }
         Pages::View { page, area } => job_of(vec![plan_view(doc, page, area)?]),
         Pages::Selection { page, shapes } => plan_selection(doc, page, &shapes),
-    }
+    }?;
+    plan.prepare_header_footer(doc, origin.fields(doc));
+    Ok(plan)
 }
 
 /// **Custom Print**'s pages `from` to `to` (counted from 1) among `count`, as indices from 0: `None` for a range that starts at 0, runs backwards
@@ -113,7 +152,9 @@ fn plan_selection(doc: &Document, page: u32, shapes: &[u32]) -> Result<JobPlan, 
     }
     // Each sheet draws those top shapes and nothing else (a print sheet's list, not the page's: `places_guard` counts no write here).
     let list: Arc<[u32]> = Arc::from(tops);
-    plan.sheets = std::mem::take(&mut plan.sheets).into_iter().map(|sheet| Sheet { shapes: Some(Arc::clone(&list)), ..sheet }).collect();
+    for sheet in &mut plan.sheets {
+        sheet.shapes = Some(Arc::clone(&list));
+    }
     job_of(vec![plan])
 }
 
