@@ -978,6 +978,26 @@ fn a_picture_is_copied_on_its_page_and_saves_and_is_not_pasted_on_another_page()
     assert!(std::fs::metadata(&again).unwrap().len() > 0);
 }
 
+#[test]
+fn a_page_transfer_rebinds_the_picture_relationship_before_saving() {
+    let dir = Dir::new();
+    let path = dir.path("pic.vsdx");
+    std::fs::write(&path, drawing_with_a_picture()).unwrap();
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    let second = run(&mut s, "page.add", json!({"name":"Second"}))["id"].as_u64().unwrap() as u32;
+    let bytes = shape_of(doc(&s), 7).foreign.as_ref().unwrap().picture.as_ref().unwrap().bytes.clone();
+    let id = ids_of(&run(&mut s, "shape.transfer_page", json!({"page":1,"to":second,"ids":[7]})))[0];
+    run(&mut s, "file.save", json!({}));
+    run(&mut s, "file.open", json!({"path": path}));
+    let d = doc(&s);
+    assert!(d.find_shape(Owner::Page(1), 7).is_none());
+    let shape = d.shape(&d.find_shape(Owner::Page(second), id).unwrap()).unwrap();
+    let foreign = shape.foreign.as_ref().unwrap();
+    assert!(foreign.rel_id.is_some(), "the destination owns a relationship");
+    assert_eq!(foreign.picture.as_ref().unwrap().bytes, bytes);
+}
+
 /// A group master (4, holding the box 5) and an instance of it (10, holding 11, which stands for 5), as a file holds them.
 fn drawing_with_a_group_master() -> Vec<u8> {
     use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
