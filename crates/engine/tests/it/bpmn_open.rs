@@ -33,7 +33,7 @@ fn bpmndi_places_editable_bpmn_masters_with_waypoints_and_glue() {
     assert_eq!(master.name.as_deref(), Some("Task"));
     let expected = [("BpmnTaskType", "User"), ("BpmnId", "task"), ("BpmnDocumentation", "Record the measurement")];
     for (field, value) in expected {
-        let address = CellAddr::in_row("Prop", None, RowKey::name(field), "Value");
+        let address = CellAddr::in_row("Property", None, RowKey::name(field), "Value");
         let Lookup::Found(cell) = task.sheet.lookup(&address) else { panic!("missing {field}") };
         assert_eq!(cell.value.as_ref().unwrap().text(), value);
     }
@@ -78,7 +78,7 @@ fn a_process_without_di_has_a_layout_and_counts_unsupported_items() {
     assert!(a[1].0 < b[0].0, "{a:?} {b:?}");
     assert_eq!(page.connects.len(), 2);
     let flow = page.shapes.get(2).unwrap();
-    let kind = CellAddr::in_row("Prop", None, RowKey::name("BpmnConditionType"), "Value");
+    let kind = CellAddr::in_row("Property", None, RowKey::name("BpmnConditionType"), "Value");
     let Lookup::Found(cell) = flow.sheet.lookup(&kind) else { panic!("missing condition type") };
     assert_eq!(cell.value.as_ref().unwrap().text(), "Default");
 }

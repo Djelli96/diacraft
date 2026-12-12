@@ -2,7 +2,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use diacraft_container::xml::{El, XmlLimits};
 
@@ -42,6 +42,7 @@ pub struct Element {
     pub non_interrupting: bool,
     pub trigger: bool,
     pub expanded: bool,
+    pub horizontal: bool,
     pub bounds: Option<Bounds>,
 }
 
@@ -145,7 +146,7 @@ impl<'a> Names<'a> {
 struct Reader {
     result: Process,
     ids: BTreeSet<String>,
-    shapes: BTreeMap<String, (Bounds, bool)>,
+    shapes: BTreeMap<String, (Bounds, bool, bool)>,
     edges: BTreeMap<String, Vec<Point>>,
     points: usize,
     target_namespace: Option<String>,
@@ -155,11 +156,11 @@ struct Reader {
 impl Reader {
     fn visit<'a>(&mut self, el: &'a El, names: &mut Names<'a>) -> Result<(), Error> {
         let mark = names.enter(el);
-        let traverse = match (names.uri(el), el.local()) {
-            (MODEL, "process" | "collaboration" | "subProcess" | "adHocSubProcess" | "transaction" | "laneSet" | "childLaneSet" | "lane") => true,
-            (BPMNDI, "BPMNDiagram" | "BPMNPlane") => true,
-            _ => false,
-        };
+        let traverse = matches!(
+            (names.uri(el), el.local()),
+            (MODEL, "process" | "collaboration" | "subProcess" | "adHocSubProcess" | "transaction" | "laneSet" | "childLaneSet" | "lane")
+                | (BPMNDI, "BPMNDiagram" | "BPMNPlane")
+        );
         match (names.uri(el), el.local()) {
             (BPMNDI, "BPMNShape") => self.shape_bounds(el, names)?,
             (BPMNDI, "BPMNEdge") => self.edge_route(el, names)?,
@@ -227,6 +228,7 @@ impl Reader {
             non_interrupting: el.attr("cancelActivity") == Some("false") || el.attr("isInterrupting") == Some("false"),
             trigger: el.attr("triggeredByEvent") == Some("true") || el.attr("instantiate") == Some("true"),
             expanded: false,
+            horizontal: true,
             bounds: None,
         });
         Ok(())
@@ -271,10 +273,11 @@ impl Reader {
             if self.shapes.len() >= MAX_NODE {
                 return Err(fail("the diagram has more than 1024 shape bounds"));
             }
-            if self.shapes.contains_key(&key) {
-                self.result.omitted += 1;
-            } else {
-                self.shapes.insert(key, (bounds, el.attr("isExpanded") == Some("true")));
+            match self.shapes.entry(key) {
+                Entry::Vacant(slot) => {
+                    slot.insert((bounds, el.attr("isExpanded") == Some("true"), el.attr("isHorizontal") != Some("false")));
+                }
+                Entry::Occupied(_) => self.result.omitted += 1,
             }
         } else {
             self.result.omitted += 1;
@@ -315,9 +318,10 @@ impl Reader {
                     self.result.omitted += 1;
                 }
             }
-            if let Some((bounds, expanded)) = self.shapes.remove(&element.id) {
+            if let Some((bounds, expanded, horizontal)) = self.shapes.remove(&element.id) {
                 element.bounds = Some(bounds);
                 element.expanded = expanded;
+                element.horizontal = horizontal;
             }
         }
         for flow in &mut self.result.flows {

@@ -80,6 +80,7 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
         for (name, formula, value) in [("LocPinX", "Width*0.5", at.width / 2.0), ("LocPinY", "Height*0.5", at.height / 2.0)] {
             insert(sheet, name, Cell::with_formula(formula, Some(Value::from_text(&number_text(value)))).with_unit("IN"));
         }
+        position_heading(sheet, element, at);
         let mut fields = BTreeMap::new();
         fields.insert("BpmnId", element.id.as_str());
         fields.insert("BpmnName", element.name.as_str());
@@ -166,6 +167,24 @@ fn name_shape(shape: &mut Shape, name: &str) {
     } else {
         shape.text = Some(text);
     }
+}
+
+fn position_heading(sheet: &mut Sheet, element: &Element, at: &Node) {
+    if !matches!(element.kind.as_str(), "participant" | "lane") {
+        return;
+    }
+    let band = 0.26_f64;
+    let (x, y, width, angle) = if element.horizontal {
+        ((at.width / 2.0).min(band / 2.0), at.height / 2.0, at.height, std::f64::consts::FRAC_PI_2)
+    } else {
+        (at.width / 2.0, (at.height - band / 2.0).max(at.height / 2.0), at.width, 0.0)
+    };
+    for (name, value) in
+        [("TxtPinX", x), ("TxtPinY", y), ("TxtWidth", width), ("TxtHeight", band), ("TxtLocPinX", width / 2.0), ("TxtLocPinY", band / 2.0)]
+    {
+        insert(sheet, name, length(value));
+    }
+    insert(sheet, "TxtAngle", Cell::constant(Value::from_text(&number_text(angle))).with_unit("RAD"));
 }
 
 struct Paper {
@@ -380,7 +399,7 @@ fn write_properties(sheet: &mut Sheet, fields: BTreeMap<&str, &str>) -> Reply<()
             let formula = format!("\"{}\"", text.replace('"', "\"\""));
             Cell::with_formula(&formula, Some(Value::from_text(text))).with_unit("STR")
         };
-        sheet.set_cell(&CellAddr::in_row("Prop", None, RowKey::name(field), "Value"), cell).map_err(|why| why.to_string())?;
+        sheet.set_cell(&CellAddr::in_row("Property", None, RowKey::name(field), "Value"), cell).map_err(|why| why.to_string())?;
     }
     Ok(())
 }
