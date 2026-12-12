@@ -6,14 +6,14 @@ use std::sync::Arc;
 use diacraft_doc::{
     Cell, CellAddr, CellName, Connects, Document, Links, Row, RowKey, Section, Shape, ShapeList, ShapeType, Sheet, Text, TextPart, Value,
 };
-use diacraft_graphml::{Arrow, Edge, Fill, Glyph, Graph, Label, LineKind, Node, Omissions, Point, Property, Scalar, Stroke};
+use diacraft_graphml::{Arrow, Edge, Fill, Graph, Label, LineKind, Node, Omissions, Point, Property, Scalar, Stroke};
 
 use crate::import::{Imported, Note};
 use crate::stencil::number_text;
 
 mod geometry;
 
-use geometry::{Frame, PER_INCH, minus, plus};
+use geometry::{Frame, PER_INCH, minus, node_glyph, plus};
 
 type Reply<T> = Result<T, String>;
 
@@ -151,8 +151,7 @@ fn make_node(id: u32, node: &Node, frame: Frame, local: Point) -> Reply<Shape> {
     shape.name = Some(Arc::from(crate::shown(&node.id, 128)));
     let sheet = Arc::make_mut(&mut shape.sheet);
     sheet.links = Links { line: Some(0), fill: Some(0), text: Some(0) };
-    let glyph = if node.group { Glyph::Rectangle } else { node.appearance.glyph };
-    geometry::write_node(sheet, glyph, frame.size)?;
+    geometry::write_node(sheet, node_glyph(node), frame.size)?;
     if node.group {
         group_label(sheet, frame);
     }

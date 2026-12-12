@@ -60,6 +60,10 @@ fn source_point((x, y): Point) -> Point {
     (x / PER_INCH, -y / PER_INCH)
 }
 
+pub(super) fn node_glyph(node: &Node) -> Glyph {
+    if node.group { Glyph::Rectangle } else { node.appearance.glyph }
+}
+
 /// Layout only the nodes that have no authored places, with the same bounded kernel as page.relayout.
 pub(super) fn frames(graph: &Graph) -> Reply<Vec<Frame>> {
     let mut frames: Vec<_> = graph.nodes.iter().map(metrics).collect();
@@ -142,6 +146,9 @@ fn clip(frame: Frame, glyph: Glyph, origin: Point, toward: Point) -> Point {
     if !(v.0.is_finite() && v.1.is_finite()) || (v.0.abs() < 1e-12 && v.1.abs() < 1e-12) {
         return origin;
     }
+    if glyph == Glyph::RoundRectangle {
+        return clip_round_rectangle(half, rel, d).map_or(origin, |fraction| plus(origin, (d.0 * fraction, d.1 * fraction)));
+    }
     let boundary = match glyph {
         Glyph::Ellipse => {
             let a = v.0 * v.0 + v.1 * v.1;
@@ -175,11 +182,35 @@ fn clip(frame: Frame, glyph: Glyph, origin: Point, toward: Point) -> Point {
     if boundary.is_finite() && (0.0..=1.0).contains(&boundary) { plus(origin, (d.0 * boundary, d.1 * boundary)) } else { origin }
 }
 
+/// Intersect the ray with the same rounded outline used for the native geometry.
+fn clip_round_rectangle(half: Point, origin: Point, direction: Point) -> Option<f64> {
+    let radius = half.0.min(half.1) * 0.30;
+    let inner = (half.0 - radius, half.1 - radius);
+    let outside = |fraction| {
+        let x: f64 = origin.0 + direction.0 * fraction;
+        let y: f64 = origin.1 + direction.1 * fraction;
+        (x.abs() - inner.0).max(0.0).hypot((y.abs() - inner.1).max(0.0)) > radius
+    };
+    if outside(0.0) || !outside(1.0) {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..32 {
+        let middle = (lo + hi) * 0.5;
+        if outside(middle) {
+            hi = middle;
+        } else {
+            lo = middle;
+        }
+    }
+    Some((lo + hi) * 0.5)
+}
+
 pub(super) fn route(edge: &Edge, graph: &Graph, frames: &[Frame]) -> Reply<Vec<Point>> {
     let from = *frames.get(edge.source).ok_or("a GraphML connector has no source frame")?;
     let to = *frames.get(edge.target).ok_or("a GraphML connector has no target frame")?;
-    let a = graph.nodes.get(edge.source).ok_or("a GraphML connector has no source")?.appearance.glyph;
-    let b = graph.nodes.get(edge.target).ok_or("a GraphML connector has no target")?.appearance.glyph;
+    let a = node_glyph(graph.nodes.get(edge.source).ok_or("a GraphML connector has no source")?);
+    let b = node_glyph(graph.nodes.get(edge.target).ok_or("a GraphML connector has no target")?);
     let (begin, end, mut bends) = if let Some(path) = &edge.appearance.path {
         (
             plus(from.pin, source_point(path.source)),
