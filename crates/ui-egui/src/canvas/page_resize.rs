@@ -123,13 +123,15 @@ impl DiacraftApp {
     pub(super) fn resize_page_input(&mut self, response: &Response, page: u32, area: Rect, size: (f64, f64), view: &mut View) -> Input {
         let ctx = &response.ctx;
         let key = drag_id();
-        let (pointer, mods, pressed, finished, escape) = ctx.input(|i| {
+        let (pointer, mods, pressed, released, down, escape, lost_focus) = ctx.input(|i| {
             (
                 i.pointer.latest_pos().filter(|p| p.x.is_finite() && p.y.is_finite()),
                 held_keys(i),
                 i.pointer.button_pressed(PointerButton::Primary),
-                i.pointer.primary_released() || !i.pointer.primary_down(),
+                i.pointer.primary_released(),
+                i.pointer.primary_down(),
                 i.key_pressed(Key::Escape),
+                i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))),
             )
         });
         if let Some(mut gesture) = ctx.data(|d| d.get_temp::<Gesture>(key)) {
@@ -142,9 +144,10 @@ impl DiacraftApp {
                 || gesture.revision != self.session().revision()
                 || gesture.page != page;
             let mut answer = Input { captured: true, ..Default::default() };
-            if finished {
+            if lost_focus || released || !down {
                 ctx.data_mut(|d| d.remove::<Gesture>(key));
-                if !gesture.cancelled {
+                // A focus or pointer capture loss is a cancellation, not a deliberate release.
+                if released && !lost_focus && !gesture.cancelled {
                     let draft = gesture.dimensions();
                     if draft.size != gesture.initial {
                         let (origin_x, origin_y) = draft.origin;
@@ -181,6 +184,7 @@ impl DiacraftApp {
         let can_resize = (mods.command || mods.ctrl)
             && !mods.shift
             && !mods.alt
+            && !lost_focus
             && !self.is_modal_open()
             && !self.ui.edit.dragging()
             && self.tool() == Tool::Pointer
