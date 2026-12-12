@@ -167,7 +167,7 @@ impl DiacraftApp {
             self.ui.insert.screen_tip_hover = Some(ScreenTipHover { probe, since: now, text: None });
         }
         let Some(hover) = self.ui.insert.screen_tip_hover.as_ref() else { return };
-        let delay = Duration::try_from_secs_f32(context.style().interaction.tooltip_delay).unwrap_or_default();
+        let delay = Duration::try_from_secs_f32(context.global_style().interaction.tooltip_delay).unwrap_or_default();
         let left = delay.saturating_sub(now.saturating_sub(hover.since));
         if !left.is_zero() {
             context.request_repaint_after(left);
@@ -178,7 +178,7 @@ impl DiacraftApp {
             // The very same geometry hit as a click. Look it up only once when the pointer has come to rest, not in every frame.
             let (point, reach) = (hover.probe.point, hover.probe.reach);
             self.ensure_scene(cx.page);
-            let id = self.ui.edit.scene.as_ref().and_then(|scene| scene.hit(point, reach)).map(|item| item.id);
+            let id = self.ui.edit.scene().and_then(|scene| scene.hit(point, reach)).map(|item| item.id);
             let text = id
                 .and_then(|id| self.execute("shape.screen_tip", &json!({"page": cx.page, "id": id})).ok())
                 .map(|reply| reply["text"].as_str().unwrap_or_default().to_owned())
