@@ -140,7 +140,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(&name, rect, enabled);
         }
-        if cancel || ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        if cancel || (!modal.any_popup_open && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))) {
             return;
         }
         if ok {

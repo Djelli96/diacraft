@@ -70,14 +70,42 @@ impl PrintOrigin {
         Self { source: s.path().map(Path::to_path_buf), unix_seconds: s.now() }
     }
 
+    fn utc_datetime(&self) -> Option<jiff::civil::DateTime> {
+        let instant = jiff::Timestamp::from_second(self.unix_seconds?).ok()?;
+        Some(jiff::tz::TimeZone::UTC.to_datetime(instant))
+    }
+
+    /// The timestamp as fine as the unescaped fields in the preview need it.
+    pub fn preview_clock_key(&self, doc: &Document) -> Option<String> {
+        let (mut uses_date, mut uses_time) = (false, false);
+        for slot in doc.print_header_footer().text.into_iter().flatten() {
+            let mut chars = slot.chars();
+            while let Some(c) = chars.next() {
+                if c == '&' {
+                    match chars.next() {
+                        Some('d' | 'D') => uses_date = true,
+                        Some('t' | 'T') => uses_time = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let format = match (uses_date, uses_time) {
+            (true, true) => "%Y-%m-%dT%H:%M:%S",
+            (true, false) => "%Y-%m-%d",
+            (false, true) => "%H:%M:%S",
+            (false, false) => return None,
+        };
+        Some(self.utc_datetime()?.strftime(format).to_string())
+    }
+
     fn fields(&self, doc: &Document) -> PrintFields {
         let path = self.source.as_deref();
         let safe_text = |text: &str| text.chars().take(256).filter(|c| !c.is_control()).collect::<String>();
         let file_stem = path.and_then(Path::file_stem).map(|name| safe_text(&name.to_string_lossy())).unwrap_or_else(|| safe_text(&doc.title));
         let file_extension = path.and_then(Path::extension).map(|name| format!(".{}", safe_text(&name.to_string_lossy()))).unwrap_or_default();
         let mut fields = PrintFields { file_stem, file_extension, ..PrintFields::default() };
-        if let Some(instant) = self.unix_seconds.and_then(|seconds| jiff::Timestamp::from_second(seconds).ok()) {
-            let at = jiff::tz::TimeZone::UTC.to_datetime(instant);
+        if let Some(at) = self.utc_datetime() {
             fields.short_date = at.strftime("%Y-%m-%d").to_string();
             fields.long_date = at.strftime("%A, %B %d, %Y").to_string();
             fields.time = at.strftime("%H:%M:%S").to_string();

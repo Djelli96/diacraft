@@ -35,7 +35,7 @@ The preview follows the choice at once. Use the arrows under it, or [Page Down](
 
 Choose **Edit Header & Footer** under Settings. Enter text on the left, in the centre or on the right, at the top or bottom of a sheet. Leave a box empty to print nothing there.
 
-Use **Insert Field** beside a box to add the sheet number, the number of sheets in the job, the drawing page's name, the file name, the date or the time. DiaCraft fills them in when it prepares the print. Type two ampersands to print a single ampersand.
+Use **Insert Field** beside a box to add the sheet number, the number of sheets in the job, the drawing page's name, the file name, the date or the time. DiaCraft fills them in when it prepares the print. Date and time use Coordinated Universal Time (UTC). Type two ampersands to print a single ampersand.
 
 Set the shared font, size and colour. The two margins are distances in inches from the top and bottom edges of the sheet to the text. If needed, the print reserves room for a line there without changing the page setup saved in the drawing. These settings belong to the whole drawing and appear on every printed sheet and in the print preview, not on the drawing canvas. **OK** keeps the changes; **Cancel** leaves them alone.
 

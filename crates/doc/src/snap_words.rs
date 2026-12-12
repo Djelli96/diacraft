@@ -43,7 +43,7 @@ fn local(name: &str) -> &str {
 }
 
 /// The namespaces of the target application's drawing files (the writer's `Ns`): an element in either, or in none, is the file's own.
-const NS_2012: &str = "http://schemas.microsoft.com/office/visio/2012/main"; // brand-ok: a namespace the format defines
+pub(crate) const NS_2012: &str = "http://schemas.microsoft.com/office/visio/2012/main"; // brand-ok: a namespace the format defines
 const NS_2011: &str = "http://schemas.microsoft.com/office/visio/2011/1/core"; // brand-ok: a namespace the format defines
 
 /// The name of the attribute that binds the prefix of an element name (`xmlns` for a name with none, `xmlns:p` for `p:name`).

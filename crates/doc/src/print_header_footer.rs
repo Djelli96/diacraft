@@ -6,7 +6,7 @@ use diacraft_color::Rgba;
 
 use crate::document::Document;
 use crate::raw::{Placed, RawAttrs, RawElement, RawNode};
-use crate::snap_words::{is_other_namespace, namespace_attribute};
+use crate::snap_words::{NS_2012, is_other_namespace, namespace_attribute};
 
 /// The file format's six positions, each ordered left, centre and right.
 const SLOT_NAMES: [[&str; 3]; 2] = [["HeaderLeft", "HeaderCenter", "HeaderRight"], ["FooterLeft", "FooterCenter", "FooterRight"]];
@@ -201,7 +201,8 @@ impl Document {
         let found = nodes.iter().position(|entry| is_header_footer(&entry.node, root));
         let position = found.unwrap_or(nodes.len());
         if found.is_none() {
-            let el = RawElement { name: Arc::from(ELEMENT), attrs: RawAttrs::new(), children: Vec::new() };
+            let attrs = RawAttrs::from_pairs([("xmlns", NS_2012)]);
+            let el = RawElement { name: Arc::from(ELEMENT), attrs, children: Vec::new() };
             // Color and font tables, styles, and the document sheet are the four typed children.
             nodes.push(Placed { after: 4, node: RawNode::Element(el) });
         }

@@ -286,10 +286,11 @@ enum Printers {
     Ready(Vec<PrinterInfo>),
 }
 
-/// A plan, and what it is of: the drawing's generation and revision, and what is printed.
+/// A plan, and what it is of: the drawing, print scope and visible source and clock fields.
 struct Planned {
     key: (u64, u64, Pages),
     source: Option<PathBuf>,
+    clock_key: Option<String>,
     plan: Result<Arc<JobPlan>, String>,
 }
 
@@ -552,19 +553,20 @@ impl DiacraftApp {
             self.ui.print.last_scope = Some(pages.clone());
         }
         let key = (self.ui.pictures.generation(), self.session().revision(), pages);
+        let origin = PrintOrigin::from_session(self.session());
+        let clock_key = self.session().document().and_then(|doc| origin.preview_clock_key(doc));
         if let Some(p) = &self.ui.print.planned {
-            let name_changed = p.source.as_deref() != self.session().path();
-            if p.key == key && !name_changed {
+            let fields_changed = p.source != origin.source || p.clock_key != clock_key;
+            if p.key == key && !fields_changed {
                 return p.plan.clone();
             }
-            if name_changed {
+            if fields_changed {
                 self.ui.print.scope_serial = self.ui.print.scope_serial.wrapping_add(1);
             }
         }
         let Some(doc) = self.session().document() else { return Err("There is no drawing to print.".to_owned()) };
-        let origin = PrintOrigin::from_session(self.session());
         let plan = diacraft_engine::print::plan_with_origin(doc, key.2.clone(), &origin).map(Arc::new).map_err(|e| sentence(&e.to_string()));
-        self.ui.print.planned = Some(Planned { key, source: origin.source, plan: plan.clone() });
+        self.ui.print.planned = Some(Planned { key, source: origin.source, clock_key, plan: plan.clone() });
         plan
     }
 
