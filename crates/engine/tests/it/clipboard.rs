@@ -100,6 +100,60 @@ fn joined() -> Session {
     s
 }
 
+#[test]
+fn page_transfer_keeps_the_position_and_internal_glue_without_using_the_clipboard() {
+    let mut s = joined();
+    let page = run(&mut s, "page.add", json!({"name":"Destination"}))["id"].as_u64().unwrap() as u32;
+    let second = run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"id": 3}}));
+    let leaving = id_of(&second);
+    run(&mut s, "edit.copy", json!({"ids":[3]}));
+    let before = snapshot(&s);
+    let original = corners(doc(&s), 1);
+    let transfer = run(&mut s, "shape.transfer_page", json!({"page":1,"to":page,"ids":[1,2,4,leaving]}));
+    let ids = ids_of(&transfer);
+    let d = doc(&s);
+    assert_eq!(top(d), [3]);
+    let moved = shape_corners(d, page, ids[0]).unwrap();
+    assert!(moved.iter().zip(original).all(|(a, b)| near_p(*a, b)));
+    let rows = &d.page(page).unwrap().connects;
+    assert_eq!(rows.iter().filter(|row| row.from_sheet == ids[2]).count(), 2);
+    assert_eq!(rows.iter().filter(|row| row.from_sheet == ids[3]).count(), 1);
+    assert_eq!(snapshot(&s).undo_steps, before.undo_steps + 1);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(snapshot(&s).document, before.document);
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(top(doc(&s)), [3]);
+    let pasted = run(&mut s, "edit.paste", json!({ "page": 1 }));
+    assert_eq!(pasted["created"], 1);
+}
+
+#[test]
+fn copying_to_a_page_with_a_different_scale_preserves_the_paper_anchors() {
+    let mut s = joined();
+    let target = run(&mut s, "page.add", json!({"name":"Scaled"}))["id"].as_u64().unwrap() as u32;
+    run(&mut s, "page.scale", json!({"page":target,"preset":"metric_1_10"}));
+    let transfer = run(&mut s, "shape.transfer_page", json!({"page":1,"to":target,"ids":[1,2],"copy":true}));
+    let d = doc(&s);
+    let scale = diacraft_engine::draw::units_per_inch(d, target);
+    assert_eq!(top(d), [1, 2, 3, 4]);
+    for (id, want) in ids_of(&transfer).into_iter().zip([(2.0, 2.0), (6.0, 4.0)]) {
+        let corners = shape_corners(d, target, id).unwrap();
+        let middle = ((corners[0].0 + corners[2].0) / (2.0 * scale), (corners[0].1 + corners[2].1) / (2.0 * scale));
+        assert!(near_p(middle, want), "{middle:?} instead of {want:?}");
+    }
+}
+
+#[test]
+fn transferring_to_a_missing_or_same_page_refuses_without_mutating_the_drawing() {
+    let mut s = joined();
+    let before = snapshot(&s);
+    for (to, reason) in [(1, "the destination must be a different page"), (99, "there is no page")] {
+        let error = error_of(&mut s, "shape.transfer_page", &json!({"page":1,"to":to,"ids":[1]}));
+        assert!(error.to_string().contains(reason), "{error}");
+        assert_unchanged(&s, &before, "failed transfer");
+    }
+}
+
 // ---- copy ------------------------------------------------------------------------------------------------------------------------
 
 #[test]
