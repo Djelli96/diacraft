@@ -1,6 +1,6 @@
 # Parity checklist
 
-> **Last reviewed:** 2026-12-06
+> **Last reviewed:** 2026-12-12
 
 The target is the reference app's desktop edition. The reference app was never taken apart: what it does comes from public documentation and public sample files, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io. This is the backlog: one row for each row of the feature inventories in `/` (`inventory-*.md`), with the inventory's area, feature name and priority, scored by what the code does on the date above. Feature rows are scored D (done), P (partial) or M (missing), and weighted P0, P1 or P2. The summary comes from `cargo xtask parity`: D counts 1, P counts a half, M counts 0, and a P0 weighs 3, a P1 2 and a P2 1.
 

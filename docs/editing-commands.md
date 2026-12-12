@@ -2899,7 +2899,7 @@ DiaCraft has 30 line ends and 20 dash styles of its own, from the owner-approved
 
 File > New opens Featured. Its entries lead to the same templates as the category catalogue. Select Templates to browse by category, then choose a drawing, its units and Create. A single-variant template offers its own units. An unsuccessful creation leaves the current drawing and its open stencils in place.
 
-The search above Featured and Templates looks through the entire built-in catalogue. Every typed word must start a word in the template's name, category or keywords, without regard to case. Escape clears a search, Down focuses its first result, and Enter opens that template's details.
+The search above Featured and Templates looks through the entire built-in catalogue. Every typed word must start a word in the template's name, category, ID, description or keywords, without regard to case. Escape clears a search, Down focuses its first result, and Enter opens that template's details.
 
 | Command | Parameters | Result |
 |---|---|---|
@@ -6224,7 +6224,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 ## What is left
 
 * **Templates**: the built-in templates only (Basic Diagram, Basic Flowchart, Cross-Functional Flowchart, Organization Chart and Data Flow Model (Gane-Sarson), and the second stencil batch's as their stencils ship); no thumbnail; no choice of metric or US units when starting (the page is Letter; "Choose metric or US units when starting" is P1); no starter
-  diagrams or samples (P2); no search (the window filters the list, which has the `category` of each); a template file is started from by its path, and the folders of templates (File Locations) and the recent templates list are
+  diagrams or samples (P2); the built-in catalogue supports local search. A template file is started from by its path, and the folders of templates (File Locations) and the recent templates list are
   the window's and the settings'. A built-in stencil can be closed and reopened by its id, and closes from its title's menu. Its placed masters stay in the drawing. Basic Diagram offers the Basic Shapes and the Arrow Shapes. A template names
   only built-in stencils; the stencil files open at the moment of a Save As are not kept. A drawing that came from a template opens the stencils its list names. A third
   save of a new drawing is gap F14, not this task's.

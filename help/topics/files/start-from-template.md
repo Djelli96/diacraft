@@ -22,7 +22,7 @@ Opening a template file also starts a new drawing made from it. The template fil
 
 ## Find a template {#search}
 
-Type in **Search templates** to filter the local catalogue by name, category or keyword. Every search word must match the beginning of a word. Use the Down key to reach the first result and Enter to open its details. Escape clears a search and restores the gallery. Programs can search the same catalogue with [Templates](cmd:template.list).
+Type in **Search templates** to filter the local catalogue by name, category, description, ID or keyword. Every search word must match the beginning of a word. Press [Down](key:Down) to reach the first result and [Enter](key:Enter) to open its details. [Escape](key:Escape) clears a search and restores the gallery. Programs can search the same catalogue with [Templates](cmd:template.list).
 
 ## When DiaCraft starts {#at-start}
 

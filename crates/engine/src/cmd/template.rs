@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![cmd!(query "template.list", "Templates", ["File", "New"], None,
-        "query: text, optional, at most 128 characters. Each word must prefix a word in the template's name, category or keywords, ignoring case. Omit it or use empty text for the full catalogue.",
+        "query: text, optional, at most 128 characters. Each word must prefix a word in the template's name, category, ID, description or keywords, ignoring case. Omit it or use empty text for the full catalogue.",
         always, list)]
 }
 

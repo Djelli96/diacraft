@@ -20,7 +20,7 @@ pub use names::{
 pub const MAX_SEARCH_CHARS: usize = 128;
 
 /// Search the built-in catalogue in catalogue order. Every query word must prefix a
-/// word of the title, category or keywords. Empty searches return the whole catalogue.
+/// word of the name, category, ID, description or keywords. Empty searches return the whole catalogue.
 pub fn search(query: &str) -> Option<Vec<&'static TemplateSpec>> {
     if query.chars().take(MAX_SEARCH_CHARS + 1).count() > MAX_SEARCH_CHARS {
         return None;
