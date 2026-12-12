@@ -1040,6 +1040,8 @@ fn ctrl_drags_resize_the_page_from_right_and_left_but_an_ordinary_drag_does_not(
     drag_tile_to(&mut w, "Rectangle", 4.0, 3.0);
     let id = shape_ids(&w)[0];
     run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
+    // Both paper edges must be visible after changing the landscape fixture's size.
+    run_command(&mut w, "view.fitPage", json!({}));
     let pin_x = |w: &Window| diacraft_engine::draw::shape_frame(w.state().session().document().unwrap(), 1, id).unwrap().pin_x;
     let before = pin_x(&w);
     let original_screen = at(&w, before, 3.0);
