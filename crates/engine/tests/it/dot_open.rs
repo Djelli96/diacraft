@@ -43,6 +43,33 @@ fn dot_open_makes_editable_shapes_glue_and_cubic_geometry() {
 }
 
 #[test]
+fn an_authored_dot_path_stays_visibly_glued_when_its_target_moves() {
+    let dir = Dir::new();
+    for marker in ["e,124,99 ", ""] {
+        let file = dir.path("fixed.gv");
+        let input = format!(
+            r#"digraph {{
+                a [pos="36,36",width=1,height=0.5]
+                b [pos="144,108",width=1,height=0.5]
+                a -> b [pos="s,60,46 {marker}64,50 80,70 104,90 120,95"]
+            }}"#,
+        );
+        std::fs::write(&file, input).unwrap();
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({"path":file}));
+        let prior = *crate::edit::route(s.document().unwrap(), 3).last().unwrap();
+
+        run(&mut s, "shape.move", json!({"page": 1, "ids": [2], "dx": 0.75, "dy": 0.25}));
+        let doc = s.document().unwrap();
+        let last = *crate::edit::route(doc, 3).last().unwrap();
+        let glued = (crate::edit::num(doc, 3, "EndX"), crate::edit::num(doc, 3, "EndY"));
+        assert!((glued.0 - prior.0 - 0.75).abs() < 1e-6 && (glued.1 - prior.1 - 0.25).abs() < 1e-6, "glue moved with the target");
+        assert!((last.0 - glued.0).abs() < 1e-6 && (last.1 - glued.1).abs() < 1e-6, "drawn end {last:?} is not glued at {glued:?}");
+        assert!(crate::edit::geometry(doc, 3).iter().any(|row| row.0 == "NURBSTo"), "the authored curve remains");
+    }
+}
+
+#[test]
 fn invalid_dot_leaves_the_current_drawing_unchanged() {
     let dir = Dir::new();
     let file = dir.path("bad.dot");

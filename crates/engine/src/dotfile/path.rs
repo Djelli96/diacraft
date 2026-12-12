@@ -62,7 +62,8 @@ pub(super) fn draw(shape: &mut Shape, from: Point, to: Point, splines: Option<Ve
         (cos * x + sin * y, -sin * x + cos * y)
     };
     let sheet = Arc::make_mut(&mut shape.sheet);
-    if splines.is_some() {
+    let authored = splines.is_some();
+    if authored {
         cell(sheet, "ConFixedCode", Value::from_text("2"));
     }
     let Some(geometry) = sheet.sections.iter_mut().find(|section| section.name.as_str() == "Geometry") else { return };
@@ -100,5 +101,11 @@ pub(super) fn draw(shape: &mut Shape, from: Point, to: Point, splines: Option<Ve
         if out.len() < 2 {
             append(out, "LineTo", (width, 0.0));
         }
+    }
+    // The glue can change the connector's frame even though its authored bends are held.
+    if authored && let Some(last) = out.len().checked_sub(1).and_then(|index| out.get_mut(index)) {
+        let last = Arc::make_mut(last);
+        last.cells.insert(CellName::new("X"), Cell::with_formula("Width*1", Some(Value::from_text(&number_text(width)))).with_unit("IN"));
+        last.cells.insert(CellName::new("Y"), Cell::constant(Value::from_text("0")).with_unit("IN"));
     }
 }
