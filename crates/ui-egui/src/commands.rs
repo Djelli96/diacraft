@@ -763,7 +763,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         label: "ScreenTip",
         menu: &["Insert", "Text"],
         shortcut: None,
-        params: "close: true closes the ScreenTip dialog without changing a shape. Otherwise opens it for the one shape selected; OK sends shape.set_screen_tip. A program can set that cell without a dialog.",
+        params: "close: true closes the ScreenTip dialog without changing a shape. Otherwise opens it for the one shape selected. OK sends shape.set_screen_tip. A program can set that cell without a dialog.",
     },
     UiCommand {
         id: "window.followLink",
