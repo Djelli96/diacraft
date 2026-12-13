@@ -1,4 +1,4 @@
-use super::{Error, MAX_TEXT};
+use super::{Budget, Error, MAX_TEXT};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Token {
@@ -77,7 +77,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub(crate) fn next(&mut self) -> Result<Token, Error> {
+    pub(crate) fn next(&mut self, budget: &mut Budget) -> Result<Token, Error> {
         self.skip()?;
         let rest = self.remaining();
         if rest.starts_with("->") || rest.starts_with("--") {
@@ -95,16 +95,16 @@ impl<'a> Lexer<'a> {
             ';' => Token::Semicolon,
             ',' => Token::Comma,
             '+' => Token::Plus,
-            '"' => return self.quoted(),
-            '<' => return self.html(),
-            c if letter(c) || c.is_ascii_digit() || matches!(c, '.' | '-') => return self.bare(),
+            '"' => return self.quoted(budget),
+            '<' => return self.html(budget),
+            c if letter(c) || c.is_ascii_digit() || matches!(c, '.' | '-') => return self.bare(budget),
             _ => return Err(self.error("unexpected character")),
         };
         self.advance(1);
         Ok(token)
     }
 
-    fn bare(&mut self) -> Result<Token, Error> {
+    fn bare(&mut self, budget: &mut Budget) -> Result<Token, Error> {
         let rest = self.remaining();
         let Some(first) = rest.chars().next() else { return Ok(Token::Eof) };
         let length = if letter(first) {
@@ -126,12 +126,13 @@ impl<'a> Lexer<'a> {
         if length > MAX_TEXT {
             return Err(self.error("an identifier is too long"));
         }
+        budget.charge(length, self.offset)?;
         let name = rest.get(..length).ok_or_else(|| self.error("invalid identifier"))?.to_owned();
         self.advance(length);
         Ok(Token::Id(name, false))
     }
 
-    fn quoted(&mut self) -> Result<Token, Error> {
+    fn quoted(&mut self, budget: &mut Budget) -> Result<Token, Error> {
         self.advance(1);
         let mut out = String::new();
         let mut chars = self.remaining().chars();
@@ -143,28 +144,34 @@ impl<'a> Lexer<'a> {
                     let Some(escaped) = chars.next() else { break };
                     self.advance(escaped.len_utf8());
                     match escaped {
-                        '"' => out.push('"'),
+                        '"' => self.quoted_char(&mut out, '"', budget)?,
                         '\n' => {}
                         '\r' if chars.as_str().starts_with('\n') => {
                             chars.next();
                             self.advance(1);
                         }
                         _ => {
-                            out.push('\\');
-                            out.push(escaped);
+                            self.quoted_char(&mut out, '\\', budget)?;
+                            self.quoted_char(&mut out, escaped, budget)?;
                         }
                     }
                 }
-                _ => out.push(c),
-            }
-            if out.len() > MAX_TEXT {
-                return Err(self.error("a quoted string is too long"));
+                _ => self.quoted_char(&mut out, c, budget)?,
             }
         }
         Err(self.error("a quoted string is not closed"))
     }
 
-    fn html(&mut self) -> Result<Token, Error> {
+    fn quoted_char(&self, out: &mut String, c: char, budget: &mut Budget) -> Result<(), Error> {
+        if out.len().saturating_add(c.len_utf8()) > MAX_TEXT {
+            return Err(self.error("a quoted string is too long"));
+        }
+        budget.grow(out, c.len_utf8(), self.offset)?;
+        out.push(c);
+        Ok(())
+    }
+
+    fn html(&mut self, budget: &mut Budget) -> Result<Token, Error> {
         self.advance(1);
         let start = self.offset;
         let base = self.remaining();
@@ -195,6 +202,7 @@ impl<'a> Lexer<'a> {
                     depth -= 1;
                     if depth == 0 {
                         let source = base.get(..index).ok_or_else(|| self.error("invalid HTML-like label"))?;
+                        budget.charge(source.len(), self.offset)?;
                         self.offset = start + index + 1;
                         return Ok(Token::Html(source.to_owned()));
                     }

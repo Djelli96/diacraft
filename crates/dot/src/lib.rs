@@ -65,23 +65,47 @@ pub fn read(bytes: &[u8], allowance: usize) -> Result<Graph, Error> {
     if bytes.len() > MAX_INPUT {
         return Err(Error { offset: 0, reason: "a DOT file holds at most 4 MiB" });
     }
-    let remaining = allowance.min(MAX_MEMORY).checked_sub(bytes.len()).ok_or(Error { offset: 0, reason: "the DOT memory budget was exceeded" })?;
+    let mut budget = Budget(allowance.min(MAX_MEMORY));
+    budget.charge(bytes.len(), 0)?;
     let text = std::str::from_utf8(bytes).map_err(|error| Error { offset: error.valid_up_to(), reason: "the DOT file is not UTF-8" })?;
     let lexer = Lexer::new(text.strip_prefix('\u{feff}').unwrap_or(text));
-    Parser::new(lexer, remaining)?.graph()
+    Parser::new(lexer, budget)?.graph()
+}
+
+struct Budget(usize);
+
+impl Budget {
+    fn charge(&mut self, bytes: usize, offset: usize) -> Result<(), Error> {
+        self.0 = self.0.checked_sub(bytes).ok_or(Error { offset, reason: "the DOT memory budget was exceeded" })?;
+        Ok(())
+    }
+
+    // Account for the new buffer while the old one may still be live. Grow
+    // geometrically so a long quoted token takes only logarithmically many allocations.
+    fn grow(&mut self, text: &mut String, additional: usize, offset: usize) -> Result<(), Error> {
+        let needed = text.len().saturating_add(additional);
+        if needed > text.capacity() {
+            let capacity = text.capacity().saturating_mul(2).max(8).max(needed);
+            self.charge(capacity, offset)?;
+            text.reserve_exact(capacity - text.len());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
-struct Defaults {
+struct Scope {
     graph: Attributes,
     node: Attributes,
     edge: Attributes,
+    members: BTreeSet<usize>,
+    children: HashMap<String, Box<Scope>>,
 }
 
 struct Parser<'a> {
     lexer: Lexer<'a>,
     next: Token,
-    remaining: usize,
+    budget: Budget,
     statements: usize,
     strict: bool,
     graph: Graph,
@@ -90,12 +114,12 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(mut lexer: Lexer<'a>, remaining: usize) -> Result<Self, Error> {
-        let next = lexer.next()?;
+    fn new(mut lexer: Lexer<'a>, mut budget: Budget) -> Result<Self, Error> {
+        let next = lexer.next(&mut budget)?;
         Ok(Self {
             lexer,
             next,
-            remaining,
+            budget,
             statements: 0,
             strict: false,
             graph: Graph { directed: false, attributes: Attributes::new(), nodes: Vec::new(), edges: Vec::new(), clusters: 0, ports: 0 },
@@ -109,12 +133,11 @@ impl<'a> Parser<'a> {
     }
 
     fn charge(&mut self, bytes: usize) -> Result<(), Error> {
-        self.remaining = self.remaining.checked_sub(bytes).ok_or_else(|| self.error("the DOT memory budget was exceeded"))?;
-        Ok(())
+        self.budget.charge(bytes, self.lexer.offset())
     }
 
     fn take(&mut self) -> Result<Token, Error> {
-        let next = self.lexer.next()?;
+        let next = self.lexer.next(&mut self.budget)?;
         Ok(std::mem::replace(&mut self.next, next))
     }
 
@@ -150,10 +173,11 @@ impl<'a> Parser<'a> {
                 if id.len().saturating_add(next.len()) > MAX_TEXT {
                     return Err(self.error("a concatenated string is too long"));
                 }
+                self.budget.grow(&mut id, next.len(), self.lexer.offset())?;
                 id.push_str(&next);
             }
         }
-        self.charge(id.len().saturating_add(32))?;
+        self.charge(32)?;
         Ok(id)
     }
 
@@ -166,21 +190,20 @@ impl<'a> Parser<'a> {
         if matches!(self.next, Token::Id(..) | Token::Html(_)) {
             self.text()?;
         }
-        let mut defaults = Defaults::default();
-        self.body(&mut defaults, 0)?;
+        let mut root = Scope::default();
+        self.body(&mut root, 0)?;
         if self.next != Token::Eof {
             return Err(self.error("unexpected content after the graph"));
         }
-        self.graph.attributes = defaults.graph;
+        self.graph.attributes = root.graph;
         Ok(self.graph)
     }
 
-    fn body(&mut self, defaults: &mut Defaults, depth: usize) -> Result<BTreeSet<usize>, Error> {
+    fn body(&mut self, scope: &mut Scope, depth: usize) -> Result<(), Error> {
         if depth > MAX_DEPTH {
             return Err(self.error("subgraphs are nested too deeply"));
         }
         self.need(Token::LBrace, "expected an opening brace")?;
-        let mut members = BTreeSet::new();
         while !self.eat(Token::RBrace)? {
             if self.next == Token::Eof {
                 return Err(self.error("a closing brace is missing"));
@@ -192,33 +215,33 @@ impl<'a> Parser<'a> {
             if self.statements > MAX_STATEMENTS {
                 return Err(self.error("there are too many DOT statements"));
             }
-            self.statement(defaults, depth, &mut members)?;
+            self.statement(scope, depth)?;
         }
-        Ok(members)
+        Ok(())
     }
 
-    fn statement(&mut self, defaults: &mut Defaults, depth: usize, members: &mut BTreeSet<usize>) -> Result<(), Error> {
+    fn statement(&mut self, scope: &mut Scope, depth: usize) -> Result<(), Error> {
         let left = if self.next == Token::LBrace || self.next.keyword("subgraph") {
-            self.subgraph(defaults, depth)?
+            self.subgraph(scope, depth, false)?
         } else {
             let target = ["graph", "node", "edge"].into_iter().position(|word| self.next.keyword(word));
             let name = self.text()?;
             if let Some(target) = target.filter(|_| self.next == Token::LBracket) {
                 let attributes = self.attributes()?;
                 let slot = match target {
-                    0 => &mut defaults.graph,
-                    1 => &mut defaults.node,
-                    _ => &mut defaults.edge,
+                    0 => &mut scope.graph,
+                    1 => &mut scope.node,
+                    _ => &mut scope.edge,
                 };
                 self.merge(slot, attributes)?;
                 return Ok(());
             }
             if self.eat(Token::Equals)? {
                 let value = self.text()?;
-                self.merge(&mut defaults.graph, BTreeMap::from([(name, value)]))?;
+                self.merge(&mut scope.graph, BTreeMap::from([(name, value)]))?;
                 return Ok(());
             }
-            let nodes = self.node_list(name, &defaults.node)?;
+            let nodes = self.node_list(name, &scope.node)?;
             if !matches!(self.next, Token::Edge(_)) {
                 let attributes = self.attributes()?;
                 let offset = self.lexer.offset();
@@ -229,26 +252,54 @@ impl<'a> Parser<'a> {
                             merge(&mut node.attributes, explicit, offset)?;
                         }
                     }
-                    self.member(members, id)?;
+                    self.member(&mut scope.members, id)?;
                 }
                 return Ok(());
             }
             nodes
         };
-        self.edge_statement(left, defaults, depth, members)
+        self.edge_statement(left, scope, depth)
     }
 
-    fn subgraph(&mut self, parent: &Defaults, depth: usize) -> Result<BTreeSet<usize>, Error> {
-        if self.keyword("subgraph")? && matches!(self.next, Token::Id(..) | Token::Html(_)) {
-            let name = self.text()?;
-            self.graph.clusters += usize::from(name.starts_with("cluster"));
-        }
-        let mut child = Defaults {
+    fn child(&mut self, parent: &Scope) -> Result<Scope, Error> {
+        Ok(Scope {
             graph: self.copy_attributes(&parent.graph)?,
             node: self.copy_attributes(&parent.node)?,
             edge: self.copy_attributes(&parent.edge)?,
+            ..Scope::default()
+        })
+    }
+
+    fn subgraph(&mut self, parent: &mut Scope, depth: usize, after_edge: bool) -> Result<BTreeSet<usize>, Error> {
+        if !self.keyword("subgraph")? || !matches!(self.next, Token::Id(..) | Token::Html(_)) {
+            let mut child = self.child(parent)?;
+            self.body(&mut child, depth + 1)?;
+            return Ok(child.members);
+        }
+        let name = self.text()?;
+        let child = if let Some(child) = parent.children.get_mut(&name) {
+            child
+        } else {
+            self.charge(384)?; // Child scope and its entry in the parent's name table.
+            self.graph.clusters += usize::from(name.starts_with("cluster"));
+            let child = self.child(parent)?;
+            parent.children.entry(name).or_insert_with(|| Box::new(child))
         };
-        self.body(&mut child, depth + 1)
+        // A standalone block only needs to pass its own nodes to its parent.
+        // Walking every earlier member here would make repeated declarations quadratic.
+        let previous = std::mem::take(&mut child.members);
+        self.body(child, depth + 1)?;
+        let block = std::mem::replace(&mut child.members, previous);
+        for &id in &block {
+            self.member(&mut child.members, id)?;
+        }
+        if !after_edge && !matches!(self.next, Token::Edge(_)) {
+            return Ok(block);
+        }
+        // An operand sees exactly the members present at this point, even when
+        // the next operand in the same chain reopens the subgraph.
+        self.charge(child.members.len().saturating_mul(48))?;
+        Ok(child.members.clone())
     }
 
     fn member(&mut self, members: &mut BTreeSet<usize>, id: usize) -> Result<(), Error> {
@@ -259,9 +310,9 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn edge_statement(&mut self, mut left: BTreeSet<usize>, defaults: &Defaults, depth: usize, members: &mut BTreeSet<usize>) -> Result<(), Error> {
+    fn edge_statement(&mut self, mut left: BTreeSet<usize>, scope: &mut Scope, depth: usize) -> Result<(), Error> {
         for id in &left {
-            self.member(members, *id)?;
+            self.member(&mut scope.members, *id)?;
         }
         let mut pairs = Vec::new();
         while let Token::Edge(directed) = self.next {
@@ -270,13 +321,13 @@ impl<'a> Parser<'a> {
                 return Err(self.error("an edge operator does not match the graph kind"));
             }
             let right = if self.next == Token::LBrace || self.next.keyword("subgraph") {
-                self.subgraph(defaults, depth)?
+                self.subgraph(scope, depth, true)?
             } else {
                 let name = self.text()?;
-                self.node_list(name, &defaults.node)?
+                self.node_list(name, &scope.node)?
             };
             for id in &right {
-                self.member(members, *id)?;
+                self.member(&mut scope.members, *id)?;
             }
             let added = left.len().saturating_mul(right.len());
             if pairs.len().saturating_add(added) > MAX_EDGES {
@@ -291,7 +342,7 @@ impl<'a> Parser<'a> {
         }
         let attributes = self.attributes()?;
         for (from, to) in pairs {
-            self.edge(from, to, &defaults.edge, &attributes)?;
+            self.edge(from, to, &scope.edge, &attributes)?;
         }
         Ok(())
     }
@@ -331,7 +382,13 @@ impl<'a> Parser<'a> {
                 self.need(Token::Equals, "an attribute needs a value")?;
                 let html_label = key == "label" && matches!(self.next, Token::Html(_));
                 let value = self.text()?;
-                let value = if html_label { lex::plain(&value) } else { value };
+                let value = if html_label {
+                    // The decoded text and intermediate entity replacements fit within the source length each.
+                    self.charge(value.len().saturating_mul(4).saturating_add(32))?;
+                    lex::plain(&value)
+                } else {
+                    value
+                };
                 self.charge(64)?;
                 result.insert(key, value);
                 if result.len() > MAX_ATTRS {
