@@ -384,6 +384,8 @@ The partial grade for Container heading position includes the two OpenDocument h
 
 ### Shapes: Pictures and inserted objects
 
+Insert a picture from file supports straight alpha in uncompressed 32-bit BMP pictures. If every fourth byte is zero, the picture stays opaque. See [F4](gaps.md) for the limit.
+
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Shapes | Insert a picture from file | P1 | P |
@@ -1510,6 +1512,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | minor | The note on Insert a picture from file covers BMP transparency. Scores are unchanged. |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |

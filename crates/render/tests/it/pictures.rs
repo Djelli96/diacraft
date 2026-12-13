@@ -312,12 +312,12 @@ fn bmp32(colors: &[[u8; 4]]) -> Vec<u8> {
 
 #[test]
 fn a_bmp_can_hold_transparent_and_translucent_pixels() {
-    // All colours are BGRA. The half-red edge occurs in both of the conventions seen in alpha bitmaps.
-    for (name, edge_red) in [("premultiplied", 128), ("straight", 255)] {
+    // Both BGRA samples have straight alpha, even when red is below alpha.
+    for (name, edge_red, over_white) in [("dark red", 128, 191), ("bright red", 255, 255)] {
         let bytes = bmp32(&[[0, 0, 0, 0], [0, 0, edge_red, 128], [0, 0, 255, 255]]);
         let pic = draw(&one_page(vec![picture(1.0, 1.0, 3.0, 2.0, foreign("Bitmap", "image/bmp", bytes))]));
         assert!(pic.is_white(1.5, 2.0), "{name}: a transparent pixel lets the page show through");
-        assert!(pic.is(2.5, 2.0, (255, 127, 127), 4), "{name}: half-opacity red over white");
+        assert!(pic.is(2.5, 2.0, (over_white, 127, 127), 4), "{name}: half-opacity red over white");
         assert!(pic.is_red(3.5, 2.0), "{name}: the solid part stays red");
     }
 }
