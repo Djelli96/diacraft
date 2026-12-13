@@ -4,6 +4,9 @@
 //! **A command DiaCraft does not have yet is drawn disabled, in its place** (and -21). The menus' items answer what the person
 //! chose, and the window does it after the menu is drawn.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use egui::containers::menu::MenuConfig;
 use egui::{Context, CornerRadius, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Stroke, Ui, UiKind, UiStackInfo, pos2, vec2};
 
@@ -38,8 +41,7 @@ pub(super) fn row(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool, marks: Ma
     resp
 }
 
-/// A row that is the same one whatever its name and its place among the rows: `key`, a folder's or a stencil's id, is what the keyboard's focus and an open submenu stay with, so that a
-/// change of names, or a stencil that moves up its menu as it opens, takes neither from them.
+/// A folder's or stencil's id keeps the keyboard focus and the submenu with the row even when its name changes.
 fn kept_row(ui: &mut Ui, t: &Tokens, label: &str, marks: Marks, key: (&str, &str)) -> Response {
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), ROW));
     let resp = ui.interact(rect, ui.scope_id().with(key), Sense::click());
@@ -94,11 +96,29 @@ fn line(ui: &mut Ui, t: &Tokens) {
     ui.painter().hline(r.left() + 6.0..=r.right() - 6.0, r.center().y, Stroke::new(1.0, t.separator));
 }
 
-/// Set the close behavior on the popup and on the menu config its descendant submenus inherit.
-pub(super) fn more_popup(response: &Response) -> Popup<'_> {
-    let behavior = PopupCloseBehavior::CloseOnClickOutside;
-    let config = MenuConfig::new().close_behavior(behavior);
-    Popup::menu(response).close_behavior(behavior).info(UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, config))
+/// While the popup stays open, keep the initial order and title list height. Only ids are kept, never the masters.
+#[derive(Clone)]
+struct MoreLayout {
+    ranks: HashMap<String, usize>,
+    titles: usize,
+}
+
+impl MoreLayout {
+    fn new(stencils: &[StencilInfo], available: &[AvailableStencil]) -> Self {
+        let open = stencils.iter().filter(|s| s.builtin && !s.is_gathered()).map(|s| &s.id);
+        let mut ranks = HashMap::new();
+        for (index, id) in open.chain(available.iter().map(|s| &s.id)).enumerate() {
+            ranks.entry(id.clone()).or_insert(index);
+        }
+        Self { ranks, titles: stencils.len().max(1) }
+    }
+
+    fn restore(&self, rows: &mut [Offered<'_>], folders: &mut [Folder<'_>]) {
+        rows.sort_by_key(|row| self.ranks.get(row.id).copied().unwrap_or(usize::MAX));
+        for folder in folders {
+            self.restore(&mut folder.stencils, &mut folder.folders);
+        }
+    }
 }
 
 /// What More Shapes was asked to do.
@@ -164,20 +184,44 @@ impl DiacraftApp {
         chosen
     }
 
-    /// The More Shapes menu: My Shapes, the categories of DiaCraft's stencils in alphabetical order (the ones marked last after them), each a menu of its folders and
-    /// stencils, then the stencil commands. It lists no stencil file and no Reset Stencil. A menu taller than the window scrolls.
-    pub(super) fn more_menu(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
-        let width = menu_width(ui);
+    /// The full pane and the minimised strip share one popup behaviour, including its descendant submenus.
+    pub(super) fn more_popup(&mut self, response: &Response, t: &Tokens, stencils: &[StencilInfo], strip: bool) {
+        let behavior = PopupCloseBehavior::CloseOnClickOutside;
+        let config = MenuConfig::new().close_behavior(behavior);
+        let popup =
+            Popup::menu(response).close_behavior(behavior).info(UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, config));
+        let key = popup.get_id();
+        let opening = !popup.is_open();
         let mut chosen = None;
-        widgets::menu_scroll::tall_menu(ui, t, width, |ui| chosen = self.more_rows(ui, t, stencils, available));
-        chosen
+        popup.show(|ui| {
+            let available = Arc::clone(&self.ui.stencils.available);
+            let mut tree = tree::build(stencils, &available);
+            let titles = ui.data_mut(|data| {
+                if opening {
+                    data.remove::<MoreLayout>(key);
+                }
+                let layout = data.get_temp_mut_or_insert_with(key, || MoreLayout::new(stencils, &available));
+                layout.restore(&mut tree.unfiled, &mut tree.categories);
+                layout.titles
+            });
+            let width = menu_width(ui);
+            widgets::menu_scroll::tall_menu(ui, t, width, |ui| {
+                if strip {
+                    chosen = self.strip_titles(ui, t, stencils, titles);
+                    line(ui, t);
+                }
+                chosen = self.more_rows(ui, t, &tree).or(chosen.take());
+            });
+        });
+        if let Some(choice) = chosen {
+            self.do_more_choice(&response.ctx, choice);
+        }
     }
 
     /// The rows of More Shapes.
-    fn more_rows(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
+    fn more_rows(&mut self, ui: &mut Ui, t: &Tokens, tree: &tree::Tree<'_>) -> Option<MoreChoice> {
         let mut chosen = None;
         self.quiet_row(ui, t, "My Shapes", "shapes.moreMenu.myShapes", Marks { checked: false, opens: true });
-        let tree = tree::build(stencils, available);
         // A list that names no folder (a list the app was given) shows its stencils here, in a list of its own.
         if !tree.unfiled.is_empty() {
             let most = (ui.ctx().content_rect().height() * 0.55).clamp(44.0, 440.0);
@@ -207,17 +251,16 @@ impl DiacraftApp {
         chosen
     }
 
-    /// The strip's menu behind its More Shapes icon: the open stencils, then
-    /// More Shapes.
-    pub(super) fn strip_menu(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
-        let width = menu_width(ui);
+    /// The open titles scroll in their original space so the categories and their submenus stay under the pointer.
+    fn strip_titles(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], titles: usize) -> Option<MoreChoice> {
+        let current = self.current_stencil();
+        let most = (ui.ctx().content_rect().height() * 0.4).clamp(44.0, 320.0);
+        let height = (ROW * titles as f32 + ui.spacing().item_spacing.y * titles.saturating_sub(1) as f32).min(most);
         let mut chosen = None;
-        widgets::menu_scroll::tall_menu(ui, t, width, |ui| {
-            let current = self.current_stencil();
-            let rows: Vec<&StencilInfo> = crate::stencils::stack::rows(stencils).collect();
-            let most = (ui.ctx().content_rect().height() * 0.4).clamp(44.0, 320.0);
-            egui::ScrollArea::vertical().id_salt("strip_stencils").max_height(most).show(ui, |ui| {
-                for s in rows {
+        egui::ScrollArea::vertical().id_salt("strip_stencils").min_scrolled_height(height).max_height(height).auto_shrink([true, false]).show(
+            ui,
+            |ui| {
+                for s in crate::stencils::stack::rows(stencils) {
                     let on = current.as_deref() == Some(s.id.as_str());
                     let resp = row(ui, t, &s.name, true, Marks { checked: on, opens: false });
                     self.note(format!("shapes.stripMenu.{}", s.name), resp.rect, true);
@@ -226,10 +269,8 @@ impl DiacraftApp {
                     }
                 }
                 widgets::menu_scroll::follow_focus(ui);
-            });
-            line(ui, t);
-            chosen = self.more_rows(ui, t, stencils, available).or(chosen.take());
-        });
+            },
+        );
         chosen
     }
 

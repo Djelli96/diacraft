@@ -213,12 +213,7 @@ impl DiacraftApp {
         if !enabled {
             return;
         }
-        let available = Arc::clone(&self.ui.stencils.available);
-        let mut chosen = None;
-        menus::more_popup(&resp).show(|ui| chosen = self.more_menu(ui, t, stencils, &available));
-        if let Some(choice) = chosen {
-            self.do_more_choice(ui.ctx(), choice);
-        }
+        self.more_popup(&resp, t, stencils, false);
     }
 
     /// The search box: the prompt **Search shapes**, an arrow that does nothing

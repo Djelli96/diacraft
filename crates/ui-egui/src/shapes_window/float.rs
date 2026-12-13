@@ -191,12 +191,7 @@ impl DiacraftApp {
         self.note("shapes.stripMore", r, true);
         self.pane_focusable(ui, &resp, super::keys::Part::More);
         let stencils = self.stencil_list();
-        let available = std::sync::Arc::clone(&self.ui.stencils.available);
-        let mut chosen = None;
-        super::menus::more_popup(&resp.on_hover_text("More Shapes")).show(|ui| chosen = self.strip_menu(ui, t, &stencils, &available));
-        if let Some(choice) = chosen {
-            self.do_more_choice(ui.ctx(), choice);
-        }
+        self.more_popup(&resp.on_hover_text("More Shapes"), t, &stencils, true);
         let bottom = r.bottom() + 6.0;
         ui.painter().hline(area.left() + 6.0..=area.right() - 6.0, bottom, Stroke::new(1.0, t.separator));
         bottom + 4.0
