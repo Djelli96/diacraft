@@ -17,8 +17,6 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 ## The Open page {#open-page}
 
-File > Open also opens a DOT graph (`.dot` or `.gv`) as a new drawing. Its nodes and labels are editable shapes; its edges are glued connectors. If the file does not give a layout, DiaCraft lays out the nodes. Save As writes the drawing in one of DiaCraft's drawing formats, without changing the original graph file.
-
 [Open](cmd:window.openView) ([Ctrl+O](key:Cmd+O)) opens the File view on its Open page. Its places are:
 
 - **Recent**: the **Drawings** tab, with your favourites by name at the top and then the recent drawings, newest first, as many as Options says (fifty at first).
@@ -26,6 +24,8 @@ File > Open also opens a DOT graph (`.dot` or `.gv`) as a new drawing. Its nodes
 - **Browse**: the Open dialog, to choose any file.
 
 [Ctrl+F12](key:Cmd+F12) shows the Open dialog at once, without the Open page.
+
+In the [Open](cmd:file.open) dialog, choose a DOT graph (`.dot` or `.gv`) to start a new drawing. You can edit the shapes and their labels. The edges become glued connectors. DiaCraft lays out any nodes that have no position. Choose [Save As](cmd:file.save_as) to save the drawing without changing the graph file.
 
 ## Use the keyboard {#keys}
 
