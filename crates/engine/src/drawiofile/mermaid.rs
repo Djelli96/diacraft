@@ -19,9 +19,9 @@ pub(crate) fn file_is_mermaid(path: &str, bytes: &[u8]) -> bool {
     named && !bytes.starts_with(b"PK") && diacraft_mxfile::sniff(bytes).is_none() && !crate::svgfile::is_ours(bytes)
 }
 
-struct Node<'a> {
+struct Node {
     index: usize,
-    text: &'a str,
+    text: String,
     diamond: bool,
 }
 
@@ -33,9 +33,12 @@ pub(crate) fn graph(bytes: &[u8]) -> Result<String, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "the Mermaid source is not UTF-8".to_owned())?;
     let mut lines = text.trim_start_matches('\u{feff}').lines().enumerate().filter_map(|(i, line)| {
         let line = line.trim().trim_end_matches(';').trim_end();
-        (!line.is_empty() && !line.starts_with("%%")).then_some((i + 1, line))
+        if line.starts_with("%%{") {
+            return Some(Err(format!("Mermaid line {}: directives are not supported", i + 1)));
+        }
+        (!line.is_empty() && !line.starts_with("%%")).then_some(Ok((i + 1, line)))
     });
-    let Some((_, header)) = lines.next() else {
+    let Some((_, header)) = lines.next().transpose()? else {
         return Err("the Mermaid source is empty".to_owned());
     };
     let mut header = header.split_ascii_whitespace();
@@ -49,9 +52,10 @@ pub(crate) fn graph(bytes: &[u8]) -> Result<String, String> {
 
     let mut nodes = BTreeMap::new();
     let mut edges = Vec::new();
-    for (number, line) in lines {
+    for entry in lines {
+        let (number, line) = entry?;
         let error = |words| format!("Mermaid line {number}: {words}");
-        if let Some((left, right)) = line.split_once("-->") {
+        if let Some((left, right)) = split_arrow(line) {
             if edges.len() == MAX_LINKS {
                 return Err(error("the flowchart has more than 128 arrows"));
             }
@@ -60,7 +64,7 @@ pub(crate) fn graph(bytes: &[u8]) -> Result<String, String> {
             } else {
                 ("", right)
             };
-            check_label(label).map_err(error)?;
+            let label = decode_label(label).map_err(error)?;
             let from = node(left, &mut nodes).map_err(error)?;
             let to = node(right, &mut nodes).map_err(error)?;
             edges.push((from, to, label));
@@ -74,7 +78,28 @@ pub(crate) fn graph(bytes: &[u8]) -> Result<String, String> {
     Ok(emit(direction, nodes, &edges))
 }
 
-fn node<'a>(input: &'a str, nodes: &mut BTreeMap<&'a str, Node<'a>>) -> Result<usize, &'static str> {
+/// Only an arrow outside the node's label connects two nodes.
+fn split_arrow(line: &str) -> Option<(&str, &str)> {
+    let mut closing = None;
+    let mut quoted = false;
+    for (at, ch) in line.char_indices() {
+        match ch {
+            '"' if closing.is_some() => quoted = !quoted,
+            _ if quoted => {}
+            '[' | '{' if closing.is_none() => closing = Some(if ch == '[' { ']' } else { '}' }),
+            _ if closing == Some(ch) => closing = None,
+            '-' if closing.is_none() => {
+                if let Some(right) = line.get(at..)?.strip_prefix("-->") {
+                    return Some((line.get(..at)?, right));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn node<'a>(input: &'a str, nodes: &mut BTreeMap<&'a str, Node>) -> Result<usize, &'static str> {
     let input = input.trim();
     let end = input.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(input.len());
     let id = input.get(..end).unwrap_or_default();
@@ -92,12 +117,10 @@ fn node<'a>(input: &'a str, nodes: &mut BTreeMap<&'a str, Node<'a>>) -> Result<u
         } else {
             return Err("expected a node ID, ID[label], ID{label}, or one --> arrow per line");
         };
-        let label = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(raw);
-        check_label(label)?;
-        if label.contains(['[', ']', '{', '}']) {
+        if !raw.starts_with('"') && raw.contains(['[', ']', '{', '}']) {
             return Err("nested node delimiters are not supported");
         }
-        (Some(label), diamond)
+        (Some(decode_label(raw)?), diamond)
     };
     let index = nodes.len();
     if let Some(known) = nodes.get_mut(id) {
@@ -110,25 +133,53 @@ fn node<'a>(input: &'a str, nodes: &mut BTreeMap<&'a str, Node<'a>>) -> Result<u
     if index == MAX_NODES {
         return Err("the flowchart has more than 64 nodes");
     }
-    nodes.insert(id, Node { index, text: label.unwrap_or(id), diamond });
+    nodes.insert(id, Node { index, text: label.unwrap_or_else(|| id.to_owned()), diamond });
     Ok(index)
 }
 
-fn check_label(label: &str) -> Result<(), &'static str> {
-    if label.len() > MAX_LABEL_BYTES || label.chars().any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}')) {
+/// Mermaid character escapes start with a hash. Decode them once, before quoting plain text for XML.
+fn decode_label(raw: &str) -> Result<String, &'static str> {
+    let label = if let Some(rest) = raw.strip_prefix('"') { rest.strip_suffix('"').ok_or("a quoted label needs a closing quote")? } else { raw };
+    if label.contains('"') {
+        return Err("use #quot; for a quotation mark inside a label");
+    }
+    if label.len() > MAX_LABEL_BYTES {
         return Err("labels must be at most 256 bytes without control characters");
     }
-    Ok(())
+    let mut parts = label.split('#');
+    let mut decoded = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let Some((code, rest)) = part.split_once(';').filter(|(code, _)| !code.is_empty() && code.bytes().all(|c| c.is_ascii_alphanumeric())) else {
+            decoded.push('#');
+            decoded.push_str(part);
+            continue;
+        };
+        let ch = match code {
+            "quot" => '"',
+            "apos" => '\'',
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "nbsp" => '\u{a0}',
+            _ => code.parse::<u32>().ok().and_then(char::from_u32).ok_or("unsupported Mermaid character escape")?,
+        };
+        decoded.push(ch);
+        decoded.push_str(rest);
+    }
+    if decoded.chars().any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}')) {
+        return Err("labels must be at most 256 bytes without control characters");
+    }
+    Ok(decoded)
 }
 
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn emit(direction: &str, nodes: BTreeMap<&str, Node<'_>>, edges: &[(usize, usize, &str)]) -> String {
+fn emit(direction: &str, nodes: BTreeMap<&str, Node>, edges: &[(usize, usize, String)]) -> String {
     let mut xml =
         String::from(r#"<mxGraphModel page="1" pageScale="1" pageWidth="1664" pageHeight="1152"><root><mxCell id="0"/><mxCell id="1" parent="0"/>"#);
-    let mut nodes: Vec<Node<'_>> = nodes.into_values().collect();
+    let mut nodes: Vec<Node> = nodes.into_values().collect();
     nodes.sort_unstable_by_key(|node| node.index);
     let reflected = matches!(direction, "BT" | "RL");
     let horizontal = matches!(direction, "LR" | "RL");
@@ -138,13 +189,13 @@ fn emit(direction: &str, nodes: BTreeMap<&str, Node<'_>>, edges: &[(usize, usize
         let (col, row) = if horizontal { (slot % 8, slot / 8) } else { (slot / 8, slot % 8) };
         let (x, y) = (32 + col * 200, 32 + row * 130);
         let shape = if node.diamond { "rhombus" } else { "rectangle" };
-        let value = escape(node.text);
+        let value = escape(&node.text);
         let id = node.index + 2;
         xml.push_str(&format!(
             r#"<mxCell id="{id}" parent="1" vertex="1" value="{value}" style="shape={shape};whiteSpace=wrap;html=0;"><mxGeometry x="{x}" y="{y}" width="144" height="64" as="geometry"/></mxCell>"#
         ));
     }
-    for (i, &(from, to, label)) in edges.iter().enumerate() {
+    for (i, (from, to, label)) in edges.iter().enumerate() {
         let (id, from, to) = (MAX_NODES + 2 + i, from + 2, to + 2);
         let value = escape(label);
         xml.push_str(&format!(

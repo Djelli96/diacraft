@@ -208,7 +208,7 @@ mod tests {
         listed.sort_unstable();
         listed.dedup();
         assert_eq!(listed.len(), count, "no type is in two filters");
-        assert_eq!(count, 16, "the three of DiaCraft's own, the nine of the other formats, the two of draw.io and the two of SVG");
+        assert_eq!(count, 18, "three DiaCraft types, nine other formats, two draw.io types, two SVG types and two Mermaid types");
     }
 
     /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.

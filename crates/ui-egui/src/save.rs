@@ -321,7 +321,7 @@ impl DiacraftApp {
     }
 
     /// The name the Save dialog starts with: the drawing's own file name **with the extension of the type it is saved as** (`a.vsdx` of an `.odg` is `a.odg`), or, for a
-    /// drawing with no file, its name with `.diacraft` when it has no extension.
+    /// drawing with no file, its name with `.diacraft` unless it already ends in a type Save As accepts.
     fn suggested_file_name(&self) -> String {
         let name = self.display_name();
         // The title of a drawing made of a diagram is the file's stem, which may hold a dot of its own (`plan.v2`).
@@ -330,11 +330,11 @@ impl DiacraftApp {
         }
         let has_file = self.session.source().is_some_and(|f| f.is_named());
         let own = self.own_extension();
-        let path = std::path::Path::new(&name);
         if has_file && !name.is_empty() {
             return format!("{}.{own}", stem_of(&name));
         }
-        if path.extension().is_some() { name } else { format!("{name}.{own}") }
+        // A dot may be part of an imported title, as in `plan.v2.mmd`.
+        if extension_of(&name).is_some_and(|ext| self.session.save_as_allows(ext)) { name } else { format!("{name}.{own}") }
     }
 
     /// `file.save`, with `force` when the person has said to overwrite a file that changed on the disk. A file that changed is asked about.
