@@ -27,7 +27,7 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 ### Open legacy XML files
 
-Choose **Legacy XML drawings, stencils and templates** in the Open dialog to import a `.vdx`, `.vsx` or `.vtx` as a new drawing. If a stencil has masters but no drawing pages, each master with shapes opens on its own page. DiaCraft reports elements it could not import. Use **Save As** with a different name to keep the drawing. DiaCraft does not save in the legacy XML format.
+Choose **Legacy XML drawings, stencils and templates** in the Open dialog to import a `.vdx`, `.vsx` or `.vtx` as a new drawing. If a stencil has masters but no drawing pages, each master with shapes opens on its own page. DiaCraft reports some omissions. Use [Save As](cmd:file.save_as) with a different name to keep the drawing. DiaCraft does not save in the legacy XML format.
 
 ## Use the keyboard {#keys}
 

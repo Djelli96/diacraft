@@ -25,16 +25,19 @@ const DRAWIO_EXTENSIONS: [&str; 2] = ["drawio", "dio"];
 /// The extensions of an SVG: File, Open of one starts a new drawing holding one picture.
 const SVG_EXTENSIONS: [&str; 2] = ["svg", "svgz"];
 
+/// Legacy XML drawings, stencils and templates open as copies.
+const LEGACY_XML_EXTENSIONS: [&str; 3] = ["vdx", "vsx", "vtx"];
+
 /// The filters of the Open dialog, in the order it lists them, the first the one it selects: DiaCraft's own files, then the other formats as they were before 0.2 (named by
 /// the product of the VSDX types, as the Save dialog's labels are: owner, 2026-11-23), then draw.io diagrams (the label is the owner's, 2026-11-26, once the terms of the name were read),
-/// then SVG, which opens as a new drawing holding one picture, then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
+/// then SVG, legacy XML and finally every file so a file with another name can be tried.
 fn open_filters() -> [(&'static str, &'static [&'static str]); 6] {
     [
         ("DiaCraft drawings", &DIACRAFT_EXTENSIONS),
         ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
         ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
         ("SVG drawings (*.svg, *.svgz)", &SVG_EXTENSIONS),
-        ("Legacy XML drawings, stencils and templates", &["vdx", "vsx", "vtx"]),
+        ("Legacy XML drawings, stencils and templates", &LEGACY_XML_EXTENSIONS),
         ("All files", &["*"]),
     ]
 }

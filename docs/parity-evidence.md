@@ -417,7 +417,7 @@ No row of this area is scored D or P (28 rows).
 
 ## Backstage
 
-20 of 90 rows are scored D or P.
+21 of 90 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
@@ -441,6 +441,7 @@ No row of this area is scored D or P (28 rows).
 | Quick Access Toolbar | P1 | P | Save, Undo and Redo (`title_bar.rs`); no adding of commands and no placing below the ribbon, so the ribbon's right-click menu draws **Add to Quick Access Toolbar** and **Hide Quick Access Toolbar** quiet. |
 | Status bar | P1 | D | Page n of m, the width, height and angle of the one selected shape, the zoom controls, and a notice area that shows the print notices ("Sending ... to ...") (`status_bar.rs`, `print.rs`). A right click on the bar opens Customize Status Bar, whose fifteen items show and hide the ten parts the bar has, kept with the person's settings (`status_menu.rs`, `window.statusBar`; tested in `tests/it/status_menu.rs`); the five items with no part are quiet. |
 | High DPI display support | P1 | D | The page's picture is drawn at the window's pixels per point (`canvas/picture.rs`) and the toolkit scales the interface; not tried between displays of different scales. |
+| About the app | P2 | P | File, About (`app.about`) shows the version, release and licence links, including third-party licences (`backstage.rs`, `splash.rs`). The Account page is inactive. |
 
 ## Cloud
 

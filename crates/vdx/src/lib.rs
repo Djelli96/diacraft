@@ -108,17 +108,10 @@ fn root_names(root: &El) -> Option<String> {
 /// The full reader validates the complete XML before returning a drawing.
 pub fn sniff(bytes: &[u8]) -> bool {
     let count = bytes.len().min(MAX_ROOT_BYTES);
-    let Some(head) = bytes.get(..count) else { return false };
-    let text = XmlText::new(head).or_else(|error| {
-        // The probe may end in the middle of a character. A shortened probe is still
-        // bounded; the full reader checks the actual encoding before any import.
-        if count == bytes.len() {
-            return Err(error);
-        }
-        let end = count.saturating_sub(4);
-        XmlText::new(head.get(..end).unwrap_or_default())
-    });
-    let Ok(text) = text else { return false };
+    // A cut probe can end with up to three bytes of an incomplete UTF-8 character or UTF-16 pair.
+    // Try the longest decodable prefix. Never trim a complete input, which must decode as given.
+    let trim = if count < bytes.len() { 3 } else { 0 };
+    let Some(text) = (0..=trim).find_map(|n| XmlText::new(bytes.get(..count.checked_sub(n)?)?).ok()) else { return false };
     let limits = PullLimits {
         xml: XmlLimits { max_depth: 64, max_nodes: MAX_ROOT_BYTES, max_attr_bytes: MAX_ROOT_BYTES },
         max_document_nodes: MAX_ROOT_BYTES,
