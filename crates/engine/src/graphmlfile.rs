@@ -8,12 +8,13 @@ use diacraft_doc::{
 };
 use diacraft_graphml::{Arrow, Edge, Fill, Graph, Label, LineKind, Node, Omissions, Point, Property, Scalar, Stroke};
 
+use crate::draw::conn_points::MAX_CONNECTION_ROWS_READ;
 use crate::import::{Imported, Note};
 use crate::stencil::number_text;
 
 mod geometry;
 
-use geometry::{Frame, PER_INCH, minus, node_glyph, plus};
+use geometry::{Frame, PER_INCH, minus, plus};
 
 type Reply<T> = Result<T, String>;
 
@@ -151,7 +152,7 @@ fn make_node(id: u32, node: &Node, frame: Frame, local: Point) -> Reply<Shape> {
     shape.name = Some(Arc::from(crate::shown(&node.id, 128)));
     let sheet = Arc::make_mut(&mut shape.sheet);
     sheet.links = Links { line: Some(0), fill: Some(0), text: Some(0) };
-    geometry::write_node(sheet, node_glyph(node), frame.size)?;
+    geometry::write_node(sheet, node.appearance.glyph, frame.size)?;
     if node.group {
         group_label(sheet, frame);
     }
@@ -193,11 +194,22 @@ fn connection(shapes: &mut [Option<Shape>], frames: &[Frame], index: usize, poin
         }
     };
     let section = Arc::make_mut(sheet.sections.get_mut(section_at).ok_or("a GraphML node has no connection section")?);
+    // Coincident ends share one resizable attachment, compared at the precision written to the sheet.
+    let (x_name, y_name) = (CellName::new("X"), CellName::new("Y"));
+    let x = share("Width", x / frame.size.0, frame.size.0);
+    let y = share("Height", y / frame.size.1, frame.size.1);
+    let existing = section.rows.iter().find(|row| row.cells.get(&x_name) == Some(&x) && row.cells.get(&y_name) == Some(&y));
+    if let Some(ix) = existing.and_then(|row| row.ix) {
+        return Ok((shape.id, ix, plus(point, shift)));
+    }
+    if section.rows.len() >= MAX_CONNECTION_ROWS_READ {
+        return Err(format!("a GraphML node has more than {MAX_CONNECTION_ROWS_READ} distinct connection points"));
+    }
     // Keep the basic master's own perimeter rows, which use low indices.
     let ix = local_id(section.rows.len())?.saturating_add(31);
     let mut row = Row { ix: Some(ix), ..Row::default() };
-    row.cells.insert(CellName::new("X"), share("Width", x / frame.size.0, frame.size.0));
-    row.cells.insert(CellName::new("Y"), share("Height", y / frame.size.1, frame.size.1));
+    row.cells.insert(x_name, x);
+    row.cells.insert(y_name, y);
     for name in ["DirX", "DirY", "Type"] {
         row.cells.insert(CellName::new(name), Cell::constant(Value::from_text("0")));
     }
@@ -227,7 +239,7 @@ fn arrow(arrow: Arrow) -> &'static str {
         Arrow::None => "0",
         Arrow::Standard => "4",
         Arrow::Open => "1",
-        Arrow::Diamond => "13",
+        Arrow::Diamond => "22",
         Arrow::Circle => "10",
     }
 }

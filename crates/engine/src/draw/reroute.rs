@@ -16,7 +16,7 @@
 //!   but the two the connector stands on). A route made so keeps its setting: 3 is a setting and the mark of a hand edit alike. **A route that is not made
 //!   again follows its ends square ([`super::hand::follow_ends`])**: its interior corners stay where they are on the
 //!   page, the corner next to an end that moved goes across the end's leg, and the rows are written in the connector's new frame. The follow is a try, counted as the crossing
-//!   test is, and only for a connector whose ends moved ([`ToRoute::was`]); the route is read from the document the command found, within [`MAX_CROSSING_ROWS`] rows;
+//!   test is, and only for a connector whose ends moved ([`ToRoute::was`]). A route set to never reroute can follow up to [`hand::MAX_FIXED_POINTS`] points.
 //! * the connector is on a locked layer (a shape on a locked layer is not moved or edited, and the specifications say
 //!   nothing of its route): it is routed by nothing, not even a forced reset, and its line jumps are not made again (`jumps.rs`);
 //! * for a connector of a file, its effective route style is centre to centre (16), which does not route (a straight one
@@ -43,7 +43,7 @@ use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, SheetRef, Value};
 use super::Problem;
 use super::connectors::{EndFacts, TO_PART_BASE};
 use super::glue::{WHOLE_SHAPE, exit_at_among};
-use super::hand::{self, Followed, MAX_HAND_POINTS, base_route_within, follow_ends};
+use super::hand::{self, Followed, base_route_within, follow_ends};
 use super::read::{GluedPoints, Reader};
 use super::route::{Dir, P};
 use super::route_clear;
@@ -53,9 +53,8 @@ use super::style::{PathStyle, path_style};
 /// How far an end may differ between two documents and still be where it was.
 const SAME_PLACE: f64 = 1.0e-9;
 
-/// The most rows of a fixed route the crossing test reads: 16 times the most points a hand edit gives a route ([`MAX_HAND_POINTS`]), room for line jumps
-/// on its legs. A route of more rows is no route a person or DiaCraft drew: it is not read, and is held not to cross.
-pub const MAX_CROSSING_ROWS: usize = 16 * MAX_HAND_POINTS;
+/// The crossing check allows space for line jumps on each leg of a hand-edited route.
+pub const MAX_CROSSING_ROWS: usize = 16 * hand::MAX_HAND_POINTS;
 
 /// The most rows of `Connection` sections the crossing tests and the routings of one call read, over the shapes the ends are glued to, each shape once (and as many
 /// for the placing of the ends calc cannot work out, `glue.rs`): 256 shapes of the [`crate::snap::MAX_CONNECTION_ROWS`] rows a snap reads of one, or 16,384 rectangles of
@@ -251,12 +250,12 @@ impl EndIndex {
     /// followed) is routed. A fixed route whose ends moved is **followed square**, unless it is set to reroute as needed or on crossover and the route it is followed to is folded
     /// or has a leg through a shape the connector is glued to: it is then routed again by its style, keeping its setting. One that cannot be followed (no end moved, both moved by
     /// one vector, a route that was not read) is only tested, as it was before a change, if it is set to be.
-    pub(crate) fn fate(&mut self, reader: &Reader<'_>, located: &Located, old: &Reader<'_>, next: &ToRoute) -> Fate {
+    pub(crate) fn fate(&mut self, reader: &Reader<'_>, located: &Located, old: &Reader<'_>, next: &ToRoute, extra_points_left: &mut usize) -> Fate {
         let Some(at) = located.get(&next.id) else { return Fate::Stays };
         if !next.check && next.was.is_none() {
             return Fate::Route;
         }
-        match next.was.as_ref().and_then(|was| follow(reader, old, was, at)) {
+        match next.was.as_ref().and_then(|was| follow(reader, old, was, at, extra_points_left)) {
             Some(moved) if next.check && (moved.route.folded || self.crosses_route(reader, located, at, next.id, &moved.route.points)) => Fate::Route,
             Some(moved) => Fate::Square(moved),
             None if next.check && self.crosses(reader, located, next.id) => Fate::Route,
@@ -371,10 +370,12 @@ pub(crate) struct FixedMove {
 /// The route connector `at` had in `old` (the document as the command found it, where it was at `was`), **followed square** to where its ends are now: `None`
 /// when both ends moved by one vector (the route goes with them, as its rows in the connector's frame already do), when imported rows already give the
 /// followed route (a route of one leg whose last row is `Width*1`, as a file's is: its rows run from the begin to the end however they move, and its formulas stay as they are) and
-/// when the route it had is not a path of at most [`MAX_HAND_POINTS`] points read from at most [`MAX_CROSSING_ROWS`] rows (unread: a curve, a route of more).
-fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) -> Option<FixedMove> {
+/// when the route is a curve or exceeds the row or point limit for its reroute setting.
+fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef, extra_points_left: &mut usize) -> Option<FixedMove> {
     let (sheet, old_sheet) = (SheetRef::Shape(at.clone()), SheetRef::Shape(was.clone()));
-    let Ok(Some(mut route)) = base_route_within(old, &old_sheet, &old.pose(&old_sheet), MAX_CROSSING_ROWS) else { return None };
+    let fixed = setting(reader, &sheet) == Reroute::Never;
+    let max_rows = if fixed { hand::MAX_FIXED_POINTS } else { MAX_CROSSING_ROWS };
+    let Ok(Some(mut route)) = base_route_within(old, &old_sheet, &old.pose(&old_sheet), max_rows) else { return None };
     let native = super::label::native_text(reader, at, &sheet);
     let hand_bend = native && matches!(at.owner, diacraft_doc::Owner::Page(page) if path_style(reader, page, &sheet) == PathStyle::RightAngle);
     let (begin, end) =
@@ -386,9 +387,18 @@ fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) 
     {
         hand::restore_bend(&mut route, fraction);
     }
-    let followed = follow_ends(&route, begin, end).filter(|followed| !followed.carried)?;
+    let extra = route.len().saturating_sub(hand::MAX_HAND_POINTS);
+    let followed = if extra == 0 {
+        follow_ends(&route, begin, end)
+    } else if fixed {
+        *extra_points_left = extra_points_left.checked_sub(extra)?;
+        hand::follow_fixed_ends(&route, begin, end)
+    } else {
+        return None;
+    };
+    let followed = followed.filter(|followed| !followed.carried)?;
     // The rows as they are now, in the frame the recalculation gave the connector: if they are the followed route already, nothing is written.
-    let now = base_route_within(reader, &sheet, &reader.pose(&sheet), MAX_CROSSING_ROWS).ok().flatten();
+    let now = base_route_within(reader, &sheet, &reader.pose(&sheet), max_rows).ok().flatten();
     let same = now.is_some_and(|now| {
         now.len() == followed.points.len()
             && now.iter().zip(&followed.points).all(|(a, b)| (a.0 - b.0).abs() < SAME_ROUTE && (a.1 - b.1).abs() < SAME_ROUTE)

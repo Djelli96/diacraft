@@ -38,6 +38,9 @@ use crate::stencil::number_text;
 /// The most points a route edited by hand has: more than a route made by [`route`] (8), since each jog adds two.
 pub const MAX_HAND_POINTS: usize = 16;
 
+/// Routes that never reroute need no crossing checks. Allow the full imported path including both ends.
+pub(super) const MAX_FIXED_POINTS: usize = diacraft_graphml::MAX_EDGE_POINTS + 2;
+
 /// The `ConFixedCode` a hand edit writes.
 pub const HAND_EDITED: f64 = 3.0;
 
@@ -306,12 +309,19 @@ pub(crate) struct Followed {
 /// * **a route of one leg** has no corner: it stays one leg and slants where it has to (finds saved connectors with one slanted leg);
 /// * an end leg that was **slanted** keeps its corner where it is: only the end moves.
 ///
-/// `None` for fewer than two points, a number that is not one, and a route of more than [`MAX_HAND_POINTS`] points, which is not followed (its rows stay in the connector's frame:
-/// the test of a fold is quadratic in the points, and no route a person or DiaCraft draws has so many).
+/// Fold checks are quadratic, so routes which may reroute are limited to [`MAX_HAND_POINTS`] points.
 pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
+    if old.len() > MAX_HAND_POINTS {
+        return None;
+    }
+    follow_fixed_ends(old, begin, end)
+}
+
+/// Follow a longer path in linear time when its setting keeps the route even if it folds.
+pub(super) fn follow_fixed_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
     let (&first, &last) = (old.first()?, old.last()?);
     let finite = |p: &P| p.0.is_finite() && p.1.is_finite();
-    if old.len() < 2 || old.len() > MAX_HAND_POINTS || !old.iter().all(finite) || !finite(&begin) || !finite(&end) {
+    if old.len() < 2 || old.len() > MAX_FIXED_POINTS || !old.iter().all(finite) || !finite(&begin) || !finite(&end) {
         return None;
     }
     let (by_begin, by_end) = ((begin.0 - first.0, begin.1 - first.1), (end.0 - last.0, end.1 - last.1));
@@ -338,7 +348,8 @@ pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
     };
     let folded = ran_back(first, second, 0, 1, first_leg) || ran_back(before_last, last, n - 2, n - 1, last_leg);
     let tidy = with_ends(route::tidy_all(points), begin, end);
-    Some(Followed { folded: folded || route::flaws(&tidy) > route::flaws(old), points: tidy, carried: false })
+    let folded = folded || (n <= MAX_HAND_POINTS && route::flaws(&tidy) > route::flaws(old));
+    Some(Followed { folded, points: tidy, carried: false })
 }
 
 /// `points` starting exactly on `begin` and ending exactly on `end` (points dropped as repeats may differ from the ends by rounding).

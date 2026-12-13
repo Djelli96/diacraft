@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use diacraft_engine::draw::pictures;
 use diacraft_engine::memfs::{self, Keep};
 use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, Want, place};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
@@ -135,18 +136,31 @@ fn types_entry(description: &str, extensions: &[&str]) -> Option<Object> {
     Some(entry)
 }
 
-/// Reads `file` into the engine's memory under a name of its own ([`place`]) and answers the path, or the words for why not.
-///
-/// The size is judged first, from `File.size`, and the room for the bytes is asked for before the first piece is read: a file the engine would refuse, or the page has no room for, is told in words and
-/// nothing is read.
-async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
+/// A drop may insert a binary picture despite its extension. SVG and SVGZ already share GraphML's 16 MiB limit.
+async fn picture_header(file: &File, name: &str) -> Result<bool, String> {
+    let mut head = [0; 44];
+    let piece = file.slice_with_f64_and_f64(0.0, head.len() as f64).map_err(|_| files::unreadable(name))?;
+    let buffer = JsFuture::from(piece.array_buffer()).await.map_err(|_| files::unreadable(name))?;
+    let array = Uint8Array::new(&buffer);
+    if array.length() as usize != head.len() {
+        return Err(files::unreadable(name));
+    }
+    array.copy_to(&mut head);
+    Ok(pictures::sniff(&head).is_some())
+}
+
+/// Read a chosen file or a drop (`None`) into the engine's memory. Check its size before reserving room for it.
+async fn take_file(file: File, want: Option<Want>) -> Result<PathBuf, String> {
     let name = file.name();
     let size = files::size_of(file.size()).ok_or_else(|| files::unreadable(&name))?;
-    if diacraft_engine::graphmlfile::file_limit(&name).is_some_and(|limit| size > limit) {
-        return Err(files::refused(&name, diacraft_engine::OpenProblem::FileTooLarge));
-    }
     if let Err(problem) = memfs::admit(size) {
         return Err(files::refused(&name, problem));
+    }
+    if matches!(want, Some(Want::Drawing) | None)
+        && diacraft_engine::graphmlfile::file_limit(&name).is_some_and(|limit| size > limit)
+        && (want.is_some() || size > pictures::MAX_PICTURE_BYTES || !picture_header(&file, &name).await?)
+    {
+        return Err(files::refused(&name, diacraft_engine::OpenProblem::FileTooLarge));
     }
     let wanted = usize::try_from(size).map_err(|_| files::no_room(&name))?;
     let mut bytes: Vec<u8> = Vec::new();
@@ -168,7 +182,7 @@ async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
         array.copy_to(room);
     }
     let path = place(&name);
-    memfs::put(&path, bytes, keep).map_err(|_| files::no_room(&name))?;
+    memfs::put(&path, bytes, want.map_or(Keep::Once, keep_for)).map_err(|_| files::no_room(&name))?;
     Ok(path)
 }
 
@@ -307,7 +321,7 @@ async fn choose_and_take(want: Want) -> Result<Option<PathBuf>, String> {
     if want == Want::EmployeeTable && file.size() > diacraft_engine::data::MAX_INPUT_BYTES as f64 {
         return Err("An employee table may be at most 16 MiB.".into());
     }
-    let path = take_file(file, keep_for(want)).await?;
+    let path = take_file(file, Some(want)).await?;
     note_chosen(&path, want);
     if let Some(handle) = handle
         && want == Want::Drawing
@@ -331,7 +345,7 @@ fn take_dropped(list: web_sys::FileList, at: (f32, f32)) {
             refuse(format!("More than {MAX_DROPPED} files were dropped: the first {MAX_DROPPED} were looked at and {more} were not."));
         }
         for file in dropped {
-            match take_file(file, Keep::Once).await {
+            match take_file(file, None).await {
                 Ok(path) => {
                     let _ = with(|s| s.dropped.push(DroppedFile { path, at: Some(at) }));
                 }

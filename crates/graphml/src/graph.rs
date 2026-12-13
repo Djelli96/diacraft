@@ -48,7 +48,8 @@ struct Key {
 struct Keys {
     by_id: HashMap<String, usize>,
     ordered: Vec<Key>,
-    defaults: Vec<usize>,
+    node_defaults: Vec<usize>,
+    edge_defaults: Vec<usize>,
 }
 
 enum Appearance {
@@ -200,6 +201,10 @@ impl Reader<'_> {
         for child in el.elements() {
             let scope = names.enter(child);
             if scope.is(child, "default") {
+                if domain == Domain::Other {
+                    self.notes.foreign += 1;
+                    break;
+                }
                 if matches!(kind, Kind::Graphics) {
                     self.notes.styles += 1;
                     break;
@@ -217,8 +222,13 @@ impl Reader<'_> {
         };
         self.meter.charge(1_024 + key.len().saturating_mul(2) + label.len() + default_size)?;
         let pos = self.keys.ordered.len();
-        if default.is_some() && domain != Domain::Other {
-            self.keys.defaults.push(pos);
+        if default.is_some() {
+            if domain.takes(Domain::Node) {
+                self.keys.node_defaults.push(pos);
+            }
+            if domain.takes(Domain::Edge) {
+                self.keys.edge_defaults.push(pos);
+            }
         }
         self.keys.by_id.insert(key.to_owned(), pos);
         self.keys.ordered.push(Key { id: key.to_owned(), label: label.to_owned(), domain, kind, default });
@@ -350,19 +360,26 @@ impl Reader<'_> {
                 return Err("a GraphML node or edge repeats a data key".to_owned());
             }
             let key = self.keys.by_id.get(key_id).and_then(|pos| self.keys.ordered.get(*pos));
+            if key.is_some_and(|key| !key.domain.takes(appearance.domain())) {
+                self.notes.foreign += 1;
+                continue;
+            }
             let (label_name, kind) = match key {
                 Some(key) => (key.label.as_str(), key.kind),
                 None => (key_id, Kind::Text),
             };
-            let decoded = match &mut appearance {
-                Appearance::Node(out) => visual::node(child, &scope, &mut self.notes)?.map(|visual| *out = visual),
-                Appearance::Edge(out) => visual::edge(child, &scope, &mut self.notes, self.meter)?.map(|visual| *out = visual),
-            };
-            if decoded.is_some() {
-                if graphics_seen {
-                    self.notes.styles += 1;
+            if let Some((element, scope)) = visual::element(child, &scope, &mut self.notes) {
+                let decoded = match &appearance {
+                    Appearance::Node(_) => visual::node(element, &scope, &mut self.notes)?.map(Appearance::Node),
+                    Appearance::Edge(_) => visual::edge(element, &scope, &mut self.notes, self.meter)?.map(Appearance::Edge),
+                };
+                if let Some(style) = decoded {
+                    if graphics_seen {
+                        self.notes.styles += 1;
+                    }
+                    appearance = style;
+                    graphics_seen = true;
                 }
-                graphics_seen = true;
                 continue;
             }
             if matches!(kind, Kind::Graphics) {
@@ -382,12 +399,13 @@ impl Reader<'_> {
             properties.push(Property { label: label_name.to_owned(), value });
         }
 
-        for key in &self.keys.defaults {
+        let defaults = match &appearance {
+            Appearance::Node(_) => &self.keys.node_defaults,
+            Appearance::Edge(_) => &self.keys.edge_defaults,
+        };
+        for key in defaults {
             let Some(entry) = self.keys.ordered.get(*key) else { continue };
             let Some(value) = &entry.default else { continue };
-            if !entry.domain.takes(appearance.domain()) {
-                continue;
-            }
             if seen.contains(entry.id.as_str()) {
                 continue;
             }

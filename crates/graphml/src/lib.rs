@@ -19,8 +19,10 @@ const MAX_KEYS: usize = 2_048;
 const MAX_NODES: usize = 8_192;
 const MAX_EDGES: usize = 16_384;
 const MAX_PROPERTIES: usize = 65_536;
-const MAX_POINTS: usize = 65_536;
-const MAX_EDGE_POINTS: usize = 256;
+/// Maximum total bends admitted across all graphs in one drawing.
+pub const MAX_POINTS: usize = 65_536;
+/// Maximum authored bends on one edge, excluding its two endpoints.
+pub const MAX_EDGE_POINTS: usize = 256;
 const GRAPH_NS: &str = "http://graphml.graphdrawing.org/xmlns";
 const GRAPH_NS_LONG: &str = "http://graphml.graphdrawing.org/xmlns/graphml";
 const LOOK_NS: &str = "http://www.yworks.com/xml/graphml";

@@ -120,10 +120,14 @@ fn label(el: &El, notes: &mut Omissions) -> Reply<Label> {
     })
 }
 
-pub(super) fn node(data: &El, names: &Names, notes: &mut Omissions) -> Reply<Option<NodeLook>> {
+pub(super) fn element<'a>(data: &'a El, names: &Names, notes: &mut Omissions) -> Option<(&'a El, Names)> {
     let mut nodes = data.elements().map(|el| (el, names.enter(el))).filter(|(el, scope)| look(scope, el));
-    let Some((first, scope)) = nodes.next() else { return Ok(None) };
+    let first = nodes.next()?;
     notes.styles += nodes.count();
+    Some(first)
+}
+
+pub(super) fn node(first: &El, scope: &Names, notes: &mut Omissions) -> Reply<Option<NodeLook>> {
     if first.is("ProxyAutoBoundsNode") {
         for real in first.elements() {
             let outer = scope.enter(real);
@@ -131,24 +135,47 @@ pub(super) fn node(data: &El, names: &Names, notes: &mut Omissions) -> Reply<Opt
                 continue;
             }
             let active = real.attr("active").and_then(|index| index.parse::<usize>().ok()).unwrap_or_default();
-            if active != 0 {
-                // All imported members remain editable and visible. Use the open group's frame rather than the folder's icon size.
-                notes.groups += 1;
-            }
-            for candidate in real.elements() {
+            // Members stay visible. Prefer the open realizer even if the active one is a closed folder.
+            let mut selected = None;
+            for (index, candidate) in real.elements().enumerate() {
                 let inner = outer.enter(candidate);
-                if look(&inner, candidate) && candidate.is("GroupNode") {
-                    return node_style(candidate, &inner, notes).map(Some);
+                if !candidate.is("GroupNode") || !look(&inner, candidate) {
+                    continue;
                 }
+                let state = candidate.elements().find(|child| child.is("State") && look(&inner.enter(child), child));
+                let priority = match state.and_then(|state| state.attr("closed")) {
+                    Some("false" | "0") => 2,
+                    Some("true" | "1") => 0,
+                    _ => 1,
+                };
+                if active == index && priority == 0 {
+                    notes.groups += 1;
+                }
+                if selected.as_ref().is_none_or(|(best, _, _)| priority > *best) {
+                    selected = Some((priority, candidate, inner));
+                }
+            }
+            if let Some((priority, candidate, inner)) = selected {
+                let mut style = node_style(candidate, &inner, notes)?;
+                if priority == 0 {
+                    // Only a folder icon was supplied. Size the expanded frame to the members.
+                    style.geometry = None;
+                }
+                return Ok(Some(style));
             }
         }
         notes.styles += 1;
-        return Ok(Some(NodeLook::default()));
+        return Ok(None);
     }
+    let style = node_style(first, scope, notes)?;
     if !matches!(first.local(), "ShapeNode" | "GroupNode") {
+        if style == NodeLook::default() {
+            notes.styles += 1;
+            return Ok(None);
+        }
         notes.shapes += 1;
     }
-    node_style(first, &scope, notes).map(Some)
+    Ok(Some(style))
 }
 
 fn node_style(el: &El, names: &Names, notes: &mut Omissions) -> Reply<NodeLook> {
@@ -169,6 +196,7 @@ fn node_style(el: &El, names: &Names, notes: &mut Omissions) -> Reply<NodeLook> 
             "Fill" => found.fill = fill(child, notes),
             "BorderStyle" => found.stroke = stroke(child, notes),
             "Shape" => found.glyph = glyph(child, notes),
+            "State" if el.is("GroupNode") => {}
             "NodeLabel" if found.label.is_none() => found.label = Some(label(child, notes)?),
             "NodeLabel" => notes.labels += 1,
             _ => notes.styles += 1,
@@ -220,13 +248,7 @@ fn arrow(el: &El, end: &str, notes: &mut Omissions) -> Arrow {
     }
 }
 
-pub(super) fn edge(data: &El, names: &Names, notes: &mut Omissions, meter: &mut Meter) -> Reply<Option<EdgeLook>> {
-    let mut styles = data.elements().map(|el| (el, names.enter(el))).filter(|(el, scope)| look(scope, el));
-    let Some((first, scope)) = styles.next() else { return Ok(None) };
-    notes.styles += styles.count();
-    if !first.is("PolyLineEdge") {
-        notes.styles += 1;
-    }
+pub(super) fn edge(first: &El, scope: &Names, notes: &mut Omissions, meter: &mut Meter) -> Reply<Option<EdgeLook>> {
     let mut found = EdgeLook::default();
     for child in first.elements() {
         let names = scope.enter(child);
@@ -241,6 +263,12 @@ pub(super) fn edge(data: &El, names: &Names, notes: &mut Omissions, meter: &mut 
             "EdgeLabel" if found.label.is_none() => found.label = Some(label(child, notes)?),
             "EdgeLabel" => notes.labels += 1,
             _ => notes.styles += 1,
+        }
+    }
+    if !first.is("PolyLineEdge") {
+        notes.styles += 1;
+        if found == EdgeLook::default() {
+            return Ok(None);
         }
     }
     Ok(Some(found))

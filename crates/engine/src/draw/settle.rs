@@ -504,6 +504,8 @@ pub(super) fn route_after_within(
         reach.iter().copied().chain(extra.iter().copied()).chain(forced.iter().copied()).chain(pending.iter().map(|next| next.id)).collect();
     let mut glued = connector_glue::Follow::new(doc, page, &located, &interest);
     let mut limit_left = limit;
+    // Bound the extra rows planned for long fixed paths across all rounds, even in a non-GraphML drawing.
+    let mut extra_points_left = diacraft_graphml::MAX_POINTS;
     let mut left: Vec<u32> = Vec::new();
     let (mut attempted, mut rounds) = (0usize, 0usize);
     let mut routed_ids: Vec<u32> = Vec::new();
@@ -537,7 +539,7 @@ pub(super) fn route_after_within(
             let old = Reader::new(before);
             for next in tried {
                 let Some(at) = located.get(&next.id) else { continue };
-                let (planned, bend_fraction) = match index.fate(&reader, &located, &old, next) {
+                let (planned, bend_fraction) = match index.fate(&reader, &located, &old, next, &mut extra_points_left) {
                     Fate::Stays => continue,
                     Fate::Square(moved) if moved.same_rows => {
                         // The native route's endpoint formulas already drew it in the new frame. Its pin and baseline still need that frame.

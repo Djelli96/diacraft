@@ -155,8 +155,8 @@ pub(crate) fn le_i32(b: &[u8], at: usize) -> Option<i32> {
     Some(i32::from_le_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]))
 }
 
-/// The format the first bytes say (the renderer's own table), and `None` for bytes of no format.
-pub(crate) fn sniff(b: &[u8]) -> Option<Format> {
+/// Identify a binary picture by its first 44 bytes. SVG and SVGZ have a separate reader.
+pub fn sniff(b: &[u8]) -> Option<Format> {
     if b.starts_with(&[0x89, b'P', b'N', b'G']) {
         Some(Format::Png)
     } else if b.starts_with(&[0xFF, 0xD8]) {

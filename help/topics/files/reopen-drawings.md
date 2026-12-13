@@ -27,7 +27,7 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 ## Open a GraphML drawing {#graphml}
 
-Choose a `.graphml` file in Open. DiaCraft makes a new drawing with editable shapes, grouped shapes, connectors and Shape Data. It keeps the positions and styling it can read, or arranges shapes that have no positions. If anything was simplified or left out, the window says so. Use Save As to keep the drawing; DiaCraft does not overwrite the GraphML source.
+Choose a `.graphml` file in [Open](cmd:window.openView). DiaCraft makes a new drawing with editable shapes, grouped shapes, connectors and Shape Data. It keeps the positions and styling it can read, or arranges shapes that have no positions. If anything was simplified or left out, the window says so. Use [Save As](cmd:file.save_as) to keep the drawing. DiaCraft leaves the GraphML source unchanged.
 
 ## Use the keyboard {#keys}
 

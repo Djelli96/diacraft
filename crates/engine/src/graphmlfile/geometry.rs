@@ -1,5 +1,6 @@
 //! Coordinates and route geometry: one y-axis flip from GraphML source units to paper inches.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Row, Section, Shape, Sheet, Value};
@@ -60,8 +61,52 @@ fn source_point((x, y): Point) -> Point {
     (x / PER_INCH, -y / PER_INCH)
 }
 
-pub(super) fn node_glyph(node: &Node) -> Glyph {
-    if node.group { Glyph::Rectangle } else { node.appearance.glyph }
+#[derive(Default)]
+struct LayoutArea {
+    authored_right: Option<f64>,
+    fresh: Option<Frame>,
+}
+
+/// Keep the relative layout of unpositioned nodes within each authored group, including nested groups
+/// without positions. Start below the header and to the right of any already positioned members.
+fn place_missing(graph: &Graph, frames: &mut [Frame], placed: &[Point]) -> Reply<()> {
+    let mut areas = HashMap::<Option<usize>, LayoutArea>::new();
+    let mut owners = Vec::with_capacity(frames.len());
+    for ((node, frame), &pin) in graph.nodes.iter().zip(frames.iter()).zip(placed) {
+        let owner = match node.parent {
+            Some(parent) if graph.nodes.get(parent).is_some_and(|node| node.appearance.geometry.is_some()) => Some(parent),
+            Some(parent) => *owners.get(parent).ok_or("a GraphML group has no position")?,
+            None => None,
+        };
+        owners.push(owner);
+        let area = areas.entry(owner).or_default();
+        if node.appearance.geometry.is_some() {
+            let right = frame.max().0;
+            area.authored_right = Some(area.authored_right.map_or(right, |old| old.max(right)));
+        } else {
+            let fresh = Frame { pin, size: frame.size };
+            area.fresh = Some(area.fresh.map_or(fresh, |bounds| bounds.union(fresh)));
+        }
+    }
+    for (index, ((node, owner), &pin)) in graph.nodes.iter().zip(owners).zip(placed).enumerate() {
+        if node.appearance.geometry.is_some() {
+            continue;
+        }
+        let area = areas.get(&owner).ok_or("a GraphML node has no layout area")?;
+        let fresh = area.fresh.ok_or("a GraphML node has no layout position")?;
+        let (mut left, mut top) = (fresh.origin().0, fresh.max().1);
+        if let Some(parent) = owner {
+            let group = frames.get(parent).ok_or("a GraphML group has no position")?;
+            left = group.origin().0 + 0.2;
+            top = group.max().1 - 0.5;
+        }
+        if let Some(right) = area.authored_right {
+            left = right + MARGIN;
+        }
+        let frame = frames.get_mut(index).ok_or("a GraphML node has no position")?;
+        frame.pin = plus(pin, (left - fresh.origin().0, top - fresh.max().1));
+    }
+    Ok(())
 }
 
 /// Layout only the nodes that have no authored places, with the same bounded kernel as page.relayout.
@@ -76,37 +121,24 @@ pub(super) fn frames(graph: &Graph) -> Reply<Vec<Frame>> {
         };
         let settings = Settings { style: Style::Flowchart(Direction::TopToBottom), gap_x: 0.45, gap_y: 0.55 };
         let placed = diacraft_layout::layout(&layout, &settings).map_err(|why| why.to_string())?;
-        let shifts = graph.nodes.iter().zip(&frames).filter(|(node, _)| node.appearance.geometry.is_some());
-        // A mixed graph holds its authored places. Set the unplaced portion beside it rather than laying old places over them.
-        let authored_right = shifts.map(|(_, frame)| frame.max().0).reduce(f64::max);
-        let fresh_left = graph
-            .nodes
-            .iter()
-            .zip(&frames)
-            .zip(&placed)
-            .filter(|((node, _), _)| node.appearance.geometry.is_none())
-            .map(|((_, frame), pin)| pin.0 - frame.size.0 * 0.5)
-            .reduce(f64::min);
-        let shift = authored_right.zip(fresh_left).map_or(0.0, |(right, left)| right - left + 0.6);
-        for ((frame, node), point) in frames.iter_mut().zip(&graph.nodes).zip(placed) {
-            if node.appearance.geometry.is_none() {
-                frame.pin = plus(point, (shift, 0.0));
-            }
-        }
+        place_missing(graph, &mut frames, &placed)?;
     }
 
-    // Children precede their parent's final bounds in this reverse pass. Only a group without an authored frame follows its children.
+    // Work out each group's bounds after its children. Grow an authored frame only for newly laid-out members.
     let mut contents = vec![None; frames.len()];
     for (index, node) in graph.nodes.iter().enumerate().rev() {
         let content = contents.get(index).copied().flatten();
         let frame = frames.get_mut(index).ok_or("a GraphML node has no position")?;
-        if node.appearance.geometry.is_none()
-            && let Some(bounds) = content
-        {
+        let mut changed = node.appearance.geometry.is_none();
+        if let Some(bounds) = content {
             let bounds: Frame = bounds;
-            *frame = Frame { pin: bounds.pin, size: plus(bounds.size, (0.4, 0.4)) };
+            let padded = Frame { pin: bounds.pin, size: plus(bounds.size, (0.4, 0.4)) };
+            *frame = if changed { padded } else { frame.union(padded) };
+            changed = true;
         }
-        if let Some(parent) = node.parent {
+        if let Some(parent) = node.parent
+            && (changed || graph.nodes.get(parent).is_some_and(|node| node.appearance.geometry.is_none()))
+        {
             let bounds = contents.get_mut(parent).ok_or("a GraphML group has no position")?;
             *bounds = Some(bounds.map_or(*frame, |current| current.union(*frame)));
         }
@@ -141,13 +173,13 @@ fn clip(frame: Frame, glyph: Glyph, origin: Point, toward: Point) -> Point {
     let half = (frame.size.0 * 0.5, frame.size.1 * 0.5);
     let rel = minus(origin, frame.pin);
     let d = minus(toward, origin);
+    if glyph == Glyph::RoundRectangle {
+        return plus(frame.pin, clip_round_rectangle(half, rel, d));
+    }
     let p = (rel.0 / half.0, rel.1 / half.1);
     let v = (d.0 / half.0, d.1 / half.1);
     if !(v.0.is_finite() && v.1.is_finite()) || (v.0.abs() < 1e-12 && v.1.abs() < 1e-12) {
         return origin;
-    }
-    if glyph == Glyph::RoundRectangle {
-        return clip_round_rectangle(half, rel, d).map_or(origin, |fraction| plus(origin, (d.0 * fraction, d.1 * fraction)));
     }
     let boundary = match glyph {
         Glyph::Ellipse => {
@@ -183,16 +215,23 @@ fn clip(frame: Frame, glyph: Glyph, origin: Point, toward: Point) -> Point {
 }
 
 /// Intersect the ray with the same rounded outline used for the native geometry.
-fn clip_round_rectangle(half: Point, origin: Point, direction: Point) -> Option<f64> {
+fn clip_round_rectangle(half: Point, origin: Point, direction: Point) -> Point {
     let radius = half.0.min(half.1) * 0.30;
     let inner = (half.0 - radius, half.1 - radius);
+    // A port can start in a transparent corner. Project it onto the nearest point of the rounded outline.
+    let nearest = (origin.0.clamp(-inner.0, inner.0), origin.1.clamp(-inner.1, inner.1));
+    let (dx, dy) = minus(origin, nearest);
+    let distance = dx.hypot(dy);
+    if distance > radius {
+        return plus(nearest, (dx * radius / distance, dy * radius / distance));
+    }
     let outside = |fraction| {
         let x: f64 = origin.0 + direction.0 * fraction;
         let y: f64 = origin.1 + direction.1 * fraction;
         (x.abs() - inner.0).max(0.0).hypot((y.abs() - inner.1).max(0.0)) > radius
     };
-    if outside(0.0) || !outside(1.0) {
-        return None;
+    if !outside(1.0) {
+        return origin;
     }
     let (mut lo, mut hi) = (0.0, 1.0);
     for _ in 0..32 {
@@ -203,14 +242,15 @@ fn clip_round_rectangle(half: Point, origin: Point, direction: Point) -> Option<
             lo = middle;
         }
     }
-    Some((lo + hi) * 0.5)
+    let fraction = (lo + hi) * 0.5;
+    plus(origin, (direction.0 * fraction, direction.1 * fraction))
 }
 
 pub(super) fn route(edge: &Edge, graph: &Graph, frames: &[Frame]) -> Reply<Vec<Point>> {
     let from = *frames.get(edge.source).ok_or("a GraphML connector has no source frame")?;
     let to = *frames.get(edge.target).ok_or("a GraphML connector has no target frame")?;
-    let a = node_glyph(graph.nodes.get(edge.source).ok_or("a GraphML connector has no source")?);
-    let b = node_glyph(graph.nodes.get(edge.target).ok_or("a GraphML connector has no target")?);
+    let a = graph.nodes.get(edge.source).ok_or("a GraphML connector has no source")?.appearance.glyph;
+    let b = graph.nodes.get(edge.target).ok_or("a GraphML connector has no target")?.appearance.glyph;
     let (begin, end, mut bends) = if let Some(path) = &edge.appearance.path {
         (
             plus(from.pin, source_point(path.source)),
