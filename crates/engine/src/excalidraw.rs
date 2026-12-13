@@ -340,21 +340,42 @@ impl SceneTarget {
             return true;
         }
 
-        let mut start = usize::MAX;
-        let mut end = 0;
-        let mut left = f64::INFINITY;
-        let mut right = f64::NEG_INFINITY;
         let first = run.glyphs.first().map_or(0.0, |glyph| glyph.y);
-        for glyph in run.glyphs {
-            start = start.min(glyph.chars.start);
-            end = end.max(glyph.chars.end);
-            left = left.min(glyph.x);
-            right = right.max(glyph.x + glyph.advance);
-            if (first - glyph.y).abs() > 1.0e-5 {
+        if run.glyphs.iter().any(|glyph| (first - glyph.y).abs() > 1.0e-5) {
+            return false;
+        }
+        // A visual run may cross text painted by another run. Join overlapping clusters and adjacent
+        // ranges in source order, retaining the visual bounds of each span. The renderer caps glyphs per block.
+        let mut glyphs: Vec<_> = run.glyphs.iter().collect();
+        glyphs.sort_unstable_by_key(|glyph| glyph.chars.start);
+        let mut glyphs = glyphs.into_iter().peekable();
+        let (before, bytes) = (self.elements.len(), self.text_bytes);
+        while let Some(glyph) = glyphs.next() {
+            let mut range = glyph.chars.clone();
+            let (mut left, mut right) = (glyph.x, glyph.x + glyph.advance);
+            while let Some(next) = glyphs.next_if(|next| next.chars.start <= range.end) {
+                range.end = range.end.max(next.chars.end);
+                left = left.min(next.x);
+                right = right.max(next.x + next.advance);
+            }
+            if !self.text_span(run, range, left, right, first) {
+                // Declining the run makes the renderer draw all of its outlines.
+                self.elements.truncate(before);
+                self.text_bytes = bytes;
                 return false;
             }
+            if self.limit.is_some() {
+                return true;
+            }
         }
-        let Some(text) = run.source.slice(&(start..end)) else {
+        if self.text_bytes != bytes {
+            self.notes.insert("Editable text uses a standard sans face; original font metrics and formatting may differ.");
+        }
+        true
+    }
+
+    fn text_span(&mut self, run: &TextRun<'_>, range: std::ops::Range<usize>, left: f64, right: f64, first: f64) -> bool {
+        let Some(text) = run.source.slice(&range) else {
             return false;
         };
         if text.trim().is_empty() {
@@ -396,7 +417,6 @@ impl SceneTarget {
             auto_resize: true,
         };
         self.text_bytes += text.len();
-        self.notes.insert("Editable text uses a standard sans face; original font metrics and formatting may differ.");
         self.add(frame, geometry, Ink::Stroke { color: run.color, width: 1.0, style: "solid" });
         self.can_merge = false;
         true

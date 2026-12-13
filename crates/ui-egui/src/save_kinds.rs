@@ -16,6 +16,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use diacraft_engine::file::ExcalidrawExport;
+
 /// One kind of file the Save dialog offers: the label it shows, and the extension (without the dot, in lower case) a file of the kind is called by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SaveKind {
@@ -40,10 +42,9 @@ pub(crate) fn is_diagram_image(extension: &str) -> bool {
     extension.eq_ignore_ascii_case(DRAWIO_SVG) || extension.eq_ignore_ascii_case(DRAWIO_PNG)
 }
 
-/// The type the name (or path) `name` is called by, without the dot: `drawio.svg` or `drawio.png` when it ends in one (in any case), as the engine reads it, else what follows its
-/// last dot.
+/// The extension without the dot, keeping both parts for a diagram or scene embedded in a picture.
 pub(crate) fn extension_of(name: &str) -> Option<&str> {
-    let image = [DRAWIO_SVG, DRAWIO_PNG].into_iter().find_map(|image| {
+    let image = [DRAWIO_SVG, DRAWIO_PNG, ExcalidrawExport::Svg.extension(), ExcalidrawExport::Png.extension()].into_iter().find_map(|image| {
         let at = name.len().checked_sub(image.len())?;
         let end = name.get(at..)?;
         (end.eq_ignore_ascii_case(image) && name.get(..at)?.ends_with('.')).then_some(end)

@@ -244,8 +244,8 @@ impl DiacraftApp {
         if self.ui.exec_depth == 0 {
             // A command that selects, or that shows another page or drawing, forgets the click a paste would go to.
             self.forget_stale_click();
-            // What a lock made a command pass over, and what the follow rules of the garden and panel said of it.
-            let kept: Vec<String> = [self.ui.lock_note.take(), self.ui.follow_note.take()].into_iter().flatten().collect();
+            // The outer command has cleared the previous notice. Show the notes gathered by its inner commands.
+            let kept: Vec<String> = [self.ui.lock_note.take(), self.ui.follow_note.take(), self.ui.copy_note.take()].into_iter().flatten().collect();
             if !kept.is_empty() {
                 self.set_notice(&kept.join(" "));
             }

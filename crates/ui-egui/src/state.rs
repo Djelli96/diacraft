@@ -117,6 +117,8 @@ pub struct UiState {
     /// What the follow rules of the garden and panel said in the answer of a command that ran (`follow_notes`, `follow_notice.rs`), kept until the outermost command has ended and then put in
     /// the status bar, as the lock's words are.
     pub follow_note: Option<String>,
+    /// What a diagram copy omitted or approximated, shown after the outer command clears earlier notices.
+    pub copy_note: Option<String>,
     /// The Repeat Plants card, while it is open (`garden_dialogs.rs`).
     pub repeat_plants: Option<crate::garden_dialogs::RepeatPlantsCard>,
     /// How deep `DiacraftApp::execute` is in commands that run commands (a window command and the engine commands it runs): the lock's words go in the status bar at 0.
@@ -435,6 +437,7 @@ impl Default for UiState {
             change_note: None,
             lock_note: None,
             follow_note: None,
+            copy_note: None,
             repeat_plants: None,
             exec_depth: 0,
             logged_file_dialog: None,

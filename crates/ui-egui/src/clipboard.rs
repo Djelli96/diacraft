@@ -160,10 +160,13 @@ fn ids_of(answer: &Value, key: &str) -> Vec<u32> {
 
 impl DiacraftApp {
     /// Whether the page on view has a shape a copy of the whole page takes, asked by the controls: the window is not changed.
-    pub(crate) fn page_has_shapes(&self) -> bool {
+    pub(crate) fn page_has_shapes(&self, include_backgrounds: bool) -> bool {
         let Some(doc) = self.session.document() else { return false };
         let shown = self.ui.page.filter(|p| doc.page(*p).is_some()).or_else(|| crate::page_tabs::tab_order(doc).first().map(|(id, _)| *id));
-        shown.and_then(|p| doc.page(p)).is_some_and(|p| p.shapes.iter().any(|s| s.kind != ShapeType::Guide && !s.del))
+        let Some(page) = shown.and_then(|p| doc.page(p)) else { return false };
+        let has_shapes = |p: &diacraft_engine::doc::Page| p.shapes.iter().any(|s| s.kind != ShapeType::Guide && !s.del);
+        has_shapes(page)
+            || (include_backgrounds && doc.background_chain(page.id).iter().take(diacraft_render::limits::MAX_BACKGROUNDS).any(|p| has_shapes(p)))
     }
 
     /// `clipboard.copy`: `edit.copy` of the selection, and the text of its labels for the system clipboard. With nothing selected, every shape of the page on
@@ -203,9 +206,7 @@ impl DiacraftApp {
         let answer = self.execute(command, params)?;
         let text = answer.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
         let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-        if !notes.is_empty() {
-            self.set_notice(&notes.join("; "));
-        }
+        self.ui.copy_note = (!notes.is_empty()).then(|| notes.join("; "));
         if !text.is_empty() {
             self.ui.system_copy = Some(SystemCopy { labels: text, shapes: false, serial: self.session.copy_serial(), cut: None });
         }

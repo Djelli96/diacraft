@@ -188,7 +188,7 @@ fn the_file_types_name_arguments_that_exist_and_take_files() {
         assert_eq!(arg.get_value_hint(), ValueHint::FilePath, "{command_name} {arg_id}");
         assert!(!extensions.is_empty(), "{command_name} {arg_id}");
         for extension in *extensions {
-            assert!(extension.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{extension}");
+            assert!(extension.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c == '-')), "{extension}");
         }
     }
     // A file the program reads or writes by one of these types is a drawing, a picture or a report: no argument lists a type it does not take.

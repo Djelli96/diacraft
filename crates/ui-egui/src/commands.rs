@@ -1653,7 +1653,7 @@ impl DiacraftApp {
                     Err("no document open".to_owned())
                 } else if self.ui.edit.editing_text() {
                     Err("a text box is open: its text is copied and cut by its own keys".to_owned())
-                } else if self.ui.edit.selection().is_empty() && !(id != "clipboard.cut" && self.page_has_shapes()) {
+                } else if self.ui.edit.selection().is_empty() && (id == "clipboard.cut" || !self.page_has_shapes(id == "clipboard.copyExcalidraw")) {
                     Err("nothing is selected".to_owned())
                 } else {
                     Ok(())

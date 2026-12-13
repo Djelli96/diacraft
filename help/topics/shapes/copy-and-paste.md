@@ -99,7 +99,13 @@ In the web app, Copy and Cut put the shapes and their picture on the browser's c
 
 ## Copy a page as an editable scene {#excalidraw-page}
 
-Right-click empty paper and choose **Copy Page as Excalidraw**. Paste into Excalidraw to edit the copied elements. This copies the entire page, not just a selection. It does not import scenes from the clipboard into DiaCraft. The original drawing stays unchanged.
+1. Right-click empty paper.
+2. Choose [Copy Page as Excalidraw](ctl:CanvasCopyExcalidrawPage).
+3. Paste into an editor that reads scene text.
+
+The copy covers the whole page and its displayed backgrounds, even when you select only a few shapes. Raster pictures are left out. Text can look different, gradients become solid colours and connectors lose their attachments. A notice in the status bar reports omissions and changes.
+
+DiaCraft leaves the original drawing unchanged and cannot import scenes from the clipboard.
 
 ## Where shapes stay {#limits}
 
