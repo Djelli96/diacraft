@@ -153,7 +153,21 @@ fn readable(path: &Path) -> Result<PathBuf, FileError> {
 
 /// [`read_file`], and the [`FileStamp`] of the file that was read, taken from what was opened.
 pub fn read_file_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
+    read_stamped(path, max_bytes, false)
+}
+
+/// Read a drawing for File > Open or an unattended export. Only a DOT name
+/// needs a tighter limit, and only if the prefix belongs to no other reader.
+pub fn read_drawing_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
+    read_stamped(path, max_bytes, path.to_str().is_some_and(crate::dotfile::has_extension))
+}
+
+fn read_stamped(path: &Path, max_bytes: u64, dot: bool) -> Result<(Vec<u8>, FileStamp), FileError> {
     if crate::memfs::active() {
+        if dot {
+            let head = crate::memfs::head(path, crate::dotfile::probe_length(file_len(path)?))?;
+            return crate::memfs::read(path, drawing_cap(&head, max_bytes));
+        }
         return crate::memfs::read(path, max_bytes);
     }
     let real = readable(path)?;
@@ -161,18 +175,22 @@ pub fn read_file_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileSt
     if !meta.is_file() {
         return Err(FileError::NotAFile);
     }
-    read_opened_stamped(&real, max_bytes)
+    read_opened_stamped(&real, max_bytes, dot)
+}
+
+fn drawing_cap(head: &[u8], max_bytes: u64) -> u64 {
+    crate::dotfile::file_limit(head).map_or(max_bytes, |limit| limit.min(max_bytes))
 }
 
 /// [`read_file`] without its first look: opens `path` and reads what it opened if that is a regular file. The part of `read_file` that
 /// answers for a path that changed after the first look, which a test cannot time and so runs on its own.
 #[cfg(test)]
 pub(crate) fn read_opened(path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
-    read_opened_stamped(path, max_bytes).map(|(bytes, _)| bytes)
+    read_opened_stamped(path, max_bytes, false).map(|(bytes, _)| bytes)
 }
 
-fn read_opened_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
-    let file = open_without_waiting(path).map_err(|e| classify(&e))?;
+fn read_opened_stamped(path: &Path, mut max_bytes: u64, dot: bool) -> Result<(Vec<u8>, FileStamp), FileError> {
+    let mut file = open_without_waiting(path).map_err(|e| classify(&e))?;
     // Roots in force: what was opened is looked at before a byte of it is read, so a link put in the checked path's place meanwhile is refused (`file_access::verify_opened`).
     crate::file_access::verify_opened(&file, path, crate::file_access::Access::Read).map_err(FileError::Refused)?;
     let meta = file.metadata().map_err(|e| classify(&e))?;
@@ -185,10 +203,21 @@ fn read_opened_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStam
     // Taken before the bytes are: a file that changes while it is read then differs from its stamp, and the next save asks.
     let stamp = FileStamp::of(&meta);
     let mut bytes = Vec::new();
+    if dot {
+        // Inspect the same handle and keep the prefix. A file that changes
+        // between a probe and a second open cannot bypass the smaller cap.
+        let probe = crate::dotfile::probe_length(meta.len());
+        bytes.try_reserve_exact(probe).map_err(|_| FileError::OutOfMemory)?;
+        file.by_ref().take(probe as u64).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
+        max_bytes = drawing_cap(&bytes, max_bytes);
+        if meta.len() > max_bytes {
+            return Err(FileError::TooLarge { limit: max_bytes });
+        }
+    }
     let wanted = usize::try_from(meta.len()).map_err(|_| FileError::TooLarge { limit: max_bytes })?;
-    bytes.try_reserve_exact(wanted).map_err(|_| FileError::OutOfMemory)?;
+    bytes.try_reserve_exact(wanted.saturating_sub(bytes.len())).map_err(|_| FileError::OutOfMemory)?;
     // One byte past the cap tells a file that grew while it was read.
-    file.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
+    file.take(max_bytes.saturating_sub(bytes.len() as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
     if bytes.len() as u64 > max_bytes {
         return Err(FileError::TooLarge { limit: max_bytes });
     }

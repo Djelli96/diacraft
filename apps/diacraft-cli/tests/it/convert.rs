@@ -238,6 +238,10 @@ fn the_type_comes_from_the_extension_in_any_case() {
     let named_wrong = dir.write("looks.png", &vsdx());
     let line = converted(&named_wrong, &dir.path("D.vssx"), &[]);
     assert_eq!(line["in"], "vsdx");
+    let package = dir.write("looks.gv", &vsdx());
+    assert_eq!(converted(&package, &dir.path("E.svg"), &[])["in"], "vsdx");
+    let graph = dir.write("graph.DOT", b"digraph { a -> b }");
+    assert_eq!(converted(&graph, &dir.path("F.svg"), &[])["in"], "dot");
 }
 
 /// A file that was there is replaced, whole, and a failed run leaves no temporary file.

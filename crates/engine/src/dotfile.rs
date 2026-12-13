@@ -7,6 +7,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, CellName, Connects, Document, Row, RowKey, Section, Shape, ShapeType, Sheet, Text, TextPart, Value as CellValue};
 use diacraft_dot::{Attributes, Graph};
 use diacraft_layout::{Direction, Node as LayoutNode, Settings, Style};
+use kurbo::Rect;
 
 use crate::import::{Imported, Note};
 use crate::stencil::{ensure_master_in, find_master, number_text};
@@ -18,18 +19,53 @@ type Reply<T> = Result<T, String>;
 const PAPER_MARGIN: f64 = 0.5;
 const MAX_DRAWING: f64 = 40_000.0;
 
-pub(crate) fn matches(name: &str) -> bool {
+/// Whether the name can select the DOT reader when no drawing format claims it.
+pub fn has_extension(name: &str) -> bool {
     Path::new(name).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("dot") || ext.eq_ignore_ascii_case("gv"))
 }
 
-/// Maximum file bytes to load when the name selects the DOT reader.
-pub fn file_limit(name: &str) -> Option<u64> {
-    matches(name).then_some(diacraft_dot::MAX_INPUT as u64)
+// Native, packaged OpenDocument and VSDX drawings share the ZIP local file header.
+fn package(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"PK\x03\x04")
+}
+
+/// Other readers have already had first refusal. Leave ZIP packages to the VSDX reader.
+pub(crate) fn matches(name: &str, bytes: &[u8]) -> bool {
+    has_extension(name) && !package(bytes)
+}
+
+/// How much of a file with a DOT extension to inspect before reserving its full size.
+pub fn probe_length(size: u64) -> usize {
+    if size > diacraft_dot::MAX_INPUT as u64 { crate::draw::pictures::svg::HEAD_BYTES } else { 0 }
+}
+
+/// The byte cap for a file with a DOT extension, given its bounded prefix.
+/// A package or a flat OpenDocument drawing keeps the ordinary drawing cap.
+pub fn file_limit(head: &[u8]) -> Option<u64> {
+    use crate::draw::pictures::svg;
+    if package(head) || (diacraft_odg::Form::of(head) == diacraft_odg::Form::Flat && diacraft_odg::sniff(head).is_some()) {
+        return None;
+    }
+    match diacraft_mxfile::sniff(head) {
+        Some(diacraft_mxfile::Kind::Svg) if plain_svg(head) => Some(svg::MAX_SVG_PICTURE_BYTES),
+        Some(_) => Some(diacraft_mxfile::limits::MAX_FILE_BYTES),
+        None if svg::is_gzip(head) || diacraft_doc::standin::is_svg(head) => Some(svg::MAX_SVG_PICTURE_BYTES),
+        None => Some(diacraft_dot::MAX_INPUT as u64),
+    }
+}
+
+// An SVG may carry a draw.io diagram. Until the complete start tag rules
+// that out, give the diagram reader its usual first look at the file.
+fn plain_svg(head: &[u8]) -> bool {
+    use diacraft_container::xml::{PullLimits, XmlText};
+    let limits = PullLimits { xml: Default::default(), max_document_nodes: 1024 };
+    let Ok(text) = XmlText::new(head) else { return false };
+    text.pull(&limits, Default::default()).is_ok_and(|(_, root)| root.attr("content").is_none())
 }
 
 /// Read a DOT input for a headless export. Other file types pass through.
 pub fn read_unattended(bytes: &[u8], name: &str) -> Reply<Option<(Document, Imported)>> {
-    if !matches(name) {
+    if !matches(name, bytes) {
         return Ok(None);
     }
     let reservation = crate::memory::reserve_read();
@@ -43,8 +79,7 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
     let graph = diacraft_dot::read(bytes, room / 2).map_err(|why| why.to_string())?;
     let node_budget = graph.nodes.len().saturating_mul(16_384);
     let edge_budget = graph.edges.len().saturating_mul(24_576);
-    let authored_points =
-        graph.edges.iter().map(|edge| attr(&edge.attributes, "pos").split_whitespace().count()).fold(0_usize, usize::saturating_add);
+    let authored_points = graph.edges.iter().map(|edge| path::point_count(attr(&edge.attributes, "pos"))).fold(0_usize, usize::saturating_add);
     // Charge defaults at every edge that inherits them, not once for the file text.
     let geometry_budget = authored_points.saturating_mul(2_048);
     if node_budget.saturating_add(edge_budget).saturating_add(geometry_budget) > room / 2 {
@@ -55,7 +90,8 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
     notes.count("dot_ports", graph.ports);
     notes.unknown_keys(&graph.attributes, &["bb", "rankdir"]);
     let nodes = positions(&graph, &mut notes)?;
-    let origin = bounds(&graph, &nodes)?;
+    let routes = path::routes(&graph, &nodes, &mut notes)?;
+    let origin = bounds(&graph, &nodes, &routes)?;
     let mut doc = Document::new_blank();
     let file = Path::new(name).file_name().and_then(|name| name.to_str()).unwrap_or_default();
     let stem = Path::new(file).file_stem().and_then(|part| part.to_str()).unwrap_or_default();
@@ -65,21 +101,16 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
     let mut shapes = make_nodes(&mut doc, &graph, &nodes, origin.offset, &mut notes)?;
     let mut connectors = Vec::with_capacity(graph.edges.len());
     let mut rows = Vec::with_capacity(graph.edges.len().saturating_mul(2));
-    for (index, edge) in graph.edges.iter().enumerate() {
+    for (index, (edge, route)) in graph.edges.iter().zip(routes).enumerate() {
         notes.unknown_keys(
             &edge.attributes,
             &["pos", "label", "color", "style", "dir", "arrowhead", "arrowtail", "fontcolor", "fontsize", "penwidth"],
         );
         let id = local_id(graph.nodes.len().saturating_add(index))?;
-        let authored = path::splines(attr(&edge.attributes, "pos"), origin.offset);
-        if authored.is_none() && edge.attributes.contains_key("pos") {
-            notes.add("dot_routes");
-        }
-        let (from, to) = anchors(&nodes, edge.from, edge.to, origin.offset, &authored)?;
+        let (from, to) = (offset_by(route.from, origin.offset), offset_by(route.to, origin.offset));
         let begin = connection(&mut shapes, edge.from, from, &nodes, origin.offset)?;
         let end = connection(&mut shapes, edge.to, to, &nodes, origin.offset)?;
         let (mut connector, glue) = crate::draw::imported_connector(id, begin, end);
-        path::draw(&mut connector, from, to, authored);
         let sheet = Arc::make_mut(&mut connector.sheet);
         let (begins, ends) = arrows(&edge.attributes, graph.directed);
         cell(sheet, "BeginArrow", CellValue::from_text(&begins.to_string()));
@@ -88,6 +119,7 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
         if let Some(label) = edge.attributes.get("label") {
             connector.text = Some(text(label, ""));
         }
+        path::draw(&mut connector, route);
         rows.extend(glue);
         connectors.push(Arc::new(connector));
     }
@@ -148,21 +180,29 @@ fn points(text: &str) -> Option<Point> {
     Some((number(x)? / 72.0, number(y)? / 72.0))
 }
 
+fn dimension(text: &str, default: f64) -> f64 {
+    // Both the size and its half (the local pin) must survive number_text's nine decimal places.
+    number(text).filter(|n| *n > 0.0 && *n <= MAX_DRAWING).unwrap_or(default).max(2.0e-9)
+}
+
+fn node_box(node: &LayoutNode) -> Rect {
+    Rect::from_center_size((node.x, node.y), (node.width, node.height))
+}
+
 fn positions(graph: &Graph, notes: &mut Warnings) -> Reply<Vec<LayoutNode>> {
-    let mut pinned = Vec::with_capacity(graph.nodes.len());
+    let pinned: Vec<_> = graph.nodes.iter().map(|node| points(attr(&node.attributes, "pos"))).collect();
+    let reference = pinned.iter().flatten().next().copied().unwrap_or_default();
     let mut layout = diacraft_layout::Graph::default();
-    for node in &graph.nodes {
+    for (node, &at) in graph.nodes.iter().zip(&pinned) {
         let attributes = &node.attributes;
-        let width = number(attr(attributes, "width")).filter(|n| *n > 0.0 && *n <= MAX_DRAWING).unwrap_or(0.75);
-        let height = number(attr(attributes, "height")).filter(|n| *n > 0.0 && *n <= MAX_DRAWING).unwrap_or(0.5);
+        let width = dimension(attr(attributes, "width"), 0.75);
+        let height = dimension(attr(attributes, "height"), 0.5);
         let (width, height) =
             if attr(attributes, "shape").eq_ignore_ascii_case("circle") { (width.max(height), width.max(height)) } else { (width, height) };
-        let at = points(attr(attributes, "pos"));
         if at.is_none() && attributes.contains_key("pos") {
             notes.add("dot_positions");
         }
-        pinned.push(at);
-        let (x, y) = at.unwrap_or((0.0, 0.0));
+        let (x, y) = at.unwrap_or(reference);
         layout.nodes.push(LayoutNode { width, height, x, y });
     }
     if pinned.iter().any(Option::is_none) {
@@ -175,8 +215,30 @@ fn positions(graph: &Graph, notes: &mut Warnings) -> Reply<Vec<LayoutNode>> {
         };
         let settings = Settings { style: Style::Flowchart(direction), gap_x: 0.45, gap_y: 0.65 };
         let places = diacraft_layout::layout(&layout, &settings).map_err(|why| why.to_string())?;
-        for ((node, given), placed) in layout.nodes.iter_mut().zip(pinned).zip(places) {
-            (node.x, node.y) = given.unwrap_or(placed);
+        // Align the first pin with its authored position before restoring the others. This
+        // preserves the flow even when the pinned node is the target of an edge.
+        let offset = pinned.iter().zip(&places).find_map(|(pin, &(x, y))| pin.map(|(px, py)| (px - x, py - y))).unwrap_or_default();
+        for ((node, given), placed) in layout.nodes.iter_mut().zip(&pinned).zip(places) {
+            (node.x, node.y) = given.unwrap_or_else(|| offset_by(placed, offset));
+        }
+        // Keep the relative positions from the layout. Separating the two groups as boxes
+        // visits each node only a few times, even for thousands of pins at the same place.
+        let extent =
+            |fixed| layout.nodes.iter().zip(&pinned).filter(|(_, pin)| pin.is_some() == fixed).map(|(n, _)| node_box(n)).reduce(|a, b| a.union(b));
+        if let (Some(fixed), Some(free)) = (extent(true), extent(false))
+            && fixed.overlaps(free)
+        {
+            let shift = match direction {
+                Direction::LeftToRight => (fixed.x1 + settings.gap_x - free.x0, 0.0),
+                Direction::RightToLeft => (fixed.x0 - settings.gap_x - free.x1, 0.0),
+                Direction::BottomToTop => (0.0, fixed.y1 + settings.gap_y - free.y0),
+                Direction::TopToBottom => (0.0, fixed.y0 - settings.gap_y - free.y1),
+            };
+            for (node, pin) in layout.nodes.iter_mut().zip(pinned) {
+                if pin.is_none() {
+                    (node.x, node.y) = offset_by((node.x, node.y), shift);
+                }
+            }
         }
     }
     Ok(layout.nodes)
@@ -187,37 +249,20 @@ struct Bounds {
     size: Point,
 }
 
-fn bounds(graph: &Graph, nodes: &[LayoutNode]) -> Reply<Bounds> {
-    let mut minimum = (0.0_f64, 0.0_f64);
-    let mut maximum = (0.0_f64, 0.0_f64);
-    let mut include = |(x, y): Point| {
-        minimum = (minimum.0.min(x), minimum.1.min(y));
-        maximum = (maximum.0.max(x), maximum.1.max(y));
-    };
+fn bounds(graph: &Graph, nodes: &[LayoutNode], routes: &[path::Route]) -> Reply<Bounds> {
     let mut bb = attr(&graph.attributes, "bb").split(',').map(number);
-    if let (Some(Some(x)), Some(Some(y)), Some(Some(w)), Some(Some(h))) = (bb.next(), bb.next(), bb.next(), bb.next()) {
-        include((x / 72.0, y / 72.0));
-        include((w / 72.0, h / 72.0));
-    }
-    for n in nodes {
-        include((n.x - n.width / 2.0, n.y - n.height / 2.0));
-        include((n.x + n.width / 2.0, n.y + n.height / 2.0));
-    }
-    for edge in &graph.edges {
-        if let Some(splines) = path::splines(attr(&edge.attributes, "pos"), (0.0, 0.0)) {
-            for spline in splines {
-                for point in spline.start.into_iter().chain(spline.end).chain(spline.points) {
-                    include(point);
-                }
-            }
-        }
-    }
-    let width = maximum.0 - minimum.0 + 2.0 * PAPER_MARGIN;
-    let height = maximum.1 - minimum.1 + 2.0 * PAPER_MARGIN;
+    let authored = match (bb.next(), bb.next(), bb.next(), bb.next()) {
+        (Some(Some(x)), Some(Some(y)), Some(Some(w)), Some(Some(h))) => Some(Rect::from_points((x / 72.0, y / 72.0), (w / 72.0, h / 72.0))),
+        _ => None,
+    };
+    let area =
+        nodes.iter().map(node_box).chain(routes.iter().map(path::Route::bounds)).chain(authored).reduce(|a, b| a.union(b)).unwrap_or(Rect::ZERO);
+    let width = area.width() + 2.0 * PAPER_MARGIN;
+    let height = area.height() + 2.0 * PAPER_MARGIN;
     if width > MAX_DRAWING || height > MAX_DRAWING {
         return Err("the DOT layout is too large to put on a DiaCraft page".to_owned());
     }
-    Ok(Bounds { offset: (PAPER_MARGIN - minimum.0, PAPER_MARGIN - minimum.1), size: (width.max(1.0), height.max(1.0)) })
+    Ok(Bounds { offset: (PAPER_MARGIN - area.x0, PAPER_MARGIN - area.y0), size: (width, height) })
 }
 
 fn make_nodes(doc: &mut Document, graph: &Graph, nodes: &[LayoutNode], offset: Point, notes: &mut Warnings) -> Reply<Vec<Shape>> {
@@ -249,10 +294,14 @@ fn make_nodes(doc: &mut Document, graph: &Graph, nodes: &[LayoutNode], offset: P
             master
         };
         shape.master = Some(master);
-        shape.name = Some(Arc::from(node.name.as_str()));
-        let label = node.attributes.get("label").unwrap_or(&node.name);
-        let flattened = matches!(kind.as_str(), "record" | "mrecord").then(|| record(label));
-        shape.text = Some(text(flattened.as_deref().unwrap_or(label), &node.name));
+        let name: Arc<str> = Arc::from(node.name.as_str());
+        shape.name = Some(Arc::clone(&name));
+        shape.text = Some(if let Some(label) = node.attributes.get("label") {
+            let flattened = matches!(kind.as_str(), "record" | "mrecord").then(|| record(label));
+            text(flattened.as_deref().unwrap_or(label), &node.name)
+        } else {
+            literal(name)
+        });
         let sheet = Arc::make_mut(&mut shape.sheet);
         let (x, y) = offset_by((place.x, place.y), offset);
         for (name, value) in [("PinX", x), ("PinY", y), ("Width", place.width), ("Height", place.height)] {
@@ -267,28 +316,20 @@ fn make_nodes(doc: &mut Document, graph: &Graph, nodes: &[LayoutNode], offset: P
     Ok(shapes)
 }
 
-fn anchors(nodes: &[LayoutNode], from: usize, to: usize, offset: Point, authored: &Option<Vec<path::Spline>>) -> Reply<(Point, Point)> {
+fn anchors(nodes: &[LayoutNode], from: usize, to: usize) -> Reply<(Point, Point, path::Sides)> {
     let begin = nodes.get(from).ok_or("a DOT edge has no source node")?;
     let end = nodes.get(to).ok_or("a DOT edge has no target node")?;
-    if let Some((first, last)) = authored.as_ref().and_then(|parts| parts.first().zip(parts.last()))
-        && let (Some(a), Some(b)) = (first.start.or_else(|| first.points.first().copied()), last.end.or_else(|| last.points.last().copied()))
-    {
-        return Ok((a, b));
-    }
     if from == to {
-        let a = offset_by((begin.x + begin.width / 2.0, begin.y), offset);
-        let b = offset_by((begin.x, begin.y + begin.height / 2.0), offset);
-        return Ok((a, b));
+        return Ok(((begin.x + begin.width / 2.0, begin.y), (begin.x, begin.y + begin.height / 2.0), path::Sides::RightTop));
     }
     let dx = end.x - begin.x;
     let dy = end.y - begin.y;
     let horizontal = dx.abs() >= dy.abs();
-    let (a, b) = if horizontal {
-        ((begin.x + begin.width * 0.5 * dx.signum(), begin.y), (end.x - end.width * 0.5 * dx.signum(), end.y))
+    Ok(if horizontal {
+        ((begin.x + begin.width * 0.5 * dx.signum(), begin.y), (end.x - end.width * 0.5 * dx.signum(), end.y), path::Sides::LeftRight)
     } else {
-        ((begin.x, begin.y + begin.height * 0.5 * dy.signum()), (end.x, end.y - end.height * 0.5 * dy.signum()))
-    };
-    Ok((offset_by(a, offset), offset_by(b, offset)))
+        ((begin.x, begin.y + begin.height * 0.5 * dy.signum()), (end.x, end.y - end.height * 0.5 * dy.signum()), path::Sides::TopBottom)
+    })
 }
 
 fn connection(shapes: &mut [Shape], node: usize, at: Point, nodes: &[LayoutNode], offset: Point) -> Reply<(u32, u32, Point)> {
@@ -461,7 +502,11 @@ fn text(value: &str, name: &str) -> Arc<Text> {
             break;
         }
     }
-    Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(label))], ..Text::default() })
+    literal(Arc::from(label))
+}
+
+fn literal(label: Arc<str>) -> Arc<Text> {
+    Arc::new(Text { parts: vec![TextPart::Chars(label)], ..Text::default() })
 }
 
 fn offset_by(point: Point, offset: Point) -> Point {
@@ -487,11 +532,89 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_large_dot_name_needs_a_prefix_and_the_content_selects_its_limit() {
+        let dot = diacraft_dot::MAX_INPUT as u64;
+        let svg = crate::draw::pictures::svg::MAX_SVG_PICTURE_BYTES;
+        let diagram = diacraft_mxfile::limits::MAX_FILE_BYTES;
+        assert_eq!(probe_length(dot), 0);
+        assert!((1..=64 * 1024).contains(&probe_length(dot + 1)));
+        assert_eq!(file_limit(b"digraph { a -> b }"), Some(dot));
+        assert_eq!(file_limit(b"PK\x03\x04"), None);
+        assert_eq!(file_limit(b"\x1f\x8b"), Some(svg));
+        assert_eq!(file_limit(br#"<svg width="20" height="20">"#), Some(svg));
+        assert_eq!(file_limit(br#"<svg content="a diagram">"#), Some(diagram));
+        assert_eq!(file_limit(br#"<svg width="20" content=""#), Some(diagram));
+        assert_eq!(file_limit(b"<mxfile>"), Some(diagram));
+    }
+
+    #[test]
     fn inherited_spline_geometry_is_charged_at_every_edge() {
         let positions = " 1,1 2,2 3,3".repeat(90);
         let edges = (1..=7).map(|i| format!("n0 -> n{i};")).collect::<String>();
         let input = format!("digraph {{ edge [pos=\"0,0{positions}\"] {edges} }}");
         let error = read(input.as_bytes(), "inherited.gv", 1_048_576).unwrap_err();
         assert_eq!(error, "the DOT drawing exceeds the available memory budget");
+    }
+
+    #[test]
+    fn a_spline_separator_always_starts_a_new_point() {
+        for separator in [";", "; ", " ; "] {
+            let input = format!(r#"digraph {{ a -> b [pos="0,0 1,1 2,2 3,3{separator}4,4 5,5 6,6 7,7"] }}"#);
+            let error = read(input.as_bytes(), "curves.gv", 143_360).unwrap_err();
+            assert_eq!(error, "the DOT drawing exceeds the available memory budget");
+            read(input.as_bytes(), "curves.gv", 147_456).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_page_contains_the_actual_extents_even_far_from_zero() {
+        let page_width = |source: &[u8]| {
+            let (doc, _) = read(source, "placed.gv", 1_048_576).unwrap();
+            doc.page(1).unwrap().sheet.cell("PageWidth").unwrap().value.as_ref().unwrap().number().unwrap()
+        };
+        assert_eq!(page_width(b"graph {}"), 1.0);
+        assert_eq!(page_width(br#"graph { a [pos="2879999,0"] }"#), 1.75);
+        let wide = br#"graph { a [pos="-2879999,0"] b [pos="2879999,0"] }"#;
+        assert_eq!(read(wide, "wide.gv", 1_048_576).unwrap_err(), "the DOT layout is too large to put on a DiaCraft page");
+    }
+
+    #[test]
+    fn a_pinned_target_keeps_the_flow_and_page_size_when_translated() {
+        for rank in ["TB", "BT", "LR", "RL"] {
+            let size = |position| {
+                let source = format!(r#"digraph {{ rankdir={rank}; a -> b; b [pos="{position},0"] }}"#);
+                let graph = diacraft_dot::read(source.as_bytes(), 1_048_576).unwrap();
+                let mut notes = Warnings::default();
+                let nodes = positions(&graph, &mut notes).unwrap();
+                let routes = path::routes(&graph, &nodes, &mut notes).unwrap();
+                let page = bounds(&graph, &nodes, &routes).unwrap();
+                let (a, b) = (nodes[0], nodes[1]);
+                match rank {
+                    "TB" => assert!(a.y > b.y),
+                    "BT" => assert!(a.y < b.y),
+                    "LR" => assert!(a.x < b.x),
+                    _ => assert!(a.x > b.x),
+                }
+                page.size
+            };
+            let far = size(2_879_999);
+            let near = size(0);
+            assert!((far.0 - near.0).abs() < 1e-8 && (far.1 - near.1).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn automatic_positions_do_not_cover_pinned_boxes() {
+        let graph = diacraft_dot::read(br#"digraph { a; b [pos="0,0"]; c [pos="144,-72",width=2]; d }"#, 1_048_576).unwrap();
+        let places = positions(&graph, &mut Warnings::default()).unwrap();
+        assert_eq!((places[1].x, places[1].y), (0.0, 0.0));
+        assert_eq!((places[2].x, places[2].y), (2.0, -1.0));
+        for free in [&places[0], &places[3]] {
+            for fixed in [&places[1], &places[2]] {
+                assert!(
+                    (free.x - fixed.x).abs() >= (free.width + fixed.width) / 2.0 || (free.y - fixed.y).abs() >= (free.height + fixed.height) / 2.0
+                );
+            }
+        }
     }
 }

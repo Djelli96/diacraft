@@ -1,6 +1,6 @@
 //! `diacraft-cli export`: one page of a drawing as a PNG, an SVG or a PDF.
 //!
-//! **The drawing is read as `file.open` reads it** (`diacraft_engine::file::read_file`, then the reader of the format), so a file that cannot
+//! **The drawing is read as `file.open` reads it** (`diacraft_engine::file::read_drawing_stamped`, then the reader of the format), so a file that cannot
 //! be opened is the same error in words, with the kind of trouble and never the path. **The page is drawn as the window draws it**, through
 //! `diacraft_render`'s walk, so what the export leaves out or draws by a stand-in is the window's own list, printed.
 //!
@@ -15,7 +15,7 @@ use std::path::Path;
 
 use craft_atomic::atomic_write;
 use diacraft_color::Rgba;
-use diacraft_engine::file::read_file;
+use diacraft_engine::file::{package_file_cap, read_drawing_stamped};
 use diacraft_engine::shown;
 use diacraft_pdf::PdfOptions;
 use diacraft_render::export::{ExportError, Exported, TextMode, export_png};
@@ -26,9 +26,6 @@ use serde_json::{Value, json};
 
 use crate::args::{ExportArgs, Format};
 use crate::{Failure, write_line};
-
-/// Bytes a file may hold beyond what a package may inflate to, as the container's own overhead (as `file.open` has it).
-const FILE_SLACK: u64 = 64 * 1024 * 1024;
 
 /// The most characters of a message from the drawing that is repeated.
 const MOST_SHOWN: usize = 300;
@@ -45,11 +42,11 @@ pub fn run(args: ExportArgs) -> Result<(), Failure> {
 /// (`vsdx`, `diacraft-stencil`, `odg`...; `None` for a package that is none of the six VSDX types).
 pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure> {
     let limits = Limits::default();
-    let max = diacraft_engine::dotfile::file_limit(&args.file).unwrap_or_else(|| limits.opc.max_package_bytes.saturating_add(FILE_SLACK));
-    let bytes = read_file(Path::new(&args.file), max).map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
+    let (bytes, _) = read_drawing_stamped(Path::new(&args.file), package_file_cap(&limits))
+        .map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
     let cannot = |e: &dyn std::fmt::Display| Failure::Message(format!("cannot open the drawing: {}", shown(&e.to_string(), MOST_SHOWN)));
     // The file's own bytes decide, as for `file.open`, and in its order: a `.diacraft` file is read by its own reader (within what the process leaves of the memory budget), then an
-    // OpenDocument drawing, then a draw.io file (finished as `file.open` finishes it), then an SVG or SVGZ (the new drawing `file.open` makes of it), then a VSDX package.
+    // OpenDocument drawing, a draw.io file, an SVG or SVGZ, then a DOT graph if the name matches and the bytes are not a package. VSDX packages reach the last reader.
     let name = Path::new(&args.file).file_name().and_then(|n| n.to_str()).unwrap_or_default();
     let mut import_report = None;
     let (mut doc, input) = if diacraft_engine::nativefile::sniff(&bytes).is_some() {

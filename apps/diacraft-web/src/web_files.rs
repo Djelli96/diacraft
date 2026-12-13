@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use diacraft_engine::dotfile;
 use diacraft_engine::memfs::{self, Keep};
 use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, Want, place};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
@@ -137,39 +138,50 @@ fn types_entry(description: &str, extensions: &[&str]) -> Option<Object> {
 
 /// Reads `file` into the engine's memory under a name of its own ([`place`]) and answers the path, or the words for why not.
 ///
-/// The size is judged first, from `File.size`, and the room for the bytes is asked for before the first piece is read: a file the engine would refuse, or the page has no room for, is told in words and
-/// nothing is read.
+/// Check the package and memory limits before reading. For a large DOT name,
+/// check the prefix before reserving space for the rest of the file.
 async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
     let name = file.name();
     let size = files::size_of(file.size()).ok_or_else(|| files::unreadable(&name))?;
-    if diacraft_engine::dotfile::file_limit(&name).is_some_and(|limit| size > limit) {
-        return Err(files::refused(&name, diacraft_engine::OpenProblem::TooBig));
-    }
     if let Err(problem) = memfs::admit(size) {
         return Err(files::refused(&name, problem));
     }
     let wanted = usize::try_from(size).map_err(|_| files::no_room(&name))?;
     let mut bytes: Vec<u8> = Vec::new();
-    bytes.try_reserve_exact(wanted).map_err(|_| files::no_room(&name))?;
-    for (start, end) in files::chunks(size) {
-        let piece = file.slice_with_f64_and_f64(start as f64, end as f64).map_err(|_| files::unreadable(&name))?;
-        let buffer = JsFuture::from(piece.array_buffer()).await.map_err(|_| files::unreadable(&name))?;
-        let array = Uint8Array::new(&buffer);
-        let length = usize::try_from(array.length()).map_err(|_| files::unreadable(&name))?;
-        // A file that changed while it was read has another size than it had: it is not taken (what it holds now is not what was judged).
-        if length as u64 != end - start {
-            return Err(files::unreadable(&name));
-        }
-        let at = bytes.len();
-        let Some(to) = at.checked_add(length) else { return Err(files::unreadable(&name)) };
-        // Within what was reserved: no allocation.
-        bytes.resize(to, 0);
-        let Some(room) = bytes.get_mut(at..to) else { return Err(files::unreadable(&name)) };
-        array.copy_to(room);
-    }
     let path = place(&name);
+    let probe = if path.to_str().is_some_and(dotfile::has_extension) { dotfile::probe_length(size) } else { 0 };
+    if probe > 0 {
+        bytes.try_reserve_exact(probe).map_err(|_| files::no_room(&name))?;
+        append_piece(&file, &name, &mut bytes, 0, probe as u64).await?;
+        if dotfile::file_limit(&bytes).is_some_and(|limit| size > limit) {
+            return Err(files::refused(&name, diacraft_engine::OpenProblem::FileTooLarge));
+        }
+    }
+    bytes.try_reserve_exact(wanted.saturating_sub(probe)).map_err(|_| files::no_room(&name))?;
+    let offset = probe as u64;
+    for (start, end) in files::chunks(size - offset) {
+        append_piece(&file, &name, &mut bytes, offset + start, offset + end).await?;
+    }
     memfs::put(&path, bytes, keep).map_err(|_| files::no_room(&name))?;
     Ok(path)
+}
+
+async fn append_piece(file: &File, name: &str, bytes: &mut Vec<u8>, start: u64, end: u64) -> Result<(), String> {
+    let piece = file.slice_with_f64_and_f64(start as f64, end as f64).map_err(|_| files::unreadable(name))?;
+    let buffer = JsFuture::from(piece.array_buffer()).await.map_err(|_| files::unreadable(name))?;
+    let array = Uint8Array::new(&buffer);
+    let length = usize::try_from(array.length()).map_err(|_| files::unreadable(name))?;
+    // A file that changed while it was read has another size than it had: it is not taken (what it holds now is not what was judged).
+    if length as u64 != end - start {
+        return Err(files::unreadable(name));
+    }
+    let at = bytes.len();
+    let Some(to) = at.checked_add(length) else { return Err(files::unreadable(name)) };
+    // Within what was reserved: no allocation.
+    bytes.resize(to, 0);
+    let Some(room) = bytes.get_mut(at..to) else { return Err(files::unreadable(name)) };
+    array.copy_to(room);
+    Ok(())
 }
 
 /// What `want` keeps its file as: a stencil stays while it is open (the window opens it again in each drawing it reads), the others are read once.

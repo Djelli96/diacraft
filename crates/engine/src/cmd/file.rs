@@ -1846,7 +1846,7 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
     if crate::svgfile::is_ours(&loaded.bytes) {
         return open_svg(s, cmd, path, loaded);
     }
-    if crate::dotfile::matches(path) {
+    if crate::dotfile::matches(path, &loaded.bytes) {
         let size = loaded.bytes.len();
         let (doc, imported) =
             crate::dotfile::read(&loaded.bytes, path, loaded.room.bytes()).map_err(|why| failed(cmd, format!("cannot open the DOT graph: {why}")))?;
@@ -2312,8 +2312,7 @@ pub(super) struct Loaded {
 /// Before this, the file was loaded whole to the package cap before the read took or waited for its room, and two large opens at the same moment held two files beside a budget one of them held.
 pub(super) fn load_for_read(s: &Session, cmd: &str, path: &Path, take: impl FnOnce() -> Reservation) -> Result<Loaded> {
     let unreadable = |e: FileError| cannot_open(cmd, file_problem(&e), can_not_open(&e));
-    let package_cap = package_file_cap(&diacraft_vsdx::Limits::default());
-    let cap = if cmd == "file.open" { path.to_str().and_then(crate::dotfile::file_limit).unwrap_or(package_cap) } else { package_cap };
+    let cap = package_file_cap(&diacraft_vsdx::Limits::default());
     let size = crate::file::file_len(path).map_err(unreadable)?;
     if size > cap {
         return Err(unreadable(FileError::TooLarge { limit: cap }));
@@ -2331,9 +2330,10 @@ pub(super) fn load_for_read(s: &Session, cmd: &str, path: &Path, take: impl FnOn
     if size >= room {
         return Err(no_room(size));
     }
-    match read_file_stamped(path, cap.min(room)) {
+    let read = if cmd == "file.open" { crate::file::read_drawing_stamped } else { read_file_stamped };
+    match read(path, cap.min(room)) {
         Ok((bytes, stamp)) => Ok(Loaded { bytes, stamp, room: reservation }),
-        Err(FileError::TooLarge { limit }) if limit < cap => Err(no_room(size.max(limit))),
+        Err(FileError::TooLarge { limit }) if limit == room && room < cap => Err(no_room(size.max(limit))),
         Err(e) => Err(unreadable(e)),
     }
 }
