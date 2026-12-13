@@ -32,6 +32,13 @@ pub struct Bounds {
     pub height: f64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum LoopType {
+    Standard,
+    Parallel,
+    Sequential,
+}
+
 #[derive(Debug)]
 pub struct Element {
     pub id: String,
@@ -43,6 +50,8 @@ pub struct Element {
     pub default_flow: Option<String>,
     pub non_interrupting: bool,
     pub trigger: bool,
+    pub parallel_gateway: bool,
+    pub loop_type: Option<LoopType>,
     pub expanded: bool,
     pub horizontal: bool,
     pub bounds: Option<Bounds>,
@@ -180,8 +189,8 @@ impl Reader {
         }
         if traverse {
             for child in el.elements() {
-                if modeled && is_owned_data(child.local()) && names.child_matches(child, MODEL, child.local()) {
-                    continue; // Element reading already handled the visible owner's data.
+                if modeled && (is_owned_data(child.local()) || is_loop(child.local())) && names.child_matches(child, MODEL, child.local()) {
+                    continue; // Element reading already handled the owner's data and loop marker.
                 }
                 self.visit(child, names)?;
             }
@@ -206,8 +215,15 @@ impl Reader {
             return Err(fail("the model has more than 1024 elements"));
         }
         let Some(id) = self.unique(el)? else { return Ok(()) };
-        let documentation = self.documentation(el, names);
-        let name = if kind == "textAnnotation" { child_text(el, names, "text").unwrap_or_default() } else { word(el.attr("name")) };
+        let documentation = self.child_text(el, names, "documentation").unwrap_or_default();
+        let name = if kind == "textAnnotation" { self.child_text(el, names, "text").unwrap_or_default() } else { word(el.attr("name")) };
+        let mut loops = el.elements().filter(|child| is_loop(child.local()) && names.child_matches(child, MODEL, child.local()));
+        let loop_type = loops.next().map(|child| match child.local() {
+            "standardLoopCharacteristics" => LoopType::Standard,
+            _ if matches!(child.attr("isSequential"), Some("true" | "1")) => LoopType::Sequential,
+            _ => LoopType::Parallel,
+        });
+        self.result.omitted += loops.count();
         let inline: Vec<_> =
             el.elements().filter(|child| child.local().ends_with("EventDefinition") && names.child_matches(child, MODEL, child.local())).collect();
         let references: Vec<_> = el.elements().filter(|child| names.child_matches(child, MODEL, "eventDefinitionRef")).collect();
@@ -234,7 +250,9 @@ impl Reader {
             event_ref,
             default_flow: self.reference(el.attr("default"), names),
             non_interrupting: el.attr("cancelActivity") == Some("false") || el.attr("isInterrupting") == Some("false"),
-            trigger: el.attr("triggeredByEvent") == Some("true") || el.attr("instantiate") == Some("true"),
+            trigger: matches!(el.attr("triggeredByEvent"), Some("true" | "1")) || matches!(el.attr("instantiate"), Some("true" | "1")),
+            parallel_gateway: el.attr("eventGatewayType") == Some("Parallel"),
+            loop_type,
             expanded: false,
             horizontal: true,
             bounds: None,
@@ -292,7 +310,8 @@ impl Reader {
             self.result.omitted += 1;
             return Ok(());
         };
-        let documentation = self.documentation(el, names);
+        let documentation = self.child_text(el, names, "documentation").unwrap_or_default();
+        let condition = self.child_text(el, names, "conditionExpression");
         self.result.flows.push(Flow {
             id,
             name: word(el.attr("name")),
@@ -300,7 +319,7 @@ impl Reader {
             kind: kind.to_owned(),
             source,
             target,
-            condition: child_text(el, names, "conditionExpression"),
+            condition,
             direction: word(el.attr("associationDirection")),
             waypoints: Vec::new(),
         });
@@ -404,13 +423,13 @@ impl Reader {
         (!token.is_empty()).then(|| word(Some(token)))
     }
 
-    fn documentation(&mut self, el: &El, names: &Names<'_>) -> String {
-        let mut docs = el.elements().filter(|child| names.child_matches(child, MODEL, "documentation"));
-        let Some(first) = docs.next() else { return String::new() };
-        let text = first.text();
-        let truncated = text.chars().take(MAX_WORDS + 1).count() > MAX_WORDS;
-        self.result.omitted += docs.count() + usize::from(truncated);
-        word(Some(&text))
+    fn child_text(&mut self, el: &El, names: &Names<'_>, name: &str) -> Option<String> {
+        let mut children = el.elements().filter(|child| names.child_matches(child, MODEL, name));
+        let text = children.next()?.text();
+        let mut chars = text.chars();
+        let kept = chars.by_ref().take(MAX_WORDS).collect();
+        self.result.omitted += children.count() + usize::from(chars.next().is_some());
+        Some(kept)
     }
 }
 
@@ -428,8 +447,8 @@ fn bounds(el: &El) -> Option<Bounds> {
     (width > 0.0 && height > 0.0).then_some(Bounds { x, y, width, height })
 }
 
-fn child_text(el: &El, names: &Names<'_>, name: &str) -> Option<String> {
-    el.elements().find(|child| names.child_matches(child, MODEL, name)).map(|child| word(Some(&child.text())))
+fn is_loop(name: &str) -> bool {
+    matches!(name, "standardLoopCharacteristics" | "multiInstanceLoopCharacteristics")
 }
 
 fn word(value: Option<&str>) -> String {

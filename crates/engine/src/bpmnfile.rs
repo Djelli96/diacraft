@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use diacraft_bpmn::{Element, Flow, Point, Process};
+use diacraft_bpmn::{Element, Flow, LoopType, Point, Process};
 use diacraft_doc::{Cell, CellAddr, CellName, Connects, Document, Row, RowKey, Section, Shape, Sheet, Text, TextPart, Value};
 use diacraft_layout::{Direction, Graph, Node, Settings, Style};
 use web_time::Instant;
@@ -273,6 +273,14 @@ fn master(element: &Element) -> &'static str {
 }
 
 fn shape_fields(element: &Element, out: &mut BTreeMap<&str, &str>) {
+    if let Some(marker) = element.loop_type {
+        let value = match marker {
+            LoopType::Standard => "Standard",
+            LoopType::Parallel => "Parallel MultiInstance",
+            LoopType::Sequential => "Sequential MultiInstance",
+        };
+        out.insert("BpmnLoopType", value);
+    }
     let (key, value) = match element.kind.as_str() {
         "userTask" => ("BpmnTaskType", "User"),
         "serviceTask" => ("BpmnTaskType", "Service"),
@@ -288,6 +296,7 @@ fn shape_fields(element: &Element, out: &mut BTreeMap<&str, &str>) {
         "inclusiveGateway" => ("BpmnGatewayType", "Inclusive"),
         "parallelGateway" => ("BpmnGatewayType", "Parallel"),
         "complexGateway" => ("BpmnGatewayType", "Complex"),
+        "eventBasedGateway" if element.trigger && element.parallel_gateway => ("BpmnGatewayType", "Parallel Event (Instantiate)"),
         "eventBasedGateway" if element.trigger => ("BpmnGatewayType", "Exclusive Event (Instantiate)"),
         "eventBasedGateway" => ("BpmnExclusiveType", "Event"),
         "exclusiveGateway" => ("BpmnMarkerVisible", "1"),

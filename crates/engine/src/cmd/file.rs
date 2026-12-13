@@ -1851,12 +1851,19 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
         let (doc, imported) = crate::bpmnfile::read(&loaded.bytes, path, loaded.room.bytes())
             .map_err(|why| failed(cmd, format!("cannot open the BPMN process: {why}")))?;
         drop(loaded.bytes);
+        let plan = Plan::of(&doc, StencilList::Drawing);
         s.replace_document(cmd, doc)?;
+        let told = plan.open(s, Some(loaded.room));
         let mut result = describe(cmd, s)?;
-        let warnings: Vec<String> = crate::import::what_changed(&imported).into_iter().take(WARNINGS_SHOWN).collect();
+        if told.report {
+            result["stencils"] = stencils_json(s, told.ignored);
+        }
+        let stencil_note = told.words();
+        let warning_count = imported.warning_count().saturating_add(u64::from(stencil_note.is_some()));
+        let warnings: Vec<String> = crate::import::what_changed(&imported).into_iter().chain(stencil_note).take(WARNINGS_SHOWN).collect();
         result["file"] = json!({
             "variant": "bpmn", "kind": "drawing", "form": "xml", "new_from_import": true, "bytes": size, "pages": 1,
-            "warnings": warnings, "warning_count": imported.warning_count(), "skipped_count": 0, "diacraft": {"state": "absent"},
+            "warnings": warnings, "warning_count": warning_count, "skipped_count": 0, "diacraft": {"state": "absent"},
         });
         result["imported"] = imported.to_json();
         return Ok(result);
