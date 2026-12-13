@@ -215,6 +215,11 @@ impl Builder {
         }
         if family == Family::Stand {
             self.stand_in(sheet, style);
+        } else if matches!(family, Family::Annotation | Family::AnnotationWithLeader)
+            && let Some(name) = style.text(Key::Shape)
+        {
+            // These have their own editable outlines, so keep the library name without counting a stand-in.
+            kit::user_row(sheet, "drawio_shape", name);
         }
         Ok(())
     }

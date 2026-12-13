@@ -377,6 +377,34 @@ fn goes_round(points: &[(f64, f64)], both: bool) -> bool {
     })
 }
 
+/// The direction of a library annotation whose bracket and optional leader still match the imported outline.
+/// A group mirror can reverse the order of the four bracket points.
+pub(super) fn annotation_direction(steps: &[Step], size: Size, leader: bool) -> Option<&'static str> {
+    if !(size.width.abs() > 1.0e-9 && size.height.abs() > 1.0e-9) {
+        return None;
+    }
+    let [Step::Move(a), Step::Line(b), Step::Line(c), Step::Line(d), tail @ ..] = steps else { return None };
+    let spine = if leader { 0.5 } else { 0.0 };
+    ["east", "south", "west", "north"].into_iter().find(|&direction| {
+        let at = |p: &Point, u: f64, v: f64| {
+            let (x, y) = match direction {
+                "south" => (1.0 - v, u),
+                "west" => (1.0 - u, 1.0 - v),
+                "north" => (v, 1.0 - u),
+                _ => (u, v),
+            };
+            (p.x / size.width - x).abs() <= SHARE_EPS && (1.0 - p.y / size.height - y).abs() <= SHARE_EPS
+        };
+        let bracket = |top, bottom| at(a, 1.0, top) && at(b, spine, top) && at(c, spine, bottom) && at(d, 1.0, bottom);
+        (bracket(0.0, 1.0) || bracket(1.0, 0.0))
+            && match tail {
+                [] => !leader,
+                [Step::Move(from), Step::Line(to)] => leader && at(from, 0.0, 0.5) && at(to, spine, 0.5),
+                _ => false,
+            }
+    })
+}
+
 /// The keys of the named outline the one shown section is, or `None` for a stencil.
 pub(super) fn named(section: &Section, steps: &[Step], size: Size, rounding: f64) -> Option<Vec<(&'static str, String)>> {
     if fills_box_as_ellipse(&section.rows, size) {

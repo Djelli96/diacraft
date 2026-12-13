@@ -599,15 +599,28 @@ impl<'d> Mapper<'_, 'd> {
             _ => None,
         };
         let is_box = named.as_ref().is_some_and(|keys| keys.iter().any(|(k, _)| *k == "rounded"));
-        if let Some((name, icon)) = stand_in(reader, sheet)
-            && (sections.is_empty() && !cut || is_box)
-        {
-            style.push(("shape", name));
-            if let Some((key, value)) = icon {
-                style.push((key, value));
+        if let Some((name, icon)) = stand_in(reader, sheet) {
+            if matches!(name.as_str(), "mxgraph.flowchart.annotation_1" | "mxgraph.flowchart.annotation_2") {
+                if !cut
+                    && rounding == 0.0
+                    && let ([section], [Some(steps)]) = (sections, walked.as_slice())
+                    && section.no_fill
+                    && let Some(direction) = outline::annotation_direction(steps, size, name.ends_with("_2"))
+                {
+                    style.push(("shape", name));
+                    if direction != "east" {
+                        style.push(("direction", direction.to_owned()));
+                    }
+                    return;
+                }
+            } else if sections.is_empty() && !cut || is_box {
+                style.push(("shape", name));
+                if let Some((key, value)) = icon {
+                    style.push((key, value));
+                }
+                style.extend(named.into_iter().flatten().filter(|(k, v)| !(*k == "rounded" && v == "0")));
+                return;
             }
-            style.extend(named.into_iter().flatten().filter(|(k, v)| !(*k == "rounded" && v == "0")));
-            return;
         }
         if sections.is_empty() && !cut {
             style.push(("text", String::new()));
@@ -653,7 +666,7 @@ impl<'d> Mapper<'_, 'd> {
     }
 }
 
-/// The draw.io shape name a stand-in keeps (M-KEEP), and its icon key and value.
+/// The draw.io library name a stand-in or annotation keeps (M-KEEP), and its icon key and value.
 fn stand_in(reader: &Reader<'_>, sheet: &SheetRef) -> Option<(String, Option<(&'static str, String)>)> {
     let user = |name: &str| {
         let addr = CellAddr::in_row("User", None, RowKey::name(name), "Value");
