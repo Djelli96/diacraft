@@ -16,7 +16,7 @@ Choose [Right-Angle](ctl:ConnectorRightAngle), [Straight Lines](ctl:ConnectorStr
 
 ## Route around shapes {#obstacles}
 
-When DiaCraft routes one of its right-angle connectors directly on the page, not inside a group, it tries to go around other shapes marked as obstacles. The ends stay where they are glued. Moving only an obstacle does not change an existing route. To have DiaCraft try again, select the connector and choose **Reset Connector**; this replaces manually drawn bends too.
+When DiaCraft routes one of its right-angle connectors directly on the page, outside a group, it tries to go around other shapes marked as obstacles. The ends stay where they are glued. Moving only an obstacle does not change an existing route. To have DiaCraft try again, select the connector and choose [Reset Connector](ctl:ConnectorResetConnector). This replaces manually drawn bends too.
 
 ## Show line jumps {#jumps}
 
