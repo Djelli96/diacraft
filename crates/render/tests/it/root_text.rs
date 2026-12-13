@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use diacraft_color::Rgba;
 use diacraft_doc::root_text::{CELLS, RootCell, Scope, complete};
-use diacraft_doc::{Document, RowKey, SharedVec};
+use diacraft_doc::{Cell, CellAddr, Document, RowKey, SharedVec};
 use diacraft_render::Renderer;
 use diacraft_testkit::build::{ShapeBuilder, StyleBuilder};
 use diacraft_text::{BlockFormat, CharFormat, ParaFormat};
@@ -181,7 +181,8 @@ fn text_with_no_alignment_anywhere_is_centred_with_and_without_the_cells() {
 
 #[test]
 fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
-    let drawing = |font: Option<&str>| {
+    let saved = |value: &str| Cell::constant(diacraft_doc::Value::from_text(value));
+    let drawing = |font: Option<Cell>| {
         let run = RowKey::Ix(0);
         let mut label = rect(1, 0.1, 0.1, 1.1, 0.8).cell("FillPattern", "0").cell("LinePattern", "0").text("AAAA AAAA").row_cell(
             "Character",
@@ -191,11 +192,11 @@ fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
             "0.1666666667",
         );
         if let Some(font) = font {
-            label = label.row_cell("Character", None, run.clone(), "Font", font);
+            label = label.set(CellAddr::in_row("Character", None, run.clone(), "Font"), font);
         }
         base().root(|r| r.row_cell("Character", None, run, "Font", "Root Face")).page(1, page(2.0, 1.5).shape(label)).build()
     };
-    let zeroes = ["0", "-0"].map(|value| drawing(Some(value)));
+    let zeroes = [saved("0"), saved("-0"), Cell::with_formula("1-1", None), Cell::with_formula("\"0\"", None)].map(|font| drawing(Some(font)));
     let inherited = drawing(None);
     let at = diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(1), 0);
     for zero in &zeroes {
@@ -208,11 +209,16 @@ fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
     db.add_font_data(diacraft_fonts::synth::SynthFont::new("Root Face").ascii(1000).build());
     assert_eq!(db.default_family().as_deref(), Some("Body Sans"));
     let mut renderer = Renderer::with_fonts(db);
-    let default = draw_with(&mut renderer, &drawing(Some("Body Sans"))).r.rgba_premul;
+    let default = draw_with(&mut renderer, &drawing(Some(saved("Body Sans")))).r.rgba_premul;
     let root = draw_with(&mut renderer, &inherited).r.rgba_premul;
     assert!(default != root, "the inherited root face is visibly different");
     for zero in &zeroes {
         assert!(draw_with(&mut renderer, zero).r.rgba_premul == default, "either sign of zero draws the application's default face");
+    }
+    for (case, font) in [("empty", saved("")), ("FALSE", Cell::with_formula("FALSE", None)), ("saved FALSE", saved("0").with_unit("BOOL"))] {
+        let doc = drawing(Some(font));
+        assert_eq!(diacraft_render::with_face_reader(&doc, |faces| faces.named_font(&at, 0)).as_deref(), Some("Root Face"), "{case}");
+        assert!(draw_with(&mut renderer, &doc).r.rgba_premul == root, "{case} must draw in the root face");
     }
 }
 

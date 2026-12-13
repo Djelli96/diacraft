@@ -20,7 +20,7 @@ use std::sync::Arc;
 use diacraft_calc::{Budget, CellAddress, CellError, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Calc};
 use diacraft_color::Rgba;
 use diacraft_doc::lang::{self, Tag};
-use diacraft_doc::{CellAddr, Document, Reading, Resolved, Resolver, RowKey, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Document, Reading, Resolved, Resolver, RowKey, ShapeRef, SheetRef, ValueKind};
 
 use crate::skips::{SkipKind, Skips};
 use crate::worked::WorkedCache;
@@ -48,6 +48,11 @@ pub enum Val {
 }
 
 impl Val {
+    /// A Boolean names no face. Converting FALSE to a number would turn it into an explicit default font.
+    fn from_bool(kind: ValueKind, value: bool) -> Self {
+        if kind == ValueKind::Font { Self::Missing } else { Self::Num(f64::from(u8::from(value))) }
+    }
+
     /// The text representation used by the renderer's format cells.
     pub(crate) fn into_text(self) -> Option<Arc<str>> {
         match self {
@@ -273,7 +278,7 @@ impl<'a, 'c> Cx<'a, 'c> {
         }
         let val = match answer {
             Some(Calc::Number(q)) if q.stored.is_finite() => Val::Num(q.stored),
-            Some(Calc::Bool(b)) => Val::Num(if b { 1.0 } else { 0.0 }),
+            Some(Calc::Bool(b)) => Val::from_bool(found.default.kind, b),
             Some(Calc::Color(c)) => Val::Color(Rgba::rgb(c.r, c.g, c.b)),
             Some(Calc::Text(t)) => Val::Text(t),
             // The theme answered that it holds no value: a stop past its entry's list, as for a marker.
@@ -293,10 +298,16 @@ impl<'a, 'c> Cx<'a, 'c> {
             return self.default_of(at, found, depth);
         };
         match value.reading() {
+            Reading::Number(_)
+                if found.default.kind == ValueKind::Font
+                    && found.value.cell.and_then(|c| c.unit.as_deref()).is_some_and(|u| u.trim().eq_ignore_ascii_case("BOOL")) =>
+            {
+                Val::Missing
+            }
             Reading::Number(n) => Val::Num(n),
             Reading::Empty => self.default_of(at, found, depth),
             Reading::Infinite { negative } => Val::Num(if negative { -BIG } else { BIG }),
-            Reading::Themed => self.themed(at, addr),
+            Reading::Themed => self.themed(at, addr, found.default.kind),
             Reading::Text => {
                 let text = value.text();
                 // A colour cell's `V` is `#RRGGBB` (`#` and six hex digits in
@@ -307,9 +318,9 @@ impl<'a, 'c> Cx<'a, 'c> {
                 {
                     Val::Color(rgba)
                 } else if text.eq_ignore_ascii_case("true") {
-                    Val::Num(1.0)
+                    Val::from_bool(found.default.kind, true)
                 } else if text.eq_ignore_ascii_case("false") {
-                    Val::Num(0.0)
+                    Val::from_bool(found.default.kind, false)
                 } else {
                     Val::Text(Arc::from(text))
                 }
@@ -345,7 +356,7 @@ impl<'a, 'c> Cx<'a, 'c> {
     }
 
     /// The theme's answer for a cell whose value is the marker. Kept per cell.
-    fn themed(&self, at: &SheetRef, addr: &CellAddr) -> Val {
+    fn themed(&self, at: &SheetRef, addr: &CellAddr, kind: ValueKind) -> Val {
         let key = (at.clone(), addr.clone());
         // Each borrow ends in the statement that takes it: none is open while the next is taken, or while `note` runs.
         let known = self.themed.borrow().get(&key).cloned();
@@ -356,7 +367,7 @@ impl<'a, 'c> Cx<'a, 'c> {
         let answer = self.ev.borrow_mut().evaluate(&asked);
         let val = match answer {
             Calc::Number(q) if q.stored.is_finite() => Val::Num(q.stored),
-            Calc::Bool(b) => Val::Num(if b { 1.0 } else { 0.0 }),
+            Calc::Bool(b) => Val::from_bool(kind, b),
             Calc::Color(c) => Val::Color(Rgba::rgb(c.r, c.g, c.b)),
             Calc::Text(t) => Val::Text(t),
             // The theme answered that it holds no value: a stop past its entry's list. The row has no

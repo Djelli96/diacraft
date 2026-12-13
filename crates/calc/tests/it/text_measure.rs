@@ -8,7 +8,7 @@
 use std::sync::{Arc, OnceLock};
 
 use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, Fonts, Value};
-use diacraft_doc::{CellAddr, Document, Owner, RowKey, ShapeRef, SheetRef, TextPart};
+use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, ShapeRef, SheetRef, TextPart};
 use diacraft_fonts::synth::SynthFont;
 use diacraft_fonts::{FontDb, FontStyle};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
@@ -433,7 +433,8 @@ fn an_explicit_zero_font_measures_in_the_default_face_not_the_root_face() {
     let db = db_of(&[SynthFont::new("Body Sans").ascii(500), SynthFont::new("Root Face").ascii(1000)]);
     assert_eq!(db.default_family().as_deref(), Some("Body Sans"));
     let fonts = Fonts::new(db);
-    let measure = |font: Option<&str>, formula: &str| {
+    let saved = |value: &str| Cell::constant(diacraft_doc::Value::from_text(value));
+    let measure = |font: Option<Cell>, formula: &str| {
         let run = RowKey::Ix(0);
         let mut label = ShapeBuilder::new(1)
             .text_parts(parts("AAAA AAAA"))
@@ -442,7 +443,7 @@ fn an_explicit_zero_font_measures_in_the_default_face_not_the_root_face() {
             .cell("RightMargin", "0")
             .row_formula("User", None, RowKey::name("Probe"), "Value", formula, "0");
         if let Some(font) = font {
-            label = label.row_cell("Character", None, run.clone(), "Font", font);
+            label = label.set(CellAddr::in_row("Character", None, run.clone(), "Font"), font);
         }
         let doc =
             DocBuilder::new().root(|r| r.row_cell("Character", None, run, "Font", "Root Face")).page(1, PageBuilder::new().shape(label)).build();
@@ -452,12 +453,16 @@ fn an_explicit_zero_font_measures_in_the_default_face_not_the_root_face() {
         q.stored
     };
     for formula in ["TEXTWIDTH(TheText)", "TEXTHEIGHT(TheText,1.1 in)"] {
-        let default = measure(Some("Body Sans"), formula);
+        let default = measure(Some(saved("Body Sans")), formula);
         let root = measure(None, formula);
         assert!(!near(default, root), "{formula}: the inherited root face must measure differently");
-        for value in ["0", "-0"] {
-            let zero = measure(Some(value), formula);
-            assert!(near(zero, default), "{formula}: {value} must match the default face, got {zero}, wanted {default}");
+        for font in [saved("0"), saved("-0"), Cell::with_formula("1-1", None), Cell::with_formula("\"0\"", None)] {
+            let zero = measure(Some(font), formula);
+            assert!(near(zero, default), "{formula}: zero must match the default face, got {zero}, wanted {default}");
+        }
+        for (case, font) in [("empty", saved("")), ("FALSE", Cell::with_formula("FALSE", None)), ("saved FALSE", saved("0").with_unit("BOOL"))] {
+            let measured = measure(Some(font), formula);
+            assert!(near(measured, root), "{formula}: {case} must match the root face, got {measured}, wanted {root}");
         }
     }
 }

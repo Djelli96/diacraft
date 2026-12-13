@@ -58,7 +58,8 @@ use diacraft_fonts::{FontDb, FontStyle, MatchKind, standin};
 use diacraft_text::{BlockFormat, CharFormat, Laid, Note, ParaFormat, Run, TabStop, lay_out, limits};
 use diacraft_units::{Quantity, Unit};
 
-use crate::eval::Evaluator;
+use crate::cells::CellKind;
+use crate::eval::{Evaluator, OperandMode};
 use crate::rules::{BAD_ARGUMENT_ERROR, LOOP_ERROR, MAX_TEXT_BYTES, TEXT_MEASURE_TERM};
 use crate::value::{CellError, Value};
 
@@ -225,6 +226,13 @@ impl Evaluator<'_, '_> {
             None => Ok(None),
             Some(read) => match &read.view {
                 Value::Error(_) | Value::Unsupported(_) => Err(read.view.clone()),
+                // An empty Font reads as "0" by default. Only a saved value or an evaluated formula can override the root face.
+                _ if addr.cell == "Font"
+                    && read.saved.is_none()
+                    && (read.kind != CellKind::Formula || self.ctx.opts.operands == OperandMode::Cached) =>
+                {
+                    Ok(None)
+                }
                 v => Ok(Some(v.clone())),
             },
         }
