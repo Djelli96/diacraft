@@ -96,7 +96,13 @@ fn a_name_with_no_extension_gets_png_and_a_name_the_engine_would_refuse_is_told_
     press(&mut w, "backstage.Export");
     w.rest();
     let words = w.state().open_error().expect("a refusal is shown over the drawing").to_owned();
-    assert_eq!(words, "photo.jpg was not exported: \".jpg\" is not an export type. Name the file with .png, .svg, .pdf, .drawio or .pptx.");
+    assert!(
+        words.starts_with(
+            "photo.jpg was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page of the drawing, a .pptx presentation, or a .drawio copy"
+        ),
+        "{words}"
+    );
+    assert!(words.contains(".png, .svg, .pdf, .html, .drawio or .pptx"), "{words}");
     assert!(!dir.file("photo.jpg").exists());
     assert!(!words.contains("file.export") && !words.contains("::") && !words.contains(dir.path().to_str().unwrap()), "{words}");
 
