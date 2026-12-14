@@ -35,7 +35,7 @@ pub(super) fn export(
         None => doc.first_foreground_page().ok_or_else(|| bad(cmd, "the drawing has no pages"))?,
     };
     if super::flag(p, "compressed", cmd)? {
-        return Err(bad(cmd, "`compressed` is only for draw.io exports"));
+        return Err(bad(cmd, "`compressed` is only for .drawio diagram exports"));
     }
     match format {
         ExcalidrawExport::Scene => {
