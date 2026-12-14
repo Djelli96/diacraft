@@ -243,11 +243,14 @@ fn an_opened_drawio_file_is_a_new_drawing_until_a_save_as_makes_it_the_drawings_
 fn mermaid_import_opens_as_a_new_editable_drawing_and_refusal_keeps_it() {
     let dir = Dir::new();
     let mut s = drawing();
-    let path = dir.path("flow.mmd");
+    let path = dir.path("plan.v2.mmd");
     let source = b"flowchart TD\nA[Start] --> B[End]";
     std::fs::write(&path, source).unwrap();
     let opened = run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(opened["file"]["variant"], "mermaid");
+    assert_eq!(opened["file"]["form"], "source");
+    assert_eq!(opened["file"]["bytes"], source.len());
+    assert_eq!(s.document().unwrap().title.as_ref(), "plan.v2");
     assert_eq!(status(&mut s)["has_file"], false);
     assert_eq!(s.document().unwrap().page(1).unwrap().shapes.len(), 3);
     assert_eq!(std::fs::read(&path).unwrap(), source);
@@ -255,6 +258,20 @@ fn mermaid_import_opens_as_a_new_editable_drawing_and_refusal_keeps_it() {
     std::fs::write(&path, b"sequenceDiagram\nA->>B: Ping").unwrap();
     assert!(refusal(s.execute("file.open", &json!({"path": path}))).contains("only Mermaid flowcharts"));
     assert_eq!(s.document(), Some(&before));
+}
+
+#[test]
+fn a_scene_json_drawing_keeps_its_reader_with_a_mermaid_suffix() {
+    use diacraft_testkit::scenejson::{encoded, rect};
+
+    let dir = Dir::new();
+    let input = encoded(&[rect("a", 0., 0., 96., 48.)]);
+    let path = dir.write("scene.mmd", &input);
+    let mut s = drawing();
+    let opened = run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(opened["file"]["variant"], "excalidraw");
+    assert_eq!(opened["file"]["form"], "scene");
+    assert_eq!(std::fs::read(path).unwrap(), input);
 }
 
 #[test]

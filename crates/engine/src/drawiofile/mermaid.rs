@@ -16,7 +16,11 @@ pub(crate) fn file_is_mermaid(path: &str, bytes: &[u8]) -> bool {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("mmd") || ext.eq_ignore_ascii_case("mermaid"));
-    named && !bytes.starts_with(b"PK") && diacraft_mxfile::sniff(bytes).is_none() && !crate::svgfile::is_ours(bytes)
+    named
+        && !bytes.starts_with(b"PK")
+        && diacraft_mxfile::sniff(bytes).is_none()
+        && !crate::svgfile::is_ours(bytes)
+        && diacraft_scenejson::sniff(bytes).is_none()
 }
 
 struct Node {
@@ -225,7 +229,8 @@ mod tests {
     fn a_mermaid_suffix_does_not_preempt_recognized_diagrams() {
         let model = br#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>"#;
         let picture = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>"#;
-        for known in [model.as_slice(), picture.as_slice(), b"PK\x03\x04"] {
+        let scene = br#"{"type":"excalidraw","version":2,"elements":[]}"#;
+        for known in [model.as_slice(), picture.as_slice(), scene.as_slice(), b"PK\x03\x04"] {
             assert!(!file_is_mermaid("graph.mmd", known));
         }
         assert!(file_is_mermaid("graph.MERMAID", b"flowchart LR\nA --> B"));
@@ -236,5 +241,14 @@ mod tests {
     fn refuses_unsupported_statements_with_their_line() {
         let error = graph(b"flowchart TD\nA --> B\nsubgraph ignored").unwrap_err();
         assert!(error.contains("line 3") && error.contains("expected a node"), "{error}");
+    }
+
+    #[test]
+    fn directives_are_not_comments_and_arrows_in_labels_are_text() {
+        let error = graph(b"%% a comment\n%%{init: {}}%%\nflowchart TD\nA").unwrap_err();
+        assert_eq!(error, "Mermaid line 2: directives are not supported");
+        let xml = graph(b"graph LR\nA[\"literal --> #quot;#65;#quot;\"] -->|#amp;| B").unwrap();
+        assert!(xml.contains("literal --&gt; &quot;A&quot;"));
+        assert!(xml.contains(r#"value="&amp;""#));
     }
 }
