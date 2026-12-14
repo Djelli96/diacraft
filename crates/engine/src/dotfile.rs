@@ -46,6 +46,12 @@ pub fn file_limit(head: &[u8]) -> Option<u64> {
     if package(head) || (diacraft_odg::Form::of(head) == diacraft_odg::Form::Flat && diacraft_odg::sniff(head).is_some()) {
         return None;
     }
+    // A scene's type may follow its elements, beyond the prefix. A JSON object
+    // cannot begin a DOT graph, so allow the scene reader to inspect it first.
+    let text = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    if text.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'{') {
+        return Some(diacraft_scenejson::Limits::default().max_file_bytes as u64);
+    }
     match diacraft_mxfile::sniff(head) {
         Some(diacraft_mxfile::Kind::Svg) if plain_svg(head) => Some(svg::MAX_SVG_PICTURE_BYTES),
         Some(_) => Some(diacraft_mxfile::limits::MAX_FILE_BYTES),
@@ -159,7 +165,10 @@ impl Warnings {
     }
 
     fn finish(self) -> Vec<Note> {
-        self.0.into_iter().map(|(class, count)| Note { class: class.to_owned(), count: count as u64, cases: Vec::new() }).collect()
+        self.0
+            .into_iter()
+            .map(|(class, count)| Note { class: class.to_owned(), count: count as u64, cases: Vec::new(), libraries: Vec::new() })
+            .collect()
     }
 }
 
@@ -539,6 +548,7 @@ mod tests {
         assert_eq!(probe_length(dot), 0);
         assert!((1..=64 * 1024).contains(&probe_length(dot + 1)));
         assert_eq!(file_limit(b"digraph { a -> b }"), Some(dot));
+        assert_eq!(file_limit(b"\xEF\xBB\xBF\n {"), Some(diacraft_scenejson::Limits::default().max_file_bytes as u64));
         assert_eq!(file_limit(b"PK\x03\x04"), None);
         assert_eq!(file_limit(b"\x1f\x8b"), Some(svg));
         assert_eq!(file_limit(br#"<svg width="20" height="20">"#), Some(svg));

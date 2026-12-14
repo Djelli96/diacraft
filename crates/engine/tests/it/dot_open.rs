@@ -206,3 +206,15 @@ fn oversized_dot_is_refused_at_the_file_limit() {
     let err = s.execute("file.open", &json!({"path":file})).unwrap_err();
     assert!(err.to_string().contains(&format!("larger than {} bytes", diacraft_dot::MAX_INPUT)), "{err}");
 }
+
+#[test]
+fn a_dot_extension_keeps_the_scene_reader_limit_even_with_a_late_type() {
+    let dir = Dir::new();
+    let mut scene = br#"{"elements":[],"#.to_vec();
+    scene.resize(5 << 20, b' ');
+    scene.extend_from_slice(br#""type":"excalidraw"}"#);
+    let file = dir.write("scene.gv", &scene);
+    let mut s = Session::isolated();
+    let opened = run(&mut s, "file.open", json!({"path":file}));
+    assert_eq!(opened["file"]["variant"], "excalidraw");
+}

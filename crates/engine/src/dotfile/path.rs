@@ -117,7 +117,7 @@ pub(super) fn routes(graph: &Graph, nodes: &[LayoutNode], notes: &mut Warnings) 
 
 fn automatic(from: Point, to: Point, sides: Sides, index: u32) -> Geometry {
     if matches!(sides, Sides::RightTop) {
-        let mut points = route(from, Some(Dir::Right), to, Some(Dir::Up));
+        let mut points = route(from, Some(Dir::Right), to, Some(Dir::Up), None);
         let extra = f64::from(index) * STANDOFF;
         for point in &mut points {
             if point.0 > from.0 {
@@ -136,7 +136,7 @@ fn automatic(from: Point, to: Point, sides: Sides, index: u32) -> Geometry {
     let horizontal = matches!(sides, Sides::LeftRight);
     if index == 0 {
         let (x, y) = if horizontal { (dx, 0.0) } else { (0.0, dy) };
-        return Geometry::Automatic { points: route(from, Dir::from_vector(x, y), to, Dir::from_vector(-x, -y)), label: None };
+        return Geometry::Automatic { points: route(from, Dir::from_vector(x, y), to, Dir::from_vector(-x, -y), None), label: None };
     }
     let offset = f64::from(index.div_ceil(2)) * if index.is_multiple_of(2) { -STANDOFF } else { STANDOFF };
     let (mx, my) = ((from.0 + to.0) * 0.5, (from.1 + to.1) * 0.5);
