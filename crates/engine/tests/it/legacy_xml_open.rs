@@ -77,6 +77,8 @@ fn a_masters_only_stencil_opens_its_masters_as_editable_pages() {
     assert_eq!(page.shapes.get(0).unwrap().id, 17);
     assert_eq!(doc.masters.get(0).unwrap().id, 4);
     run(&mut session, "shape.move", json!({"page": 1, "ids": [17], "dx": 1, "dy": 1}));
+    run(&mut session, "file.export", json!({"path": dir.path("prototype.svg")}));
+    assert!(String::from_utf8(dir.read("prototype.svg")).unwrap().contains("<svg"));
 }
 
 #[test]

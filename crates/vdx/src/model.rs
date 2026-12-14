@@ -52,11 +52,9 @@ const GEOMETRY_FLAGS: &[&str] = &["NoFill", "NoLine", "NoShow", "NoSnap", "NoQui
 const GEOMETRY_ROWS: &[&str] =
     &["MoveTo", "LineTo", "ArcTo", "EllipticalArcTo", "Ellipse", "InfiniteLine", "PolylineTo", "NURBSTo", "SplineStart", "SplineKnot"];
 
-pub(super) fn read(root: &El, names: Names<'_>, formulas: usize) -> Result<(Document, usize), Error> {
+pub(super) fn read(root: &El, names: Names<'_>, formulas: usize, document: &mut Document, blank: &Page) -> Result<usize, Error> {
     let mut reader = Reader { names, formulas, skipped: 0 };
-    let mut document = Document::new_blank();
     document.title = Arc::from("");
-    document.pages = Default::default();
     let mut pages = BTreeSet::new();
     let mut masters = BTreeSet::new();
     let mut styles = BTreeSet::new();
@@ -73,7 +71,7 @@ pub(super) fn read(root: &El, names: Names<'_>, formulas: usize) -> Result<(Docu
                     }
                     let id = unique_id(el, &mut pages, "a legacy page needs a unique numeric ID")?;
                     let page = reader.page(el, id)?;
-                    document.pages.push(Arc::new(page));
+                    document.pages.push(super::sized_page(page, blank));
                 }
             }
             "Masters" => {
@@ -116,7 +114,7 @@ pub(super) fn read(root: &El, names: Names<'_>, formulas: usize) -> Result<(Docu
             _ => reader.skip(),
         }
     }
-    Ok((document, reader.skipped))
+    Ok(reader.skipped)
 }
 
 struct Reader<'a> {

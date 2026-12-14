@@ -12,7 +12,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, PullLimits, XmlError, XmlLimits, XmlText};
-use diacraft_doc::{DocError, Document, MAX_PAGES, Page};
+use diacraft_doc::{CellName, DocError, Document, MAX_PAGES, Page};
 
 mod model;
 
@@ -137,13 +137,28 @@ pub fn read(bytes: &[u8], room: u64) -> Result<Imported, Error> {
         .map_err(|error| if matches!(error, XmlError::TooManyNodes { .. }) && items < MAX_XML_ITEMS { Error::NoRoom } else { Error::Xml(error) })?;
     let declaration = root_names(&root).ok_or(Error::WrongRoot)?;
     let names = Names { prefix: root.prefix(), declaration: &declaration };
-    let (mut document, skipped) = model::read(&root, names, formulas)?;
-    let master_pages = if document.pages.is_empty() { show_masters(&mut document)? } else { 0 };
+    let mut document = Document::new_blank();
+    let blank = document.pages.remove(0).ok_or(Error::Invalid("the blank drawing has no page"))?;
+    let skipped = model::read(&root, names, formulas, &mut document, &blank)?;
+    let master_pages = if document.pages.is_empty() { show_masters(&mut document, &blank)? } else { 0 };
     document.check_limits().map_err(Error::Model)?;
     Ok(Imported { document, skipped, master_pages })
 }
 
-fn show_masters(document: &mut Document) -> Result<usize, Error> {
+/// Previews and exports need both dimensions, even for a master shown on its own page.
+/// Copy only the missing cells and leave the master sheet as it came in.
+fn sized_page(mut page: Page, blank: &Page) -> Arc<Page> {
+    for name in ["PageWidth", "PageHeight"] {
+        if page.sheet.cell(name).is_none()
+            && let Some(cell) = blank.sheet.cell(name)
+        {
+            Arc::make_mut(&mut page.sheet).cells.insert(CellName::new(name), cell.clone());
+        }
+    }
+    Arc::new(page)
+}
+
+fn show_masters(document: &mut Document, blank: &Page) -> Result<usize, Error> {
     let mut pages = Vec::new();
     for master in document.masters.iter().filter(|master| !master.shapes.is_empty()) {
         if pages.len() >= MAX_PAGES {
@@ -155,7 +170,7 @@ fn show_masters(document: &mut Document) -> Result<usize, Error> {
         page.sheet = Arc::clone(&master.sheet);
         page.shapes = master.shapes.clone();
         page.connects = master.connects.clone();
-        pages.push(Arc::new(page));
+        pages.push(sized_page(page, blank));
     }
     if pages.is_empty() {
         return Err(Error::Invalid("there are no pages or editable masters in this legacy XML drawing"));
@@ -193,6 +208,28 @@ mod tests {
         let utf16: Vec<_> = [0xff, 0xfe].into_iter().chain(xml.encode_utf16().flat_map(u16::to_le_bytes)).collect();
         assert!(sniff(&utf16));
         assert!(read(&utf16, u64::MAX).is_ok());
+    }
+
+    #[test]
+    fn only_missing_page_dimensions_come_from_a_blank_drawing() {
+        let blank = Document::new_blank();
+        let defaults = &blank.page(1).unwrap().sheet;
+        let xml = format!(
+            r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1"><PageSheet><PageProps><PageWidth>17</PageWidth></PageProps></PageSheet></Page></Pages></VisioDocument>"#
+        );
+        let drawing = read(xml.as_bytes(), u64::MAX).unwrap().document;
+        let sheet = &drawing.page(1).unwrap().sheet;
+        assert_eq!(sheet.cell("PageWidth").unwrap().value.as_ref().unwrap().number(), Some(17.0));
+        assert_eq!(sheet.cell("PageHeight"), defaults.cell("PageHeight"));
+
+        let xml = format!(
+            r#"<VisioDocument xmlns="{NAMESPACE}"><Masters><Master ID="4"><Shapes><Shape ID="2"/></Shapes></Master></Masters></VisioDocument>"#
+        );
+        let drawing = read(xml.as_bytes(), u64::MAX).unwrap().document;
+        for name in ["PageWidth", "PageHeight"] {
+            assert_eq!(drawing.page(1).unwrap().sheet.cell(name), defaults.cell(name));
+            assert!(drawing.master(4).unwrap().sheet.cell(name).is_none());
+        }
     }
 
     #[test]

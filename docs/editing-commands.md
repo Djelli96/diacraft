@@ -1509,7 +1509,7 @@ and styles). None runs on a ShapeSheet's text parts, rows and names, and none ch
 
 `file.open {path}` imports DatadiagramML documents in the `2003/core` namespace (`.vdx`, `.vsx`, `.vtx`) as a clean new drawing with no file and no undo history. Use `file.save_as` to save it in a writable format. A file with drawing pages keeps them. Only a file without pages opens one page per nonempty master. This command does not load the file into More Shapes or edit the original template.
 
-The reader maps nested cells, geometry and text into the existing model. It reports some omissions in `file.skipped_count`. The binary formats are separate and do not open yet.
+The reader maps nested cells, geometry and text into the existing model. If a page or a master shown as a page omits its width or height, the reader takes the missing dimension from a blank drawing so previews and exports have a paper size. It reports some omissions in `file.skipped_count`. The binary formats are separate and do not open yet.
 
 ## Scene JSON drawings
 
@@ -7665,7 +7665,7 @@ Four window commands set what shows, each a person's setting kept in `[interface
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-12-14 | minor | Describes the legacy XML import and Save As. |
+| 2026-12-14 | minor | Describes legacy XML import, default paper dimensions and Save As. |
 | 2026-12-13 | minor |, the shapes inside the masters a data graphic makes are numbered from 5, so that a saved `.vsdx` with data graphics opens whole in the reference application (census, 2026-12-13) |
 | 2026-12-13 | minor |: the Page Size tab's Custom size boxes read and show the page's measurement unit when it is a unit of paper, else inches or millimetres, and take a length typed with a unit, where they read inches always |
 | 2026-12-13 | minor |, a set's field whose row name the shape uses for a field of another label gets a row of its own, and both fields stay, where the set's was written over the shape's, the shape records which of its rows the fields of its sets are in (`User.DiaCraftSetRows`), and take those rows and no others |
