@@ -1,0 +1,23 @@
+[package]
+name = "diacraft-bpmn-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-bpmn = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "bpmn_read"
+path = "fuzz_targets/bpmn_read.rs"
+test = false
+doc = false
+bench = false

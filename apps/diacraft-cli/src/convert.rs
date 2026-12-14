@@ -15,7 +15,7 @@
 //!
 //! **A picture type goes through [`export`]'s own path** and its options (`--page`, `--dpi`, `--text`, `--transparent`, `--bundled-fonts`): the bytes are the ones `export` writes.
 //!
-//! **The line** is one JSON object: `in` (the type of the input: the type `file.open` says it is, told by its bytes and not its name), `out` (the path as given), `format` (the type written)
+//! **The line** is one JSON object: `in` (the type of the input: the type reported by the matching reader), `out` (the path as given), `format` (the type written)
 //! and `bytes`. For a drawing, the save's own counts follow: `variant`, `macros_dropped`, `parts` (`kept`, `rewritten`, `added`, `removed`: a VSDX save counts parts, any other is `null`), `copied`
 //! (the entries of a `.diacraft` package copied as they were: any other save is `null`), `carried` (what the file carries) and `checked` (what the check after the save found: the file read back and compared
 //! with the drawing, `{done, classes: [{class, words, count}], as_values, reason}`, or `null` for a save that is not through a model writer), `warning_count` and `warnings`, each `{class, words}` (the class word `roundtrip` tells it by, and what changed and where). For a picture, `export`'s
@@ -35,7 +35,7 @@ use diacraft_vsdx::{Kind, Variant};
 use serde_json::{Value, json};
 
 use crate::args::{ConvertArgs, ConvertTo};
-use crate::{Failure, export, say, warning_class, write_line};
+use crate::{Failure, export, say, warning_class, write_answer};
 
 /// The most characters of the engine's words an error repeats: a refusal of a save is a sentence and a way out, and is not cut short of it.
 const MOST_WORDS: usize = 1_000;
@@ -88,7 +88,7 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
         }
         ConvertTo::Drawing(extension) => drawing(&args.file, &args.out, extension, (args.drop_macros, args.drop_objects, args.compressed))?,
     };
-    write_line(&serde_json::to_string(&line).map_err(|e| Failure::Message(format!("cannot encode the result: {e}")))?)?;
+    write_answer(&line)?;
     for sentence in said {
         say(std::io::stderr(), &format!("{sentence}\n"));
     }
@@ -96,13 +96,15 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
 }
 
 /// The words of an engine error as a person is given them: its own, and not the command's name round them. A bug (`Internal`) is told whole, with the request to report it.
-fn engine_words(error: &EngineError) -> String {
+pub(crate) fn engine_words(error: &EngineError) -> String {
     match error {
         EngineError::BadParams { msg, .. }
         | EngineError::Failed { msg, .. }
         | EngineError::CannotOpen { msg, .. }
         | EngineError::ChangedOnDisk { msg, .. }
-        | EngineError::MacrosNotAllowed { msg, .. } => shown(msg, MOST_WORDS),
+        | EngineError::MacrosNotAllowed { msg, .. }
+        | EngineError::StencilUnavailable { msg, .. }
+        | EngineError::NotLoaded { msg, .. } => shown(msg, MOST_WORDS),
         EngineError::Disabled { reason, .. } => shown(reason, MOST_WORDS),
         EngineError::UnknownCommand(_) | EngineError::Internal { .. } => shown(&error.to_string(), MOST_WORDS),
     }
@@ -161,6 +163,10 @@ pub(crate) fn drawing(
     {
         said.extend(diacraft_engine::import::what_changed(&imported));
         line["imported"] = imported.to_json();
+    } else if opened["file"]["variant"] == "excalidraw"
+        && let Some(imported) = opened.get("imported")
+    {
+        line["imported"] = imported.clone();
     }
     Ok((line, said))
 }

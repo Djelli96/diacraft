@@ -154,7 +154,10 @@ pub(crate) fn read(bytes: &[u8], name: &str, room: u64) -> Reply<(Document, Impo
     if calculated.budget_exhausted || calculated.memory_exhausted {
         return Err("the BPMN drawing exceeded the calculation budget".to_owned());
     }
-    let notes = (omitted > 0).then(|| Note { class: "bpmn_omitted".to_owned(), count: omitted as u64, cases: Vec::new() }).into_iter().collect();
+    let notes = (omitted > 0)
+        .then(|| Note { class: "bpmn_omitted".to_owned(), count: omitted as u64, cases: Vec::new(), libraries: Vec::new() })
+        .into_iter()
+        .collect();
     Ok((doc, Imported { name: crate::shown(file, 160), notes, routed: 0, left_unrouted: 0 }))
 }
 
@@ -421,7 +424,7 @@ fn author_path(shape: &mut Shape, begin: Point, end: Point, authored: &[Point]) 
     }
     let Some(geometry) = sheet.sections.iter_mut().find(|section| section.name.as_str() == "Geometry") else { return };
     let rows = &mut Arc::make_mut(geometry).rows;
-    let inferred = if authored.is_empty() { draw::route::route(begin, None, end, None) } else { Vec::new() };
+    let inferred = if authored.is_empty() { draw::route::route(begin, None, end, None, None) } else { Vec::new() };
     let points = if authored.is_empty() { inferred.as_slice() } else { authored };
     let last = points.len().saturating_sub(1);
     for (index, point) in points.iter().enumerate() {
