@@ -72,7 +72,7 @@ fn notices(notes: Omissions) -> Vec<Note> {
     ]
     .into_iter()
     .filter(|(_, count)| *count != 0)
-    .map(|(class, count)| Note { class: class.to_owned(), count: count as u64, cases: Vec::new() })
+    .map(|(class, count)| Note { class: class.to_owned(), count: count as u64, cases: Vec::new(), libraries: Vec::new() })
     .collect()
 }
 
