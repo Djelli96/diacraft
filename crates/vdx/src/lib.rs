@@ -183,6 +183,28 @@ mod tests {
     }
 
     #[test]
+    fn bounded_probe_tolerates_a_split_character_after_the_root() {
+        let start = format!(r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1"><!--"#);
+        let xml = format!("{start}{}{}--></Page></Pages></VisioDocument>", " ".repeat(MAX_ROOT_BYTES - start.len() - 1), '\u{1F642}');
+        assert!(sniff(xml.as_bytes()));
+        assert!(read(xml.as_bytes(), u64::MAX).is_ok());
+
+        let xml = format!("{start}{}{}--></Page></Pages></VisioDocument>", " ".repeat(MAX_ROOT_BYTES / 2 - start.len() - 2), '\u{1F642}');
+        let utf16: Vec<_> = [0xff, 0xfe].into_iter().chain(xml.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        assert!(sniff(&utf16));
+        assert!(read(&utf16, u64::MAX).is_ok());
+    }
+
+    #[test]
+    fn repeated_shape_text_counts_the_omission() {
+        let xml = format!(
+            r#"<VisioDocument xmlns="{NAMESPACE}"><Pages><Page ID="1"><Shapes><Shape ID="2"><Text>first</Text><Text>second</Text></Shape></Shapes></Page></Pages></VisioDocument>"#
+        );
+        let imported = read(xml.as_bytes(), u64::MAX).unwrap();
+        assert_eq!(imported.skipped, 1);
+    }
+
+    #[test]
     fn repeated_shapes_elements_are_refused_instead_of_losing_shapes() {
         let repeated = r#"<Shapes><Shape ID="2"/></Shapes><Shapes><Shape ID="3"/></Shapes>"#;
         for body in [

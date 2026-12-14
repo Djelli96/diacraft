@@ -232,7 +232,10 @@ impl Reader<'_> {
                 return Err(Error::Invalid("a legacy shape cannot contain more than one Shapes element"));
             }
             let children = list.map_or_else(|| Ok(ShapeList::new()), |items| self.shapes(items, ids))?;
-            let text = self.names.child(child, "Text").map(|text| Arc::new(self.text(text)));
+            let mut labels = self.names.elements(child).filter(|el| el.local() == "Text");
+            let text = labels.next().map(|text| Arc::new(self.text(text)));
+            // A shape has one text block. Count any further blocks that cannot be kept.
+            self.skipped = self.skipped.saturating_add(labels.count());
             shapes.push(Arc::new(Shape {
                 id,
                 name: string(child, "Name"),

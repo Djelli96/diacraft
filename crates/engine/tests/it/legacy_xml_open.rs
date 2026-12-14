@@ -34,7 +34,7 @@ fn legacy_xml_drawings_and_templates_open_as_editable_copies() {
         let name = format!("triangle.{extension}");
         let path = dir.write(&name, xml.as_bytes());
         let mut session = Session::isolated();
-        let reply = run(&mut session, "file.open", json!({"path": path}));
+        let reply = run(&mut session, "file.open", json!({"path": path, "edit_template": extension == "vtx"}));
         assert_eq!(reply["file"]["new_from_import"], true);
         assert_eq!(reply["file"]["warning_count"], 0);
         assert!(session.path().is_none());
