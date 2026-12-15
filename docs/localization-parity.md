@@ -18,6 +18,8 @@ The target is the reference app's desktop edition, and M1 sets which release. Th
 
 ## Interface language
 
+The ribbon's tab names and four of its controls (More tabs, Expand the Ribbon, Comments and Share) can be shown in Danish, French, German, Italian, Spanish or Swedish.
+
 The language is a setting you edit by hand in the settings file; English is the default. To show the translated labels in the desktop app, close it and add these lines to the profile's `config.toml`, then reopen the app. If the file already has an `[interface]` section, add only the setting to that section. The [settings paths](development.md#the-persons-settings) depend on the platform and whether the app runs in portable mode.
 
 ```toml
@@ -37,6 +39,7 @@ DiaCraft edits right-to-left text, reads and writes language tags on text runs i
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-15 | minor | Interface language names the labels that are translated, the ribbon's tab names and four of its controls, as the README did (the owner, 2026-12-15) |
 | 2026-12-12 | minor | Document language and help: a printed header or footer writes its date and time in the region's formats, from CLDR's data |
 | 2026-12-12 | minor | The starter ribbon catalogues add Danish, French, Italian, Spanish and Swedish, with 19 labels each |
 | 2026-12-12 | minor | German ribbon labels and the profile's interface-language setting; no language picker or spelling check |

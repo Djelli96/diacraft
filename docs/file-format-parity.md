@@ -42,6 +42,15 @@ The synthetic file tests exercise the reader's fingerprint check for four combin
 
 Kani checked `PageShapes::matches_shape_colour_formula` with one recorded `(7, LineColor, 1+2)` entry. Three independent booleans select shape 7 or 11, `LineColor` or `FillForegnd`, and a separately allocated local source `1+2` or `003`. Only the exact triple matched. The hit and the three single-field misses were reachable. The full record, clear and retain sequence exceeded Kani's 300-second limit. A native test runs all three production methods on two shapes with `#123456` and `RGB(18,52,86)` swapped between line and fill. It checks four ways to clear one cell and all four sets of surviving shapes. The file regressions above cover fingerprints, serialization and reopen.
 
+## Connector labels
+
+How a connector's label moves and turns when a connected shape moves, in each kind of drawing.
+
+- **A connector you draw.** A label on a straight or right-angle connector you draw starts halfway along the whole path. If you move the label, it keeps its fraction of the path and its distance to the left or right when a connected shape moves. If you turn the label with the Text Block rotation handle, it keeps that angle on the page whether it is at the midpoint or has been moved. Both edits survive saving and reopening a `.diacraft` drawing.
+- **draw.io.** Ordinary connector labels imported from draw.io stay horizontal when a connected shape moves. A rotated label keeps its angle on the page, whether it is plain text or drawn inside a child shape; one turned within 3 degrees of its connector's line is laid exactly along the line and follows it. If a freshly imported connector has its own label placed off centre, that label follows the route when a connected shape moves, even after saving and reopening the `.diacraft` drawing.
+- **VSDX.** When a connected shape moves in an imported VSDX drawing, DiaCraft keeps the connector label’s angle formula or nonzero local angle. A numeric angle turns with the connector’s frame. Rerouting sets a label with the default angle upright. VSDX Save As also keeps the direction and size of an off-centre label on a DiaCraft bend glued at both ends when the label follows the line between those ends and uses the standard text formulas. A label with custom sizing, pin or rotation formulas keeps them ([measured example](#vsdx-label-on-a-retained-bend)).
+- **`.odg`.** In an `.odg` drawing, a label on an untransformed connector directly on the page reads horizontally to the right by default, including after a connected shape moves. When DiaCraft saves an upright label on a symmetric right-angle bend, it can use padding on one side to keep the label left or right of centre. In LibreOffice Draw, the text stays editable on the connector and follows the bend when its target moves. If another editor saves the bend with its target in a new position, DiaCraft reopens the updated path with its waypoints still editable.
+
 ## VSDX label on a retained bend
 
 VSDX Save As compensates for a change in the connector frame and retains the original text width and height on a DiaCraft-marked bend glued at both ends. The label must sit off centre on numeric pins, follow the tilted line between the ends with zero local turn, and use the native size and local-pin formulas. The writer preserves custom formulas and authored turns.
@@ -66,6 +75,7 @@ A VSDX writer keeps the order of the `Cell` elements it read, in every sheet and
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-15 | minor | A section, "Connector labels", holds the README's notes on how labels of drawn, draw.io, VSDX and `.odg` connectors move and turn (the owner, 2026-12-15) |
 | 2026-12-13 | minor | The draw.io row says a flowchart annotation turned by `direction` opens turned with its label level and is saved with the same `direction`, that a flip does not move a label (the pins of a flipped shape's text block are mirrored back), and that draw.io's older `or` and `summing_function` open as the Summing Junction and the Or by the picture draw.io draws |
 | 2026-12-12 | minor | The draw.io row says a library shape writes only the Shape Data it holds itself, so an opened and saved draw.io file gains none, and a label beside its shape that is as wide as its words is written as draw.io's label position (public issue #32) |
 | 2026-12-11 | minor | The VSDX row says a data graphic is saved in the reference application's form (definition master, style masters, the square, its members, the layer); the OpenDocument row says where an `.odg` keeps the same and what a save by another program leaves |

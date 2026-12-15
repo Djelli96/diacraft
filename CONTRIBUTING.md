@@ -10,6 +10,16 @@ where code and behaviour may come from, assets, the never-crash rules, the archi
   libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev` (and a Vulkan or OpenGL driver to run the window).
 - `cargo build --workspace` builds everything; `cargo run --release -p diacraft` runs the app, and `cargo run -p diacraft-cli -- --help`
   the command line. Fonts are an optional input (`CRAFT_FONTS_DIR`): everything builds, tests and runs without them.
+- `cargo build --release --locked -p diacraft -p diacraft-cli` builds the two programs for use. `diacraft --version` and
+  `diacraft-cli --version` print the version. `diacraft-cli --help` lists what the command line does (in colour and wrapped to the window
+  at a terminal, plain in a pipe; `--color` and `NO_COLOR` decide), `diacraft-cli completions bash|zsh|fish|powershell|elvish` writes
+  the completion script of your shell and `diacraft-cli man` a manual page ([`docs/cli.md`](docs/cli.md) says where each goes).
+- The web build (`apps/diacraft-web`) runs the same window in a browser tab. `cargo xtask site --web` builds it with
+  [trunk](https://github.com/trunk-rs/trunk) into a folder of its own, the root of the app's own site, beside the folder of the website's
+  pages. The module comes in parts of at most 8 MiB, where Cloudflare Pages allows a file 25 MiB
+  ([`docs/hardware-parity.md`](docs/hardware-parity.md) gives its size), and the splash picture, the cover, the licence list, the help
+  topics and every stencil but the basic ones are fetched when they are first needed ([`docs/website.md`](docs/website.md), "The web app").
+- How a release is made and signed: [`docs/releasing.md`](docs/releasing.md).
 
 ## Test and check
 
